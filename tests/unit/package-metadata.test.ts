@@ -7,6 +7,8 @@ type PackageJson = {
   name: string;
   bin?: Record<string, string>;
   scripts?: Record<string, string>;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
 };
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -16,6 +18,11 @@ describe('package metadata', () => {
   it('exposes a bin matching the package name for npx package execution', () => {
     expect(packageJson.name).toBe('arc-1');
     expect(packageJson.bin?.[packageJson.name]).toBe('./bin/arc1.js');
+  });
+
+  it('keeps better-sqlite3 optional so an install without build tools still succeeds', () => {
+    expect(packageJson.optionalDependencies?.['better-sqlite3']).toBeDefined();
+    expect(packageJson.dependencies?.['better-sqlite3']).toBeUndefined();
   });
 
   it('keeps the explicit CLI binary aliases', () => {
