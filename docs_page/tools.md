@@ -256,6 +256,13 @@ Empty or whitespace-only `source` is normalized as omitted, matching the legacy 
 non-empty text for an unsaved-source check. Inline JSON server-driven objects may return
 not-processed instead of findings.
 
+`INCL` checks run in the include's main program, which SAP requires ("Select a master program").
+ARC-1 reads the include's metadata and passes the main program named there as `?context=`, as
+Eclipse does: a function-group include is checked in its group, a program include in its only main
+program. If SAP lists several main programs, the result is `checked:false` and names up to five; if
+it lists none (an unused include, or a main program SAP never generated), the result is
+`checked:false`. Then check the including program, function group or class instead.
+
 `FUNC` checks resolve the parent function group through search. If that bounded lookup cannot
 resolve it, the result is `checked:false`. Use `version="inactive"` after creating or editing a
 function; the default checks its active version, which can still be an empty shell. SAP may report
