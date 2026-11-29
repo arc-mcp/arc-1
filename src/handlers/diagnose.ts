@@ -81,6 +81,7 @@ const AUNIT_SOURCE_MAX_BLOCKS = 80;
 const AUNIT_SOURCE_MAX_DEPTH = 5;
 const AUNIT_PACKAGE_SOURCE_CONCURRENCY = 8;
 const AUNIT_SOURCE_REQUEST_LIMIT = 500;
+const TRACE_HITLIST_LIMIT = 100;
 
 interface AunitEvidenceBudget {
   deadline: number;
@@ -1106,7 +1107,14 @@ export async function handleSAPDiagnose(
         switch (analysis) {
           case 'hitlist': {
             const hitlist = await getTraceHitlist(client.http, client.safety, id);
-            return textResult(toolJson(hitlist));
+            const result = textResult(toolJson(hitlist.slice(0, TRACE_HITLIST_LIMIT)));
+            if (hitlist.length > TRACE_HITLIST_LIMIT) {
+              result.content.push({
+                type: 'text',
+                text: `Showing the first ${TRACE_HITLIST_LIMIT} of ${hitlist.length} hit list entries (SAP orders them by net time).`,
+              });
+            }
+            return result;
           }
           case 'statements': {
             const statements = await getTraceStatements(client.http, client.safety, id);
@@ -1139,7 +1147,7 @@ export async function handleSAPDiagnose(
         toolJson({
           armed: true,
           request,
-          next: 'Reproduce the slow action (e.g. the OData call) as this user PROMPTLY — an http request captures the user\'s very next matching HTTP call, so avoid other ARC-1 calls in between (they would consume it). Then SAPDiagnose(action="traces") with no id to list recorded traces, find the new trace id, and read it with analysis="dbAccesses". Note: for an HTTP/OData trace, dbAccesses lists the tables the request touched but SAP returns no per-statement SQL text/timing here (hitlist/statements are usually empty); for the actual slow SQL + duration + plan use ST05 in SAP GUI. The profiler trace is richest for dialog/report/RFC traces of ABAP-side code.',
+          next: 'Reproduce the slow action (e.g. the OData call) as this user PROMPTLY — an http request captures the user\'s very next matching HTTP call, so avoid other ARC-1 calls in between (they would consume it). Then SAPDiagnose(action="traces") with no id to list recorded traces, find the new trace id, and read it with analysis="hitlist" (ABAP hot spots) and analysis="dbAccesses" (tables, counts, access time; no SQL text). For the exact SQL statement and its plan use ST05 in SAP GUI.',
         }),
       );
     }
