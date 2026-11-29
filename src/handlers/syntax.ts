@@ -158,18 +158,12 @@ async function includeMainProgram(
   // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
   const count = Number(include?.['@_contextRefCount'] ?? 0);
   if (!(count > 1)) return { reason: `SAP names no main program for include ${name}`, advice: INCLUDE_ADVICE };
-  const mains = await client
-    .getObjectMetadata(`${includeUrl}/mainprograms`)
-    .then((r) =>
-      parseSearchResults(r.body)
-        .slice(0, 5)
-        .map((m) => `${m.objectType.split('/')[0]} ${m.objectName}`),
-    )
-    .catch(() => []);
+  const list = await client.getObjectMetadata(`${includeUrl}/mainprograms`).catch(() => undefined);
+  const mains = parseSearchResults(list?.body ?? '').map((m) => `${m.objectType.split('/')[0]} ${m.objectName}`);
   return {
     reason: `Include ${name} has ${count} main programs`,
     advice: mains.length
-      ? `Check one of them instead with SAPRead type="SYNTAX" (objectType, name), for example ${mains.join(', ')}.`
+      ? `Check one of them instead with SAPRead type="SYNTAX" (objectType, name), for example ${mains.slice(0, 5).join(', ')}.`
       : INCLUDE_ADVICE,
   };
 }

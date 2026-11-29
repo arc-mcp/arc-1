@@ -7,21 +7,15 @@ import { AdtClient, mockFetch } from './setup-undici-mock.js';
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 
-// Response shapes recorded on SAP_BASIS 7.58 (750 and 816 return the same elements).
+// Element shapes recorded on SAP_BASIS 7.58 (7.50 and 8.16 return the same); attributes trimmed.
 const ns = 'xmlns:include="http://www.sap.com/adt/programs/includes" xmlns:adtcore="http://www.sap.com/adt/core"';
 const metadata = (count: number, contextRef = '') =>
   `<?xml version="1.0" encoding="utf-8"?><include:abapInclude include:contextRefCount="${count}" adtcore:type="PROG/I" ${ns}>${contextRef}</include:abapInclude>`;
-const contextRef = (uri: string, type = 'PROG/P') =>
-  `<include:contextRef adtcore:uri="${uri}" adtcore:type="${type}" adtcore:name="MAIN"/>`;
+const contextRef = (uri: string) => `<include:contextRef adtcore:uri="${uri}" adtcore:type="PROG/P" adtcore:name="M"/>`;
 const PROGRAM = metadata(1, contextRef('/sap/bc/adt/programs/programs/sapms38m'));
-const MAINS = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">${[
-  ['CLAS/OC', '/AIF/CL_BDC_STATUS_MAPPING'],
-  ['PROG/P', '/AIF/DISPLAY_MSG_SNAPSHOTS'],
-  ['FUGR/F', 'ZARC1_GROUP'],
-  ['PROG/P', 'RSHOWTIM'],
-  ['PROG/P', 'ZARC1_FIFTH'],
-  ['PROG/P', 'ZARC1_SIXTH'],
-]
+const MAINS = `<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">${'CLAS/OC /AIF/CL_X,PROG/P RSHOWTIM,FUGR/F ZGROUP,PROG/P Z4,PROG/P Z5,PROG/P Z6'
+  .split(',')
+  .map((ref) => ref.split(' '))
   .map(
     ([type, name]) =>
       `<adtcore:objectReference adtcore:uri="/sap/bc/adt/x" adtcore:type="${type}" adtcore:name="${name}"/>`,
@@ -105,7 +99,7 @@ describe('INCL syntax check in the main program named by the include metadata', 
       '%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzmain%26version%3Dinactive',
     ],
   ])('passes the main object of a %s as one encoded query value', async (_label, uri, encoded) => {
-    sap([200, metadata(1, contextRef(uri, 'FUGR/I'))]);
+    sap([200, metadata(1, contextRef(uri))]);
     expect(json(await run({ name: 'LSPO1F01' }))).toMatchObject({ checked: true });
     expect(new URL(String(posts()[0][0])).pathname).toBe('/sap/bc/adt/checkruns');
     expect(String(posts()[0][1]?.body)).toContain(
@@ -114,11 +108,7 @@ describe('INCL syntax check in the main program named by the include metadata', 
   });
 
   it.each([
-    [
-      'names five of them',
-      [200, MAINS],
-      'for example CLAS /AIF/CL_BDC_STATUS_MAPPING, PROG /AIF/DISPLAY_MSG_SNAPSHOTS, FUGR ZARC1_GROUP, PROG RSHOWTIM, PROG ZARC1_FIFTH.',
-    ],
+    ['names five of them', [200, MAINS], 'for example CLAS /AIF/CL_X, PROG RSHOWTIM, FUGR ZGROUP, PROG Z4, PROG Z5.'],
     ['omits names when the list fails', [500, ''], 'objectType "PROG", "FUGR" or "CLAS"'],
   ] as const)('reports several main programs as not checked and %s', async (_label, mains, advice) => {
     sap([200, metadata(1786)], { mains: [...mains] });
@@ -129,7 +119,7 @@ describe('INCL syntax check in the main program named by the include metadata', 
       statusText: 'Include <ICON> has 1786 main programs',
     });
     expect(result.messages[0].text).toContain(advice);
-    expect(result.messages[0].text).not.toContain('ZARC1_SIXTH');
+    expect(result.messages[0].text).not.toContain('Z6');
     expect(result.messages[0].text).not.toContain('SAPWrite');
     expect(posts()).toHaveLength(0);
   });
