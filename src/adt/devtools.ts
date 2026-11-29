@@ -41,6 +41,13 @@ export {
   runAtcCheck,
 } from './atc.js';
 
+/** Program checks (/programs/, /functions/) read an empty inactive version when no draft exists; omitting the version checks the draft, else active. */
+export function storedCheckVersionAttr(uri: string, version: 'active' | 'inactive'): string {
+  return version === 'inactive' && /^\/sap\/bc\/adt\/(programs|functions)\//.test(uri)
+    ? ''
+    : ` chkrun:version="${version}"`;
+}
+
 /** Run syntax check on an ABAP object.
  *
  *  Two modes:
@@ -50,17 +57,6 @@ export {
  *     vibing-steampunk (base64-encoded artifact under <chkrun:artifacts>). Verified on
  *     NetWeaver 7.50 via scripts/probe-checkrun-content.ts.
  */
-/**
- * SAP's program check (PROG, FUGR, FUNC, includes) checks an EMPTY inactive version when none exists
- * and reports false errors; without the attribute it checks the draft if one exists, else the active
- * source (live 7.50/7.58/8.16). DDIC checks read a missing attribute as active, so keep it there.
- */
-export function storedCheckVersionAttr(uri: string, version: 'active' | 'inactive'): string {
-  return version === 'inactive' && /^\/sap\/bc\/adt\/(programs|functions)\//.test(uri)
-    ? ''
-    : ` chkrun:version="${version}"`;
-}
-
 export async function syntaxCheck(
   http: AdtHttpClient,
   safety: SafetyConfig,
