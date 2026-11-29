@@ -2,7 +2,7 @@
 import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { DataResponseBudget } from './data-result-context.js';
-import { extractShortText, parseSyntaxMessage } from './devtools.js';
+import { extractShortText, parseSyntaxMessage, storedCheckVersionAttr } from './devtools.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr, parseXml } from './xml-parser.js';
@@ -122,7 +122,7 @@ export async function syntaxCheckBatch(
     new Set(objects.map((object) => object.uri.toLowerCase())).size !== objects.length
   )
     throw new Error('Syntax batch requires 1..20 distinct objects.');
-  const body = `<chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">${objects.map((object) => `<chkrun:checkObject adtcore:uri="${escapeXmlAttr(object.uri)}" chkrun:version="${version}"/>`).join('')}</chkrun:checkObjectList>`;
+  const body = `<chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">${objects.map((object) => `<chkrun:checkObject adtcore:uri="${escapeXmlAttr(object.uri)}"${storedCheckVersionAttr(object.uri, version)}/>`).join('')}</chkrun:checkObjectList>`;
   const response = await http.post(
     '/sap/bc/adt/checkruns',
     body,

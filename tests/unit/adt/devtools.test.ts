@@ -185,11 +185,19 @@ describe('DevTools', () => {
       expect(payload).toContain('chkrun:version="active"');
     });
 
-    it('uses inactive version when requested', async () => {
+    it('omits the version for an inactive program check so SAP falls back to active without a draft', async () => {
       const http = mockHttp('<checkMessages/>');
       await syntaxCheck(http, unrestrictedSafetyConfig(), '/sap/bc/adt/programs/programs/ZTEST', {
         version: 'inactive',
       });
+      const payload = (http.post as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
+      expect(payload).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZTEST"/>');
+      expect(payload).not.toContain('chkrun:version');
+    });
+
+    it('keeps the inactive version for DDIC checks', async () => {
+      const http = mockHttp('<checkMessages/>');
+      await syntaxCheck(http, unrestrictedSafetyConfig(), '/sap/bc/adt/ddic/structures/zs', { version: 'inactive' });
       const payload = (http.post as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
       expect(payload).toContain('chkrun:version="inactive"');
     });

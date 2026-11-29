@@ -50,6 +50,17 @@ export {
  *     vibing-steampunk (base64-encoded artifact under <chkrun:artifacts>). Verified on
  *     NetWeaver 7.50 via scripts/probe-checkrun-content.ts.
  */
+/**
+ * SAP's program check (PROG, FUGR, FUNC, includes) checks an EMPTY inactive version when none exists
+ * and reports false errors; without the attribute it checks the draft if one exists, else the active
+ * source (live 7.50/7.58/8.16). DDIC checks read a missing attribute as active, so keep it there.
+ */
+export function storedCheckVersionAttr(uri: string, version: 'active' | 'inactive'): string {
+  return version === 'inactive' && /^\/sap\/bc\/adt\/(programs|functions)\//.test(uri)
+    ? ''
+    : ` chkrun:version="${version}"`;
+}
+
 export async function syntaxCheck(
   http: AdtHttpClient,
   safety: SafetyConfig,
@@ -97,7 +108,7 @@ export async function syntaxCheck(
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">
-  <chkrun:checkObject adtcore:uri="${escapeXmlAttr(objectUrl)}" chkrun:version="${version}"/>
+  <chkrun:checkObject adtcore:uri="${escapeXmlAttr(objectUrl)}"${storedCheckVersionAttr(objectUrl, version)}/>
 </chkrun:checkObjectList>`;
 
   const resp = await http.post(

@@ -60,7 +60,8 @@ describe('read-only syntax entry point', () => {
     const legacySent = mockFetch.mock.calls.filter(([, o]) => o?.method === 'POST');
     expect(legacySent[0][0]).toEqual(sent[0][0]);
     expect(legacySent[0][1]?.body).toEqual(sent[0][1]?.body);
-    expect(sent[0][1]?.body).toContain(`chkrun:version="${options.version ?? 'active'}"`);
+    if (options.version === 'inactive') expect(sent[0][1]?.body).not.toContain('chkrun:version');
+    else expect(sent[0][1]?.body).toContain(`chkrun:version="${options.version ?? 'active'}"`);
     if (options.source?.trim()) {
       expect(sent[0][1]?.body).toContain('<chkrun:artifacts>');
       expect(sent[0][1]?.body).toContain(Buffer.from(options.source).toString('base64'));
