@@ -4,6 +4,7 @@ import { AdtApiError } from '../adt/errors.js';
 import { syntaxCheckBatch } from '../adt/syntax-batch.js';
 import { searchTablSubtype } from '../adt/tabl-subtype.js';
 import type { SyntaxCheckResult } from '../adt/types.js';
+import { findDeepNodes, parseSearchResults, parseXml } from '../adt/xml-parser.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
 import { functionModuleObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { type ToolResult, textResult, toolJson } from './shared.js';
@@ -52,7 +53,18 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   } else {
     objectUrl = objectUrlForType(type, name);
   }
-  let absent = (type === 'TABL' || content !== undefined) && (await isConfirmedAbsent(client, objectUrl));
+  // SAP checks an include only within a main program, passed as ?context= (as Eclipse does).
+  let artifactUri: string | undefined;
+  if (type === 'INCL' && objectUrl.startsWith('/sap/bc/adt/programs/includes/')) {
+    const main = await includeMainProgram(client, objectUrl, name);
+    if (typeof main !== 'string') {
+      return notChecked({ hasErrors: false, messages: [], checked: false }, main.reason, main.advice);
+    }
+    artifactUri = `${objectUrl}/source/main`;
+    objectUrl = `${objectUrl}?context=${encodeURIComponent(main)}`;
+  }
+  let absent =
+    (type === 'TABL' || (content !== undefined && !artifactUri)) && (await isConfirmedAbsent(client, objectUrl));
   // TABL aliases include structures. Resolve their actual root for stored and unsaved checks;
   // only a 404 permits the fallback, and fresh metadata avoids retaining an obsolete type route.
   if (type === 'TABL' && absent) {
@@ -84,9 +96,10 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
       `${type} ${name} was not found at ${objectUrl}`,
     );
   }
-  const opts: { version?: 'active' | 'inactive'; content?: string } = {};
+  const opts: { version?: 'active' | 'inactive'; content?: string; artifactUri?: string } = {};
   if (version) opts.version = version;
   if (content !== undefined) opts.content = content;
+  if (artifactUri) opts.artifactUri = artifactUri;
   const result = await syntaxCheck(
     client.http,
     client.safety,
@@ -98,9 +111,11 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   if (!result.checked) {
     // A never-activated object has no active version to check.
     const advice =
-      !version && content === undefined
-        ? `${DEFAULT_ADVICE} If it was never activated, re-run with version="inactive".`
-        : undefined;
+      type === 'INCL'
+        ? INCLUDE_ADVICE
+        : !version && content === undefined
+          ? `${DEFAULT_ADVICE} If it was never activated, re-run with version="inactive".`
+          : undefined;
     return notChecked(result, result.statusText, advice);
   }
   return textResult(toolJson(result));
@@ -124,6 +139,43 @@ async function isConfirmedAbsent(client: AdtClient, objectUrl: string): Promise<
     return err instanceof AdtApiError && err.isNotFound;
   }
 }
+
+/** The include metadata names its main program (`contextRef`) only when SAP lists exactly one. */
+async function includeMainProgram(
+  client: AdtClient,
+  includeUrl: string,
+  name: string,
+): Promise<string | { reason: string; advice?: string }> {
+  let include: Record<string, unknown> | undefined;
+  try {
+    include = findDeepNodes(parseXml((await client.getObjectMetadata(includeUrl)).body), 'abapInclude')[0];
+  } catch (err) {
+    if (err instanceof AdtApiError && err.isNotFound) return { reason: `INCL ${name} was not found at ${includeUrl}` };
+    throw err;
+  }
+  const uri = String(findDeepNodes(include, 'contextRef')[0]?.['@_uri'] ?? '');
+  if (/^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
+  // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
+  const count = Number(include?.['@_contextRefCount'] ?? 0);
+  if (!(count > 1)) return { reason: `SAP names no main program for include ${name}`, advice: INCLUDE_ADVICE };
+  const mains = await client
+    .getObjectMetadata(`${includeUrl}/mainprograms`)
+    .then((r) =>
+      parseSearchResults(r.body)
+        .slice(0, 5)
+        .map((m) => `${m.objectType.split('/')[0]} ${m.objectName}`),
+    )
+    .catch(() => []);
+  return {
+    reason: `Include ${name} has ${count} main programs`,
+    advice: mains.length
+      ? `Check one of them instead with SAPRead type="SYNTAX" (objectType, name), for example ${mains.join(', ')}.`
+      : INCLUDE_ADVICE,
+  };
+}
+
+const INCLUDE_ADVICE =
+  'Check the program, function group or class that includes it instead (SAPRead type="SYNTAX", objectType "PROG", "FUGR" or "CLAS").';
 
 const DEFAULT_ADVICE =
   'Verify the object type and name; create the object only if it does not exist (SAPWrite action="create"), then re-run the syntax check.';
