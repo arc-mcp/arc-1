@@ -18,7 +18,14 @@ used direct OAuth bearer authentication.
 | 750 SP02 | Collection absent | Collection absent |
 | 758 SP02 | Collection advertises blues v1. A type-filtered repository search found no instance. The SAP-delivered aspect visible on 816 returned HTTP 404. | Collection advertises blues v1. A SAP-delivered SQL implementation reference returned blues-v1 metadata and AFF JSON source. Requesting blues v2 returned HTTP 406. |
 | 816 SP01 | Collection advertises blues v1. Both a SAP-delivered aspect and a disposable local aspect returned blues-v1 metadata and CDS DDL text. | Collection advertises blues v2. The same SQL implementation reference returned blues-v2 metadata and AFF JSON source. Requesting blues v1 returned HTTP 406. |
-| BTP 921 SP03 | Collection advertises blues v1. Type-filtered search found no visible instance. | Collection advertises blues v2. Type-filtered search found no visible instance. |
+| BTP 921 SP03 | Collection advertises blues v1. One instance returned blues-v1 metadata and CDS DDL text. | Collection advertises blues v2. One instance returned blues-v2 metadata and AFF format 1 JSON. |
+
+On BTP, the two type-filtered ADT quick searches returned HTTP 200 with a limit of eight results
+per type. All four parsed DRAS references and all eight parsed DSFI references matched the requested
+subtype and expected collection URI. For one instance of each type, explicit active reads returned
+HTTP 200 for metadata and source. An explicit inactive read returned active metadata and the same
+source body in both cases. The BTP probe used only reads. Distinct drafts and activation were not
+verified there.
 
 Collection paths are relative to `/sap/bc/adt`. Blues v1 and v2 refer to
 `application/vnd.sap.adt.blues.v1+xml` and `application/vnd.sap.adt.blues.v2+xml`, respectively.
@@ -28,7 +35,7 @@ Collection paths are relative to `/sap/bc/adt`. Blues v1 and v2 refer to
 | DRAS | `/ddic/dras/sources` | `blue:blueSource`, with `adtcore:type="DRAS/RAS"`, package reference and version | `text/plain; charset=utf-8`, containing `define aspect` DDL |
 | DSFI | `/ddic/dsfi` | `blue:blueSource`, with `adtcore:type="DSFI/SFI"`, package reference and version | `application/json; charset=utf-8`, with `formatVersion`, `header`, `scalarFunctionName`, `engine` and implementation properties |
 
-The same DSFI object reported AFF `formatVersion: "1"` on both systems. Its 758 source supplied an
+The same DSFI object reported AFF `formatVersion: "1"` on both on-premise systems. Its 758 source supplied an
 `amdpName` property, and its 816 source supplied `sqlProperties`. Accept the
 metadata media type advertised by that connection when qualifying DSFI. The samples do
 not establish a release-wide rule for the JSON members. In both tests, requesting

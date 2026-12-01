@@ -1051,10 +1051,11 @@ For XINX, obtain a readable seed object and capture its native identity and repr
 **Idea.** Add CDS aspect (DRAS) reads first and qualify scalar function implementation
 reference (DSFI) separately.
 
-**Why it remains.** DRAS reads, version selection and the standalone native lifecycle are
-verified on SAP_BASIS 816 SP01. The 758 and BTP collections were advertised without a visible
-fixture. DSFI returned AFF JSON on 758 and 816, with different discovery-advertised metadata
-media types. Its separate draft and activation lifecycle remains unverified.
+**Why it remains.** DRAS reads and the standalone native lifecycle are verified on SAP_BASIS
+816 SP01. BTP 921 SP03 also returned a readable aspect. The 758 collection was advertised but
+its search found no instances. DSFI returned AFF JSON on 758, 816 and BTP. Its advertised
+metadata media type differed between 758 and 816, and its distinct draft and activation
+lifecycle remains unverified.
 [ADT evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-dras-dsfi-adt-contract.md)
 
 **Resume with.** Agree a read-only DRAS scope and measure its schema cost. Require
