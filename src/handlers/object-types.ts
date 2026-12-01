@@ -63,6 +63,7 @@ export const SLASH_TYPE_MAP: Record<string, string> = {
   'VIEW/DV': 'VIEW', // docs/research/abap-types/types/view.md
   'SKTD/TYP': 'SKTD', // docs/research/abap-types/types/sktd.md
   'SMBC/TYP': 'SMBC', // docs/research/abap-types/types/smbc.md
+  'UIST/TOP': 'UIST', // docs/research/abap-types/types/uist.md
   'TTYP/DA': 'TTYP', // docs/research/abap-types/types/ttyp.md — live a4h 758 + 816 return adtcore:type="TTYP/DA"
   'ENQU/DL': 'ENQU', // docs/research/abap-types/types/enqu.md — live 758 + 816 return adtcore:type="ENQU/DL"
 };
@@ -99,6 +100,7 @@ export const SLASH_TYPE_EVIDENCE: Record<string, string> = {
   'VIEW/DV': 'docs/research/abap-types/types/view.md',
   'SKTD/TYP': 'docs/research/abap-types/types/sktd.md',
   'SMBC/TYP': 'docs/research/abap-types/types/smbc.md',
+  'UIST/TOP': 'docs/research/abap-types/types/uist.md',
   'TTYP/DA': 'docs/research/abap-types/types/ttyp.md',
   'ENQU/DL': 'docs/research/abap-types/types/enqu.md',
 };
@@ -141,6 +143,7 @@ export const KNOWN_BASE_TYPES = new Set([
   'VIEW',
   'SKTD',
   'SMBC',
+  'UIST',
   'SOD1',
   'SOD2',
   'TTYP',

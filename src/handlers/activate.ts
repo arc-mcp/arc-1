@@ -249,6 +249,9 @@ export async function handleSAPActivate(
         rawObjects.map((o) => normalizeObjectType(String(o.type ?? type))).filter((t) => isServerDrivenObjectType(t)),
       ),
     ];
+    if (batchSdoTypes.includes('UIST')) {
+      return errorResult('Activate a launchpad space template with SAPActivate(type="UIST", name=...) on its own.');
+    }
     const metadataTypes = new Map<string, string>();
     for (const sdoType of batchSdoTypes) {
       const support = await ensureServerDrivenSupport(client.http, client.safety, sdoType);
