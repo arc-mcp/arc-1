@@ -18,6 +18,4 @@ trust roots and managed principal propagation through BTP and Cloud Connector.
 
 ## Decision
 
-Track the upstream implementation as evidence. A native ARC-1 option needs a concrete
-direct-connect customer case and a certificate lifecycle contract. [SEC-24](../../../../docs_page/roadmap.md#sec-24)
-covers server certificate fingerprint pinning, a separate trust control.
+Revisit direct client certificates when a deployment requires them and can exercise SAP user mapping, key rotation and expiry. The roadmap tracks direct client identity in [SEC-27](../../../../docs_page/roadmap.md#sec-27) and server certificate fingerprint pinning in [SEC-24](../../../../docs_page/roadmap.md#sec-24).

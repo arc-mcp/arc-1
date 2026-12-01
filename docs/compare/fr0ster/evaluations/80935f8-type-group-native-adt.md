@@ -8,4 +8,4 @@ fr0ster exposes `TYPE/DG` metadata, source and revisions. It offers create, upda
 
 ARC-1 handles the type in dependency relationships and has captured the native XML metadata, but its source registry does not expose a type-group reader or writer. [ARC-1 native capture](../../../research/abap-types/types/type.md) · [ARC-1 tool registry](../../../../src/handlers/tools.ts).
 
-**Decision**: GAP. Defer a new public operation until a user workflow requires type groups. Begin with a release-qualified source read. Write qualification would have its own evidence requirement.
+**Adoption decision.** Prioritize a source read so a developer can follow a classic type or constant back to its declaration. Authoring would need a separate use case and live write qualification. [Assessment](../../10-adoption-priorities.md), [ARC-1 issue #1379](https://github.com/arc-mcp/arc-1/issues/1379).
