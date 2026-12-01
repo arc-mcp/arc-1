@@ -27,6 +27,7 @@ const settingsPatch = z
       .optional(),
     sizeCategory: z.number().int().min(0).max(9).optional(),
     loggingEnabled: z.boolean().optional(),
+    loadUnit: z.literal('P').optional(),
     buffering: bufferingPatch.optional(),
   })
   .strict()
@@ -182,6 +183,13 @@ export function patchTableSettingsXml(xml: string, name: string, patch: TableSet
       throw new AdtError('SAP does not expose a supported loggingEnabled field for this table.');
     xml = replaceField(xml, prefix, 'loggingEnabled', String(patch.loggingEnabled));
   }
+  if (patch.loadUnit !== undefined) {
+    const current = settings.loadUnit;
+    if (settings.version === 'new' || settings.storageType !== 'C' || (current !== '' && current !== 'P')) {
+      throw new AdtError('Setting loadUnit to P requires an activated column-store table with an empty or P loadUnit.');
+    }
+    if (current === '') xml = replaceField(xml, prefix, 'loadUnit', patch.loadUnit);
+  }
   if (patch.buffering) {
     const buffering = patch.buffering;
     const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -210,7 +218,7 @@ export async function updateTableSettings(
   name: string,
   patch: TableSettingsPatch,
   transport?: string,
-): Promise<string> {
+): Promise<{ version: string; saved: boolean }> {
   checkOperation(safety, OperationType.Update, 'UpdateTableSettings');
   await assertTableSettingsService(http, safety);
   const url = tableSettingsUrl(name);
@@ -223,6 +231,7 @@ export async function updateTableSettings(
         const before = (await session.get(`${url}?version=inactive`, { Accept: TABLE_SETTINGS_CONTENT_TYPE })).body;
         const version = parseTableSettings(before, name).version;
         const body = patchTableSettingsXml(before, name, patch);
+        if (patch.loadUnit !== undefined && body === before) return { version, saved: false };
         const corr = transport ?? lock.corrNr;
         const query = `?lockHandle=${encodeURIComponent(lock.lockHandle)}${corr ? `&corrNr=${encodeURIComponent(corr)}` : ''}`;
         checkOperation(safety, OperationType.Update, 'UpdateTableSettings');
@@ -236,7 +245,7 @@ export async function updateTableSettings(
           { retryTransientErrors: false },
         );
         saved = true;
-        return version;
+        return { version, saved };
       } finally {
         await unlockObject(session, url, lock.lockHandle);
       }

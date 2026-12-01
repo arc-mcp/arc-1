@@ -999,12 +999,12 @@ system, and the native create, transport, read-back and cleanup contract can be 
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
-**Idea.** Extend `TABL/DTT` updates to storage type or load unit only where
-SAP advertises an editable, verified contract. Data class, size category, buffering and logging
-already have separate read/update/activation support; table DDL annotations are outside this gap.
+**Idea.** Qualify storage-type updates and additional load-unit transitions for `TABL/DTT`.
+The supported load-unit transition changes an activated column-store table from an
+empty native value to Page Preferred (`P`). Table DDL annotations are outside this gap.
 
-**Why it remains.** The additional fields vary by release and can be read-only. Current
-reads expose native values but deliberately do not enable their mutation.
+**Why it remains.** SAP varies editable settings by release and table. Each additional
+transition needs native evidence and activation read-back before ARC-1 exposes it.
 
 **Resume with.** A concrete use case and native editable-field evidence on the target
 releases; qualify activation, recording transports and preservation of other pending settings.

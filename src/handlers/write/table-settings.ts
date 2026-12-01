@@ -25,23 +25,24 @@ export async function writeTableSettings(
   const patch = parseTableSettingsPatch(args.source);
   await assertTableSettingsService(client.http, client.safety);
   await enforceAllowedPackageForObjectUrl(client, tableSettingsParentUrl(name), `Technical settings of TABL '${name}'`);
-  let previousVersion: string;
+  let result: Awaited<ReturnType<typeof updateTableSettings>>;
   try {
-    previousVersion = await updateTableSettings(
-      client.http,
-      client.safety,
-      name,
-      patch,
-      args.transport as string | undefined,
-    );
+    result = await updateTableSettings(client.http, client.safety, name, patch, args.transport as string | undefined);
   } finally {
     cache?.invalidate('TABL/DTT', name, 'all');
     invalidateInactiveList(cache, client, cacheSecurity);
   }
-  const activation = previousVersion === 'new' ? 'TABL' : 'TABL/DTT';
+  const activation = result.version === 'new' ? 'TABL' : 'TABL/DTT';
+  const activate = `Activate with SAPActivate(type="${activation}", name="${name}").`;
+  if (!result.saved) {
+    return textResult(
+      `Technical settings of ${name} already match the supplied values.` +
+        (result.version === 'inactive' ? ` ${activate}` : ''),
+    );
+  }
   return textResult(
-    `Saved technical settings of ${name}. Activate with SAPActivate(type="${activation}", name="${name}").` +
-      (previousVersion === 'inactive'
+    `Saved technical settings of ${name}. ${activate}` +
+      (result.version === 'inactive'
         ? ' Existing inactive settings were preserved except for the supplied fields; activation applies the entire draft.'
         : ''),
   );
