@@ -375,7 +375,8 @@ describe('SDO registry write metadata', () => {
   it('every entry carries a createType and a metadata content-type', () => {
     for (const e of Object.values(SDO_REGISTRY)) {
       // SAJC/SAJT report the bare code (no subtype) as adtcore:type — verified live on 816.
-      expect(e.createType).toMatch(/^[A-Z]{4}(\/[A-Z]+)?$/);
+      // Subtypes are letters except SFPF/5F (Adobe form; adtcore:type as SAP reports it on 816).
+      expect(e.createType).toMatch(/^[A-Z]{4}(\/[A-Z0-9]+)?$/);
       expect(e.metadataContentType).toMatch(/^application\/vnd\.sap\.adt\./);
     }
   });

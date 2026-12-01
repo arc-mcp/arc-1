@@ -177,6 +177,7 @@ export const SDO_TYPES = [
   'TABL/DTI',
   'SMBC',
   'UIPG',
+  'SFPF',
 ] as const;
 
 /** Curated registry of high-value server-driven object types — keys are exactly SDO_TYPES. */
@@ -291,6 +292,16 @@ export const SDO_REGISTRY = {
     ...BLUE_METADATA,
     sourceFormat: 'json',
     schemaCheck: true,
+  },
+  // Adobe form object (ADT form, data provider = service definition). The XDP layout is not part of
+  // the AFF JSON source; it travels via the server-driven actions in src/adt/sfpf.ts.
+  SFPF: {
+    href: '/sap/bc/adt/formobjects/sfpf5f',
+    label: 'Adobe Form',
+    createType: 'SFPF/5F',
+    metadataContentType: BLUES_V1,
+    ...BLUE_METADATA,
+    sourceFormat: 'json',
   },
   // Application Job Catalog Entry / Template: blues v2, and SAP reports the bare code (no subtype)
   // as adtcore:type. Verified 816: docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md

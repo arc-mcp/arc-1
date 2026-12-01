@@ -1251,7 +1251,8 @@ describe('Tool Definitions', () => {
         const include = schema.properties.include;
         expect(include).toBeDefined();
         expect(include.type).toContain('string');
-        expect(include.enum).toEqual(['definitions', 'implementations', 'macros', 'testclasses']);
+        // `layout` is the SFPF XDP upload (type=SFPF, action=update only; enforced in schemas.ts).
+        expect(include.enum).toEqual(['definitions', 'implementations', 'macros', 'testclasses', 'layout']);
         // PR-D + issue #303: include= valid for update, edit_method, and the
         // four class-section surgery actions on CLAS.
         expect(include.description).toMatch(/edit_class_definition|edit_method/);

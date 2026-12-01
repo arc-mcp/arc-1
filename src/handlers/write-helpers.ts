@@ -65,6 +65,7 @@ import { getCachedFeatures } from './feature-cache.js';
 import { isFunctionProcessingType, isFunctionUpdateTaskKind } from './function-processing.js';
 import { canonicalTablType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
+import { writeSfpfLayout } from './write/sfpf.js';
 import { hasDuplicateUistPages } from './write/uist.js';
 
 /**
@@ -1115,6 +1116,11 @@ export async function handleServerDrivenObjectWrite(
       );
     }
     case 'update': {
+      // SFPF include=layout uploads the XDP through a server-driven action, not the AFF source.
+      if (type === 'SFPF' && String(args.include ?? '').toLowerCase() === 'layout') {
+        await enforceAllowedPackageForObjectUrl(client, objUrl, `Operations on SFPF '${name}'`, metadataContentType);
+        return writeSfpfLayout(client, name, args, invalidate);
+      }
       if (!hasSourceArg) {
         return errorResult(
           `SAPWrite update for ${type} ${name} requires "source" (AFF JSON or DDL text, per the object type).`,

@@ -43,6 +43,7 @@ import {
 } from '../adt/server-driven.js';
 import { getServiceConsumptionModel } from '../adt/service-consumption-model.js';
 import { getServiceBindingInfo } from '../adt/service-info.js';
+import { getFormLayout, getFormSchema } from '../adt/sfpf.js';
 import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
 import { getTransactionDefinition, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
@@ -483,6 +484,17 @@ async function handleSAPReadBase(
   if (type === 'SRVB' && String(args.include ?? '').toLowerCase() === 'service_info') {
     if (!name) return errorResult('SAPRead SRVB include=service_info requires a service binding name.');
     return textResult(toolJson(await getServiceBindingInfo(client.http, client.safety, name)));
+  }
+
+  // The SFPF layout and data schema are not in the AFF source; they come from server-driven actions.
+  const sfpfInclude = type === 'SFPF' ? String(args.include ?? '').toLowerCase() : '';
+  if (sfpfInclude === 'layout' || sfpfInclude === 'schema') {
+    if (!name) return errorResult(`SAPRead SFPF include=${sfpfInclude} requires a form name.`);
+    if (!(await ensureServerDrivenSupport(client.http, client.safety, 'SFPF')))
+      return errorResult(serverDrivenUnavailableMessage('SAPRead', 'SFPF'));
+    const version = args.version === 'inactive' ? 'inactive' : 'active';
+    const read = sfpfInclude === 'layout' ? getFormLayout : getFormSchema;
+    return textResult(await read(client.http, client.safety, name, version));
   }
 
   if (type === 'SMBC') {

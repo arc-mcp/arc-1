@@ -20,7 +20,7 @@ import { SAPDIAGNOSE_ADDITIONAL_INPUTS } from './diagnose-fields.js';
 import { dumpFiltersJson } from './dump-filter-inputs.js';
 import * as FuncProcessing from './function-processing.js';
 import { getHyperfocusedToolDefinition } from './hyperfocused.js';
-import { CLASS_WRITE_INCLUDES } from './object-types.js';
+import { SAPWRITE_INCLUDES } from './object-types.js';
 import { createQueryDefinition } from './query-tool.js';
 import { addLiveRelationsDefinition } from './relation-tool.js';
 import {
@@ -443,7 +443,7 @@ export function getToolDefinitions(
             type: 'string',
             description:
               'SRVB: service_info = URL, entity sets. TABL: indexes. CLAS: omit include or use main for global class; definitions/implementations are local helpers; macros/testclasses as named. Explicit include wins. ' +
-              'DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path.' +
+              'DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path. SFPF: layout=XDP, schema=XSD (v1).' +
               ' TRAN: transaction_definition = active native JSON. Send only type, name, include.' +
               (btp ? '' : ' TEXT_ELEMENTS: symbols|selections|headings; omit for pool (CLAS: symbols).'),
           },
@@ -667,9 +667,9 @@ export function getToolDefinitions(
           },
           include: {
             type: 'string',
-            enum: CLASS_WRITE_INCLUDES,
+            enum: SAPWRITE_INCLUDES,
             description:
-              'CLAS-ONLY. Do NOT send unless type=CLAS AND action is update / edit_method / edit_class_definition. OMIT it entirely for every other type and for delete / batch_create / add_method / edit_method_signature / delete_method / change_method_visibility (those use /source/main). Targets a class-local include: definitions (CCDEF), implementations (CCIMP), macros, testclasses. edit_method auto-detects it from the method specifier (lhc_*/lcl_* → implementations, ltc_* → testclasses), so you rarely pass it; use include=testclasses to create a new local test class. Whole-include writes auto-create a missing include and produce an inactive draft (read with SAPRead version="inactive" before activation).',
+              'CLAS-ONLY (except SFPF update: include=layout, source=XDP). Do NOT send unless type=CLAS AND action is update / edit_method / edit_class_definition. OMIT it entirely for every other type and for delete / batch_create / add_method / edit_method_signature / delete_method / change_method_visibility (those use /source/main). Targets a class-local include: definitions (CCDEF), implementations (CCIMP), macros, testclasses. edit_method auto-detects it from the method specifier (lhc_*/lcl_* → implementations, ltc_* → testclasses), so you rarely pass it; use include=testclasses to create a new local test class. Whole-include writes auto-create a missing include and produce an inactive draft (read with SAPRead version="inactive" before activation).',
           },
           ...(btp
             ? { textPart: { type: 'string', enum: ['symbols'] } }

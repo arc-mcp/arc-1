@@ -38,7 +38,7 @@ import { dumpFilters, validateDumpFilterInputs } from './dump-filter-inputs.js';
 import { resultHashError, sourcePreconditionError, supportsEditContent } from './editable-source.js';
 import { FUNCTION_PROCESSING_TYPES, FUNCTION_UPDATE_TASK_KINDS } from './function-processing.js';
 import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
-import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
+import { KNOWN_BASE_TYPES, SAPREAD_TYPE_INCLUDES, SAPWRITE_INCLUDES, sapWriteIncludeError } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
 import { readObjectNameIssue, SAPREAD_INPUT_CHECKS } from './read-object-input.js';
@@ -259,7 +259,7 @@ function validateSapReadInput(
     }
 
     const validIncludes: readonly string[] | undefined =
-      input.type === 'DDLS' ? SAPREAD_DDLS_INCLUDES : input.type === 'SRVB' ? ['service_info'] : undefined;
+      input.type === 'DDLS' ? SAPREAD_DDLS_INCLUDES : SAPREAD_TYPE_INCLUDES[input.type ?? ''];
     if (validIncludes && !validIncludes.includes(include)) {
       ctx.addIssue({
         code: 'custom',
@@ -544,12 +544,9 @@ function validateSapWriteInput(
       });
     }
 
-    if (input.type !== 'CLAS') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['include'],
-        message: 'SAPWrite include is only supported for type="CLAS".',
-      });
+    const includeError = sapWriteIncludeError(input.type, input.action, input.include);
+    if (includeError) {
+      ctx.addIssue({ code: 'custom', path: ['include'], message: includeError });
     }
   }
 
@@ -812,7 +809,7 @@ export const SAPWriteSchema = z
     expectedResultHash: z.string().optional(),
     include: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.enum(CLASS_WRITE_INCLUDES).optional(),
+      z.enum(SAPWRITE_INCLUDES).optional(),
     ),
     /** For action="edit_text_symbols": which textpool subobject to write. Defaults to symbols. */
     textPart: z.enum(SAPREAD_TEXT_ELEMENT_INCLUDES).optional(),
@@ -935,7 +932,7 @@ export const SAPWriteSchemaBtp = z
     expectedResultHash: z.string().optional(),
     include: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.enum(CLASS_WRITE_INCLUDES).optional(),
+      z.enum(SAPWRITE_INCLUDES).optional(),
     ),
     textPart: z.enum(['symbols']).optional(),
     method: z.string().optional(),

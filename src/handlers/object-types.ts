@@ -67,6 +67,7 @@ export const SLASH_TYPE_MAP: Record<string, string> = {
   'UIST/TOP': 'UIST', // docs/research/abap-types/types/uist.md
   'TTYP/DA': 'TTYP', // docs/research/abap-types/types/ttyp.md — live a4h 758 + 816 return adtcore:type="TTYP/DA"
   'ENQU/DL': 'ENQU', // docs/research/abap-types/types/enqu.md — live 758 + 816 return adtcore:type="ENQU/DL"
+  'SFPF/5F': 'SFPF', // docs/research/abap-types/types/sfpf.md — live 816 returns adtcore:type="SFPF/5F"
 };
 
 /**
@@ -105,6 +106,7 @@ export const SLASH_TYPE_EVIDENCE: Record<string, string> = {
   'UIST/TOP': 'docs/research/abap-types/types/uist.md',
   'TTYP/DA': 'docs/research/abap-types/types/ttyp.md',
   'ENQU/DL': 'docs/research/abap-types/types/enqu.md',
+  'SFPF/5F': 'docs/research/abap-types/types/sfpf.md',
 };
 
 const FRIENDLY_TYPE_ALIAS_MAP: Record<string, string> = {
@@ -147,6 +149,7 @@ export const KNOWN_BASE_TYPES = new Set([
   'SMBC',
   'UIPG',
   'UIST',
+  'SFPF',
   'SOD1',
   'SOD2',
   'TTYP',
@@ -623,6 +626,23 @@ export const CLASS_WRITE_INCLUDES: readonly ClassWriteInclude[] = [
   'macros',
   'testclasses',
 ];
+
+/** SAPWrite include values: the CLAS local includes plus `layout` (SFPF XDP layout, action=update). */
+export const SAPWRITE_INCLUDES = [...CLASS_WRITE_INCLUDES, 'layout'] as const;
+
+/** SAPRead types whose include accepts a fixed value set (DDLS is handled in schemas.ts). */
+export const SAPREAD_TYPE_INCLUDES: Readonly<Record<string, readonly string[]>> = {
+  SRVB: ['service_info'],
+  SFPF: ['layout', 'schema'],
+};
+
+/** Why a SAPWrite include does not fit type/action: include=layout is the SFPF XDP upload, all others are CLAS includes. */
+export function sapWriteIncludeError(type: string | undefined, action: string, include: string): string | undefined {
+  const fits = include === 'layout' ? type === 'SFPF' && action === 'update' : type === 'CLAS';
+  return fits
+    ? undefined
+    : 'SAPWrite include is only supported for type="CLAS", or include="layout" with type="SFPF" and action="update".';
+}
 
 /** Get a CLAS include URL (definitions/implementations/macros/testclasses) */
 export function classIncludeUrl(name: string, include: ClassWriteInclude): string {
