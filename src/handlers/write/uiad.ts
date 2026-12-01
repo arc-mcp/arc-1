@@ -104,7 +104,7 @@ export async function writeUiad(
         package: pkg,
         description: String(args.description ?? name),
         transport,
-        uiadLanguageVersion: parsed?.languageVersion,
+        languageVersion: parsed?.languageVersion,
       });
       manifest.metadata = 'created';
     }

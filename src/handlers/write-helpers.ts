@@ -42,6 +42,7 @@ import { checkAgainstObjectSchema, getObjectSchema } from '../adt/object-schema.
 import { formatRapPreflightFindings, validateRapSource } from '../adt/rap-preflight.js';
 import { checkPackage, hasPackageRestriction } from '../adt/safety.js';
 import {
+  affHeaderLanguageVersion,
   createServerDrivenObject,
   deleteServerDrivenObject,
   ensureServerDrivenSupport,
@@ -1096,6 +1097,8 @@ export async function handleServerDrivenObjectWrite(
         transport,
         metadataContentType,
         creationProperties,
+        // Only SFPF uses it among the generic types; SAP ignores the AFF header for the version.
+        languageVersion: type === 'SFPF' ? affHeaderLanguageVersion(parsed?.json) : undefined,
       });
       try {
         if (hasSourceArg) {

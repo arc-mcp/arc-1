@@ -635,12 +635,29 @@ export async function getServerDrivenObject(
  */
 export type UiadLanguageVersion = 'standard' | 'keyUser' | 'cloudDevelopment';
 
+/**
+ * Types whose create body carries `adtcore:abapLanguageVersion`. SFPF: SAP takes the version only from
+ * the create body (the AFF header is not applied), and the released form reader CL_FP_FORM_READER
+ * refuses forms that are not ABAP for Cloud Development (live 816).
+ */
+const CREATE_LANGUAGE_VERSION_TYPES = new Set(['UIAD', 'SFPF']);
+const LANGUAGE_VERSIONS: readonly string[] = ['standard', 'keyUser', 'cloudDevelopment'];
+
+/** `header.abapLanguageVersion` of an AFF JSON source when it is a known value; otherwise undefined. */
+export function affHeaderLanguageVersion(json: unknown): UiadLanguageVersion | undefined {
+  const header = (json as { header?: { abapLanguageVersion?: unknown } } | null | undefined)?.header;
+  const version = header?.abapLanguageVersion;
+  return typeof version === 'string' && LANGUAGE_VERSIONS.includes(version)
+    ? (version as UiadLanguageVersion)
+    : undefined;
+}
+
 export function buildServerDrivenMetadataXml(
   code: string,
   name: string,
   pkg: string,
   description: string,
-  uiadLanguageVersion?: UiadLanguageVersion,
+  languageVersion?: UiadLanguageVersion,
   creationProperties?: Record<string, string>,
 ): string {
   const entry = sdoEntry(code);
@@ -650,7 +667,7 @@ export function buildServerDrivenMetadataXml(
       ? `  <adtcore:containerRef adtcore:name="${escapeXmlAttr(parseTableIndexName(name).table)}" adtcore:type="TABL/DT" adtcore:uri="${escapeXmlAttr(tableIndexParentUrl(name))}"/>\n`
       : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
-<${entry.metadataRootQName} xmlns:${prefix}="${entry.metadataNamespace}" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:type="${escapeXmlAttr(entry.createType)}" adtcore:name="${escapeXmlAttr(name)}" adtcore:description="${escapeXmlAttr(description)}"${code === 'UIAD' && uiadLanguageVersion ? ` adtcore:abapLanguageVersion="${escapeXmlAttr(uiadLanguageVersion)}"` : ''}>
+<${entry.metadataRootQName} xmlns:${prefix}="${entry.metadataNamespace}" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:type="${escapeXmlAttr(entry.createType)}" adtcore:name="${escapeXmlAttr(name)}" adtcore:description="${escapeXmlAttr(description)}"${CREATE_LANGUAGE_VERSION_TYPES.has(code) && languageVersion ? ` adtcore:abapLanguageVersion="${escapeXmlAttr(languageVersion)}"` : ''}>
   <adtcore:packageRef adtcore:name="${escapeXmlAttr(pkg)}"/>
 ${container}${creationProperties ? `  <blue:additionalCreationProperties><adtcore:content adtcore:type="application/vnd.sap.adt.objecttype.new.content.additional.v1+json">${escapeXmlAttr(JSON.stringify(creationProperties))}</adtcore:content></blue:additionalCreationProperties>\n` : ''}</${entry.metadataRootQName}>`;
 }
@@ -677,7 +694,7 @@ export async function createServerDrivenObject(
     package: string;
     description: string;
     transport?: string;
-    uiadLanguageVersion?: UiadLanguageVersion;
+    languageVersion?: UiadLanguageVersion;
     creationProperties?: Record<string, string>;
     metadataContentType?: string;
   },
@@ -689,7 +706,7 @@ export async function createServerDrivenObject(
     name,
     opts.package,
     opts.description,
-    opts.uiadLanguageVersion,
+    opts.languageVersion,
     opts.creationProperties,
   );
   const url = opts.transport ? `${entry.href}?corrNr=${encodeURIComponent(opts.transport)}` : entry.href;
