@@ -327,6 +327,9 @@ function buildBaseErrorMessage(
     }
 
     if (err.isNotFound) {
+      if (tool === 'SAPRead' && argType === 'SRVC' && err.path === '/sap/bc/adt/discovery') {
+        return `${enriched}\n\nHint: The SRVC read stopped at ADT discovery. Check that the discovery endpoint is reachable on the configured SAP connection.`;
+      }
       if (err.creationOutcome === 'confirmed') return enriched;
       if (err.resourceExistenceAfterDelete === 'exists') {
         return (
