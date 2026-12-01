@@ -41,8 +41,29 @@ instead returns the `FUGR/F` container, so the server filter is not a reliable s
 ARC-1 therefore locally filters bounded candidates only for `INCL` and `FUGR/I` searches.
 The U01 hit retains SAP's function-module URI; this search fix does not change write routing.
 
-### 7.50 (NW 7.50)
-- Not verified live; endpoint stable since 7.0.
+### 2026-12-01 repository URI qualification
+
+Bounded, unfiltered ADT quick search over direct HTTPS Basic in client 001 returned these
+host-relative forms on SAP_BASIS 750 SP02, 758 SP02 and 816 SP01. Examples use SAP-delivered
+objects and abbreviated paths under `/sap/bc/adt/`.
+
+| Search name | Search type | URI below the ADT root |
+|---|---|---|
+| `LSPO1F01` | `FUGR/I` | `functions/groups/spo1/includes/lspo1f01` |
+| `LSPO1U01` | `FUGR/I` | `functions/groups/spo1/fmodules/popup_to_confirm_step` |
+| `POPUP_TO_CONFIRM` | `FUGR/FF` | `functions/groups/spo1/fmodules/popup_to_confirm` |
+| `MSSY2MON` | `PROG/I` | `programs/includes/mssy2mon` |
+
+The 750 run also found `/IWBEP/LEPM_RETAIL_SCENARIOTOP` with a structural URI. On 758 and 816
+that search returned no hit, while `/AIF/LADV_MSG_SUM_UITOP` returned a structural URI. In both
+forms SAP encoded the namespace slashes as `%2f` in the group and include path segments.
+
+The grouped include and function-module metadata named the group in `adtcore:containerRef`.
+Reading `programs/includes/lspo1u01` named the group's main source in `include:contextRef`.
+The installed Eclipse ADT bundles `com.sap.adt.functions` 3.60.3 and `com.sap.adt.programs`
+3.58.1 register `FUGR/I`, `FUGR/FF` and `PROG/I` against the three respective collections.
+ARC-1 uses the URI's collection to distinguish the resource, and include mutation owner lookup
+requires exact, unambiguous structural-include evidence when it resolves a group automatically.
 
 ## ARC-1 current surface
 | Location | Line(s) | Form used | Correct? |

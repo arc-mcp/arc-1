@@ -92,7 +92,6 @@ sequence.
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
 | [COMPAT-22](#compat-22) | Integration Suite remote MCP discovery and cross-user validation | P2 | M | Needs research | Compatibility |
-| [COMPAT-23](#compat-23) | Shared reader for function-group object URIs | P2 | M | Ready | Compatibility |
 | [COMPAT-24](#compat-24) | Uniform not-found for reads of deleted objects | P3 | S | Needs research | Compatibility |
 | [COMPAT-25](#compat-25) | Resolve the BTP package responsible from ADT system information | P2 | S | Ready | Compatibility |
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
@@ -698,34 +697,6 @@ a supported credential or the tenant's selector changes. Check roadmap delivery 
 against the runbook before testing new features. Do not silently substitute a shared credential
 for PP or present transport success as ADT permission. The gateway is optional for custom MCP.
 Registered agent identity remains [SEC-19](#sec-19).
-
-<a id="compat-23"></a>
-### COMPAT-23 — Shared reader for function-group object URIs
-
-- **Priority / effort / status:** P2 / M / Ready
-- **Category:** Compatibility
-
-**Idea.** One small, pure function that reads a repository search-hit URI and returns what the
-object is (function-group include, function module or standalone include), its function group and
-its name, so callers stop re-deriving this from URIs one by one.
-
-**Why it remains.** SAP's search does not treat function modules and function-group includes as
-ordinary typed objects: on 7.57 the `objectType` filter returns nothing for `INCL`/`FUGR/I`, and the
-`U01`-style includes are typed `FUGR/I` but carry a function-module URI. ARC-1 therefore reads the
-URI in several places, for example `client.resolveFunctionGroup` and `resolveIncludeGroup` in
-`src/handlers/include-group.ts` (shared by transport, writes and activation). The type-filter symptom is fixed in the include-search change
-(`src/adt/include-search.ts`); the duplicated URI reading is not. Live on 2026-11-29 (#1305), search
-missed the namespaced include `/IWBEP/LEPM_RETAIL_SCENARIOTOP` on 7.58 and 8.16 (7.50 found it) and
-returned `LSPO1U01` with its `/fmodules/` URI, while the include metadata (`include:contextRef`) named
-the owning group of both; the syntax check now reads it from there.
-
-**Resume with.** Add the reader under `src/adt/`. Move `resolveIncludeGroup` onto it first and keep
-its refusal to guess on ambiguous results, then `resolveFunctionGroup` (it accepts a trailing
-`/`, `?` or `#` that `resolveIncludeGroup` rejects). One caller per commit; leave the XML node-type
-handling in `xml-parser.ts` and the create-XML types alone. Open question: `resolveIncludeGroup`
-still refuses U01-style function-module routes. Live 7.58/8.16 search returns an `FUGR/I` hit with
-a `/fmodules/` URI; 7.50 returned no hit. Decide the intended function-module editing scope
-before broadening that resolver; the structural-include change does not require it.
 
 <a id="compat-24"></a>
 ### COMPAT-24 — Uniform not-found for reads of deleted objects
