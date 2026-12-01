@@ -2813,7 +2813,7 @@ Use `SAPDiagnose` with an explicit list of stored objects:
 - Each object is `passed`, `failed` or `not-checked`. The overall result is `incomplete` when
   reports are missing, ambiguous or unowned; inspect the per-object findings, including known failures.
 - One native check request (with `inactive`, plus one metadata read per program), sharing a 30-second
-  deadline and 512-KiB response-body limit. No automatic
+  deadline; the check and the metadata reads each have a 512-KiB response-body limit. No automatic
   single-object retries. Omit top-level `name`, `type`, `url` and `source` for batches.
 - This checks stored source at execution time. It does not prove a historical transport snapshot,
   activation success or a source hash. SAP may report warnings even when syntax passes.

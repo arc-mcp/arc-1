@@ -12,6 +12,7 @@ import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { logger } from '../server/logger.js';
 import { type AunitRunResult, parseAunitRunResult, withAunitCoverage } from './aunit.js';
+import { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError, AdtNetworkError, AdtResponseLimitError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
@@ -52,8 +53,10 @@ export async function storedCheckVersionAttr(
   if (version === 'inactive' && /^\/sap\/bc\/adt\/functions\/groups\/[^/]+$/.test(uri)) return '';
   if (version === 'inactive' && /^\/sap\/bc\/adt\/programs\/(programs|includes)\/[^/?]+/.test(uri)) {
     try {
-      const { body } = await http.get(`${uri.split('?')[0]}?version=inactive`, undefined, requestOptions);
-      const doc = parseXml(body);
+      const responseBudget = requestOptions?.responseBudget ?? new DataResponseBudget(512 * 1024, 'syntax-check', true);
+      const probe = `${uri.split('?')[0]}?version=inactive`;
+      const { body } = await http.get(probe, undefined, { ...requestOptions, responseBudget });
+      const doc = XMLValidator.validate(body) === true ? parseXml(body) : {};
       const root = (doc.abapProgram ?? doc.abapInclude) as Record<string, unknown> | undefined;
       if (root?.['@_version'] === 'active') version = 'active';
     } catch (err) {

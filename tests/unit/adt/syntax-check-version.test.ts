@@ -9,7 +9,13 @@ describe('storedCheckVersionAttr', () => {
   it.each([
     ['program without any draft', '/sap/bc/adt/programs/programs/ZP', meta('active'), ' chkrun:version="active"', 1],
     ['program with a draft', '/sap/bc/adt/programs/programs/ZP', meta('inactive'), ' chkrun:version="inactive"', 1],
-    ['include without any draft', '/sap/bc/adt/programs/includes/ZI', meta('active'), ' chkrun:version="active"', 1],
+    [
+      'include without any draft',
+      '/sap/bc/adt/programs/includes/ZI',
+      async () => ({ body: '<include:abapInclude adtcore:version="active"/>' }),
+      ' chkrun:version="active"',
+      1,
+    ],
     [
       'failed probe fails closed',
       '/sap/bc/adt/programs/programs/ZP',
@@ -32,7 +38,7 @@ describe('storedCheckVersionAttr', () => {
     const client = http(meta('active'));
     const uri = '/sap/bc/adt/programs/includes/ZI?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzp';
     expect(await storedCheckVersionAttr(client, uri, 'inactive')).toBe(' chkrun:version="active"');
-    expect(client.get).toHaveBeenCalledWith('/sap/bc/adt/programs/includes/ZI?version=inactive', undefined, undefined);
+    expect(vi.mocked(client.get).mock.calls[0]?.[0]).toBe('/sap/bc/adt/programs/includes/ZI?version=inactive');
   });
 
   it.each([
@@ -42,6 +48,7 @@ describe('storedCheckVersionAttr', () => {
       ' chkrun:version="inactive"',
     ],
     ['<feed adtcore:version="active"/>', ' chkrun:version="inactive"'],
+    ['<program:abapProgram adtcore:version="active">', ' chkrun:version="inactive"'],
   ])('reads only the root version attribute: %s', async (body, attr) => {
     expect(
       await storedCheckVersionAttr(
@@ -50,6 +57,12 @@ describe('storedCheckVersionAttr', () => {
         'inactive',
       ),
     ).toBe(attr);
+  });
+
+  it('bounds a single-object probe with its own response budget', async () => {
+    const client = http(meta('active'));
+    await storedCheckVersionAttr(client, '/sap/bc/adt/programs/programs/ZP', 'inactive');
+    expect(vi.mocked(client.get).mock.calls[0]?.[2]?.responseBudget?.limitBytes).toBe(512 * 1024);
   });
 
   it('never probes an active check', async () => {
