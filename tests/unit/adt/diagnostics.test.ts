@@ -1275,114 +1275,144 @@ describe('Runtime Diagnostics', () => {
       expect(parseTraceList(xml)).toEqual([]);
     });
 
-    it('parses trace entries with extended data', () => {
-      const xml = `<atom:feed xmlns:atom="http://www.w3.org/2005/Atom">
-        <atom:entry trc:state="completed" trc:objectName="ZTEST_PROG" trc:runtime="12345" xmlns:trc="http://www.sap.com/adt/runtime/traces/abaptraces">
-          <atom:title>Trace run</atom:title>
-          <atom:link href="/sap/bc/adt/runtime/traces/abaptraces/TR_001" rel="self"/>
-          <atom:updated>2026-04-01T12:00:00Z</atom:updated>
-        </atom:entry>
-      </atom:feed>`;
-      const result = parseTraceList(xml);
-      expect(result).toHaveLength(1);
-      expect(result[0]!.state).toBe('completed');
-      expect(result[0]!.objectName).toBe('ZTEST_PROG');
-      expect(result[0]!.runtime).toBe(12345);
+    it('reads state, runtime and aggregation from extendedData (real 7.58 feed)', () => {
+      const result = parseTraceList(readFileSync(join(FIXTURES_DIR, 'trace-list-758.xml'), 'utf-8'));
+      expect(result).toEqual([
+        {
+          id: 'TRACE_SIZE',
+          title: 'nonagg',
+          timestamp: '2026-11-29T07:59:15Z',
+          state: 'Size violation',
+          runtime: 528115,
+          isAggregated: false,
+        },
+        {
+          id: 'TRACE_NONAGG',
+          title: 'nonagg-full',
+          timestamp: '2026-11-29T08:00:23Z',
+          state: 'Finished',
+          runtime: 374359,
+          isAggregated: false,
+        },
+        {
+          id: 'TRACE_AGG',
+          title: 'agg-full',
+          timestamp: '2026-11-29T08:00:27Z',
+          state: 'Finished',
+          runtime: 404771,
+          isAggregated: true,
+        },
+      ]);
+    });
+
+    it('reads a populated objectName and leaves missing runtime and aggregation unknown', () => {
+      const xml = `<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"><atom:entry><atom:link href="/sap/bc/adt/runtime/traces/abaptraces/T1" rel="self"/>
+        <atom:title>t</atom:title><trc:extendedData xmlns:trc="http://www.sap.com/adt/runtime/traces/abaptraces"><trc:runtime/>
+        <trc:objectName>/NS/REPORT</trc:objectName></trc:extendedData></atom:entry></atom:feed>`;
+      const [entry] = parseTraceList(xml);
+      expect(entry).toMatchObject({ id: 'T1', objectName: '/NS/REPORT' });
+      expect(entry!.runtime).toBeUndefined();
+      expect(entry!.isAggregated).toBeUndefined();
     });
   });
 
-  // ─── Trace analysis parsers ─────────────────────────────────────────
+  // ─── Trace analysis parsers (real XML captured from 7.50 and 7.58, #1299) ──
 
   describe('parseTraceHitlist', () => {
-    it('parses hitlist entries', () => {
-      const xml = `<hitList>
-        <hitListEntry callingProgram="CL_TEST=>METHOD1" calledProgram="CL_HELPER=>DO_WORK" hitCount="42" grossTime="5000" traceEventNetTime="3000"/>
-        <hitListEntry callingProgram="CL_HELPER=>DO_WORK" calledProgram="CL_DB=>SELECT" hitCount="10" grossTime="2000" traceEventNetTime="1500"/>
-      </hitList>`;
-      const result = parseTraceHitlist(xml);
-      expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({
-        callingProgram: 'CL_TEST=>METHOD1',
-        calledProgram: 'CL_HELPER=>DO_WORK',
-        hitCount: 42,
-        grossTime: 5000,
-        netTime: 3000,
+    const xml = readFileSync(join(FIXTURES_DIR, 'trace-hitlist-758.xml'), 'utf-8');
+
+    it('reads entry attributes plus child time and program elements', () => {
+      const entries = parseTraceHitlist(xml);
+      expect(entries[0]).toEqual({
+        description: 'Call M.  ZCL_ARC1_TRC_DEMO->SLOW_COMPARE',
+        callingProgram: 'ZCL_ARC1_TRC_DEMO=============CP',
+        calledProgram: 'ZCL_ARC1_TRC_DEMO=============CP',
+        hitCount: 1,
+        grossTime: 336903,
+        netTime: 336903,
       });
+      expect(entries.map((e) => [e.description, e.hitCount])).toEqual([
+        ['Call M.  ZCL_ARC1_TRC_DEMO->SLOW_COMPARE', 1],
+        ['DB: Open  SEOMETAREL', 1],
+        ['Call M.  ZCL_ARC1_TRC_DEMO->SMALL_STEP', 2000],
+        ['Call Function  CONVERSION_EXIT_ALPHA_INPUT', 50],
+        ['Runtime analysis', 1],
+      ]);
     });
 
-    it('returns empty for no entries', () => {
-      expect(parseTraceHitlist('<hitList/>')).toEqual([]);
+    it('keeps DB events without a callee and root entries without a caller', () => {
+      const entries = parseTraceHitlist(xml);
+      expect(entries[1]).toMatchObject({ calledProgram: '', callingProgram: 'SAPLSEOR', netTime: 31457 });
+      expect(entries[4]).toMatchObject({ callingProgram: '', grossTime: 404935, netTime: 0 });
     });
 
-    it('parses attributes in non-standard order', () => {
-      const xml = `<hitList>
-        <hitListEntry hitCount="7" calledProgram="CL_B=>RUN" grossTime="900" callingProgram="CL_A=>EXEC" traceEventNetTime="400"/>
-      </hitList>`;
-      const result = parseTraceHitlist(xml);
-      expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({
-        callingProgram: 'CL_A=>EXEC',
-        calledProgram: 'CL_B=>RUN',
-        hitCount: 7,
-        grossTime: 900,
-        netTime: 400,
-      });
+    it('reads entries only from a hitlist root', () => {
+      expect(parseTraceHitlist(readFileSync(join(FIXTURES_DIR, 'trace-list-758.xml'), 'utf-8'))).toEqual([]);
+    });
+
+    it('falls back to the callee name when SAP sends no context (SAT program entry, #1299)', () => {
+      const sat = `<trc:hitlist xmlns:trc="http://www.sap.com/adt/runtime/traces/abaptraces" xmlns:adtcore="http://www.sap.com/adt/core">
+        <trc:entry hitCount="1" description="Program Z_TESTING2"><trc:calledProgram adtcore:uri="/sap/bc/adt/programs/programs/z_testing2/source/main" adtcore:type="PROG/P" adtcore:name="Z_TESTING2"/>
+        <trc:grossTime time="1647" percentage="81.173"/><trc:traceEventNetTime time="1639" percentage="80.7787"/></trc:entry></trc:hitlist>`;
+      expect(parseTraceHitlist(sat)).toEqual([
+        {
+          description: 'Program Z_TESTING2',
+          callingProgram: '',
+          calledProgram: 'Z_TESTING2',
+          hitCount: 1,
+          grossTime: 1647,
+          netTime: 1639,
+        },
+      ]);
     });
   });
 
   describe('parseTraceStatements', () => {
-    it('parses statement entries', () => {
-      const xml = `<statements>
-        <traceStatement callLevel="0" hitCount="1" isProceduralUnit="true" grossTime="10000" description="CL_TEST=>MAIN"/>
-        <traceStatement callLevel="1" hitCount="5" isProceduralUnit="false" grossTime="500" description="SELECT"/>
-      </statements>`;
-      const result = parseTraceStatements(xml);
-      expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({
+    it('joins text and variable and reads the child gross time', () => {
+      const rows = parseTraceStatements(readFileSync(join(FIXTURES_DIR, 'trace-statements-758.xml'), 'utf-8'));
+      expect(rows).toHaveLength(7);
+      expect(rows[0]).toEqual({
         callLevel: 0,
-        hitCount: 1,
         isProceduralUnit: true,
-        grossTime: 10000,
-        description: 'CL_TEST=>MAIN',
+        grossTime: 374359,
+        description: 'Runtime analysis',
       });
-      expect(result[1]!.isProceduralUnit).toBe(false);
-    });
-
-    it('returns empty for no entries', () => {
-      expect(parseTraceStatements('<statements/>')).toEqual([]);
+      expect(rows[2]).toEqual({
+        callLevel: 10,
+        isProceduralUnit: false,
+        grossTime: 3,
+        description: 'Create ABAP Object ZCL_ARC1_TRC_DEMO',
+      });
+      expect(rows[4]).toEqual({
+        callLevel: 11,
+        isProceduralUnit: true,
+        grossTime: 292953,
+        description: 'Call M. ZCL_ARC1_TRC_DEMO->SLOW_COMPARE',
+      });
     });
   });
 
   describe('parseTraceDbAccesses', () => {
-    it('parses DB access entries', () => {
-      const xml = `<dbAccesses>
-        <dbAccess tableName="MARA" statement="SELECT" type="OpenSQL" totalCount="100" bufferedCount="95" accessTime="2500"/>
-        <dbAccess tableName="VBAK" statement="SELECT" type="OpenSQL" totalCount="50" bufferedCount="0" accessTime="8000"/>
-      </dbAccesses>`;
-      const result = parseTraceDbAccesses(xml);
-      expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({
-        tableName: 'MARA',
-        statement: 'SELECT',
+    it('reads accessTime total and the calling program', () => {
+      const rows = parseTraceDbAccesses(readFileSync(join(FIXTURES_DIR, 'trace-dbaccesses-750.xml'), 'utf-8'));
+      expect(rows.map((r) => r.tableName)).toEqual([
+        '<DB Access from Kernel>',
+        'SADT_BADI_ACCESS',
+        'T000',
+        'TADIR',
+        'SECURITY_CONTEXT',
+        '<DB Time of System Events>',
+      ]);
+      expect(rows[3]).toEqual({
+        tableName: 'TADIR',
+        statement: 'select',
         type: 'OpenSQL',
-        totalCount: 100,
-        bufferedCount: 95,
-        accessTime: 2500,
+        totalCount: 1,
+        bufferedCount: 0,
+        accessTime: 4668,
+        callingProgram: 'ZCL_ARC1_TRC_DEMO=============CP',
       });
-    });
-
-    it('returns empty for no entries', () => {
-      expect(parseTraceDbAccesses('<dbAccesses/>')).toEqual([]);
-    });
-
-    it('handles > inside attribute values (ABAP method names)', () => {
-      const xml = `<dbAccesses>
-        <dbAccess tableName="MARA" statement="SELECT" type="OpenSQL" description="CL_TEST=>MAIN" totalCount="10" bufferedCount="5" accessTime="100"/>
-      </dbAccesses>`;
-      const result = parseTraceDbAccesses(xml);
-      expect(result).toHaveLength(1);
-      expect(result[0]!.tableName).toBe('MARA');
-      expect(result[0]!.totalCount).toBe(10);
+      expect(rows[0]).toMatchObject({ totalCount: 11, accessTime: 3719, callingProgram: '' });
     });
   });
 
@@ -1801,9 +1831,10 @@ describe('verdictFromStatistics', () => {
     // live GWSAMPLE_BASIC ?$expand: gwapp 439 of gwtotal 609, gwappdb absent → app-bound
     const v = verdictFromStatistics({ gwtotal: 609, gwapp: 439, gwfw: 167 });
     expect(v.bound).toBe('app');
-    // regression: the note used to say arm via action="traces" (wrong) + "read its hitlist" (empty for HTTP)
+    // regression: the note used to say arm via action="traces" (wrong)
     expect(v.note).toContain('trace_start');
-    expect(v.note).toMatch(/dbAccesses|ST12|SAT/);
+    expect(v.note).toContain('analysis="hitlist"');
+    expect(v.note).not.toMatch(/usually empty/);
   });
 
   it('does not let an inconsistent gwapp/gwappdb split produce negative app time', () => {

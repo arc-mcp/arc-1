@@ -9,7 +9,6 @@ import { extensionReadFields, validateExtensionReadInput } from './extension-inp
  * see docs/research/2026-06-12-zod-to-jsonschema-spike.md. The two are kept in sync by schema-key-sync,
  * registry-sync, zod-jsonschema-parity, and tool-definitions-snapshot tests, not by generation.
  *
- * BTP variants exclude types not available on BTP ABAP Environment.
  * Numeric fields use z.coerce.number() for MCP client compatibility
  * (clients may send "100" as a string).
  */
@@ -40,6 +39,7 @@ import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
 import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
+import { readObjectNameIssue, SAPREAD_INPUT_CHECKS } from './read-object-input.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
 import { searchHelpInputIssue } from './search-help-input.js';
 import {
@@ -132,11 +132,14 @@ function validateSapReadInput(
   }
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  if (input.type === 'SHLP') {
-    const issue = searchHelpInputIssue(input);
+  const validateType = SAPREAD_INPUT_CHECKS.get(input.type ?? '');
+  if (validateType) {
+    const issue = validateType(input);
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
   }
+  const nameIssue = readObjectNameIssue(input.type, input.name);
+  if (nameIssue) ctx.addIssue({ code: 'custom', path: [nameIssue.key], message: nameIssue.message });
   validateExtensionReadInput(input as Record<string, unknown>, ctx);
   if (input.packageScope !== undefined) {
     const allowed = new Set(['type', 'name', 'packageScope', 'objectType', 'maxResults', 'format']);

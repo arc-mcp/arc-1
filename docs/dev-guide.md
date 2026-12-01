@@ -530,6 +530,17 @@ an explicitly empty array is also refused on update. Supplied table/parameter en
 Definition lock modes are E/S/X or empty, not runtime mode O.
 Evidence: `docs/research/2026-09-28-enqu-lock-object-adt-contract.md`, fixture `tests/fixtures/xml/lockobject-emekkoe.xml`.
 
+### ENHS/XSB (BAdI enhancement spot) read
+
+`src/adt/enhancement-spot.ts`, `src/handlers/enhancement-spot-input.ts`, `src/handlers/read.ts`.
+`SAPRead(type="ENHS")` uses `GET /sap/bc/adt/enhancements/enhsxsb/{spot}?version=active` and
+requires native ENHS v2 XML with the requested active identity. The public parser follows the
+spot's definition hierarchy. The shared unversioned GET used by `getEnhancementSpotBadis` keeps
+SAP's raw filter checks for ENHO. Keep ENHS registration read-only and leave `objectBasePath`
+and the separate relation root unchanged. The two-sibling fixture reuses a filter name with
+different checks so a flattened result cannot pass. Live 758 SP02, 816 SP01 and BTP 921 SP03
+advertised the collection. Legacy 750 SP02 discovery for the tested identity lacked it.
+
 ### ENHO/XHB (BAdI implementation) write
 
 `src/adt/enhancement-impl.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`, `src/handlers/object-types.ts`
@@ -807,6 +818,12 @@ consumed by both schemas.ts + tools.ts). **Gate is per-type/release-adaptive** (
 DESD/DTSC/CSNM/COTA/EVTO need 8.16+. NO probe-catalog entry (816-only types break the recorded-fixture "zero unavailable/ambiguous" replay).
 Fixtures `tests/fixtures/sdo/`. Live-verified: a4h-2025 (816) reads DESD+EVTB;
 a4h (758) reads EVTB, skips DESD.
+
+Read-only server-driven types use a read-table row and read entry. PCFN uses the same discovery and
+version checks with a separate metadata entry and stays outside `SDO_TYPES` and `SDO_REGISTRY`.
+Its metadata and source share a decoded response budget. The reader verifies identity, package,
+version, source media type and required AFF structure before returning the complete source.
+Keep direct and batch writes and activation refusals covered by public dispatch tests.
 
 ### Add server-driven object (SDO) write via SAPWrite/SAPActivate (create/update/delete + activate for DESD/EVTB/DTSC/CSNM/EVTO/COTA/DSFD/DTDC/UIAD/DRTY/APLO/SAJC/SAJT/RONT/NONT — UIAD uses a dedicated candidate-validation path)
 
