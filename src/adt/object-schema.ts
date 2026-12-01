@@ -1,6 +1,7 @@
-/** Interpret the backend schema before SAP can silently discard SMBC settings. Only check
+/** Interpret the backend schema before SAP can silently discard source fields. Only check
  * the keywords below. Never compile a target's schema or execute its patterns. */
-import { AdtApiError, AdtError } from './errors.js';
+import type { DataResponseBudget } from './data-result-context.js';
+import { AdtApiError, AdtError, AdtResponseLimitError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 
@@ -32,7 +33,7 @@ function typeMatches(type: unknown, value: unknown): boolean {
 }
 
 /** Returns one message per violation (at most 20), each naming the JSON path. */
-export function checkAgainstObjectSchema(schema: unknown, value: unknown): string[] {
+export function checkAgainstObjectSchema(schema: unknown, value: unknown, requireFields = false): string[] {
   const errors: string[] = [];
   const walk = (node: unknown, data: unknown, path: string): void => {
     if (errors.length >= MAX_ERRORS || !isPlainObject(node)) return;
@@ -54,6 +55,12 @@ export function checkAgainstObjectSchema(schema: unknown, value: unknown): strin
       errors.push(`${at}: longer than ${node.maxLength} UTF-16 code units`);
     }
     if (isPlainObject(data)) {
+      if (requireFields && Array.isArray(node.required)) {
+        for (const key of node.required) {
+          if (errors.length >= MAX_ERRORS) break;
+          if (typeof key === 'string' && !Object.hasOwn(data, key)) errors.push(`${path}/${key}: required property`);
+        }
+      }
       const properties = isPlainObject(node.properties) ? node.properties : {};
       for (const [key, child] of Object.entries(data)) {
         if (errors.length >= MAX_ERRORS) break;
@@ -76,17 +83,18 @@ export function checkAgainstObjectSchema(schema: unknown, value: unknown): strin
 export async function getObjectSchema(
   http: AdtHttpClient,
   safety: SafetyConfig,
-  objectUrl: string,
+  path: string,
+  responseBudget?: DataResponseBudget,
 ): Promise<unknown | undefined> {
   checkOperation(safety, OperationType.Read, 'GetObjectSchema');
-  const path = `${objectUrl}/schema`;
   const hint = `Nothing was written. Check GET ${path} in SAP ADT before retrying the write.`;
   let body: string;
   try {
-    const response = await http.get(path, { Accept: SCHEMA_ACCEPT }, { suppressNotFoundLog: true });
+    const response = await http.get(path, { Accept: SCHEMA_ACCEPT }, { suppressNotFoundLog: true, responseBudget });
     body = response.body;
   } catch (error) {
     if (error instanceof AdtApiError && (error.isNotFound || error.statusCode === 406)) return undefined;
+    if (error instanceof AdtResponseLimitError) throw error;
     if (error instanceof AdtError) error.extraHint = [error.extraHint, hint].filter(Boolean).join('\n');
     throw error;
   }

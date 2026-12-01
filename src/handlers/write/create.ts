@@ -39,6 +39,7 @@ import {
 } from '../feature-cache.js';
 import { resolveFmDescriptionLanguage } from '../function-parameter-language.js';
 import type { FunctionProcessingType, FunctionUpdateTaskKind } from '../function-processing.js';
+import { includeActivationUrl } from '../include-group.js';
 import {
   canonicalTablType,
   functionGroupObjectUrl,
@@ -780,8 +781,8 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
     throw createErr;
   }
 
-  // Cache the session's internal ABAP user (createdBy of this cloud create) for BTP package create —
-  // no whoami endpoint exists. Best-effort, once per session: try the 201 body, then one GET.
+  // Keep createdBy as a fallback for BTP package create if ADT system information is unavailable.
+  // Try the 201 body first, then one GET.
   if (cloud && !client.getInternalUser()) {
     try {
       const createdBy =
@@ -789,7 +790,7 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
         (await client.http.get(objectUrl)).body.match(/adtcore:createdBy="([^"]*)"/)?.[1];
       client.noteInternalUser(createdBy);
     } catch {
-      // opportunistic only — package create falls back to an explicit `responsible`
+      // Best effort: package create can still use ADT system information or an explicit responsible.
     }
   }
 
@@ -1241,7 +1242,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
         entry.activation = 'unknown';
         // Send the name like SAPActivate does: ENHO activation fails with 403 "Resource   could not be
         // locked" when the reference carries only the URI (live 816, 2026-10-07).
-        const outcome = await activate(client.http, client.safety, plan.objectUrl, { name: plan.name });
+        const outcome = await activate(client.http, client.safety, await activationUrl(plan), { name: plan.name });
         if (!outcome.success) {
           entry.activation = 'failed';
           // Preaudit can add other objects: only this entry's details, among the messages shown, de-duplicate.
@@ -1275,6 +1276,11 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
 
   // A failed TABL activation names no field or line; SAP's check of the inactive draft does.
   // Skipped under minimal errors, where batchFailureMessage hides SAP diagnostics anyway.
+  // On 7.50 a program include activates only in its main program.
+  async function activationUrl(plan: { type: string; name: string; objectUrl: string }): Promise<string> {
+    return plan.type === 'INCL' ? includeActivationUrl(client, plan.objectUrl) : plan.objectUrl;
+  }
+
   async function tablDiagnostic(type: string, objectUrl: string, activationTexts: string[]): Promise<string> {
     if (config.minimalErrors || canonicalTablType(type) !== 'TABL') return '';
     return tablActivationDiagnostic(client, objectUrl, activationTexts, 'inline');
@@ -1286,7 +1292,9 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       const outcome = await activateBatch(
         client.http,
         client.safety,
-        writtenPlans.map((plan) => ({ type: plan.type, name: plan.name, url: plan.objectUrl })),
+        await Promise.all(
+          writtenPlans.map(async (plan) => ({ type: plan.type, name: plan.name, url: await activationUrl(plan) })),
+        ),
       );
       if (!outcome.success) {
         activationMessages.push(`${writtenPlans.length}/${writtenPlans.length} written, batch activation failed.`);

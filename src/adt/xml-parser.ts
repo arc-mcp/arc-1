@@ -87,12 +87,9 @@ const ARRAY_TAGS = new Set([
   'finding',
   'msg',
   'request',
-  'hitListEntry',
   'chapter',
-  'traceStatement',
   'statement',
   'dbAccess',
-  'access',
   'successor',
   'messages',
   'workspace',
@@ -608,7 +605,7 @@ export function parseDiscoveryObject(parsed: Record<string, unknown>): Map<strin
   }
 }
 
-function normalizeDiscoveryPath(href: string): string | undefined {
+export function normalizeDiscoveryPath(href: string): string | undefined {
   if (!href) return undefined;
 
   let path = href.trim();

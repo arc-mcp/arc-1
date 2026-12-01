@@ -71,19 +71,24 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'BDEF', btp: true },
   { type: 'SRVD', btp: true },
   { type: 'SRVB', btp: true },
+  { type: 'SRVC', btp: true },
+  { type: 'XSLT', btp: true },
   // API package (SOD1) and API package assignment (SOD2, with ORD document and resource definitions). Discovery-gated.
-  { type: 'SOD1', btp: false },
-  { type: 'SOD2', btp: false },
+  { type: 'SOD1', btp: true },
+  { type: 'SOD2', btp: true },
   { type: 'SKTD', btp: true },
   // Friendly alias for Knowledge Transfer Documents; normalized to canonical SKTD at dispatch.
   { type: 'KTD', btp: true },
   { type: 'TABL', btp: true },
   { type: 'TABL/DTT', btp: true },
+  { type: 'DTIX/DF', btp: true },
   { type: 'VIEW', btp: false },
   { type: 'DOMA', btp: true },
   { type: 'DTEL', btp: true },
   { type: 'SHLP', btp: false },
-  { type: 'TRAN', btp: false },
+  { type: 'SIA6', btp: true },
+  { type: 'ENHS', btp: true },
+  { type: 'TRAN', btp: true }, // BTP admits only the explicit native definition selector.
   { type: 'TTYP', btp: true },
   // DDIC lock objects: one XML metadata document, returned as JSON. Live-verified on-prem 8.16 + BTP trial.
   { type: 'ENQU', btp: true },
@@ -113,6 +118,7 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'ENHO', btp: true },
   { type: 'VERSIONS', btp: false },
   { type: 'VERSION_SOURCE', btp: false },
+  { type: 'PCFN', btp: true }, // Read-only, with capability checked by ADT discovery.
   // Server-driven objects (ABAP Platform 2025 / SAP_BASIS 8.16+) — generic AFF read path,
   // discovery-gated (src/adt/server-driven.ts). Rows DERIVE from SDO_TYPES, so registering a type
   // there is the only step: btp is true by construction (SDO types are 8.16+; runtime availability

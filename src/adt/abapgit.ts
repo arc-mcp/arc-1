@@ -150,34 +150,108 @@ function redactGitText(value: string): string {
 }
 
 const OMITTED_GIT_DIAGNOSTICS = 'abapGit error details omitted because they may contain credentials.';
-const MAX_GIT_ERROR_BODY = 65_536;
+const MAX_GIT_DIAGNOSTIC_BYTES = 65_536;
+const MIN_GIT_CREDENTIAL_SUBSTRING_LENGTH = 8;
+const GIT_CREDENTIAL_WORD_CHAR = /[\p{L}\p{M}\p{N}_-]/u;
+
+/** An empty list means the request sent credentials, but none fit the search limit. */
+function gitDiagnosticCredentials(
+  user?: string,
+  password?: string,
+  sendsXmlCredentials = false,
+): readonly string[] | undefined {
+  if (!(sendsXmlCredentials ? user || password : user && password)) return undefined;
+  const values = [user, password].filter(
+    (value): value is string => !!value && value.length <= MAX_GIT_DIAGNOSTIC_BYTES,
+  );
+  if (user && password && password.length <= MAX_GIT_DIAGNOSTIC_BYTES) values.push(encodePassword(password));
+  return values;
+}
+
+function containsGitCredential(text: string, values: readonly string[]): boolean {
+  return values.some((value) => {
+    if (value.length >= MIN_GIT_CREDENTIAL_SUBSTRING_LENGTH) return text.includes(value);
+    // Short strings frequently occur inside unrelated words. Match only a delimited occurrence.
+    for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
+      const beforePair = text.codePointAt(at - 2) ?? 0;
+      const before = beforePair > 0xffff ? beforePair : (text.codePointAt(at - 1) ?? 0);
+      const after = text.codePointAt(at + value.length) ?? 0;
+      if (
+        !GIT_CREDENTIAL_WORD_CHAR.test(String.fromCodePoint(before)) &&
+        !GIT_CREDENTIAL_WORD_CHAR.test(String.fromCodePoint(after))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
+function exceedsGitDiagnosticLimit(text: string): boolean {
+  return text.length > MAX_GIT_DIAGNOSTIC_BYTES || Buffer.byteLength(text, 'utf8') > MAX_GIT_DIAGNOSTIC_BYTES;
+}
+
+function decodeGitPercentEscapes(text: string): string {
+  return text.replace(/(?:%[\da-f]{2})+/gi, (escaped) => {
+    try {
+      return decodeURIComponent(escaped);
+    } catch {
+      // Keep inspecting SAP text that contains percent-encoded bytes outside UTF-8.
+      return escaped.replace(/%([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+    }
+  });
+}
+
+const GIT_DIAGNOSTIC_DECODERS = [decodeXmlEntities, normalizeEscapedUrlSlashes, decodeGitPercentEscapes];
+
+/** Compare intermediate text in case the next decoder would alter a literal credential value. */
+function* gitDiagnosticLayers(text: string): Generator<string> {
+  yield text;
+  for (let layer = 0; layer < 3; layer++) {
+    const before = text;
+    for (const decode of GIT_DIAGNOSTIC_DECODERS) {
+      const decoded = decode(text);
+      if (decoded === text) continue;
+      text = decoded;
+      yield text;
+    }
+    if (text === before) break;
+  }
+}
+
+function gitMessageContainsCredential(text: string, credentials: readonly string[] | undefined): boolean {
+  if (!credentials?.length) return false;
+  for (const layer of gitDiagnosticLayers(text)) {
+    if (containsGitCredential(layer, credentials)) return true;
+  }
+  return false;
+}
 
 /** Inspect the whole diagnostic before extraction/truncation can separate a secret from its label.
  * Omit credential-bearing responses together: SAP repeats and splits credentials across fields.
  * Credential-related words (even object names) trigger omission. This is deliberately conservative.
  */
-function safeGitErrorBody(body: string): string {
+function safeGitErrorBody(body: string, credentials: readonly string[] | undefined): string {
   // Keep the known bridge namespace so checkRepo still returns {ok:false}; never echo arbitrary IDs.
-  const prefix = body.slice(0, MAX_GIT_ERROR_BODY);
+  const prefix = body.slice(0, MAX_GIT_DIAGNOSTIC_BYTES);
   const knownNamespace = /<(?:\w+:)?namespace\b[^>]*(?:\bid=["']org\.abapgit\.adt["']|>org\.abapgit\.adt<)/i.test(
     prefix,
   );
   const omitted = knownNamespace
     ? `<exception><namespace id="org.abapgit.adt"/><message>${OMITTED_GIT_DIAGNOSTICS}</message></exception>`
     : OMITTED_GIT_DIAGNOSTICS;
-  if (body.length > MAX_GIT_ERROR_BODY || Buffer.byteLength(body, 'utf8') > MAX_GIT_ERROR_BODY) return omitted;
+  if (exceedsGitDiagnosticLimit(body)) return omitted;
   const entries = AdtApiError.extractPropertyEntries(body);
   const properties = Object.fromEntries(entries);
   // Ambiguous duplicates must not hide earlier T100 fragments from inspection.
   if (entries.length !== Object.keys(properties).length) return omitted;
   // SAP can cut the credential label itself across T100 variables, not just its value.
   const variables = [1, 2, 3, 4].map((n) => properties[`T100KEY-V${n}`] ?? '').join('');
-  let decoded = `${body}\n${variables}`;
-  // Detection only: inspect mixed XML, JSON and URL encodings without changing returned text.
-  for (let layer = 0; layer < 3; layer++) {
-    decoded = normalizeEscapedUrlSlashes(decodeXmlEntities(decoded)).replace(/%([\da-f]{2})/gi, (_, hex: string) =>
-      String.fromCharCode(Number.parseInt(hex, 16)),
-    );
+  const diagnostic = `${body}\n${variables}`;
+  let decoded = diagnostic;
+  for (const layer of gitDiagnosticLayers(diagnostic)) {
+    if (credentials && containsGitCredential(layer, credentials)) return omitted;
+    decoded = layer;
   }
   const sensitive =
     /password|passwd|passphrase|\bpwd\b|token|secret|api[_-]?key|authorization|credential|access[_-]?key|private[_-]?key|ssh[_-]?key|signature|cookie|session|auth[_-]?(?:pwd|user)|remote[_-]?user|\b(?:bearer|basic)\s/i.test(
@@ -199,9 +273,13 @@ function urlCarriesCredentials(url: string): boolean {
   }
 }
 
-function sanitizedAbapGitApiError(err: AdtApiError, path: string): AdtApiError {
+function sanitizedAbapGitApiError(
+  err: AdtApiError,
+  path: string,
+  credentials: readonly string[] | undefined,
+): AdtApiError {
   const rawBody = err.responseBody || err.message;
-  const body = safeGitErrorBody(rawBody);
+  const body = safeGitErrorBody(rawBody, credentials);
   const parsed = classifyAbapgitError(body);
   const detail = [parsed.namespace ? `[${parsed.namespace}]` : undefined, parsed.message].filter(Boolean).join(' ');
   const sanitized = new AdtApiError(
@@ -414,7 +492,9 @@ export function parseAbapGitRepos(xml: string): AbapGitRepo[] {
   const parsed = parseAbapGitXml(xml, 'repository-list');
   const root = rootNode(parsed, 'repositories');
   if (!root) throw unexpectedShape('repository-list', 'repositories');
-  assertKnownChildren(root, 'repository-list', ['repository']);
+  // S/4HANA Cloud adds a root atom:link (folderlogic); allow it attribute-only so no text hides there.
+  assertKnownChildren(root, 'repository-list', ['repository', 'link']);
+  for (const link of childNodes(root, 'link')) assertKnownChildren(link, 'repository-list', []);
   const repositories = childNodes(root, 'repository');
 
   return repositories.map((repo) => {
@@ -543,22 +623,45 @@ export function parseAbapGitObjects(xml: string): AbapGitObject[] {
   });
 }
 
-function assertSuccessfulObjectMessages(objects: AbapGitObject[], path: string, responseBody: string): void {
-  const rejected = objects.filter((object) => /^[EAX]$/i.test(String(object.msgType ?? '').trim()));
-  if (rejected.length === 0) return;
+function inspectObjectMessages(
+  objects: AbapGitObject[],
+  path: string,
+  responseBody: string,
+  credentials: readonly string[] | undefined,
+): AbapGitObject[] {
+  const rejected = objects.filter((object) => /^[EAX]$/i.test(String(object.msgType ?? '').trim())).slice(0, 5);
+  if (rejected.length === 0) {
+    if (!credentials) return objects;
+    let remainingBytes = MAX_GIT_DIAGNOSTIC_BYTES;
+    return objects.map((object) => {
+      const message = object.msgText;
+      if (!message) return object;
+      // A UTF-8 string needs at least one byte per code unit. Skip counting text that cannot fit.
+      const bytes = message.length <= remainingBytes ? Buffer.byteLength(message, 'utf8') : remainingBytes + 1;
+      if (bytes > remainingBytes) {
+        remainingBytes = 0;
+        return { ...object, msgText: OMITTED_GIT_DIAGNOSTICS };
+      }
+      remainingBytes -= bytes;
+      return gitMessageContainsCredential(message, credentials)
+        ? { ...object, msgText: OMITTED_GIT_DIAGNOSTICS }
+        : object;
+    });
+  }
+  if (
+    safeGitErrorBody(responseBody, credentials) !== responseBody ||
+    rejected.some(({ msgText }) => msgText && gitMessageContainsCredential(msgText, credentials))
+  ) {
+    const error = new AdtApiError(OMITTED_GIT_DIAGNOSTICS, 500, path, undefined, { plainText: true });
+    error.diagnosticsOmitted = true;
+    throw error;
+  }
   const details = rejected
-    .slice(0, 5)
     .map((object) => {
       const identity = [object.type, object.name].filter(Boolean).join(' ');
       return `${object.msgType}${identity ? ` ${identity}` : ''}${object.msgText ? `: ${object.msgText}` : ''}`;
     })
     .join('; ');
-  const safeBody = safeGitErrorBody(responseBody);
-  if (safeBody !== responseBody) {
-    const error = new AdtApiError(OMITTED_GIT_DIAGNOSTICS, 500, path, undefined, { plainText: true });
-    error.diagnosticsOmitted = true;
-    throw error;
-  }
   throw new AdtApiError(
     redactGitText(`abapGit reported rejecting object messages: ${details}`),
     500,
@@ -623,12 +726,13 @@ export function parseAbapGitStaging(xml: string): Pick<AbapGitStaging, 'objects'
 async function requestAbapGit(
   path: string,
   run: () => Promise<{ statusCode: number; headers: Record<string, string>; body: string }>,
+  credentials?: readonly string[],
 ): Promise<{ statusCode: number; headers: Record<string, string>; body: string }> {
   try {
     return await run();
   } catch (err) {
     if (err instanceof AdtApiError) {
-      throw sanitizedAbapGitApiError(err, path);
+      throw sanitizedAbapGitApiError(err, path, credentials);
     }
     throw err;
   }
@@ -724,11 +828,14 @@ export async function getExternalInfo(
 
   const path = `${ABAPGIT_BASE}/externalrepoinfo`;
   const body = buildExternalInfoRequestXml(url, user, password);
-  const resp = await requestAbapGit(path, () =>
-    http.post(path, body, EXTERNAL_INFO_REQUEST_V2, {
-      Accept: EXTERNAL_INFO_RESPONSE_V2,
-      ...authHeaders(user, password),
-    }),
+  const resp = await requestAbapGit(
+    path,
+    () =>
+      http.post(path, body, EXTERNAL_INFO_REQUEST_V2, {
+        Accept: EXTERNAL_INFO_RESPONSE_V2,
+        ...authHeaders(user, password),
+      }),
+    gitDiagnosticCredentials(user, password, true),
   );
 
   return parseAbapGitExternalInfo(resp.body);
@@ -754,16 +861,14 @@ export async function createRepo(
 
   const path = `${ABAPGIT_BASE}/repos`;
   const body = buildRepoPayloadXml(params);
-  const resp = await requestAbapGit(path, () =>
-    http.post(path, body, REPO_V3, {
-      Accept: REPO_OBJECT_ACCEPT,
-      ...authHeaders(params.user, params.password),
-    }),
+  const credentials = gitDiagnosticCredentials(params.user, params.password, true);
+  const resp = await requestAbapGit(
+    path,
+    () => http.post(path, body, REPO_V3, { Accept: REPO_OBJECT_ACCEPT, ...authHeaders(params.user, params.password) }),
+    credentials,
   );
 
-  const objects = parseAbapGitObjects(resp.body);
-  assertSuccessfulObjectMessages(objects, path, resp.body);
-  return objects;
+  return inspectObjectMessages(parseAbapGitObjects(resp.body), path, resp.body, credentials);
 }
 
 /**
@@ -834,16 +939,14 @@ export async function pullRepo(
     password: params.password,
   });
 
-  const resp = await requestAbapGit(path, () =>
-    http.post(path, body, REPO_V3, {
-      Accept: REPO_OBJECT_ACCEPT,
-      ...authHeaders(params.user, params.password),
-    }),
+  const credentials = gitDiagnosticCredentials(params.user, params.password, true);
+  const resp = await requestAbapGit(
+    path,
+    () => http.post(path, body, REPO_V3, { Accept: REPO_OBJECT_ACCEPT, ...authHeaders(params.user, params.password) }),
+    credentials,
   );
 
-  const objects = parseAbapGitObjects(resp.body);
-  assertSuccessfulObjectMessages(objects, path, resp.body);
-  return objects;
+  return inspectObjectMessages(parseAbapGitObjects(resp.body), path, resp.body, credentials);
 }
 
 export async function unlinkRepo(
@@ -877,12 +980,10 @@ export async function stageRepo(
   checkGit(safety, 'stage');
 
   const link = findRepoLink(repo, 'stage_link');
-  const resp = await requestAbapGit(link.href, () =>
-    http.get(link.href, {
-      Accept: REPO_STAGE_V1,
-      'Content-Type': REPO_STAGE_V1,
-      ...authHeaders(user, password),
-    }),
+  const resp = await requestAbapGit(
+    link.href,
+    () => http.get(link.href, { Accept: REPO_STAGE_V1, 'Content-Type': REPO_STAGE_V1, ...authHeaders(user, password) }),
+    gitDiagnosticCredentials(user, password),
   );
 
   return {
@@ -907,11 +1008,10 @@ export async function pushRepo(
 
   const link = findRepoLink(repo, 'push_link');
   const body = buildStagingPayloadXml(staging);
-  const response = await requestAbapGit(link.href, () =>
-    http.post(link.href, body, REPO_STAGE_V1, {
-      Accept: REPO_STAGE_V1,
-      ...authHeaders(user, password),
-    }),
+  const response = await requestAbapGit(
+    link.href,
+    () => http.post(link.href, body, REPO_STAGE_V1, { Accept: REPO_STAGE_V1, ...authHeaders(user, password) }),
+    gitDiagnosticCredentials(user, password),
   );
   if (response.body.trim() !== '') {
     throw new Error(
@@ -930,6 +1030,7 @@ export async function checkRepo(
   checkOperation(safety, OperationType.Read, 'AbapGitCheckRepo');
 
   const link = findRepoLink(repo, 'check_link');
+  const credentials = gitDiagnosticCredentials(user, password);
   // Live trial returns 5xx with `<namespace id="org.abapgit.adt"/>` + message like
   // "HTTP error 421" when the remote Git registry is unreachable. That's diagnostic
   // info the LLM should see — normalise to {ok:false,message} rather than throwing.
@@ -941,7 +1042,7 @@ export async function checkRepo(
     });
   } catch (err) {
     if (err instanceof AdtApiError) {
-      const safeBody = safeGitErrorBody(err.responseBody || err.message);
+      const safeBody = safeGitErrorBody(err.responseBody || err.message, credentials);
       const parsed = classifyAbapgitError(safeBody);
       if (parsed.namespace === 'org.abapgit.adt') {
         return {
@@ -949,7 +1050,7 @@ export async function checkRepo(
           message: redactGitText(parsed.message ?? AdtApiError.extractCleanMessage(safeBody)),
         };
       }
-      throw sanitizedAbapGitApiError(err, link.href);
+      throw sanitizedAbapGitApiError(err, link.href, credentials);
     }
     throw err;
   }
@@ -958,7 +1059,7 @@ export async function checkRepo(
     return { ok: true, message: null };
   }
 
-  const safeBody = safeGitErrorBody(resp.body);
+  const safeBody = safeGitErrorBody(resp.body, credentials);
   const parsed = classifyAbapgitError(safeBody);
   return {
     ok: false,
@@ -983,8 +1084,10 @@ export async function switchBranch(
 
   const path = `${ABAPGIT_BASE}/repos/${encodeURIComponent(repoId)}/branches/${encodeURIComponent(branch)}?create=${create ? 'true' : 'false'}`;
   // Switching fetches from the remote, so a private repo needs the bridge credentials here too.
-  const response = await requestAbapGit(path, () =>
-    http.post(path, '', undefined, { Accept: REPO_V3, ...authHeaders(user, password) }),
+  const response = await requestAbapGit(
+    path,
+    () => http.post(path, '', undefined, { Accept: REPO_V3, ...authHeaders(user, password) }),
+    gitDiagnosticCredentials(user, password),
   );
   if (response.body.trim() !== '') {
     throw new Error(

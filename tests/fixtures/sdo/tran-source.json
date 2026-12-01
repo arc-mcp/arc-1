@@ -1,0 +1,20 @@
+{
+  "formatVersion": "1",
+  "header": {
+    "description": "Example dialog transaction",
+    "originalLanguage": "en"
+  },
+  "generalInformation": {
+    "transactionType": "dialogTransaction",
+    "dialogTransaction": {
+      "programName": "ZEXAMPLE_DIALOG",
+      "programDynnr": "0100"
+    }
+  },
+  "userInterface": {
+    "uiAttributes": {}
+  },
+  "authorizations": {
+    "authorizationDefaults": []
+  }
+}

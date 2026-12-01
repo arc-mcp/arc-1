@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<sia6:sia6 xmlns:sia6="http://www.sap.com/iam/sia6" xmlns:adtcore="http://www.sap.com/adt/core" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:auth="http://www.sap.com/aps/common/authorization" adtcore:type="SIA6" adtcore:name="ZARC1_IAM_READ_TEST">
+  <adtcore:packageRef adtcore:name="ZDEMO_IAM_PKG"/>
+  <atom:link rel="http://www.sap.com/adt/relations/source" type="text/html" href="/sap/bc/adt/aps/cloud/iam/sia6/zarc1_iam_read_test"/>
+  <sia6:content>
+    <sia6:appID>ZARC1_IAM_READ_TEST</sia6:appID>
+    <sia6:appType>EXT</sia6:appType>
+    <sia6:services>
+      <sia6:service><sia6:srvcName>ZDEMO_SECOND</sia6:srvcName><sia6:srvcType>G4BA</sia6:srvcType></sia6:service>
+      <sia6:service><sia6:srvcName>ZDEMO_FIRST</sia6:srvcName><sia6:srvcType>G4BA</sia6:srvcType></sia6:service>
+    </sia6:services>
+    <auth:auths>
+      <auth:auth>
+        <auth:authObject>ZDEMO_AUTH</auth:authObject>
+        <auth:authItems>
+          <auth:authItem>
+            <auth:authObjectInstID>0001</auth:authObjectInstID>
+            <auth:inactive>false</auth:inactive>
+            <auth:values>
+              <auth:value>
+                <auth:field>ZDEMO_FIELD</auth:field>
+                <auth:fieldValues>
+                  <auth:fieldValue><auth:lowValue> A &amp; B </auth:lowValue><auth:highValue/></auth:fieldValue>
+                  <auth:fieldValue><auth:lowValue>009</auth:lowValue><auth:highValue>042</auth:highValue></auth:fieldValue>
+                </auth:fieldValues>
+              </auth:value>
+            </auth:values>
+          </auth:authItem>
+        </auth:authItems>
+      </auth:auth>
+    </auth:auths>
+    <auth:restrictions>
+      <auth:restriction>
+        <auth:id>ZDEMO_RESTRICT</auth:id>
+        <auth:readAccess>true</auth:readAccess>
+        <auth:writeAccess>false</auth:writeAccess>
+        <auth:f4Access>false</auth:f4Access>
+      </auth:restriction>
+    </auth:restrictions>
+  </sia6:content>
+</sia6:sia6>

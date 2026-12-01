@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue"
+  xmlns:adtcore="http://www.sap.com/adt/core"
+  xmlns:atom="http://www.w3.org/2005/Atom"
+  adtcore:name="ZEXAMPLE_TRAN" adtcore:type="TRAN/T" adtcore:version="active"
+  adtcore:description="Example dialog transaction">
+  <adtcore:packageRef adtcore:name="ZEXAMPLE_PACKAGE"/>
+  <atom:link rel="http://www.sap.com/adt/relations/source" href="zexample_tran/source/main" type="text/html"/>
+  <atom:link rel="http://www.sap.com/adt/relations/source" href="zexample_tran/source/main" type="application/json"/>
+</blue:blueSource>

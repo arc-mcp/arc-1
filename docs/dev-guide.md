@@ -332,9 +332,10 @@ Preserve delta/state whitespace (#993); see `docs/research/2026-10-13-quickfix-e
 ### Package create/delete/move (DEVC)
 
 `src/handlers/manage.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`, `{schemas,tools}.ts`
-BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL` + `responsible`=internal ABAP user (IAS email rejected by `SPAK_ST_PACKAGES`;
-auto-resolved from the createdBy of a prior cloud object create — /sap/bc/adt/core/http/systeminformation not used yet).
-Details: docs/research/2026-06-27-btp-package-create-solved.md
+BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL`.
+When `responsible` is omitted, `src/adt/system-information.ts` reads `userName` in the current ADT
+session and falls back to the `createdBy` from a prior cloud object create by the same client.
+[Package identity verification](research/2026-12-01-btp-package-responsible.md).
 
 **Background** (Add package create/delete/move (DEVC)):
 `src/handlers/manage.ts` (`handleSAPManage`), `src/handlers/tools.ts`, `src/handlers/schemas.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`
@@ -530,6 +531,17 @@ an explicitly empty array is also refused on update. Supplied table/parameter en
 Definition lock modes are E/S/X or empty, not runtime mode O.
 Evidence: `docs/research/2026-09-28-enqu-lock-object-adt-contract.md`, fixture `tests/fixtures/xml/lockobject-emekkoe.xml`.
 
+### ENHS/XSB (BAdI enhancement spot) read
+
+`src/adt/enhancement-spot.ts`, `src/handlers/enhancement-spot-input.ts`, `src/handlers/read.ts`.
+`SAPRead(type="ENHS")` uses `GET /sap/bc/adt/enhancements/enhsxsb/{spot}?version=active` and
+requires native ENHS v2 XML with the requested active identity. The public parser follows the
+spot's definition hierarchy. The shared unversioned GET used by `getEnhancementSpotBadis` keeps
+SAP's raw filter checks for ENHO. Keep ENHS registration read-only and leave `objectBasePath`
+and the separate relation root unchanged. The two-sibling fixture reuses a filter name with
+different checks so a flattened result cannot pass. Live 758 SP02, 816 SP01 and BTP 921 SP03
+advertised the collection. Legacy 750 SP02 discovery for the tested identity lacked it.
+
 ### ENHO/XHB (BAdI implementation) write
 
 `src/adt/enhancement-impl.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`, `src/handlers/object-types.ts`
@@ -592,7 +604,10 @@ extracted text is decoded once, never decode it again; regexes on the raw `respo
 `src/adt/errors.ts`, `xml-entities.ts` — the raw scanner decodes XML references once;
 pass `{ plainText: true }` when wrapping already-extracted text that can start with `<`.
 Raw-body classifiers remain separate. `abapgit.ts` inspects the entire error (up to 64 KiB) before extraction: credential terminology, sensitive URLs, duplicate diagnostic properties, or unresolved nested encodings cause all related diagnostics to be omitted together.
-T100 variables are joined for inspection before SAP's field splits can hide a label.
+T100 variables are joined for inspection before SAP's field splits can hide a label or a credential.
+Match the remote username, password/token, and wire header encoding only on the ADT request that sends them.
+For clone/pull rows without rejections, inspect `msgText` within one 64 KiB budget for the response.
+Retain row metadata when omitting message text.
 Normal errors retain decoded detail and T100 class IDs. Handlers withholding diagnostics set `AdtApiError.diagnosticsOmitted` so dispatch does not infer a cause or retry advice from hidden text.
 Keep raw-body scans linear; repeated opening tags must not restart an unbounded search for a closing tag.
 
@@ -761,6 +776,10 @@ Equality with worklist findings is deliberately not required.
 Evidence: [variant dossier](research/2026-08-19-atc-default-check-variant.md), [settlement dossier](research/2026-08-20-atc-completeness-polling.md), [issue #728 dossier](research/issues/728-atc-finding-stats-completeness.md).
 Live-verified on A4H/758 and NPL/750.
 
+### ATC exemption proposal (`SAPDiagnose action=atc_exemption_proposal`)
+
+`src/adt/atc-exemption-proposal.ts`, `src/handlers/atc-proposal-runs.ts` and the structured single-object ATC result. A bounded process-local index retains the completed run ID for the same caller and target. SAP checks the current authorization on every read. The GET chain confirms local configuration, terminal run status, exact canonical worklist link and unique finding marker before asking SAP to prepare the proposal. Set a diagnostic resource family on these reads so wire logs omit marker-bearing paths and response details. Positive native tests used 758 SP02 and 816 SP01. Scope and remaining workflows are in [#990](https://github.com/arc-mcp/arc-1/issues/990).
+
 ### ATC object batches (`SAPDiagnose atc objects[]`, #770)
 
 `src/adt/atc-batch.ts` + shared `src/adt/atc.ts` executor; `handlers/{schemas,tools,object-types,diagnose}.ts`.
@@ -807,6 +826,12 @@ consumed by both schemas.ts + tools.ts). **Gate is per-type/release-adaptive** (
 DESD/DTSC/CSNM/COTA/EVTO need 8.16+. NO probe-catalog entry (816-only types break the recorded-fixture "zero unavailable/ambiguous" replay).
 Fixtures `tests/fixtures/sdo/`. Live-verified: a4h-2025 (816) reads DESD+EVTB;
 a4h (758) reads EVTB, skips DESD.
+
+Read-only server-driven types use a read-table row and read entry. PCFN uses the same discovery and
+version checks with a separate metadata entry and stays outside `SDO_TYPES` and `SDO_REGISTRY`.
+Its metadata and source share a decoded response budget. The reader verifies identity, package,
+version, source media type and required AFF structure before returning the complete source.
+Keep direct and batch writes and activation refusals covered by public dispatch tests.
 
 ### Add server-driven object (SDO) write via SAPWrite/SAPActivate (create/update/delete + activate for DESD/EVTB/DTSC/CSNM/EVTO/COTA/DSFD/DTDC/UIAD/DRTY/APLO/SAJC/SAJT/RONT/NONT — UIAD uses a dedicated candidate-validation path)
 
@@ -910,6 +935,16 @@ the older dump feed can cover only 24 hours (verified on 7.50): 7.50 answers a d
 
 **Background** (Add runtime diagnostic):
 `src/adt/diagnostics.ts`, `src/handlers/diagnose.ts`
+
+### ABAP profiler capture and statement reads
+
+`src/adt/diagnostics.ts`, `src/handlers/dispatch.ts`. Tune the non-aggregated capture size together
+with the decoded-byte budget. The 4 MiB budget includes response bodies from all attempts in a single
+statement read, including retries. The `application/xml` statements endpoint returns a flat call
+sequence. On 7.58 it returned the full sequence with or without `$top`/`$skip`. Eclipse ADT 3.60.3
+uses 30 MB as its default capture limit. ARC-1 uses 256 KB for non-aggregated traces because
+the statements XML can be more than an order of magnitude larger than the trace file.
+[SAP profiler settings](https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/understanding-abap-profiler-settings)
 
 ### Add source state diagnostic
 
@@ -1291,7 +1326,10 @@ Contract: `docs/research/2026-10-12-table-technical-settings.md`.
 `src/adt/ddic-xml.ts` (`buildTableTypeXml`/`parseTableType`), `src/handlers/write/create.ts` (POST creates a CHAR shell → follow-up PUT sets the real row type;
 `rowType`/`rowTypeKind` params), `src/adt/client.ts` (`getTableType`), `src/handlers/write-helpers.ts` (`mergeMetadataWriteProperties`
 update replaces the definition: refuse an omitted `rowType` unless `plainStandardTable`;
-details: docs/research/abap-types/types/ttyp.md). TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
+details: docs/research/abap-types/types/ttyp.md). Reads preserve the native key order.
+`secondaryKeysAllowed` is SAP's Further Secondary Keys setting for type genericity. With `notSpecified`,
+the primary key determines secondary-key genericity. The read lists stored keys independently of this setting.
+TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
 
 ### Unit test that starts an HTTP server
 

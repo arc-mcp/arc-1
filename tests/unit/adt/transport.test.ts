@@ -387,6 +387,14 @@ describe('Transport Management', () => {
       expect(body).not.toContain('tm:owner');
     });
 
+    it('uses the logged-on ADT user when the task owner is omitted', async () => {
+      const http = mockHttp(okXml);
+      vi.mocked(http.get).mockResolvedValueOnce({ statusCode: 200, headers: {}, body: '{"userName":" CTSUSER "}' });
+      await createTransportWithTarget(http, enabledSafety, 'd', 'C11');
+
+      expect(vi.mocked(http.post).mock.calls[0]?.[1]).toContain('tm:owner="CTSUSER"');
+    });
+
     it('escapes special characters in description and target', async () => {
       const http = mockHttp(okXml);
       await createTransportWithTarget(http, enabledSafety, 'A "B" & <C>', '/A&B/');

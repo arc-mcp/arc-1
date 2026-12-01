@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+    <DATA>
+      <TREE_CONTENT>
+        <SEU_ADT_REPOSITORY_OBJ_NODE>
+          <OBJECT_TYPE>PINF/KI</OBJECT_TYPE>
+          <OBJECT_NAME>ZC17_INTERFACE</OBJECT_NAME>
+          <TECH_NAME>ZC17_INTERFACE</TECH_NAME>
+          <OBJECT_URI>/sap/bc/adt/vit/wb/object_type/pinfki/object_name/ZC17_INTERFACE</OBJECT_URI>
+          <DESCRIPTION>Redacted</DESCRIPTION>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+      </TREE_CONTENT>
+      <OBJECT_TYPES>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>PINF/KI</OBJECT_TYPE>
+          <NODE_ID>000003</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+      </OBJECT_TYPES>
+    </DATA>
+  </asx:values>
+</asx:abap>

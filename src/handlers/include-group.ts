@@ -1,5 +1,7 @@
 import type { AdtClient } from '../adt/client.js';
-import { canonicalHostRelativeAdtPath } from '../adt/path-safety.js';
+import { canonicalAdtObjectUri, canonicalHostRelativeAdtPath } from '../adt/path-safety.js';
+import { readRepositoryObjectUri } from '../adt/repository-object-uri.js';
+import { findDeepNodes, parseXml } from '../adt/xml-parser.js';
 
 /** Owning group of a function-group include, or undefined for a standalone include. */
 export async function resolveIncludeGroup(
@@ -15,18 +17,15 @@ export async function resolveIncludeGroup(
     `Cannot verify the owning group of include "${includeName}". Provide "group" explicitly.`,
   );
   for (const r of matches) {
-    const path = canonicalHostRelativeAdtPath(r.uri, '/sap/bc/adt/', { allowRawEncodedSlash: true });
+    const path = canonicalAdtObjectUri(r.uri);
     if (!path || path.includes('?')) throw unverified;
-    const grouped = path.match(/^\/sap\/bc\/adt\/functions\/groups\/([^/]+)\/includes\/([^/?#]+)$/i);
-    if (
-      r.objectType === 'FUGR/I' &&
-      grouped &&
-      decodeURIComponent(grouped[2]).toUpperCase() === includeName.toUpperCase()
-    ) {
-      const group = decodeURIComponent(grouped[1]).toUpperCase();
-      owners.set(group, group);
+    const object = readRepositoryObjectUri(path);
+    if (!object || object.hasSuffix || object.name !== includeName.toUpperCase()) throw unverified;
+    if (r.objectType === 'FUGR/I' && object.kind === 'function-group-include') {
+      owners.set(object.group, object.group);
     } else if (
       r.objectType === 'PROG/I' &&
+      object.kind === 'standalone-include' &&
       path.toUpperCase() === `/sap/bc/adt/programs/includes/${encodeURIComponent(includeName)}`.toUpperCase()
     ) {
       owners.set('standalone', undefined);
@@ -48,4 +47,26 @@ export async function resolveIncludeGroupForMutation(
   if (explicit) return explicit;
   if (!/^(?:\/[^/]+\/)?L/i.test(name)) return undefined;
   return resolveIncludeGroup(client, name, true);
+}
+
+/** The include's only main program from its metadata (`contextRef`), else SAP's main-program count. */
+export async function includeContext(client: AdtClient, includeUrl: string): Promise<string | number> {
+  const include = findDeepNodes(parseXml((await client.getObjectMetadata(includeUrl)).body), 'abapInclude')[0];
+  // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
+  const count = Number(include?.['@_contextRefCount'] ?? 0);
+  const refs = findDeepNodes(include, 'contextRef');
+  const uri = String(refs[0]?.['@_uri'] ?? '');
+  // Namespaces keep their encoded slash (%2f); queries, dot segments and backslashes are refused.
+  const path = uri.includes('?')
+    ? null
+    : canonicalHostRelativeAdtPath(uri, '/sap/bc/adt/', { allowRawEncodedSlash: true });
+  return count === 1 && refs.length === 1 && path ? path : count;
+}
+
+/** 7.50 activates a program include only with its main program as ?context= (as abap-adt-api does). */
+export async function includeActivationUrl(client: AdtClient, url: string): Promise<string> {
+  if (!url.startsWith('/sap/bc/adt/programs/includes/')) return url;
+  // ponytail: without a single main program the URL goes as is, so SAP's own refusal reaches the caller.
+  const main = await includeContext(client, url);
+  return typeof main === 'string' ? `${url}?context=${encodeURIComponent(main)}` : url;
 }
