@@ -290,6 +290,7 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V1,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+    schemaCheck: true,
   },
   // Application Job Catalog Entry / Template: blues v2, and SAP reports the bare code (no subtype)
   // as adtcore:type. Verified 816: docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md
@@ -442,10 +443,10 @@ export function supportsServerDrivenObject(http: AdtHttpClient, code: string): b
 /**
  * Return the supported metadata media type, or false when the collection is unavailable.
  *
- * The sync check returns `undefined` on a cold discovery map — which the CLI always is
- * (`handleToolCall` runs without the startup probe). Callers that treated only an explicit `false`
- * as "unavailable" therefore fell through to the request and surfaced a raw 404 with a "verify the
- * name exists" hint, when in truth the object type does not exist on that release.
+ * The sync check returns `undefined` on a cold discovery map. Direct CLI calls normally probe
+ * before dispatch, but the map may stay cold if the probe is skipped or fails to populate it.
+ * Callers that treated only an explicit `false` as "unavailable" fell through to the request and
+ * surfaced a raw 404 with a "verify the name exists" hint for a type absent on that release.
  *
  * `safety` is REQUIRED: fetchDiscoveryDocument issues an unguarded GET, and this runs inside a tool
  * call, so it must pass the safety ceiling. Read is always permitted at that layer today, so this is
@@ -710,12 +711,13 @@ export async function updateServerDrivenObjectSource(
   await http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, safety, objUrl, 'MODIFY');
     const transport = opts.transport ?? (lock.corrNr || undefined);
+    let unconfirmedStatus: number | undefined;
     let unlockError: unknown;
     try {
       const params = [`lockHandle=${encodeURIComponent(lock.lockHandle)}`];
       if (transport) params.push(`corrNr=${encodeURIComponent(transport)}`);
       opts.onSourceWrite?.('attempted');
-      await session.put(
+      const { statusCode } = await session.put(
         `${objUrl}/source/main?${params.join('&')}`,
         source,
         serverDrivenSourceContentType(code),
@@ -723,7 +725,9 @@ export async function updateServerDrivenObjectSource(
         // Keep an uncertain index save as one attempt; report its state instead of replaying it.
         code === 'TABL/DTI' ? { retryTransientErrors: false } : undefined,
       );
-      opts.onSourceWrite?.('confirmed');
+      // HTTP 200 and 204 confirm an existing resource's PUT (RFC 9110 §9.3.4).
+      if (statusCode === 200 || statusCode === 204) opts.onSourceWrite?.('confirmed');
+      else unconfirmedStatus = statusCode;
     } finally {
       try {
         await unlockObject(session, objUrl, lock.lockHandle);
@@ -736,7 +740,16 @@ export async function updateServerDrivenObjectSource(
         opts.onUnlockFailure?.();
       }
     }
-    // Reached only when the PUT succeeded. A failed PUT keeps its original exception.
+    // A thrown PUT error still takes precedence over any unlock error.
+    if (unconfirmedStatus !== undefined) {
+      const response =
+        unconfirmedStatus === 202
+          ? 'SAP accepted the source update (HTTP 202).'
+          : `SAP returned unexpected HTTP ${unconfirmedStatus} for the source update.`;
+      const unlockStatus = unlockError instanceof AdtApiError ? ` (HTTP ${unlockError.statusCode})` : '';
+      const cleanup = unlockError === undefined ? '' : ` Unlock failed${unlockStatus} and a SAP lock may remain.`;
+      throw new AdtError(`${response} The source save is unconfirmed.${cleanup} Read the object before editing again.`);
+    }
     if (unlockError !== undefined) throw unlockError;
   });
 }

@@ -7,6 +7,7 @@ const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 
 const PATH = '/sap/bc/adt/ddic/dtix/sources';
 const DISCOVERY = '/sap/bc/adt/discovery';
+const DISCOVERY_MIME = 'application/atomsvc+xml';
 const METADATA_MIME = 'application/vnd.sap.adt.blues.v1+xml';
 const DICTIONARY = 'http://www.sap.com/wbobj/dictionary';
 const INDEX = '/EXAMPLE/IDX_ORDER';
@@ -37,7 +38,9 @@ function metadata({ name = INDEX, type = 'DTIX/DF', version = 'active', packageN
 
 function mockBackend({
   discoveryBody = discovery(),
+  discoveryMime = DISCOVERY_MIME,
   properties = metadata(),
+  propertiesMime = METADATA_MIME,
   source = DDL,
   sourceMime = 'text/plain; charset=utf-8',
   sourceStatus = 200,
@@ -53,9 +56,8 @@ function mockBackend({
       accept: headers.get('Accept'),
       redirect: init.redirect,
     });
-    if (request.pathname === DISCOVERY)
-      return mockResponse(200, discoveryBody, { 'content-type': 'application/atomsvc+xml' });
-    if (request.pathname === OBJECT_PATH) return mockResponse(200, properties, { 'content-type': METADATA_MIME });
+    if (request.pathname === DISCOVERY) return mockResponse(200, discoveryBody, { 'content-type': discoveryMime });
+    if (request.pathname === OBJECT_PATH) return mockResponse(200, properties, { 'content-type': propertiesMime });
     if (request.pathname === `${OBJECT_PATH}/source/main`)
       return mockResponse(sourceStatus, source, {
         'content-type': sourceMime,
@@ -85,7 +87,7 @@ describe('SAPRead DTIX/DF', () => {
       source: DDL,
     });
     expect(calls).toEqual([
-      { path: DISCOVERY, accept: 'application/atomsvc+xml', redirect: 'manual' },
+      { path: DISCOVERY, accept: DISCOVERY_MIME, redirect: 'manual' },
       { path: `${OBJECT_PATH}?version=active`, accept: METADATA_MIME, redirect: 'manual' },
       { path: `${OBJECT_PATH}/source/main?version=active`, accept: 'text/plain', redirect: 'manual' },
     ]);
@@ -124,6 +126,22 @@ describe('SAPRead DTIX/DF', () => {
     expect(calls.map((request) => request.path)).toEqual([DISCOVERY]);
   });
 
+  it('stops at discovery when valid discovery XML has an unexpected media type', async () => {
+    const calls = mockBackend({ discoveryMime: 'application/xml' });
+    const result = await read();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('SAP did not return ADT discovery XML');
+    expect(calls.map((request) => request.path)).toEqual([DISCOVERY]);
+  });
+
+  it('stops at discovery when the discovery body is empty', async () => {
+    const calls = mockBackend({ discoveryBody: '' });
+    const result = await read();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('SAP did not return an ADT discovery document');
+    expect(calls.map((request) => request.path)).toEqual([DISCOVERY]);
+  });
+
   it.each([
     { version: 'inactive' },
     { action: 'diff' },
@@ -146,6 +164,14 @@ describe('SAPRead DTIX/DF', () => {
   ])('refuses invalid properties before requesting source (%j)', async (invalid) => {
     const calls = mockBackend({ properties: metadata(invalid) });
     expect((await read()).isError).toBe(true);
+    expect(calls.map((request) => request.path)).toEqual([DISCOVERY, `${OBJECT_PATH}?version=active`]);
+  });
+
+  it('stops at properties when matching metadata has an unexpected media type', async () => {
+    const calls = mockBackend({ propertiesMime: 'application/xml' });
+    const result = await read();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('SAP did not return matching DTIX/DF metadata');
     expect(calls.map((request) => request.path)).toEqual([DISCOVERY, `${OBJECT_PATH}?version=active`]);
   });
 

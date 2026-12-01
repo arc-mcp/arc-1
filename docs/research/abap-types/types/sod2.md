@@ -77,7 +77,50 @@ confirmed creation from failed read-back. ADT exact lookup identified the assign
 `$TMP` package on both systems. The normal single-target delete call verified that evidence against
 the allowlist and successfully removed the unreadable assignment.
 
-## Not covered
+## BTP ABAP Environment and value helps, 2026-12-01
 
-`$apidetails` and the value helps (`apiobjecttype`, `tadir`, `odatav4groupservice`,
-`leadingbusinessobjecttype`). BTP ABAP Environment remains unverified and the types are excluded from its tool schemas.
+Named-user service-key OAuth on SAP_BASIS 921 SP03 advertised the SOD2 collection
+and returned blues.v1 metadata for existing assignments. An OData V4 sample
+returned both a populated OpenAPI tab and EDMX tab in the usual
+`$swaggerfile` wrapper. SAP returned an empty ORD slot for that sample.
+The on-premise controls (758 SP02 and 816 SP01 over Basic) also returned SOD2
+metadata. The 758 sample had an empty ORD slot and the 816 sample returned the
+previously observed embedded 403. This read run used existing objects. BTP
+catalog writes and a populated BTP ORD document still need qualification.
+
+Eclipse ADT's SOD2 UI plug-in 3.60.1 resolves the API object type and leading
+business object type through the `apiobjecttypevalues` and
+`leadingbusinessobjecttypevalues` discovery IDs. GET `/apiobjecttype/values`
+with wizard context in `data`, and `/leadingbusinessobjecttype/values` with a
+name filter, returned up to ten named items each in bounded requests on 758, 816 and 921.
+GET `$apidetails` with the assignment's `apiWbObjectType`, `apiWbObjectName`
+and `apiSubWbObjectName` returned the expected `apiDetails` wrapper on all three.
+
+After the user selects an API type, Eclipse sends these fields as JSON in the `data`
+query parameter of `GET /sap/bc/adt/aps/com/sod2/tadir/values`. In this example,
+`G4BA` is the selected type and `packageId` is the assignment's SOD1 API package.
+The earlier API type picker sends `reqWbObjectType` as an empty string.
+
+```json
+{
+  "reqFromWbObjectType": { "objtype_tr": "SOD2" },
+  "reqFromWbObjectName": "<assignment name>",
+  "reqFromAbapPackageName": "<ABAP package>",
+  "reqWbObjectType": { "objtype_tr": "G4BA" },
+  "packageId": "<API package ID>"
+}
+```
+
+Read-only replays derived from the installed Eclipse plug-in used synthetic
+wizard context on 758, 816 and 921. With `maxItemCount=1`, `name=*` returned one
+`namedItem` containing `name`, `description` and `data` on all three systems.
+An exact synthetic miss returned zero rows. Both queries returned HTTP 200
+with a `namedItemList` and media type `application/vnd.sap.adt.nameditems.v1+xml`.
+The earlier HTTP 500 responses came from a probe that sent the selected type
+as a string and omitted `packageId`.
+
+The Eclipse filter for `odatav4groupservice/values` includes
+`odataServiceGroupName` and sends `reqWbObjectType` as an empty string. A replay
+with an absent synthetic group and `maxItemCount=1` returned HTTP 200 and an
+empty named-item list on all three systems. A populated sub-object result from
+the Eclipse communication log is still needed. See [the SOD1 value-help response shape](sod1.md#btp-abap-environment-and-value-helps-2026-12-01).

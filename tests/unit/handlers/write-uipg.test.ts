@@ -41,12 +41,16 @@ const core = 'http://www.sap.com/adt/core';
 const discovery = (href: string) =>
   `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="${href}"><app:accept>${blues}</app:accept></app:collection></app:workspace></app:service>`;
 
-function backend(options: { putStatus?: number; schemaStatus?: number; version?: 'active' | 'inactive' } = {}): void {
+function backend(
+  options: { putStatus?: number; schemaStatus?: number; version?: 'active' | 'inactive'; discoveryHref?: string } = {},
+): void {
   mockFetch.mockImplementation(async (url: string, request: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
     const method = request.method ?? 'GET';
     if (method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'TEST-CSRF' });
-    if (isDiscoveryRequest(url)) return mockResponse(200, discovery(collection), { 'x-csrf-token': 'TEST-CSRF' });
+    if (isDiscoveryRequest(url)) {
+      return mockResponse(200, discovery(options.discoveryHref ?? collection), { 'x-csrf-token': 'TEST-CSRF' });
+    }
     if (pathname === `${collection}/$schema` || pathname === `${page}/schema`) {
       return mockResponse(options.schemaStatus ?? 200, JSON.stringify(schema));
     }
@@ -111,6 +115,19 @@ describe('UIPG through public dispatch', () => {
     expect(mismatch.isError).toBe(true);
     expect(mismatch.content[0]?.text).toContain('Cannot confirm active version');
     expect(calls().some(({ url }) => url.pathname.endsWith('/source/main'))).toBe(false);
+  });
+
+  it('still requires the exact page collection with a warm parent-only discovery map', async () => {
+    const parent = '/sap/bc/adt/fiori';
+    const client = createClient();
+    client.http.setDiscoveryMap(new Map([[parent, [blues]]]));
+    backend({ discoveryHref: parent });
+
+    const result = await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', { type: 'UIPG/TYP', name });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('does not advertise ADT support');
+    expect(calls().map(({ url, method }) => [method, url.pathname])).toEqual([['GET', '/sap/bc/adt/discovery']]);
   });
 
   it.each([undefined, { title: '  ' }, { title: 'X'.repeat(101) }, { title: 23 }])(
