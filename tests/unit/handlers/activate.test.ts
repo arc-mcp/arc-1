@@ -168,6 +168,17 @@ describe('SAPActivate handler', () => {
         expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZMAIN"');
       });
 
+      it('passes it when batch_create activates each entry inline', async () => {
+        mockInclude(includeMetadata(1, MAIN_REF));
+        const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, lintBeforeWrite: false }, 'SAPWrite', {
+          action: 'batch_create',
+          package: '$TMP',
+          objects: [{ type: 'INCL', name: 'ZINC', source: 'DATA gv TYPE i.' }],
+        });
+        expect(result.isError).toBeUndefined();
+        expect(activationBody()).toContain(`adtcore:uri="${CONTEXT}`);
+      });
+
       it.each([
         ['several main programs', includeMetadata(2, MAIN_REF)],
         ['no main program', includeMetadata(0)],
