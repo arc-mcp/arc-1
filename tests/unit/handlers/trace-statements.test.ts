@@ -63,4 +63,34 @@ describe('SAPDiagnose trace statements', () => {
       retryable: false,
     });
   });
+
+  it('shares the decoded-byte budget across a 503 and its retry', async () => {
+    const limitBytes = 4 * 1024 * 1024;
+    const exactLimitXml = statements + ' '.repeat(limitBytes - Buffer.byteLength(statements));
+    mockFetch.mockResolvedValueOnce(new Response(exactLimitXml));
+
+    const firstAttempt = await readStatements();
+
+    expect(firstAttempt.isError).toBeUndefined();
+    expect(JSON.parse(firstAttempt.content[0]!.text)).toHaveLength(7);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    mockFetch.mockClear();
+    mockFetch
+      .mockResolvedValueOnce(new Response('busy', { status: 503, headers: { 'Retry-After': '0' } }))
+      .mockResolvedValueOnce(new Response(exactLimitXml));
+
+    const retried = await readStatements();
+
+    expect(retried.isError).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(retried.content).toHaveLength(1);
+    expect(JSON.parse(retried.content[0]!.text)).toEqual({
+      error: 'DATA_RESPONSE_TOO_LARGE',
+      message: expect.stringContaining('4 MiB decoded-byte budget across attempts, including retry responses'),
+      limitBytes,
+      retryable: false,
+      requestId: expect.any(String),
+    });
+  });
 });

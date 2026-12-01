@@ -935,7 +935,8 @@ the older dump feed can cover only 24 hours (verified on 7.50): 7.50 answers a d
 ### ABAP profiler capture and statement reads
 
 `src/adt/diagnostics.ts`, `src/handlers/dispatch.ts`. Tune the non-aggregated capture size together
-with the decoded XML download limit. The `application/xml` statements endpoint returns a flat call
+with the decoded-byte budget. The 4 MiB budget includes response bodies from all attempts in a single
+statement read, including retries. The `application/xml` statements endpoint returns a flat call
 sequence. On 7.58 it returned the full sequence with or without `$top`/`$skip`. Eclipse ADT 3.60.3
 uses 30 MB as its default capture limit. ARC-1 uses 256 KB for non-aggregated traces because
 the statements XML can be more than an order of magnitude larger than the trace file.
