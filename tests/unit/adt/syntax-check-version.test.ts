@@ -34,6 +34,22 @@ describe('storedCheckVersionAttr', () => {
     expect(client.get).toHaveBeenCalledWith('/sap/bc/adt/programs/includes/ZI?version=inactive', undefined, undefined);
   });
 
+  it.each([
+    ["<?xml version='1.0'?><program:abapProgram adtcore:version='active'/>", ' chkrun:version="active"'],
+    [
+      '<!-- adtcore:version="active" --><p:abapProgram><c adtcore:version="active"/></p:abapProgram>',
+      ' chkrun:version="inactive"',
+    ],
+  ])('reads only the root version attribute: %s', async (body, attr) => {
+    expect(
+      await storedCheckVersionAttr(
+        http(async () => ({ body })),
+        '/sap/bc/adt/programs/programs/ZP',
+        'inactive',
+      ),
+    ).toBe(attr);
+  });
+
   it('never probes an active check', async () => {
     const client = http(meta('inactive'));
     expect(await storedCheckVersionAttr(client, '/sap/bc/adt/programs/programs/ZP', 'active')).toBe(

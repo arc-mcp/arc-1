@@ -53,7 +53,8 @@ export async function storedCheckVersionAttr(
   if (version === 'inactive' && uri.startsWith('/sap/bc/adt/programs/')) {
     try {
       const { body } = await http.get(`${uri.split('?')[0]}?version=inactive`, undefined, requestOptions);
-      if (/adtcore:version="(\w*)"/.exec(body)?.[1] === 'active') version = 'active';
+      const root = Object.entries(parseXml(body)).find(([tag]) => !tag.startsWith('?'))?.[1];
+      if ((root as Record<string, unknown> | undefined)?.['@_version'] === 'active') version = 'active';
     } catch {
       // Fail closed: keep inactive, which reports an error rather than a false pass.
     }
