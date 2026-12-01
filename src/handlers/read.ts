@@ -31,6 +31,7 @@ import {
 import { getServiceBindingInfo } from '../adt/service-info.js';
 import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
+import { getTransformation } from '../adt/transformation.js';
 import type { FunctionModuleProperties, InactiveObject } from '../adt/types.js';
 import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
@@ -375,6 +376,11 @@ async function handleSAPReadBase(
     if (!name) return errorResult('"name" is required for SAPRead type=SMBC.');
     const version = args.version === 'active' || args.version === 'inactive' ? args.version : undefined;
     return textResult((await client.getSmbc(name, version)).source);
+  }
+
+  if (type === 'XSLT') {
+    const version = args.version === 'active' || args.version === 'inactive' ? args.version : undefined;
+    return textResult(toolJson(await getTransformation(client, name, version)));
   }
 
   // Types in SDO_REGISTRY use the discovery-gated engine for metadata and JSON or DDL-text source.

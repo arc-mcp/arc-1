@@ -12,7 +12,7 @@ import { getCurrentContext } from '../server/context.js';
 import { logger } from '../server/logger.js';
 import { traceHeaders } from '../server/trace-context.js';
 import { acceptFallback } from './accept-fallback.js';
-import { connectivityProxyResponse, prepareBoundedResponse } from './bounded-response.js';
+import { connectivityProxyResponse, prepareBoundedResponse, readResponseText } from './bounded-response.js';
 import { loadCookiesFromFile, parseCookieString } from './cookies.js';
 import { resolveAcceptType, resolveContentType } from './discovery.js';
 import {
@@ -634,7 +634,7 @@ export class AdtHttpClient {
         options,
         this.config.retryUnauthorized !== false && options?.noReplay !== true,
       );
-      let responseBody = await response.text();
+      let responseBody = await readResponseText(response, options);
 
       // Detect broken DB connection on the assigned work process.
       // SAP's ICM routes all requests with the same session cookie to the same
@@ -833,7 +833,7 @@ export class AdtHttpClient {
         }
 
         response = await this.doFetch(url, method, headers, wireBody, options);
-        responseBody = await response.text();
+        responseBody = await readResponseText(response, options);
 
         logger.emitAudit({
           timestamp: new Date().toISOString(),
@@ -875,7 +875,7 @@ export class AdtHttpClient {
           headers.Cookie = csrfRefreshedCookieHeader;
         }
         response = await this.doFetch(url, method, headers, wireBody, options);
-        responseBody = await response.text();
+        responseBody = await readResponseText(response, options);
         // A refreshed session can still need legacy content negotiation below (#996).
       }
 

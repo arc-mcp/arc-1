@@ -71,6 +71,7 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'BDEF', btp: true },
   { type: 'SRVD', btp: true },
   { type: 'SRVB', btp: true },
+  { type: 'XSLT', btp: true },
   // API package (SOD1) and API package assignment (SOD2, with ORD document and resource definitions). Discovery-gated.
   { type: 'SOD1', btp: false },
   { type: 'SOD2', btp: false },
