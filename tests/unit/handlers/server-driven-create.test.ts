@@ -100,6 +100,11 @@ it('keeps the created-object guidance on a network failure even when cache inval
 });
 
 describe('APLO source schema checks', () => {
+  const schemaLimit = 64 * 1024;
+  const schemaPaths = [
+    ['create', `${aploCollection}/$new/schema`],
+    ['update', `${aploObject}/schema`],
+  ];
   const validSource = '{ "formatVersion": "1", "subobjects": [{ "name": "SUBOBJECT" }] }';
   const schema = JSON.stringify({
     type: 'object',
@@ -113,14 +118,13 @@ describe('APLO source schema checks', () => {
   });
   const writeAplo = (action: string, source: string) =>
     handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', { action, type: 'APLO', name: aploName, source });
-
-  it.each([
-    ['create', `${aploCollection}/$new/schema`],
-    ['update', `${aploObject}/schema`],
-  ])('checks APLO %s against the native schema before mutation', async (action, schemaPath) => {
+  const mockSchema = (schemaPath: string, respond: () => Response) =>
     mockFetch.mockImplementation(async (url: string) =>
-      new URL(url).pathname === schemaPath ? mockResponse(200, schema) : lockResponse,
+      new URL(url).pathname === schemaPath ? respond() : lockResponse,
     );
+
+  it.each(schemaPaths)('checks APLO %s against the native schema before mutation', async (action, schemaPath) => {
+    mockSchema(schemaPath, () => mockResponse(200, schema));
     const result = await writeAplo(action, validSource.replace('"name":', '"nam":'));
 
     expect(result.isError).toBe(true);
@@ -129,18 +133,58 @@ describe('APLO source schema checks', () => {
     expect(mockFetch.mock.calls.every(([, options]) => options?.method === 'GET')).toBe(true);
   });
 
-  it.each([200, 404])('writes the original APLO JSON when schema GET returns %i', async (status) => {
-    mockFetch.mockImplementation(async (url: string) =>
-      new URL(url).pathname === `${aploObject}/schema`
-        ? mockResponse(status, status === 200 ? schema : '')
-        : lockResponse,
-    );
+  it.each(schemaPaths)(
+    'writes the original APLO JSON on %s just below the schema limit',
+    async (action, schemaPath) => {
+      mockSchema(schemaPath, () => mockResponse(200, schema.padEnd(schemaLimit - 1)));
+      const result = await writeAplo(action, validSource);
+
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      const put = mockFetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(put?.[1].body).toBe(validSource);
+    },
+  );
+
+  it.each([404, 406])('writes the original APLO JSON with a note when schema GET returns %i', async (status) => {
+    mockSchema(`${aploObject}/schema`, () => mockResponse(status, ''));
     const result = await writeAplo('update', validSource);
 
     expect(result.isError, result.content[0]?.text).toBeUndefined();
-    expect(result.content[0]?.text?.includes("SAP's schema for APLO could not be read")).toBe(status === 404);
+    expect(result.content[0]?.text).toContain("SAP's schema for APLO could not be read");
     const put = mockFetch.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(put?.[1].body).toBe(validSource);
+  });
+
+  it.each([
+    ['create', `${aploCollection}/$new/schema`, 200],
+    ['update', `${aploObject}/schema`, 200],
+    ['update', `${aploObject}/schema`, 404],
+  ] as const)('rejects APLO %s at %s above the schema limit (HTTP %i)', async (action, schemaPath, status) => {
+    mockSchema(schemaPath, () => mockResponse(status, schema.padEnd(schemaLimit + 1)));
+    const result = await writeAplo(action, validSource);
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0]?.text ?? '')).toMatchObject({
+      error: 'DATA_RESPONSE_TOO_LARGE',
+      message: expect.stringContaining('Nothing was written'),
+      limitBytes: schemaLimit,
+      retryable: false,
+    });
+    expect(mockFetch.mock.calls.every(([, options]) => options?.method === 'GET')).toBe(true);
+  });
+
+  it('counts the APLO schema negotiation response against the retry budget', async () => {
+    const respond = vi
+      .fn<() => Response>()
+      .mockReturnValueOnce(mockResponse(406, 'application/json'))
+      .mockReturnValueOnce(mockResponse(200, schema.padEnd(schemaLimit - 1)));
+    mockSchema(`${aploObject}/schema`, respond);
+    const result = await writeAplo('update', validSource);
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0]?.text ?? '')).toMatchObject({ error: 'DATA_RESPONSE_TOO_LARGE' });
+    expect(respond).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls.every(([, options]) => options?.method === 'GET')).toBe(true);
   });
 });
 

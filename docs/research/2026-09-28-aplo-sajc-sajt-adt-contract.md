@@ -115,6 +115,9 @@ with href `/sap/bc/adt/applicationlog/objects/<name>/schema` on both on-premise 
 | BTP ABAP 921 SP03 | Read-only check with named-user OAuth | Discovery advertised APLO. The collection `$new/schema` returned 200 with the server-driven media type and the same schema body as on-premise. |
 | 750 SP02 | APLO collection absent from discovery | `SAPRead` returned the unsupported-type result. |
 
+The live schema was 2,563 bytes. ARC-1 allows 64 KiB of decoded responses per APLO schema lookup,
+including error and negotiation responses. Exceeding the allowance stops the save before mutation.
+
 On 758 and 816, a baseline ARC-1 save reported success with an unknown field on a subobject.
 An explicit active read preserved the original source and omitted that field. Both releases
 rejected an out-of-schema `header.abapLanguageVersion` enum and a subobject name longer than
