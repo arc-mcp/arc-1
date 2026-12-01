@@ -261,7 +261,8 @@ ARC-1 reads the include's metadata and passes the main program named there as `?
 Eclipse does: a function-group include is checked in its group, a program include in its only main
 program. If SAP lists several main programs, the result is `checked:false` and names up to five; if
 it lists none (an unused include, or a main program SAP never generated), the result is
-`checked:false`. Then check the including program, function group or class instead.
+`checked:false`. Then check the including program, function group or class instead; that checks
+stored code, not unsaved `source`.
 If the include has a saved draft, SAP checks that draft whatever `version` says (7.50, 7.58 and
 8.16), as it does when you check the main program itself.
 

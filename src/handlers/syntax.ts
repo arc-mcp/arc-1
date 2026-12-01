@@ -59,7 +59,12 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   if (type === 'INCL') {
     const main = await includeMainProgram(client, objectUrl, name);
     if (typeof main !== 'string') {
-      return notChecked({ hasErrors: false, messages: [], checked: false }, main.reason, main.advice);
+      // A parent check covers stored code only, never the caller's unsaved text.
+      const advice =
+        main.advice && content !== undefined
+          ? `${main.advice} That checks stored code, not the supplied source.`
+          : main.advice;
+      return notChecked({ hasErrors: false, messages: [], checked: false }, main.reason, advice);
     }
     artifactUri = `${objectUrl}/source/main`;
     objectUrl = `${objectUrl}?context=${encodeURIComponent(main)}`;
@@ -151,7 +156,11 @@ async function includeMainProgram(
   try {
     include = findDeepNodes(parseXml((await client.getObjectMetadata(includeUrl)).body), 'abapInclude')[0];
   } catch (err) {
-    if (err instanceof AdtApiError && err.isNotFound) return { reason: `INCL ${name} was not found at ${includeUrl}` };
+    if (err instanceof AdtApiError && err.isNotFound) {
+      const reason = `INCL ${name} was not found at ${includeUrl}`;
+      // 7.50 repeats a 404 for the same URL for about a minute (#1261), so a just-created include can look absent.
+      return err.notFoundMayBeReplayed ? { reason, advice: REPLAYED_404_ADVICE } : { reason };
+    }
     throw err;
   }
   // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
@@ -159,7 +168,7 @@ async function includeMainProgram(
   const refs = findDeepNodes(include, 'contextRef');
   const uri = String(refs[0]?.['@_uri'] ?? '');
   if (count === 1 && refs.length === 1 && /^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
-  if (!(count > 1)) return { reason: `SAP names no main program for include ${name}`, advice: INCLUDE_ADVICE };
+  if (!(count > 1)) return { reason: `SAP names no single main program for include ${name}`, advice: INCLUDE_ADVICE };
   // The candidate list is only a hint: any failure falls back to generic advice.
   const mains = await client
     .getObjectMetadata(`${includeUrl}/mainprograms`)
@@ -177,6 +186,9 @@ async function includeMainProgram(
       : INCLUDE_ADVICE,
   };
 }
+
+const REPLAYED_404_ADVICE =
+  'This SAP system repeats a not-found answer for about a minute: if the include was just created, wait 60 seconds and retry; otherwise verify the name.';
 
 const INCLUDE_ADVICE =
   'Check the program, function group or class that includes it instead (SAPRead type="SYNTAX", objectType "PROG", "FUGR" or "CLAS").';
