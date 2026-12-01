@@ -1,7 +1,7 @@
 import { DataResponseBudget } from './data-result-context.js';
 import { AdtError } from './errors.js';
 import type { AdtHttpClient, AdtResponse } from './http.js';
-import { encodeObjectNameSegment } from './path-safety.js';
+import { canonicalHostRelativeAdtPath, encodeObjectNameSegment } from './path-safety.js';
 import { RequestAttemptBudget } from './request-attempt-budget.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { parseServerDrivenMetadata, parseXml } from './xml-parser.js';
@@ -27,6 +27,13 @@ function hasRepresentation(response: AdtResponse, mime: string): boolean {
   return response.statusCode === 200 && response.headers['content-type']?.split(';')[0]?.trim().toLowerCase() === mime;
 }
 
+function discoveryCollectionPath(href: string): string | undefined {
+  const value = href.trim();
+  // An absolute discovery href is a capability hint. Requests use the configured target and fixed paths below.
+  const path = /^https?:\/\//i.test(value) ? URL.parse(value)?.pathname : value;
+  return canonicalHostRelativeAdtPath(path ?? '')?.replace(/\/$/, '');
+}
+
 function supportsDtix(body: string): boolean {
   const { service } = parseXml(body) as { service?: { workspace?: { collection?: DiscoveryCollection[] }[] } };
   if (!service?.workspace?.some((workspace) => workspace.collection?.length)) {
@@ -35,7 +42,7 @@ function supportsDtix(body: string): boolean {
   return service.workspace.some((workspace) =>
     workspace.collection?.some(
       ({ '@_href': href, category }) =>
-        href === COLLECTION &&
+        discoveryCollectionPath(href ?? '') === COLLECTION &&
         (Array.isArray(category) ? category : [category]).some(
           (entry) => entry?.['@_term'] === 'dtixdf' && entry['@_scheme'] === DICTIONARY_SCHEME,
         ),

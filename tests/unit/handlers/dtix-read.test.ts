@@ -45,6 +45,7 @@ function mockBackend({
   const seen: Array<{ path: string; accept: string | null; redirect?: string }> = [];
   mockFetch.mockImplementation(async (url, init) => {
     const request = new URL(String(url));
+    expect(request.origin).toBe('http://sap:8000');
     const headers = new Headers(init.headers);
     const version = request.searchParams.get('version');
     seen.push({
@@ -90,12 +91,33 @@ describe('SAPRead DTIX/DF', () => {
     ]);
   });
 
+  it.each([`${PATH}/`, `http://sap:8000${PATH}`, `https://discovery-alias.invalid${PATH}/`])(
+    'recognizes discovery href %s while keeping all requests on the configured target',
+    async (href) => {
+      const calls = mockBackend({ discoveryBody: discovery(collection(href, 'dtixdf')) });
+      const result = await read();
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]!.text!)).toMatchObject({
+        name: INDEX,
+        ownerEntity: ENTITY,
+        version: 'active',
+      });
+      expect(calls.map(({ path, redirect }) => [path, redirect])).toEqual([
+        [DISCOVERY, 'manual'],
+        [`${OBJECT_PATH}?version=active`, 'manual'],
+        [`${OBJECT_PATH}/source/main?version=active`, 'manual'],
+      ]);
+    },
+  );
+
   it.each([
     '',
     collection(PATH, 'tabldti'),
     collection(PATH, 'dtixdf', 'https://outside.invalid'),
     collection('/sap/bc/adt/ddic/db/indexes', 'dtixdf'),
-    collection(`https://outside.invalid${PATH}`, 'dtixdf'),
+    collection(`https://outside.invalid${PATH}/other`, 'dtixdf'),
+    collection(`https://outside.invalid/unrelated${PATH}`, 'dtixdf'),
+    collection(`file://${PATH}`, 'dtixdf'),
   ])('requires the exact category, scheme and collection (%s)', async (entry) => {
     const calls = mockBackend({ discoveryBody: discovery(entry) });
     expect((await read()).content[0]?.text).toContain('requires the native dtixdf category');
