@@ -143,6 +143,22 @@ describe('SAPActivate handler', () => {
         expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZMAIN"');
       });
 
+      it('passes it when batch_create activates at the end', async () => {
+        mockInclude(includeMetadata(1, MAIN_REF));
+        const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, lintBeforeWrite: false }, 'SAPWrite', {
+          action: 'batch_create',
+          package: '$TMP',
+          activateAtEnd: true,
+          objects: [
+            { type: 'INCL', name: 'ZINC', source: 'DATA gv TYPE i.' },
+            { type: 'PROG', name: 'ZMAIN', source: 'REPORT zmain.\nINCLUDE zinc.' },
+          ],
+        });
+        expect(result.isError).toBeUndefined();
+        expect(activationBody()).toContain(`adtcore:uri="${CONTEXT}`);
+        expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZMAIN"');
+      });
+
       it('keeps the plain include URI when the metadata cannot be read', async () => {
         mockFetch.mockImplementation((url: string | URL) =>
           Promise.resolve(

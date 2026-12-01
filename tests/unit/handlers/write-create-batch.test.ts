@@ -2442,35 +2442,6 @@ lv = CONV string( 1 ).`,
         expect(result.isError).toBeUndefined();
       });
 
-      it('activateAtEnd=true activates a program include in its main program', async () => {
-        mockFetch.mockReset();
-        mockFetch.mockImplementation((url: any) =>
-          Promise.resolve(
-            new URL(String(url)).pathname === '/sap/bc/adt/programs/includes/ZBAEI'
-              ? mockResponse(
-                  200,
-                  '<include:abapInclude include:contextRefCount="1" xmlns:include="http://www.sap.com/adt/programs/includes" xmlns:adtcore="http://www.sap.com/adt/core"><include:contextRef adtcore:uri="/sap/bc/adt/programs/programs/zbaem"/></include:abapInclude>',
-                )
-              : mockResponse(200, '<xml>ok</xml>', { 'x-csrf-token': 'T' }),
-          ),
-        );
-        const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, lintBeforeWrite: false }, 'SAPWrite', {
-          action: 'batch_create',
-          package: '$TMP',
-          activateAtEnd: true,
-          objects: [
-            { type: 'INCL', name: 'ZBAEI', source: 'DATA gv TYPE i.' },
-            { type: 'PROG', name: 'ZBAEM', source: 'REPORT zbaem.\nINCLUDE zbaei.' },
-          ],
-        });
-        expect(result.isError).toBeUndefined();
-        const { batchBody } = countActivationPosts();
-        expect(batchBody).toContain(
-          '/programs/includes/ZBAEI?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzbaem"',
-        );
-        expect(batchBody).toContain('/programs/programs/ZBAEM"');
-      });
-
       it("activateAtEnd=true flips all written entries to 'failed' when the terminal batch-activate fails", async () => {
         mockFetch.mockReset();
         // Activation failure XML — parseActivationOutcome looks for <msg> with severity=error.

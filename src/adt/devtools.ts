@@ -343,7 +343,9 @@ async function confirmPreaudit(
   },
 ): Promise<ActivationResult> {
   // Keep the ?context= ARC-1 sent for an include when SAP lists the include's plain URI.
-  const sent = new Map((options?.requested ?? []).map((uri) => [uri.split('?')[0].toLowerCase(), uri]));
+  const sent = new Map(
+    (options?.requested ?? []).filter((uri) => uri.includes('?')).map((uri) => [uri.split('?')[0].toLowerCase(), uri]),
+  );
   refs = refs.map((ref) => ({ ...ref, uri: sent.get(ref.uri.toLowerCase()) ?? ref.uri }));
   // Multi-target: SAP may add other inactive objects to the activation. Only the package-checked
   // objects the caller named (and their own sub-resources) may be confirmed; anything else is refused.
