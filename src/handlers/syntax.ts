@@ -7,7 +7,7 @@ import type { SyntaxCheckResult } from '../adt/types.js';
 import { findDeepNodes, parseSearchResults, parseXml } from '../adt/xml-parser.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
 import { functionModuleObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
-import { type ToolResult, textResult, toolJson } from './shared.js';
+import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 
 /** Shared wire and result contract for both syntax-check entry points. */
 export async function handleSyntaxCheck(client: AdtClient, args: Record<string, unknown>): Promise<ToolResult> {
@@ -29,6 +29,7 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   }
   const type = normalizeObjectType(String(args.type ?? ''));
   const name = String(args.name ?? '');
+  if (!name.trim()) return errorResult('name is required for a syntax check.');
   const version = args.version === 'inactive' ? 'inactive' : args.version === 'active' ? 'active' : undefined;
   const content = typeof args.source === 'string' ? (args.source as string) : undefined;
   let objectUrl: string;
@@ -153,17 +154,25 @@ async function includeMainProgram(
     if (err instanceof AdtApiError && err.isNotFound) return { reason: `INCL ${name} was not found at ${includeUrl}` };
     throw err;
   }
-  const uri = String(findDeepNodes(include, 'contextRef')[0]?.['@_uri'] ?? '');
-  if (/^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
   // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
   const count = Number(include?.['@_contextRefCount'] ?? 0);
+  const uri = String(findDeepNodes(include, 'contextRef')[0]?.['@_uri'] ?? '');
+  if (!(count > 1) && /^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
   if (!(count > 1)) return { reason: `SAP names no main program for include ${name}`, advice: INCLUDE_ADVICE };
-  const list = await client.getObjectMetadata(`${includeUrl}/mainprograms`).catch(() => undefined);
-  const mains = parseSearchResults(list?.body ?? '').map((m) => `${m.objectType.split('/')[0]} ${m.objectName}`);
+  // The candidate list is only a hint: any failure falls back to generic advice.
+  const mains = await client
+    .getObjectMetadata(`${includeUrl}/mainprograms`)
+    .then(({ body }) =>
+      parseSearchResults(body)
+        .filter((m) => m.objectType && m.objectName)
+        .slice(0, 5),
+    )
+    .then((list) => list.map((m) => `${m.objectType.split('/')[0]} ${m.objectName}`))
+    .catch(() => [] as string[]);
   return {
     reason: `Include ${name} has ${count} main programs`,
     advice: mains.length
-      ? `Check one of them instead with SAPRead type="SYNTAX" (objectType, name), for example ${mains.slice(0, 5).join(', ')}.`
+      ? `Check one of them instead with SAPRead type="SYNTAX" (objectType, name), for example ${mains.join(', ')}.`
       : INCLUDE_ADVICE,
   };
 }

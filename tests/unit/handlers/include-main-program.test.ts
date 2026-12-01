@@ -78,6 +78,9 @@ describe('INCL syntax check in the main program named by the include metadata', 
     expect(String(posts()[0][0])).toContain('/sap/bc/adt/checkruns?reporters=abapCheckRun');
     expect(body).toContain('?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fsapms38m" chkrun:version="inactive"');
     expect(body).toContain('chkrun:uri="/sap/bc/adt/programs/includes/MS38MF00/source/main"');
+    expect(body).toContain(
+      `<chkrun:content>${Buffer.from('FORM f.\n  x.\nENDFORM.').toString('base64')}</chkrun:content>`,
+    );
     // The metadata read doubles as the existence probe.
     expect(gets().filter((url) => url.includes('/programs/includes/'))).toHaveLength(1);
   });
@@ -85,31 +88,43 @@ describe('INCL syntax check in the main program named by the include metadata', 
   it.each([
     [
       'function-group include',
+      'LSPO1F01',
       '/sap/bc/adt/functions/groups/spo1/source/main',
       '%2Fsap%2Fbc%2Fadt%2Ffunctions%2Fgroups%2Fspo1%2Fsource%2Fmain',
     ],
     [
       'namespaced group',
+      '/IWBEP/LEPM_RETAIL_SCENARIOTOP',
       '/sap/bc/adt/functions/groups/%2fiwbep%2fepm_retail_scenario/source/main',
       '%2Fsap%2Fbc%2Fadt%2Ffunctions%2Fgroups%2F%252fiwbep%252fepm_retail_scenario%2Fsource%2Fmain',
     ],
     [
       'odd value',
+      'LSPO1F01',
       '/sap/bc/adt/programs/programs/zmain&amp;version=inactive',
       '%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzmain%26version%3Dinactive',
     ],
-  ])('passes the main object of a %s as one encoded query value', async (_label, uri, encoded) => {
+  ])('passes the main object of a %s as one encoded query value', async (_label, name, uri, encoded) => {
     sap([200, metadata(1, contextRef(uri))]);
-    expect(json(await run({ name: 'LSPO1F01' }))).toMatchObject({ checked: true });
+    expect(json(await run({ name }))).toMatchObject({ checked: true });
+    const include = `/sap/bc/adt/programs/includes/${encodeURIComponent(name)}`;
+    expect(gets().map((url) => new URL(url).pathname)).toContain(include);
     expect(new URL(String(posts()[0][0])).pathname).toBe('/sap/bc/adt/checkruns');
-    expect(String(posts()[0][1]?.body)).toContain(
-      `adtcore:uri="/sap/bc/adt/programs/includes/LSPO1F01?context=${encoded}"`,
-    );
+    expect(String(posts()[0][1]?.body)).toContain(`adtcore:uri="${include}?context=${encoded}"`);
   });
 
   it.each([
     ['names five of them', [200, MAINS], 'for example CLAS /AIF/CL_X, PROG RSHOWTIM, FUGR ZGROUP, PROG Z4, PROG Z5.'],
     ['omits names when the list fails', [500, ''], 'objectType "PROG", "FUGR" or "CLAS"'],
+    ['omits names when the list is malformed', [200, '<adtcore:objectReferences'], 'objectType "PROG"'],
+    [
+      'skips entries without a name',
+      [
+        200,
+        '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference/></adtcore:objectReferences>',
+      ],
+      'objectType "PROG"',
+    ],
   ] as const)('reports several main programs as not checked and %s', async (_label, mains, advice) => {
     sap([200, metadata(1786)], { mains: [...mains] });
     const result = json(await run({ name: '<ICON>' }));
@@ -163,6 +178,21 @@ describe('INCL syntax check in the main program named by the include metadata', 
     });
     expect(result.messages[0].text).toContain('Check the program, function group or class that includes it instead');
     expect(result.messages[0].text).not.toContain('SAPWrite');
+  });
+
+  it('ignores a reference when SAP counts several main programs', async () => {
+    sap([200, metadata(2, contextRef('/sap/bc/adt/programs/programs/zmain'))]);
+    expect(json(await run({ name: 'ZINC' }))).toMatchObject({
+      checked: false,
+      statusText: 'Include ZINC has 2 main programs',
+    });
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('rejects a missing name before any request', async () => {
+    const result = await run({ name: ' ' }, 'SAPDiagnose');
+    expect(result.isError).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('shares the handler with SAPDiagnose action="syntax"', async () => {
