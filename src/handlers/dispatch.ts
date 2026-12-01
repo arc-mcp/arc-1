@@ -252,7 +252,9 @@ function buildBaseErrorMessage(
           ? 'Inspect the advertised feed schema in SAP ADT; this response cannot be paged here.'
           : err.endpointFamily === 'dumps'
             ? 'Narrow from/to or filters, or lower maxResults.'
-            : undefined;
+            : err.endpointFamily === 'trace-statements'
+              ? 'Use analysis="hitlist" for hot spots, capture a shorter workload, or inspect the call sequence in SAP ADT.'
+              : undefined;
     return toolJson({
       error: err.code,
       message:

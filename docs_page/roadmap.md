@@ -117,7 +117,6 @@ sequence.
 | [FEAT-100](#feat-100) | Value helps and wider release coverage for API packages | P3 | S | Needs research | Object coverage |
 | [FEAT-78](#feat-78) | Table type access type and keys | P2 | M | Needs research | Object coverage |
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
-| [FEAT-104](#feat-104) | Readable non-aggregated `trace_start` traces | P2 | S | Ready | Diagnostics |
 | [FEAT-69](#feat-69) | Wider syntax-batch qualification | P3 | S | Needs research | Diagnostics |
 | [FEAT-105](#feat-105) | Caller-named main program for include syntax checks | P3 | S | Revisit on trigger | Diagnostics |
 | [FEAT-71](#feat-71) | Dictionary activation log | P3 | M | Needs research | Diagnostics |
@@ -1147,22 +1146,6 @@ volume limits are not implemented.
 
 **Resume with.** Capture a bounded real trace result, define redaction and response-size behavior,
 and keep trace activation separate from result reading.
-
-<a id="feat-104"></a>
-### FEAT-104 — Readable non-aggregated `trace_start` traces
-
-- **Priority / effort / status:** P2 / S / Ready
-- **Category:** Diagnostics
-
-**Remaining gap.** `trace_start` hardcodes `maxSizeForTraceFile=100` (KB). With `aggregate=false`, a
-0.4 s ADT request already produced a 107 KB trace on 7.58: SAP marks it "Size violation" and answers
-`hitlist`/`statements` with HTTP 416 and `dbAccesses` with HTTP 400 ([#1299](https://github.com/arc-mcp/arc-1/issues/1299)).
-Eclipse defaults to 30720 KB, but raising the limit alone is unsafe: the flat `statements` XML was
-about 12 times the trace file size, and that read has no response cap. Aggregated traces (the default)
-get the same limit; the tested ones stayed under it.
-
-**Resume with.** Raise the limit together with a byte cap or paging on the `statements` read, then
-verify a non-aggregated `trace_start` trace end to end on more than one release.
 
 <a id="feat-74"></a>
 ### FEAT-74 — Qualify dump-filter matching
