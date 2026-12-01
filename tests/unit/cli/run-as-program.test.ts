@@ -20,6 +20,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 describe('isRunAsProgram', () => {
   it('trusts import.meta.main when Node sets it', () => {
     expect(isRunAsProgram({ main: true, url }, '')).toBe(true);
+    // `node --import ./entry.js entry.js` evaluates the entry once, as a preload with main false.
+    expect(isRunAsProgram({ main: false, url }, file)).toBe(true);
   });
 
   it('without import.meta.main, matches argv[1] as launched and through a symlink', () => {
@@ -31,6 +33,8 @@ describe('isRunAsProgram', () => {
 
   it('is false when the module is imported', () => {
     expect(isRunAsProgram({ main: false, url }, '')).toBe(false);
+    // Preloaded through a symlinked argv[1]: Node evaluates the symlinked path again as the entry.
+    expect(isRunAsProgram({ main: false, url }, linked)).toBe(false);
     expect(isRunAsProgram({ url }, host)).toBe(false);
     expect(isRunAsProgram({ url }, join(dir, 'real', 'missing.js'))).toBe(false);
     // The CommonJS single-executable bundle turns import.meta into {}.
