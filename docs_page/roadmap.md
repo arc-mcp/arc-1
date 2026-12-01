@@ -1146,8 +1146,8 @@ and timestamps. A trace header can appear while recording is still in progress, 
 permissions can include traces owned by other users. Record metadata can carry messages, properties
 and call stacks even when content is disabled.
 
-**Resume with.** Prove the current ABAP session identity and completion contract on the intended
-ARC-1 route. Start with a byte-capped, allowlisted summary of one trace ID.
+**Resume with.** Prove the current ABAP session identity, local recording provenance and completion
+contract on the intended ARC-1 route. Start with a byte-capped, allowlisted summary of one trace ID.
 [Live qualification](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cross-trace-result-qualification.md).
 
 <a id="feat-104"></a>

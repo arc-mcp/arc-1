@@ -16,7 +16,7 @@ prefix `application/vnd.sap.adt.crosstrace.`.
 | Resource | Media type suffix | Scope |
 |---|---|---|
 | `/traces{?traceUser,actCreateUser,actChangeUser}` | `traces.v1+xml` | Header collection with user filters and no advertised page or time limit |
-| `/traces/{traceId}` | `traces.v1+xml` | One trace header, including the native `recordsSummary` |
+| `/traces/{traceId}` | `traces.v1+xml` | One trace header with an optional native `recordsSummary` |
 | `/traces/{traceId}/records` | `records.v1+xml` | All record metadata for the ID, with no advertised pagination |
 
 Discovery also advertises per-record content separately. 816 and BTP additionally advertise a full
@@ -58,21 +58,39 @@ fields outside any summary allowlist. [SAP trace record fields](https://help.sap
 - **Ownership.** The 758 backend (`CL_SXT_DB_TRACE_READER` and `CL_SXT_AUTHORITY_CHECK`) enforces
   `S_XTRACE` for the trace user, component and display activity. SAP permissions can allow displaying
   other users' traces. The collection's three user selectors are OR filters evaluated after SAP
-  loads headers and aggregates. For a future ARC-1 reader, take one explicit native ID and compare
-  the returned request owner to an independently established ABAP session identity. ARC-1's
-  display-only principal-propagation name and an HTTP route's shared technical account cannot
-  establish a caller's ABAP identity. Reject missing or ambiguous identity and disable shared
-  routes for this action. Use the existing data scope and server data-preview ceiling.
+  loads headers and aggregates. Limit a future ARC-1 reader to locally recorded requests. Take one
+  explicit native ID, establish local recording provenance, then compare the header `user` to an
+  independently verified ABAP session identity. ARC-1's display-only principal-propagation name and
+  an HTTP route's shared technical account cannot establish a caller's ABAP identity. Reject missing
+  or ambiguous identity and disable shared routes. Use the existing data scope and server
+  data-preview ceiling.
+- **Import provenance.** Read-only inspection on 816 SP01 showed that `CL_SXT_ADT_IMPORT` saves the
+  source system, client and trace user under a new local trace ID, then sets the local header's
+  user to the importing ABAP user. The single-ID reader loads that provenance and
+  `SXT_ADT_TRACE_ST` maps it to `originalImportMetadata` separately from `user`. On an
+  import-capable route, qualify how SAP represents local recordings before accepting any header.
+  Reject imported headers even when their local `user` matches the session. Reject unresolved
+  provenance, including a missing or incomplete field when the route has no verified way to
+  establish local origin. [SAP Cross Trace import workflow](https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/working-with-abap-cross-trace)
 - **Completion.** `CL_SXT_TRACER` writes the header while tracing is active. The one-trace cap can
   disable the configuration while that request is still in flight. The inspected header schema
   has no explicit completion field. Find a reliable completion signal for the supported request
   type, or agree on an explicitly caller-confirmed completion contract before defining the action.
 - **Bounds.** Start with the header summary for one validated C32 ID. A proposed initial cap is
   64 KiB of decoded response bytes before XML parsing and 4 KiB of returned JSON. Return the record
-  count, number of components, and first and last record timestamps if present. Reject oversized
-  or malformed responses and keep raw XML and error bodies out of logs, caches and tool results.
+  count, number of components, and first and last record timestamps if present. Report an absent
+  summary as unavailable. Reject oversized or malformed responses and keep raw XML and error
+  bodies out of logs, caches and tool results.
   Leave record enumeration, content, export and activation in native SAP tooling.
 
-Keep FEAT-09 in research until ownership and completion can be qualified on the intended ARC-1
-route. The disposable fixture established a real summary shape on 758, including when a separate
-records request can be avoided.
+Future regression fixtures should use the same local `user` in all three synthetic headers.
+
+| Trace provenance | Expected result after identity and completion checks |
+|---|---|
+| Locally recorded, with provenance established for the route | Eligible for a summary |
+| Imported, with populated `originalImportMetadata` for a different source user or system | Reject |
+| Provenance unresolved because the import metadata is missing or incomplete on an unqualified route | Reject |
+
+Keep FEAT-09 in research until ownership, provenance and completion can be qualified on the intended
+ARC-1 route. The disposable fixture established a real summary shape on 758, including when a
+separate records request can be avoided.
