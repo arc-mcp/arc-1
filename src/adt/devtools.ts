@@ -350,7 +350,8 @@ async function confirmPreaudit(
   // Multi-target: SAP may add other inactive objects to the activation. Only the package-checked
   // objects the caller named (and their own sub-resources) may be confirmed; anything else is refused.
   if (options?.safety.multiTargetWrite) {
-    const own = (options.requested ?? []).map((uri) => uri.toLowerCase());
+    // A ?context= reference also owns its plain URI's sub-resources.
+    const own = (options.requested ?? []).flatMap((uri) => [uri, uri.split('?')[0]]).map((uri) => uri.toLowerCase());
     const extra = refs.filter((ref) => {
       const uri = ref.uri.toLowerCase();
       if (own.includes(uri)) return false;

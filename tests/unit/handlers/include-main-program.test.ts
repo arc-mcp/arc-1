@@ -153,6 +153,8 @@ describe('INCL syntax check in the main program named by the include metadata', 
       metadata(1, contextRef('/sap/bc/adt/programs/programs/za') + contextRef('/sap/bc/adt/programs/programs/zb')),
     ],
     ['an unusable main object', metadata(1, contextRef('https://evil.example/sap/bc/adt/programs/programs/zmain'))],
+    ['a dot segment', metadata(1, contextRef('/sap/bc/adt/programs/programs/../../zmain'))],
+    ['a backslash', metadata(1, contextRef('/sap/bc/adt/programs/programs/x\\..\\zmain'))],
   ])('reports %s as not checked with advice to check the including object', async (_label, body) => {
     sap([200, body]);
     const result = json(await run({ name: 'ZBADICHECK_INC' }));

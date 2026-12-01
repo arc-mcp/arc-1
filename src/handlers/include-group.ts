@@ -58,7 +58,11 @@ export async function includeContext(client: AdtClient, includeUrl: string): Pro
   const count = Number(include?.['@_contextRefCount'] ?? 0);
   const refs = findDeepNodes(include, 'contextRef');
   const uri = String(refs[0]?.['@_uri'] ?? '');
-  return count === 1 && refs.length === 1 && /^\/sap\/bc\/adt\/[^?#]+$/.test(uri) ? uri : count;
+  // Namespaces keep their encoded slash (%2f); queries, dot segments and backslashes are refused.
+  const path = uri.includes('?')
+    ? null
+    : canonicalHostRelativeAdtPath(uri, '/sap/bc/adt/', { allowRawEncodedSlash: true });
+  return count === 1 && refs.length === 1 && path ? path : count;
 }
 
 /** 7.50 activates a program include only with its main program as ?context= (as abap-adt-api does). */

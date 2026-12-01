@@ -181,12 +181,14 @@ describe('a program include on a pinned route keeps its main-program context thr
   it.each([
     ['the plain include URI', include],
     ['the URI ARC-1 sent', withContext],
+    ['its source', `${include}/source/main`],
   ])('confirms when SAP lists %s', async (_label, listed) => {
     activation = (_body, path) => (path.includes('preauditRequested=true') ? prompt([listed]) : OK);
     const result = await handleToolCall(client(), config, 'SAPActivate', { type: 'INCL', name: 'ZINC' });
     expect(result.isError, result.content[0].text).toBeUndefined();
     expect(activations()).toHaveLength(2);
-    for (const call of activations()) expect(call.body).toContain(`adtcore:uri="${withContext}"`);
+    expect(activations()[0].body).toContain(`adtcore:uri="${withContext}"`);
+    expect(activations()[1].body).toContain(listed === include ? withContext : listed);
   });
 });
 
