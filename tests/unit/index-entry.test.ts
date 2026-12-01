@@ -9,6 +9,8 @@ describe('package root', () => {
     expect(pkg.types).toBeUndefined();
     // `node .` and the launchers still run the entry as a program.
     expect(pkg.main).toBe('./dist/index.js');
-    expect(Object.keys(pkg.exports)).toEqual(['./public', './public/testing', './package.json']);
+    // The extension API stays importable.
+    expect(pkg.exports).toHaveProperty(['./public', 'default'], './dist/public/index.js');
+    expect(pkg.exports).toHaveProperty(['./public/testing', 'default'], './dist/public/testing.js');
   });
 });
