@@ -8,6 +8,7 @@ const { parseXml } = await import('../../../src/adt/xml-parser.js');
 
 const collection = '/sap/bc/adt/fiori/uisttop';
 const path = `${collection}/zexample_space`;
+const sourcePath = `${path}/source/main`;
 const name = 'ZEXAMPLE_SPACE';
 const type = 'UIST/TOP';
 const transport = 'DEVK900001';
@@ -36,8 +37,7 @@ function backend({
     if (init?.method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'T' });
     if (isDiscoveryRequest(url)) return mockResponse(200, discovery(href), { 'x-csrf-token': 'T' });
     if (init?.method === 'GET' && target.pathname === path) return mockResponse(200, metadata(version, pkg));
-    if (init?.method === 'GET' && target.pathname === path + '/source/main')
-      return mockResponse(200, JSON.stringify(source));
+    if (init?.method === 'GET' && target.pathname === sourcePath) return mockResponse(200, JSON.stringify(source));
     if (init?.method === 'POST' && target.pathname === collection) return mockResponse(201, metadata('inactive', pkg));
     if (target.searchParams.get('_action') === 'LOCK')
       return mockResponse(200, `<DATA><LOCK_HANDLE>L1</LOCK_HANDLE><CORRNR>${transport}</CORRNR></DATA>`);
@@ -63,7 +63,7 @@ it('reads ordered pages and explicitly checks the version on the canonical resou
       .map((url) => [url.pathname, url.searchParams.get('version')]),
   ).toEqual([
     [path, 'active'],
-    [path + '/source/main', 'active'],
+    [sourcePath, 'active'],
   ]);
 
   mockFetch.mockClear();
@@ -105,7 +105,7 @@ it('creates the TOP subtype in the declared transport and saves JSON with exact 
     title: source.generalInformation.title,
   });
   expect(new URL(String(lock![0])).searchParams.get('_action')).toBe('LOCK');
-  expect(new URL(String(put![0])).pathname).toBe(path + '/source/main');
+  expect(new URL(String(put![0])).pathname).toBe(sourcePath);
   expect(new URL(String(put![0])).searchParams.get('corrNr')).toBe(transport);
   expect(put![1].headers['Content-Type']).toBe('application/json');
   expect(JSON.parse(String(put![1].body))).toEqual(source);

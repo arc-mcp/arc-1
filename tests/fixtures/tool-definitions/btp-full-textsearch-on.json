@@ -383,7 +383,7 @@
             "TABL/DTI",
             "SMBC"
           ],
-          "description": "Object type. Class surgery: CLAS. UIAD: validates AFF; create honors header.abapLanguageVersion. Manual cloudDevelopment is editable; generated may be read-only. UIST create: AFF generalInformation.title."
+          "description": "Object type. Class-section surgery actions require type=CLAS. UIAD: checks AFF JSON; create honors header.abapLanguageVersion. Manual cloudDevelopment items are editable; generated items may be read-only."
         },
         "name": {
           "type": "string",
