@@ -17,6 +17,7 @@ type OptionalObjectType = 'DDLX' | 'SKTD';
 
 const ATOM_FEED_MEDIA_TYPE = 'application/atom+xml;type=feed';
 const ATOM_NAMESPACE = 'http://www.w3.org/2005/Atom';
+const ATOM_PAGING_RELATION = /^(?:http:\/\/www\.iana\.org\/assignments\/relation\/)?(?:first|last|next|prev|previous)$/;
 const RESPONSE_LIMIT = 64 * 1024;
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -127,12 +128,12 @@ function atomText(fields: unknown[]): string | undefined {
 }
 
 function componentFeedRelease(feed: Record<string, unknown>): string | undefined {
-  // A continuation could carry SAP_CLOUD. The selected-client check reads just this page.
-  const hasContinuation = atomChildren(feed, 'link').some((link) => {
+  // Another page in either direction could carry SAP_CLOUD. This check reads only one page.
+  const isPaged = atomChildren(feed, 'link').some((link) => {
     const relation = record(link)?.['@_rel'];
-    return relation === 'next' || relation === 'http://www.iana.org/assignments/relation/next';
+    return typeof relation === 'string' && ATOM_PAGING_RELATION.test(relation);
   });
-  if (hasContinuation) return undefined;
+  if (isPaged) return undefined;
 
   const components = new Map<string, string>();
   for (const child of atomChildren(feed, 'entry')) {

@@ -309,6 +309,13 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
         componentEntry('SAP_ABA', '758') +
         '<atom:link rel="http://www.iana.org/assignments/relation/next" href="?page=2"/>',
     ],
+    ...['first', 'last', 'prev', 'previous', 'http://www.iana.org/assignments/relation/previous'].map((relation) => [
+      `another inventory page via ${relation} without a next link`,
+      componentEntry('SAP_BASIS', '758') +
+        componentEntry('SAP_ABA', '758') +
+        '<atom:link rel="self" href="/sap/bc/adt/system/components?page=3"/>' +
+        `<atom:link rel="${relation}" href="/sap/bc/adt/system/components?page=2"/>`,
+    ]),
     [
       'a duplicate native title',
       componentEntry('SAP_BASIS', '758').replace(
@@ -343,9 +350,10 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
       '<atom:title>',
       `<catalog:title xmlns:catalog="urn:catalog">${componentTitle('750')}</catalog:title><atom:title>`,
     );
+    const self = '<atom:link rel="self" href="/sap/bc/adt/system/components"/>';
     mockFetch
       .mockResolvedValueOnce(sourceMiss(sourceKey))
-      .mockResolvedValueOnce(componentFeed(basis + componentEntry('SAP_ABA', '758')))
+      .mockResolvedValueOnce(componentFeed(basis + componentEntry('SAP_ABA', '758') + self))
       .mockResolvedValueOnce(historyMiss(canonicalType));
 
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: NAME });
