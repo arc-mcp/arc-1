@@ -38,11 +38,12 @@ second request. [Sanitized fixture projections](../../tests/fixtures/xml/package
 
 On 758 and 921, a unique local package was created through `SAPManage` and left
 empty. An exact native `GET /sap/bc/adt/packages/{name}` returned HTTP 200 with
-matching `DEVC/K` metadata. The 921 parent also listed the fresh package as an
-immediate subpackage through `SAPRead`. Each fresh package's native root was
-HTTP 200 with zero bytes, identical to the root for a missing name. Exact package
-metadata for the missing names returned 404. After deleting each fixture,
-its exact metadata returned 404 and its root again returned 200 with zero bytes.
+matching `DEVC/K` metadata. On 921, the disposable fixture's local parent also
+listed it as an immediate subpackage through `SAPRead`. Each fresh package's
+native root was HTTP 200 with zero bytes, identical to the root for a missing
+name. Exact package metadata for the missing names returned 404. After deleting
+each fixture, its exact metadata returned 404 and its root again returned 200
+with zero bytes.
 
 On 750, both a populated and a missing name returned 404 from the metadata URL,
 and ADT discovery did not advertise package metadata. The 750 and 816 missing
