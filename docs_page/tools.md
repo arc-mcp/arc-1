@@ -565,8 +565,10 @@ matches with context. The lookup of inactive objects that source reads
 make first, to detect drafts, is not part of the 20 seconds. The 40,000 characters keep a
 response inline in MCP clients: comment-heavy SAP code tokenizes far below four characters per
 token, and a client with a 25,000-token result limit refused an 81,000-character expansion of
-`SAPMV45A` and saved a 62 KB one to a file. The source that crosses the character limit ends
-with `[... lines N-M not shown (character limit)]`.
+`SAPMV45A` and saved a 62 KB one to a file. A block shortened to fit the text budget ends with
+`[... lines N-M not shown (character limit)]`. If only trailing blank lines push a block over
+the budget, ARC-1 displays the whole block without a shortening marker and skips further
+include reads.
 
 A closing `=== [include expansion] ===` note names every include that is not shown in full,
 with the line of its INCLUDE statement, customer code first: includes a limit left unread,
