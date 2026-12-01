@@ -27,6 +27,13 @@ describe('storedCheckVersionAttr', () => {
     if (probes) expect(vi.mocked(client.get).mock.calls[0]?.[0]).toBe(`${uri}?version=inactive`);
   });
 
+  it('probes an include checked in a main-program context at its own metadata URI', async () => {
+    const client = http(meta('active'));
+    const uri = '/sap/bc/adt/programs/includes/ZI?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzp';
+    expect(await storedCheckVersionAttr(client, uri, 'inactive')).toBe(' chkrun:version="active"');
+    expect(client.get).toHaveBeenCalledWith('/sap/bc/adt/programs/includes/ZI?version=inactive', undefined, undefined);
+  });
+
   it('never probes an active check', async () => {
     const client = http(meta('inactive'));
     expect(await storedCheckVersionAttr(client, '/sap/bc/adt/programs/programs/ZP', 'active')).toBe(
