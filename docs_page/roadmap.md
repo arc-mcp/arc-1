@@ -1524,6 +1524,8 @@ object and release.
 <a id="feat-79"></a>
 ### FEAT-79 — DDIC-aware dependency context
 
+For the DDIC lookup, abap-adt-api can require an exact name and a usable ADT URI. These options provide a reference for verifying which object a bare type name denotes. [Upstream implementation](https://github.com/marcellourbani/abap-adt-api/commit/dbcccf2).
+
 - **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Code intelligence
 
@@ -1531,9 +1533,7 @@ object and release.
 for DDIC names. Failed class reads consume `maxDeps` and may exclude later resolvable classes.
 Function-module signature parameter types are also omitted. The parser repair in
 [PR #911](https://github.com/arc-mcp/arc-1/pull/911) deliberately leaves these coverage limits explicit;
-`BAPI_USER_GET_DETAIL` demonstrates the lookup starvation on 750 and 758. An upstream reference
-uses explicit exact-match and usable-ADT-URI requirements during DDIC path resolution.
-[abap-adt-api change](https://github.com/marcellourbani/abap-adt-api/commit/dbcccf2).
+`BAPI_USER_GET_DETAIL` demonstrates the lookup starvation on 750 and 758.
 
 **Resume with.** Design bounded, permission-respecting object-kind resolution and useful DDIC
 contracts, then verify source/signature type references and lookup limits on both releases. Keep
