@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
-import { parseSyntaxBatch } from '../../../src/adt/syntax-batch.js';
+import { expect, it, vi } from 'vitest';
+import { AdtResponseLimitError } from '../../../src/adt/errors.js';
+import type { AdtHttpClient } from '../../../src/adt/http.js';
+import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { parseSyntaxBatch, syntaxCheckBatch } from '../../../src/adt/syntax-batch.js';
 
 const objects = [
   { type: 'CLAS', name: 'ZCL_ARC1_TD_CALC', uri: '/sap/bc/adt/oo/classes/ZCL_ARC1_TD_CALC' },
@@ -100,4 +103,47 @@ it('does not invent source identity or independent version confirmation', () => 
 
 it('refuses nested reports with ambiguous message ownership', () => {
   expect(() => parse(report(0, report(1)))).toThrow(/ownership/);
+});
+it('probes only programs for a draft in an inactive batch and sends each resolved version', async () => {
+  const http = {
+    get: vi.fn().mockResolvedValue({ body: '<program:abapProgram adtcore:version="active"/>' }),
+    post: vi.fn().mockResolvedValue({ body: fixture }),
+  } as unknown as AdtHttpClient;
+  await syntaxCheckBatch(http, unrestrictedSafetyConfig(), objects, 'inactive');
+  expect(vi.mocked(http.get).mock.calls.map(([url]) => url)).toEqual([`${objects[1]!.uri}?version=inactive`]);
+  const body = String(vi.mocked(http.post).mock.calls[0]?.[1]);
+  expect(body).toContain(`${objects[0]!.uri}" chkrun:version="inactive"`);
+  expect(body).toContain(`${objects[1]!.uri}" chkrun:version="active"`);
+  const [, , probeOptions] = vi.mocked(http.get).mock.calls[0]!;
+  expect(probeOptions?.responseBudget?.countAllResponses).toBe(true);
+  expect(vi.mocked(http.post).mock.calls[0]?.[4]?.responseBudget?.countAllResponses).toBe(false);
+});
+it('probes programs one at a time', async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const get = vi.fn(async () => {
+    peak = Math.max(peak, ++inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    inFlight--;
+    return { body: '<program:abapProgram adtcore:version="active"/>' };
+  });
+  const programs = ['ZA', 'ZB', 'ZC'].map((name) => ({
+    type: 'PROG',
+    name,
+    uri: `/sap/bc/adt/programs/programs/${name}`,
+  }));
+  const http = { get, post: vi.fn().mockResolvedValue({ body: '<checkRunReports/>' }) } as unknown as AdtHttpClient;
+  await syntaxCheckBatch(http, unrestrictedSafetyConfig(), programs, 'inactive');
+  expect(get).toHaveBeenCalledTimes(3);
+  expect(peak).toBe(1);
+});
+it('fails the batch when a draft probe exceeds its response budget', async () => {
+  const http = {
+    get: vi.fn().mockRejectedValue(new AdtResponseLimitError(512 * 1024, 600_000, 'syntax-batch')),
+    post: vi.fn(),
+  } as unknown as AdtHttpClient;
+  await expect(syntaxCheckBatch(http, unrestrictedSafetyConfig(), objects, 'inactive')).rejects.toBeInstanceOf(
+    AdtResponseLimitError,
+  );
+  expect(http.post).not.toHaveBeenCalled();
 });

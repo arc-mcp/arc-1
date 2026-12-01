@@ -9,7 +9,6 @@ import { extensionReadFields, validateExtensionReadInput } from './extension-inp
  * see docs/research/2026-06-12-zod-to-jsonschema-spike.md. The two are kept in sync by schema-key-sync,
  * registry-sync, zod-jsonschema-parity, and tool-definitions-snapshot tests, not by generation.
  *
- * BTP variants exclude types not available on BTP ABAP Environment.
  * Numeric fields use z.coerce.number() for MCP client compatibility
  * (clients may send "100" as a string).
  */
@@ -36,9 +35,10 @@ import { dumpFilters, validateDumpFilterInputs } from './dump-filter-inputs.js';
 import { sourcePreconditionError, supportsEditContent } from './editable-source.js';
 import { FUNCTION_PROCESSING_TYPES, FUNCTION_UPDATE_TASK_KINDS } from './function-processing.js';
 import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
-import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES, pcfnReadInputIssue } from './object-types.js';
+import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
+import { readObjectNameIssue, SAPREAD_INPUT_CHECKS } from './read-object-input.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
 import { searchHelpInputIssue } from './search-help-input.js';
 import {
@@ -105,9 +105,14 @@ function validateSapReadInput(
 ): void {
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  const issue = input.type === 'SHLP' ? searchHelpInputIssue(input) : pcfnReadInputIssue(input.type, input.name);
-  if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
-  if (input.type === 'SHLP') return;
+  const validateType = SAPREAD_INPUT_CHECKS.get(input.type ?? '');
+  if (validateType) {
+    const issue = validateType(input);
+    if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
+    return;
+  }
+  const nameIssue = readObjectNameIssue(input.type, input.name);
+  if (nameIssue) ctx.addIssue({ code: 'custom', path: [nameIssue.key], message: nameIssue.message });
   validateExtensionReadInput(input as Record<string, unknown>, ctx);
   if (input.packageScope !== undefined) {
     const allowed = new Set(['type', 'name', 'packageScope', 'objectType', 'maxResults', 'format']);
@@ -316,11 +321,8 @@ export const SAPReadSchemaBtp = z
   .object({
     type: z.enum(SAPREAD_TYPES_BTP),
     name: z.string().optional(),
-    /** Set to "diff" for a unified source diff between two versions (uses from/to). */
     action: z.enum(['diff']).optional(),
-    /** For action="diff": OLD side — "active" (default), "inactive", a revision id, or a /sap/bc/adt/ URI. */
     from: z.string().optional(),
-    /** For action="diff": NEW side — defaults to "inactive". Same accepted values as from. */
     to: z.string().optional(),
     /** For action="diff": optional display label for the OLD side. */
     fromLabel: z.string().optional(),
@@ -331,13 +333,11 @@ export const SAPReadSchemaBtp = z
     method: z.string().optional(),
     methodView: z.enum(['signature']).optional(),
     grep: z.string().max(MAX_GREP_PATTERN_LENGTH).optional(),
-    /** 1-based, inclusive start line for a raw line-range read. Requires lineEnd; mutually exclusive with grep. */
     lineStart: z.coerce.number().int().positive().optional(),
     /** 1-based, inclusive end line for a raw line-range read. Clamped to the source's last line. */
     lineEnd: z.coerce.number().int().positive().optional(),
     ...extensionReadFields,
     format: z.enum(['text', 'structured', 'editable']).optional(),
-    // Keep this aligned with the on-prem schema; the handler owns the per-type default.
     version: z.enum(['active', 'inactive', 'auto']).optional(),
     force_refresh: looseOptionalBoolean,
     maxRows: z.coerce.number().optional(),

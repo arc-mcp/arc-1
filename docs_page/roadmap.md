@@ -111,13 +111,15 @@ sequence.
 | [FEAT-34](#feat-34) | Translation workflows beyond text symbols | P3 | L | Needs research | Localization |
 | [FEAT-62](#feat-62) | Transaction source and write support | P3 | M | Blocked | Object coverage |
 | [FEAT-70](#feat-70) | Additional table technical settings | P3 | S | Needs research | Object coverage |
-| [FEAT-72](#feat-72) | CDS index objects | P3 | M | Blocked | Object coverage |
+| [FEAT-72](#feat-72) | CDS index drafts, lifecycle and XINX reads | P3 | M | Blocked | Object coverage |
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
 | [FEAT-99](#feat-99) | Schema check for further JSON server-driven types | P3 | S | Needs research | Object coverage |
 | [FEAT-100](#feat-100) | Value helps and wider release coverage for API packages | P3 | S | Needs research | Object coverage |
 | [FEAT-78](#feat-78) | Table type access type and keys | P2 | M | Needs research | Object coverage |
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
+| [FEAT-104](#feat-104) | Readable non-aggregated `trace_start` traces | P2 | S | Ready | Diagnostics |
 | [FEAT-69](#feat-69) | Wider syntax-batch qualification | P3 | S | Needs research | Diagnostics |
+| [FEAT-105](#feat-105) | Caller-named main program for include syntax checks | P3 | S | Revisit on trigger | Diagnostics |
 | [FEAT-71](#feat-71) | Dictionary activation log | P3 | M | Needs research | Diagnostics |
 | [FEAT-91](#feat-91) | Validate the legacy dump user filter | P2 | S | Needs research | Diagnostics |
 | [FEAT-74](#feat-74) | Qualify dump-filter matching | P2 | S | Needs research | Diagnostics |
@@ -712,7 +714,10 @@ ordinary typed objects: on 7.57 the `objectType` filter returns nothing for `INC
 `U01`-style includes are typed `FUGR/I` but carry a function-module URI. ARC-1 therefore reads the
 URI in several places, for example `client.resolveFunctionGroup` and `resolveIncludeGroup` in
 `src/handlers/include-group.ts` (shared by transport, writes and activation). The type-filter symptom is fixed in the include-search change
-(`src/adt/include-search.ts`); the duplicated URI reading is not.
+(`src/adt/include-search.ts`); the duplicated URI reading is not. Live on 2026-11-29 (#1305), search
+missed the namespaced include `/IWBEP/LEPM_RETAIL_SCENARIOTOP` on 7.58 and 8.16 (7.50 found it) and
+returned `LSPO1U01` with its `/fmodules/` URI, while the include metadata (`include:contextRef`) named
+the owning group of both; the syntax check now reads it from there.
 
 **Resume with.** Add the reader under `src/adt/`. Move `resolveIncludeGroup` onto it first and keep
 its refusal to guess on ambiguous results, then `resolveFunctionGroup` (it accepts a trailing
@@ -765,7 +770,8 @@ Preserve the existing fallback when the endpoint is unavailable.
 
 **Why it remains.** `SAPWrite type="ENHO"` creates, updates and deletes BAdI implementations
 (`ENHO/XHB`) on-prem and on BTP (C1-released BAdIs with `useInSAPCloudPlatform`), including filter
-values. Hook, class and spot authoring have no proven create/update contract.
+values. `SAPRead type="ENHS"` reads active BAdI spots and their definitions. Hook, class and spot
+authoring have no proven create/update contract.
 
 **Resume with.** For hooks: capture live ADT traffic for one source-code plug-in, then follow the XHB
 pattern (discovery gate, package gate, read-back; evidence:
@@ -1019,21 +1025,20 @@ releases; qualify activation, recording transports and preservation of other pen
 See [the implemented contract](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-12-table-technical-settings.md).
 
 <a id="feat-72"></a>
-### FEAT-72 — CDS index objects
+### FEAT-72 — CDS index drafts, lifecycle and XINX reads
 
 - **Priority / effort / status:** P3 / M / Blocked
 - **Category:** Object coverage
 
-**Idea.** Add read/create/update coverage for CDS index objects advertised by ADT discovery.
+**Remaining scope.** Qualify distinct `DTIX/DF` inactive reads, the CDS entity-index mutation
+lifecycle and the separate XINX extension-index read contract. The active `DTIX/DF` read is
+covered on SAP_BASIS 921 SP03. An explicit inactive GET of the active-only fixture returned
+the active version. See [the read contract](https://github.com/arc-mcp/arc-1/issues/1327)
+and [classic-index evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-12-table-indexes.md).
 
-**Why it remains.** Classic transparent-table indexes (`TABL/DTI`) now have native listing,
-JSON CRUD and separate activation, verified on 758/816/BTP; they do not establish the
-contract for CDS table-entity index variants or XINX extension indexes. See the
-[classic-index evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-12-table-indexes.md).
-
-**Unblock when.** A test system has a CDS table-entity index or XINX seed object and a
-reproducible creation path. Record native identity, media types, package/transport ownership
-and database activation/conversion behavior before extending classic-index support.
+**Unblock when.** Obtain a CDS table entity with a visible, distinct inactive index draft and
+an owned fixture for qualifying package and transport recording, save and database activation.
+For XINX, obtain a readable seed object and capture its native identity and representation.
 
 <a id="feat-73"></a>
 ### FEAT-73 — Additional server-driven object types
@@ -1141,6 +1146,22 @@ volume limits are not implemented.
 **Resume with.** Capture a bounded real trace result, define redaction and response-size behavior,
 and keep trace activation separate from result reading.
 
+<a id="feat-104"></a>
+### FEAT-104 — Readable non-aggregated `trace_start` traces
+
+- **Priority / effort / status:** P2 / S / Ready
+- **Category:** Diagnostics
+
+**Remaining gap.** `trace_start` hardcodes `maxSizeForTraceFile=100` (KB). With `aggregate=false`, a
+0.4 s ADT request already produced a 107 KB trace on 7.58: SAP marks it "Size violation" and answers
+`hitlist`/`statements` with HTTP 416 and `dbAccesses` with HTTP 400 ([#1299](https://github.com/arc-mcp/arc-1/issues/1299)).
+Eclipse defaults to 30720 KB, but raising the limit alone is unsafe: the flat `statements` XML was
+about 12 times the trace file size, and that read has no response cap. Aggregated traces (the default)
+get the same limit; the tested ones stayed under it.
+
+**Resume with.** Raise the limit together with a byte cap or paging on the `statements` read, then
+verify a non-aggregated `trace_start` trace end to end on more than one release.
+
 <a id="feat-74"></a>
 ### FEAT-74 — Qualify dump-filter matching
 
@@ -1171,6 +1192,29 @@ other releases, live BTP/PP and additional type families remain unqualified.
 Transport integration additionally needs policy, failure isolation and source reconciliation:
 a current-source check never proves a historical transport snapshot. No automatic collector or
 hidden raw-HTTP scheduling. [Plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-10-19-bounded-syntax-checks.md).
+
+<a id="feat-105"></a>
+### FEAT-105 — Caller-named main program for include syntax checks
+
+- **Priority / effort / status:** P3 / S / Revisit on trigger
+- **Category:** Diagnostics
+
+**Idea.** An optional `SAPRead type="SYNTAX"` / `SAPDiagnose action="syntax"` parameter that names the
+main program an `INCL` is checked in, sent as `?context=`, as proposed in
+[#1305](https://github.com/arc-mcp/arc-1/issues/1305).
+
+**Why it remains.** ARC-1 uses the main program that the include metadata names when SAP lists exactly
+one, and otherwise returns `checked:false` with up to five candidates. A caller-named program helps only
+the several-programs case: SAP validates `?context=` against its own main-program list and rejects any
+other program ("Master program X is invalid for include Y"), even one that contains the `INCLUDE` but was
+never generated (8.16, `SAPMS38M`). Stored and draft code can be checked through the main program itself.
+`SAPActivate` has the same gap: an include with several main programs is refused, while an explicit
+`?context=` from SAP's list activates it on 7.58 and 8.16.
+The `SAPRead` and `SAPDiagnose` schemas sit at their description-count budgets in
+`scripts/ci/check-tool-schema-budget.ts`, so a parameter also needs a budget raise and snapshot updates.
+
+**Resume when.** A user needs to check unsaved text of an include that has several main programs. Accept
+only a program from SAP's list and reuse the metadata path in `src/handlers/syntax.ts`.
 
 <a id="feat-71"></a>
 ### FEAT-71 — Dictionary activation log

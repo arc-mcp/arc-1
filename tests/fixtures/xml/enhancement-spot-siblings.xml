@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic acceptance fixture shaped after ENHS v2 metadata on 758 and 816. -->
+<enhs:objectData xmlns:enhs="http://www.sap.com/adt/enhancements/enhs"
+    xmlns:adtcore="http://www.sap.com/adt/core"
+    xmlns:atom="http://www.w3.org/2005/Atom"
+    adtcore:name="/NS/ES_SPOT" adtcore:type="ENHS/XSB" adtcore:version="active" adtcore:description="Example &amp; test spot">
+  <adtcore:packageRef adtcore:name="/NS/PKG" adtcore:type="DEVC/K" adtcore:uri="/sap/bc/adt/packages/%2fns%2fpkg"/>
+  <enhs:contentCommon enhs:toolType="BADI_DEF" enhs:internal="false"/>
+  <enhs:contentSpecific>
+    <enhs:badiTechnology>
+      <enhs:badiDefinitions>
+        <enhs:badiDefinition enhs:name="/NS/BADI_ONE" enhs:singleUse="false" enhs:shorttext="First &amp; filtered">
+          <enhs:interface adtcore:name="/NS/IF_ONE" adtcore:type="INTF/OI" adtcore:uri="/sap/bc/adt/oo/interfaces/%2fns%2fif_one"/>
+          <enhs:filters>
+            <enhs:filter enhs:filterName="COUNTRY" enhs:filterType="C" enhs:shorttext="Country code">
+              <enhs:filterCheck xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:enhcore="http://www.sap.com/abapsource/enhancementscore" xsi:type="enhcore:DictionaryCheck">
+                <enhcore:checkObject adtcore:name="/NS/DTEL_COUNTRY_ONE" adtcore:type="DTEL/DE"
+                    adtcore:uri="/sap/bc/adt/ddic/dataelements/%2fns%2fdtel_country_one"/>
+              </enhs:filterCheck>
+            </enhs:filter>
+            <enhs:filter enhs:filterName="ONLY_ONE" enhs:filterType="S"/>
+          </enhs:filters>
+          <atom:link rel="http://www.sap.com/adt/relations/badiDefinition"
+              href="/sap/bc/adt/enhancements/enhsxsb/%2fns%2fes_spot#type=enhs%2fxb;name=%2fns%2fbadi_one"/>
+        </enhs:badiDefinition>
+        <enhs:badiDefinition enhs:name="/NS/BADI_TWO" enhs:singleUse="true">
+          <enhs:interface adtcore:name="/NS/IF_TWO" adtcore:type="INTF/OI" adtcore:uri="/sap/bc/adt/oo/interfaces/%2fns%2fif_two"/>
+          <enhs:defaultClass adtcore:name="/NS/CL_TWO" adtcore:type="CLAS/OC" adtcore:uri="/sap/bc/adt/oo/classes/%2fns%2fcl_two"/>
+          <enhs:filters>
+            <enhs:filter enhs:filterName="COUNTRY" enhs:filterType="C">
+              <enhs:filterCheck xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:enhcore="http://www.sap.com/abapsource/enhancementscore" xsi:type="enhcore:DictionaryCheck">
+                <enhcore:checkObject adtcore:name="/NS/DTEL_COUNTRY_TWO" adtcore:type="DTEL/DE"/>
+              </enhs:filterCheck>
+            </enhs:filter>
+          </enhs:filters>
+          <atom:link rel="http://www.sap.com/adt/relations/badiDefinition"
+              href="/sap/bc/adt/enhancements/enhsxsb/%2fns%2fes_spot#type=enhs%2fxb;name=%2fns%2fbadi_two"/>
+        </enhs:badiDefinition>
+      </enhs:badiDefinitions>
+    </enhs:badiTechnology>
+  </enhs:contentSpecific>
+</enhs:objectData>

@@ -12,7 +12,7 @@ import {
   isServerDrivenObjectType,
   SDO_REGISTRY,
   SDO_TYPES,
-  serverDrivenNewObjectUrl,
+  serverDrivenCreateSchemaUrl,
   serverDrivenObjectUrl,
   serverDrivenSourceContentType,
   supportsServerDrivenObject,
@@ -691,7 +691,8 @@ describe('SMBC as a server-driven type', () => {
     expect(calls[0].body).toContain('<adtcore:packageRef adtcore:name="ZLOCAL_CFG"/>');
   });
 
-  it('serves create-time resources under $new', () => {
-    expect(serverDrivenNewObjectUrl('SMBC')).toBe('/sap/bc/adt/bct/smbctyp/$new');
+  it('uses the full source schema endpoint for each validated type', () => {
+    expect(serverDrivenCreateSchemaUrl('SMBC')).toBe('/sap/bc/adt/bct/smbctyp/$new/schema');
+    expect(serverDrivenCreateSchemaUrl('UIPG')).toBe('/sap/bc/adt/fiori/uipgtyp/$schema');
   });
 });
