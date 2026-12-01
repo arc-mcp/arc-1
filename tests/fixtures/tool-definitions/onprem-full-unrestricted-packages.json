@@ -64,6 +64,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -71,7 +72,8 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
           "description": "Repository or metadata type. TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. FTG2 aliases FEATURE_TOGGLE. SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type."
         },
@@ -401,6 +403,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -408,7 +411,8 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
           "description": "Object type (for create/update/delete/edit_method/edit_unit/add_unit/edit_class_definition/add_method/edit_method_signature/delete_method/change_method_visibility). KTD aliases SKTD. Class-section surgery actions require CLAS. UIAD: validates AFF JSON and saves active; create honors header.abapLanguageVersion. Manual cloudDevelopment items are editable; generated items can be read-only. SOD1/SOD2: source is the SAPRead JSON or the fields to change; saved active."
         },
@@ -509,7 +513,7 @@
         },
         "package": {
           "type": "string",
-          "description": "Package for new objects (default $TMP). Non-$TMP packages require a transport number."
+          "description": "Package for new objects (default $TMP)."
         },
         "transport": {
           "type": "string",
@@ -1760,7 +1764,7 @@
         },
         "maxResults": {
           "type": "number",
-          "description": "Result limit (default 50; authorization_trace 100). Caps: dumps 500, system_messages/gateway_errors 200, authorization_trace 10000."
+          "description": "Result limit (default 50; authorization_trace and traces hitlist 100). Caps: dumps 500, system_messages/gateway_errors 200, hitlist 5000, authorization_trace 10000."
         },
         "sections": {
           "type": "array",
