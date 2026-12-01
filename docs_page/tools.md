@@ -2413,13 +2413,19 @@ Returns the target object's KTD first when available, followed by public API con
 - **Interfaces:** Full interface definition (interfaces are already public contracts).
 - **Function modules:** `FUNCTION` signature block only (`IMPORTING`/`EXPORTING` parameters). Function body is stripped.
 
-**Filtering:** SAP standard objects (`CL_ABAP_*`, `IF_ABAP_*`, `CX_SY_*`) are excluded by default. Custom objects (`Z*`, `Y*`) are prioritized in the output.
+**Filtering and selection.** The ABAP extractor excludes built-ins and selected SAP standard prefixes
+such as `CL_ABAP_*`, `IF_ABAP_*` and `CX_SY_*`. When candidates exceed `maxDeps` for an object,
+it reserves slots for literal function names and explicit OO references such as `INTERFACES`,
+`INHERITING FROM`, static calls and qualified types (`owner=>type`). Bare type names, dynamic
+function operands and OO names declared locally in the source can use the remaining slots.
+Within each group, custom names (`Z*`, `Y*`) come first, then names are selected alphabetically.
+A failed lookup consumes its slot.
 
 **Dependency detection:** Uses `@abaplint/core` AST parsing to find `TYPE REF TO`, `NEW`, `CAST`, `INHERITING FROM`, `INTERFACES`, `CALL FUNCTION`, `RAISING`, `CATCH`, and static method calls (`=>`).
 
 Function-module bodies support classic and ADT inline signatures; parameter types in the signature
-are not dependency candidates. DDIC types referenced in a body may still be tried as classes and
-fail, consuming `maxDeps` before later candidates. Failed lookups do not prove those objects are absent.
+are omitted from dependency extraction. The resolver can still try a class read for a DDIC body type.
+A failed read leaves the object's actual repository type and availability unverified.
 
 **Parameters:**
 
