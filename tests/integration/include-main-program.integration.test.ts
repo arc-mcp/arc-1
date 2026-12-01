@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import type { AdtClient } from '../../src/adt/client.js';
 import { AdtApiError } from '../../src/adt/errors.js';
 import type { SyntaxMessage } from '../../src/adt/types.js';
+import { findDeepNodes, parseXml } from '../../src/adt/xml-parser.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
@@ -24,7 +25,7 @@ describe('INCL syntax check in its main program (#1305)', () => {
     expect(result.isError, String(result.content[0]?.text)).not.toBe(true);
     return JSON.parse(String(result.content[0]?.text));
   }
-  async function metadata(ctx: TestContext, name: string): Promise<string> {
+  async function metadata(ctx: TestContext, name: string): Promise<Record<string, unknown>> {
     const body = await client
       .getObjectMetadata(`/sap/bc/adt/programs/includes/${encodeURIComponent(name.toLowerCase())}`)
       .then((response) => response.body)
@@ -33,13 +34,13 @@ describe('INCL syntax check in its main program (#1305)', () => {
         throw err;
       });
     requireOrSkip(ctx, body, SkipReason.NO_FIXTURE);
-    return body;
+    return findDeepNodes(parseXml(body), 'abapInclude')[0] ?? {};
   }
   const errors = (result: { messages: SyntaxMessage[] }) => result.messages.filter((m) => m.severity === 'error');
 
   for (const name of ['MSSY2MON', 'LSPO1F01']) {
     it(`checks ${name} and unsaved text in its main program`, async (ctx) => {
-      requireOrSkip(ctx, (await metadata(ctx, name)).match(/<include:contextRef /), SkipReason.NO_FIXTURE);
+      requireOrSkip(ctx, findDeepNodes(await metadata(ctx, name), 'contextRef')[0], SkipReason.NO_FIXTURE);
       const active = await check({ name });
       expect(active).toMatchObject({ checked: true });
       // No draft exists: the inactive check must match the active one, not report the include as empty.
@@ -59,7 +60,7 @@ describe('INCL syntax check in its main program (#1305)', () => {
   }
 
   it('names main programs instead of checking <ICON>', async (ctx) => {
-    const count = Number(/include:contextRefCount="(\d+)"/.exec(await metadata(ctx, '<ICON>'))?.[1] ?? 0);
+    const count = Number((await metadata(ctx, '<ICON>'))['@_contextRefCount'] ?? 0);
     requireOrSkip(ctx, count > 1 ? count : undefined, SkipReason.NO_FIXTURE);
     const result = await check({ name: '<ICON>' });
     expect(result).toMatchObject({
