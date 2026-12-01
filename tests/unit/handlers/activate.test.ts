@@ -144,7 +144,16 @@ describe('SAPActivate handler', () => {
       });
 
       it('passes it when batch_create activates at the end', async () => {
-        mockInclude(includeMetadata(1, MAIN_REF));
+        // SAP names the main program only once its source (with the INCLUDE) is written.
+        let mainWritten = false;
+        mockFetch.mockImplementation((url: string | URL, init?: { method?: string }) => {
+          const pathname = new URL(String(url)).pathname;
+          if (init?.method === 'PUT' && pathname.startsWith('/sap/bc/adt/programs/programs/ZMAIN/source'))
+            mainWritten = true;
+          const include = /^\/sap\/bc\/adt\/programs\/includes\/[^/]+$/.test(pathname);
+          const body = include ? (mainWritten ? includeMetadata(1, MAIN_REF) : includeMetadata(0)) : '';
+          return Promise.resolve(mockResponse(200, body, { 'x-csrf-token': 'mock-csrf-token' }));
+        });
         const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, lintBeforeWrite: false }, 'SAPWrite', {
           action: 'batch_create',
           package: '$TMP',

@@ -95,16 +95,11 @@ describe('INCL activation in its main program', () => {
     const result = await call(tool, args);
     expect(result.isError, String(result.content[0]?.text)).not.toBe(true);
   };
+  // Register a fixture only once SAP confirms its creation, then write its source.
   const create = async (type: 'INCL' | 'PROG', name: string, source: string) => {
-    created.push(type); // unique names: the shell is ours even if writing its source fails
-    await ok('SAPWrite', {
-      action: 'create',
-      type,
-      name,
-      package: '$TMP',
-      description: 'ARC-1 include activation',
-      source,
-    });
+    await ok('SAPWrite', { action: 'create', type, name, package: '$TMP', description: 'ARC-1 include activation' });
+    created.push(type);
+    await ok('SAPWrite', { action: 'update', type, name, source });
   };
   beforeAll(() => requireSapCredentials());
   afterAll(async () => {
