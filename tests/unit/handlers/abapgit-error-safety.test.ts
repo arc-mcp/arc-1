@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { escapeXmlAttr } from '../../../src/adt/xml-parser.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { featuresOff } from './handler-test-config.js';
@@ -45,9 +46,11 @@ async function run(
   });
 }
 
-const objectResult = (msgType: string, msgText: string) =>
-  '<abapObjects xmlns="http://www.sap.com/adt/abapgit/abapObjects"><abapObject><type>CLAS</type><name>ZCL_TEST</name>' +
-  `<msgType>${msgType}</msgType><msgText>${msgText}</msgText></abapObject></abapObjects>`;
+const objectRow = (msgType: string, msgText: string, name = 'ZCL_TEST') =>
+  `<abapObject><type>CLAS</type><name>${name}</name><msgType>${msgType}</msgType><msgText>${msgText}</msgText></abapObject>`;
+const objectRows = (...rows: string[]) =>
+  `<abapObjects xmlns="http://www.sap.com/adt/abapgit/abapObjects">${rows.join('')}</abapObjects>`;
+const objectResult = (msgType: string, msgText: string) => objectRows(objectRow(msgType, msgText));
 
 describe('abapGit diagnostic confidentiality through dispatch', () => {
   afterEach(resetCachedFeatures);
@@ -94,6 +97,50 @@ describe('abapGit diagnostic confidentiality through dispatch', () => {
     expect(JSON.stringify(result)).not.toContain(echo);
   });
 
+  it('protects the XML-decoded diagnostic when it contains literal percent notation', async () => {
+    const token = 'FIXTURE&Z%41';
+    const credentials = { token };
+    const escaped = escapeXmlAttr(`Fehlwert: ${token}`);
+    const body = exception(`<message>${escaped}</message>`);
+    for (const status of [500, 200]) {
+      const check = await run(body, 'check', false, status, credentials);
+      expect(JSON.parse(check.content[0]!.text).result.message).toContain('details omitted');
+      expect(check.content[0]!.text).not.toContain(token);
+    }
+
+    const error = await run(body, 'pull', false, 500, credentials);
+    expect(error.content[0]!.text).toContain('details omitted');
+    expect(error.content[0]!.text).not.toContain(token);
+
+    const rejected = await run(objectResult('E', escaped), 'pull', false, 200, credentials);
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content[0]!.text).toContain('details omitted');
+    expect(rejected.content[0]!.text).not.toContain(token);
+
+    const unrelated = 'Could not render A & B (ref %42)';
+    const control = await run(
+      exception(`<message>${escapeXmlAttr(unrelated)}</message>`),
+      'check',
+      false,
+      200,
+      credentials,
+    );
+    expect(JSON.parse(control.content[0]!.text).result.message).toBe(unrelated);
+  });
+
+  it('checks the parsed text of an object rejection', async () => {
+    const parts = ['MODEL_', 'CASE_708'];
+    const token = parts.join('');
+    const body = objectResult('E', `Fixture: ${parts.map((part) => `<![CDATA[${part}]]>`).join('')}`);
+    const control = await run(body, 'pull', false, 200);
+    expect(control.content[0]!.text).toContain(token);
+
+    const result = await run(body, 'pull', false, 200, { token });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('details omitted');
+    expect(result.content[0]!.text).not.toContain(token);
+  });
+
   it('omits URL-escaped UTF-8 from an HTTP 200 diagnostic', async () => {
     const token = 'FIXTURE-éZ9';
     const body = exception(`<message>Fehlwert: ${encodeURIComponent(token)}</message>`);
@@ -130,6 +177,42 @@ describe('abapGit diagnostic confidentiality through dispatch', () => {
         objects: [{ name: 'ZCL_TEST', msgType: 'W', msgText: expect.stringContaining('details omitted') }],
       });
       expect(JSON.stringify(warning)).not.toContain(credentials.token);
+    },
+  );
+
+  it('shares the inspection budget across accepted object messages and still rejects a late error', async () => {
+    const credentials = { token: 'FIXTURE_ZN8Q491' };
+    const padding = 'a'.repeat(24_000);
+    const rows = [
+      objectRow('W', `First diagnostic ${padding}`, 'ZCL_FIRST'),
+      objectRow('S', `Second diagnostic ${padding}`, 'ZCL_SECOND'),
+      objectRow('I', `Third diagnostic ${padding}`, 'ZCL_THIRD'),
+      objectRow('W', 'Fourth diagnostic', 'ZCL_FOURTH'),
+    ];
+    const result = await run(objectRows(...rows), 'pull', false, 200, credentials);
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text).result).toMatchObject({
+      outcome: 'bridge_evidence',
+      verified: false,
+      objects: [
+        { name: 'ZCL_FIRST', msgType: 'W', msgText: expect.stringMatching(/^First diagnostic /) },
+        { name: 'ZCL_SECOND', msgType: 'S', msgText: expect.stringMatching(/^Second diagnostic /) },
+        { name: 'ZCL_THIRD', msgType: 'I', msgText: expect.stringContaining('details omitted') },
+        { name: 'ZCL_FOURTH', msgType: 'W', msgText: expect.stringContaining('details omitted') },
+      ],
+    });
+
+    const rejected = await run(objectRows(...rows, objectRow('E', 'Late failure')), 'pull', false, 200, credentials);
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content[0]!.text).toContain('details omitted');
+  });
+
+  it.each(['𐐀in', 'in𐐨', '𐐀in𐐨'])(
+    'preserves short substrings adjacent to supplementary-plane letters in %s',
+    async (word) => {
+      const message = `Invalid input ${word}`;
+      const result = await run(exception(`<message>${message}</message>`), 'check', false, 200, { token: 'in' });
+      expect(JSON.parse(result.content[0]!.text).result.message).toBe(message);
     },
   );
 

@@ -605,7 +605,8 @@ pass `{ plainText: true }` when wrapping already-extracted text that can start w
 Raw-body classifiers remain separate. `abapgit.ts` inspects the entire error (up to 64 KiB) before extraction: credential terminology, sensitive URLs, duplicate diagnostic properties, or unresolved nested encodings cause all related diagnostics to be omitted together.
 T100 variables are joined for inspection before SAP's field splits can hide a label or a credential.
 Match the remote username, password/token, and wire header encoding only on the ADT request that sends them.
-For clone/pull rows without rejections, inspect the individual `msgText` before exposing it as bridge evidence.
+For clone/pull rows without rejections, inspect `msgText` within one 64 KiB budget for the response.
+Retain row metadata when omitting message text.
 Normal errors retain decoded detail and T100 class IDs. Handlers withholding diagnostics set `AdtApiError.diagnosticsOmitted` so dispatch does not infer a cause or retry advice from hidden text.
 Keep raw-body scans linear; repeated opening tags must not restart an unbounded search for a closing tag.
 
