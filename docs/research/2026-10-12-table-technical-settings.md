@@ -70,7 +70,7 @@ other SAP releases remain unqualified.
 ## Scope and remaining qualifications
 
 ARC-1 returns storage type and load unit as native top-level values. [#1330] adds
-a partial `loadUnit: "P"` update for an already activated column-store table
+a partial `loadUnit: "P"` (Page Preferred) update for an already activated column-store table
 whose locked, inactive-preferred settings contain an empty native load unit.
 A repeat against a native `P` leaves that element intact and applies any other
 requested settings. ARC-1 skips the PUT if the resulting document is unchanged.
@@ -78,6 +78,8 @@ Verified on SAP_BASIS 758 SP02, 816 SP01, and BTP ABAP 921 SP03 (2611) using
 SAP's settings adapter and the `tabldtt` v2 resource. Separate settings activation
 and a fresh active read confirmed `P` and the retained sibling draft. Use
 `SAPRead(version="active")` to verify the Dictionary state after activation.
+SAP applies a [preferred load unit](https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-US/ABENDDIC_DATABASE_TABLES_LOAD_UNIT.html)
+when it creates the database table. The physical load unit of the existing table was not checked.
 Storage type remains read-only. Other load-unit transitions need independent qualification.
 
 [#1330]: https://github.com/arc-mcp/arc-1/issues/1330

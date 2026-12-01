@@ -1001,7 +1001,7 @@ system, and the native create, transport, read-back and cleanup contract can be 
 
 **Idea.** Qualify storage-type updates and additional load-unit transitions for `TABL/DTT`.
 The supported load-unit transition changes an activated column-store table from an
-empty native value to page-loadable (`P`). Table DDL annotations are outside this gap.
+empty native value to Page Preferred (`P`). Table DDL annotations are outside this gap.
 
 **Why it remains.** SAP varies editable settings by release and table. Each additional
 transition needs native evidence and activation read-back before ARC-1 exposes it.

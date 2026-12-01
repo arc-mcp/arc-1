@@ -1632,7 +1632,7 @@ Update `source` is a nonempty partial JSON object. Build it from selected settin
 | `dataClass` | Native data class, e.g. `APPL0`, `APPL1`, `APPL2`; SAP validates its meaning |
 | `sizeCategory` | Integer 0–9 |
 | `loggingEnabled` | `true` / `false` — “Log data changes”; requires the native field |
-| `loadUnit` | `"P"` (page-loadable), for an activated column-store table whose native load unit is empty or already `"P"` |
+| `loadUnit` | `"P"` (Page Preferred), for an activated column-store table whose native load unit is empty or already `"P"` |
 | `buffering.allowed` | `N` forbidden, `A` permitted but off, `X` on |
 | `buffering.type` | `""` none, `P` single record, `G` generic, `X` full |
 | `buffering.areaKeyFields` | Number of leading key fields for generic buffering; otherwise 0 |
@@ -1657,6 +1657,9 @@ For `source='{"loadUnit":"P"}'`, check the working `SAPRead` for top-level
 set leaves that native element intact. Other supplied settings are still applied, and ARC-1
 skips the save if the document needs no changes. After saving, activate `TABL/DTT` separately
 and read `version="active"` to verify the change. Storage type is read-only.
+
+`P` is SAP's Page Preferred [load unit](https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-US/ABENDDIC_DATABASE_TABLES_LOAD_UNIT.html). SAP applies a preferred load unit when it
+creates the database table, so an existing table keeps its current one.
 
 <a id="class-text-symbols"></a>
 
