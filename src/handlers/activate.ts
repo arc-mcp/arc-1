@@ -25,7 +25,7 @@ import { activationDetailMatchesObject } from './activation-results.js';
 import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
 import { buildCdsActivationDependencyHint } from './cds-hints.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
-import { resolveIncludeGroupForMutation } from './include-group.js';
+import { includeActivationUrl, resolveIncludeGroupForMutation } from './include-group.js';
 import { functionGroupIncludeObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { inspectServiceBindingPublishFailure } from './publish-failure.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
@@ -323,7 +323,13 @@ export async function handleSAPActivate(
         ? await Promise.all(objects.map((o) => captureDraftForPromotion(client, o.type, o.url)))
         : [];
 
-    const result = await activateBatch(client.http, client.safety, objects, activateOpts);
+    const refs = await Promise.all(
+      objects.map(async (o) => ({
+        name: o.name,
+        url: o.type === 'INCL' ? await includeActivationUrl(client, o.url) : o.url,
+      })),
+    );
+    const result = await activateBatch(client.http, client.safety, refs, activateOpts);
     await verifySettingsActivation(client, objects, result);
     await verifyIndexActivation(client, objects, result);
     const names = objects.map((o) => o.name).join(', ');
@@ -444,7 +450,8 @@ export async function handleSAPActivate(
   // Capture the inactive draft before activation flips it to active (see captureDraftForPromotion).
   const draft = cachingLayer && !multiIdentity ? await captureDraftForPromotion(client, type, objectUrl) : undefined;
 
-  const result = await activate(client.http, client.safety, objectUrl, { ...activateOpts, name });
+  const activationUrl = type === 'INCL' ? await includeActivationUrl(client, objectUrl) : objectUrl;
+  const result = await activate(client.http, client.safety, activationUrl, { ...activateOpts, name });
   await verifySettingsActivation(client, [{ type, name, url: objectUrl }], result);
   await verifyIndexActivation(client, [{ type, name, url: objectUrl }], result);
 
