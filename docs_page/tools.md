@@ -2318,8 +2318,12 @@ actions fail closed before any mutating HTTP request.
 **abapGit private repositories:** pass `user` + `password`, or just `token`. ARC-1 forwards them to the
 bridge on every remote-touching call — `external_info`, `clone`, `pull`, `check`, `stage`, `push`,
 `switch_branch`, `create_branch` — as the `Username` / base64 `Password` headers the abapGit ADT backend
-reads. They are request-scoped: never stored, never logged (the `Password` header is redacted). In CLI
-automation, load them from a protected JSON input or secret-backed workflow rather than literal argv.
+reads. ARC-1 masks the `Password` header in debug logs. It also checks errors, repository checks, and
+clone/pull object messages for credential values sent on the current request and may omit diagnostic
+text that matches. Object messages from a clone or pull share a 64 KiB inspection budget when the
+bridge reports no rejections. Short values can match ordinary words when they appear on their own.
+Inspect omitted detail in SAP. In CLI automation, load credentials from a protected JSON input or
+secret-backed workflow.
 
 **Mutation evidence and retry contract:**
 
