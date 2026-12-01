@@ -8,13 +8,21 @@ const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 
 const hitlist = readFileSync(new URL('../../fixtures/xml/trace-hitlist-758.xml', import.meta.url), 'utf8');
 const entries = (hitlist.match(/<trc:entry .*?<\/trc:entry>/gs) ?? []).join('\n');
+const entry = hitlist.match(/<trc:entry .*?<\/trc:entry>/s)![0];
+/** A hit list of `n` distinct entries named E1..En, in that order. */
+const numbered = (n: number) =>
+  hitlist.replace(
+    entries,
+    Array.from({ length: n }, (_, i) => entry.replace(/description="[^"]*"/, `description="E${i + 1}"`)).join('\n'),
+  );
 
-function readHitlist(body: string) {
+function readHitlist(body: string, extra: Record<string, unknown> = {}) {
   mockFetch.mockImplementation(async () => mockResponse(200, body));
   return handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
     action: 'traces',
     id: 'TRACE_AGG',
     analysis: 'hitlist',
+    ...extra,
   });
 }
 
@@ -28,12 +36,19 @@ describe('SAPDiagnose traces hitlist', () => {
   });
 
   it('keeps the first 100 entries in SAP order and notes the total', async () => {
-    const result = await readHitlist(hitlist.replace(entries, Array(21).fill(entries).join('\n')));
+    const result = await readHitlist(numbered(105));
     const shown = JSON.parse(result.content[0]!.text);
     expect(shown).toHaveLength(100);
-    expect(shown[0].description).toBe('Call M.  ZCL_ARC1_TRC_DEMO->SLOW_COMPARE');
+    expect(shown[0].description).toBe('E1');
+    expect(shown[99].description).toBe('E100');
     expect(result.content[1]!.text).toBe(
-      'Showing the first 100 of 105 hit list entries (SAP orders them by net time).',
+      'Showing the first 100 of 105 hit list entries (SAP orders them by net time). Pass maxResults (up to 5000) for more.',
     );
+  });
+
+  it('returns more entries with maxResults', async () => {
+    const result = await readHitlist(numbered(105), { maxResults: 105 });
+    expect(result.content).toHaveLength(1);
+    expect(JSON.parse(result.content[0]!.text).at(-1).description).toBe('E105');
   });
 });

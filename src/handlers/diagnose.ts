@@ -82,6 +82,7 @@ const AUNIT_SOURCE_MAX_DEPTH = 5;
 const AUNIT_PACKAGE_SOURCE_CONCURRENCY = 8;
 const AUNIT_SOURCE_REQUEST_LIMIT = 500;
 const TRACE_HITLIST_LIMIT = 100;
+const TRACE_HITLIST_MAX = 5000;
 
 interface AunitEvidenceBudget {
   deadline: number;
@@ -1107,11 +1108,14 @@ export async function handleSAPDiagnose(
         switch (analysis) {
           case 'hitlist': {
             const hitlist = await getTraceHitlist(client.http, client.safety, id);
-            const result = textResult(toolJson(hitlist.slice(0, TRACE_HITLIST_LIMIT)));
-            if (hitlist.length > TRACE_HITLIST_LIMIT) {
+            const limit = args.maxResults
+              ? Math.max(1, Math.min(TRACE_HITLIST_MAX, Math.trunc(Number(args.maxResults))))
+              : TRACE_HITLIST_LIMIT;
+            const result = textResult(toolJson(hitlist.slice(0, limit)));
+            if (hitlist.length > limit) {
               result.content.push({
                 type: 'text',
-                text: `Showing the first ${TRACE_HITLIST_LIMIT} of ${hitlist.length} hit list entries (SAP orders them by net time).`,
+                text: `Showing the first ${limit} of ${hitlist.length} hit list entries (SAP orders them by net time). Pass maxResults (up to ${TRACE_HITLIST_MAX}) for more.`,
               });
             }
             return result;
