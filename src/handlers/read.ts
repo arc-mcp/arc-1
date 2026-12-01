@@ -8,15 +8,24 @@ import { resolveBspNameAndPath } from '../adt/bsp-path.js';
 import type { AdtClient, SourceReadResult, TextElementPart } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { decodeKtdText, formatKtdNodeIndex, formatKtdShortTexts, KTD_META_MARKER } from '../adt/ddic-xml.js';
+import { readDtix } from '../adt/dtix.js';
 import {
   describeEnhancementIncludeRevision,
   isEnhancementIncludeName,
   readEnhancementIncludeRevision,
 } from '../adt/enhancement-include.js';
+import { readActiveEnhancementSpot } from '../adt/enhancement-spot.js';
 import { enhancementSourceUnavailable } from '../adt/enhancements.js';
-import { AdtApiError, extractUnknownColumn, formatUnknownColumnHint, isNotFoundError } from '../adt/errors.js';
+import {
+  AdtApiError,
+  AdtResponseLimitError,
+  extractUnknownColumn,
+  formatUnknownColumnHint,
+  isNotFoundError,
+} from '../adt/errors.js';
 import { mapSapReleaseToAbaplintVersion } from '../adt/features.js';
 import { type FmParameter, type FmParameterKind, parseFmSignature } from '../adt/fm-signature.js';
+import { readIamAppDefinition } from '../adt/iam-app.js';
 import { internalOperationDenial, internalOperationWarning } from '../adt/internal-data-operations.js';
 import { getLockObject } from '../adt/lock-object.js';
 import { describePackageListing } from '../adt/package-contents.js';
@@ -25,12 +34,15 @@ import { isOperationAllowed, OperationType } from '../adt/safety.js';
 import {
   ensureServerDrivenSupport,
   getServerDrivenObject,
-  isServerDrivenObjectType,
+  isServerDrivenReadType,
   serverDrivenUnavailableMessage,
 } from '../adt/server-driven.js';
+import { getServiceConsumptionModel } from '../adt/service-consumption-model.js';
 import { getServiceBindingInfo } from '../adt/service-info.js';
 import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
+import { getTransactionDefinition, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
+import { getTransformation } from '../adt/transformation.js';
 import type { FunctionModuleProperties, InactiveObject } from '../adt/types.js';
 import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
@@ -67,7 +79,7 @@ const BTP_HINTS: Record<string, string> = {
     'Text elements are not available on BTP ABAP Environment (no classic programs). Use message classes or constant classes instead.',
   VARIANTS: 'Variants are not available on BTP ABAP Environment (no classic programs).',
   SOBJ: 'BOR business objects (SOBJ) are not available on BTP ABAP Environment. Use RAP behavior definitions (BDEF) instead.',
-  TRAN: 'Transaction codes (TRAN) are not available on BTP ABAP Environment. Use SAPSearch to find apps and services instead.',
+  TRAN: 'Classic transaction metadata is not available on BTP. Use include=transaction_definition for a native definition read.',
 };
 
 export type SourceVersion = 'active' | 'inactive';
@@ -253,6 +265,30 @@ async function handleSAPReadBase(
 
   if (type === 'SHLP') return handleSearchHelp(client, args);
 
+  if (type === 'SIA6') {
+    if (args.version === 'inactive') return errorResult('SIA6 supports the active definition only.');
+    if (args.format !== undefined && args.format !== 'text')
+      return errorResult('SIA6 returns metadata and native XML as JSON text. Omit format or use text.');
+    const supported = new Set(['type', 'name', 'version', 'format', 'force_refresh']);
+    const option = Object.keys(args).find(
+      (key) => args[key] !== undefined && args[key] !== false && !supported.has(key),
+    );
+    if (option) return errorResult(`SIA6 does not support ${option}.`);
+    return textResult(toolJson(await readIamAppDefinition(client.http, client.safety, name)));
+  }
+
+  if (type === 'ENHS') return textResult(toolJson(await readActiveEnhancementSpot(client.http, client.safety, name)));
+
+  if (type === 'SRVC') {
+    const version = args.version === 'active' || args.version === 'inactive' ? args.version : undefined;
+    try {
+      return textResult(toolJson(await getServiceConsumptionModel(client.http, client.safety, name, version)));
+    } catch (error) {
+      if (error instanceof AdtResponseLimitError) return errorResult(error.message);
+      throw error;
+    }
+  }
+
   const hasLineRange = args.lineStart !== undefined || args.lineEnd !== undefined;
   if (hasLineRange) {
     if (args.lineStart === undefined || args.lineEnd === undefined)
@@ -285,6 +321,10 @@ async function handleSAPReadBase(
   if (type === 'SYNTAX')
     return handleSyntaxCheck(client, { type: args.objectType, name, version: args.version, source: args.source });
 
+  if (type === 'TRAN' && String(args.include ?? '').toLowerCase() === TRANSACTION_DEFINITION_INCLUDE) {
+    return textResult(toolJson(await getTransactionDefinition(client.http, client.safety, name)));
+  }
+
   // BTP: return helpful error for unavailable types
   if (isBtpSystem() && BTP_HINTS[type]) {
     return errorResult(BTP_HINTS[type]);
@@ -292,6 +332,12 @@ async function handleSAPReadBase(
 
   if (type === 'SOD1') return readApiPackage(client, args);
   if (type === 'SOD2') return readApiPackageAssignment(client, args);
+  if (type === 'DTIX/DF') {
+    if (args.action === 'diff' || args.format === 'editable') {
+      return errorResult('DTIX/DF supports active source reads only.');
+    }
+    return textResult(toolJson(await readDtix(client.http, client.safety, name, requestedVersion)));
+  }
 
   if (args.format === 'editable') return readEditableSource(client, args, type, name);
 
@@ -301,7 +347,7 @@ async function handleSAPReadBase(
   // See docs/research/2026-06-15-version-diff-saved-read-action.md.
   if (args.action === 'diff') {
     if (!name) return errorResult('SAPRead action="diff" requires a "name".');
-    if (isServerDrivenObjectType(type)) {
+    if (isServerDrivenReadType(type)) {
       return errorResult(
         'SAPRead action="diff" does not support server-driven types; read version="active" and version="inactive" separately.',
       );
@@ -377,9 +423,14 @@ async function handleSAPReadBase(
     return textResult((await client.getSmbc(name, version)).source);
   }
 
-  // Types in SDO_REGISTRY use the discovery-gated engine for metadata and JSON or DDL-text source.
+  if (type === 'XSLT') {
+    const version = args.version === 'active' || args.version === 'inactive' ? args.version : undefined;
+    return textResult(toolJson(await getTransformation(client, name, version)));
+  }
+
+  // Server-driven readers use the discovery-gated engine for metadata and JSON or DDL-text source.
   // Preserve the unversioned developer view for omitted/auto; explicit selection is checked by SAP metadata.
-  if (isServerDrivenObjectType(type)) {
+  if (isServerDrivenReadType(type)) {
     if (!name) return errorResult(`"name" is required for SAPRead type=${type}.`);
     const support = await ensureServerDrivenSupport(client.http, client.safety, type);
     if (!support) {

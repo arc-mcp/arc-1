@@ -1,7 +1,7 @@
 [
   {
     "name": "SAPRead",
-    "description": "Read SAP ABAP source/metadata. DDIC metadata: omit format. SHLP: active partial interface metadata; missing headers/assignments/appends are explicit. No drafts or source formats. For specs, reviews or pre-change context, prefer SAPContext first. TABLE_QUERY: filter with where, data preview required; CDS needs SAP_BASIS 752+. TABLE_CONTENTS: unfiltered preview. INACTIVE_OBJECTS: no name. TABL/DTT: technical settings. SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers.",
+    "description": "Read SAP ABAP source/metadata. DDIC metadata: omit format. ENHS: active BAdI spot definitions, interfaces and filters. SHLP: active partial interface metadata; missing headers/assignments/appends are explicit. No drafts or source formats. For specs, reviews or pre-change context, prefer SAPContext first. TABLE_QUERY: filter with where, data preview required; CDS needs SAP_BASIS 752+. TABLE_CONTENTS: unfiltered preview. INACTIVE_OBJECTS: no name. TABL/DTT: technical settings. SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -20,16 +20,21 @@
             "BDEF",
             "SRVD",
             "SRVB",
+            "SRVC",
+            "XSLT",
             "SOD1",
             "SOD2",
             "SKTD",
             "KTD",
             "TABL",
             "TABL/DTT",
+            "DTIX/DF",
             "VIEW",
             "DOMA",
             "DTEL",
             "SHLP",
+            "SIA6",
+            "ENHS",
             "TRAN",
             "TTYP",
             "ENQU",
@@ -54,6 +59,7 @@
             "ENHO",
             "VERSIONS",
             "VERSION_SOURCE",
+            "PCFN",
             "DESD",
             "DTSC",
             "CSNM",
@@ -63,6 +69,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -70,20 +77,21 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
-          "description": "Repository or metadata type. TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. FTG2 aliases FEATURE_TOGGLE. SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TABL/DTI: TABLE~INDEX, prefers pending JSON. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type."
+          "description": "TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. FTG2 aliases FEATURE_TOGGLE. SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields."
         },
         "name": {
           "type": "string",
-          "description": "Object name (e.g., ZTEST_PROGRAM, ZCL_ORDER, MARA)"
+          "description": "Repository object name"
         },
         "action": {
           "type": "string",
           "enum": [
             "diff"
           ],
-          "description": "Set to \"diff\" for a unified diff between two source versions (uses from/to) — cheaper than fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL."
+          "description": "Unified diff (from/to) saves fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL."
         },
         "from": {
           "type": "string",
@@ -95,15 +103,15 @@
         },
         "fromLabel": {
           "type": "string",
-          "description": "Diff OLD-side display label; does not change source resolution."
+          "description": "Old version display label only."
         },
         "toLabel": {
           "type": "string",
-          "description": "Diff NEW-side display label; does not change source resolution."
+          "description": "New version display label only."
         },
         "include": {
           "type": "string",
-          "description": "SRVB: service_info = URL, entity sets. TABL: indexes. CLAS: omit include or use main for global class; definitions/implementations are local helpers; macros/testclasses as named. Explicit include wins. DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path. TEXT_ELEMENTS: symbols|selections|headings; omit for pool (CLAS: symbols)."
+          "description": "SRVB: service_info = URL, entity sets. TABL: indexes. CLAS: omit include or use main for global class; definitions/implementations are local helpers; macros/testclasses as named. Explicit include wins. DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path. TRAN: transaction_definition = active native JSON. Send only type, name, include. TEXT_ELEMENTS: symbols|selections|headings; omit for pool (CLAS: symbols)."
         },
         "group": {
           "type": "string",
@@ -188,7 +196,7 @@
             "inactive",
             "auto"
           ],
-          "description": "Source defaults active; inactive requests a draft (SAP may return active if none); auto selects developer view. DTEL/ENQU/server-driven types default to developer view. Server-driven types return an error if SAP cannot confirm an explicit version (e.g. no draft)."
+          "description": "Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT."
         },
         "includeSignature": {
           "type": "boolean",
@@ -400,6 +408,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -407,7 +416,8 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
           "description": "Object type (for create/update/delete/edit_method/edit_unit/add_unit/edit_class_definition/add_method/edit_method_signature/delete_method/change_method_visibility). KTD aliases SKTD. Class-section surgery actions require CLAS. UIAD: validates AFF JSON and saves active; create honors header.abapLanguageVersion. Manual cloudDevelopment items are editable; generated items can be read-only. SOD1/SOD2: source is the SAPRead JSON or the fields to change; saved active."
         },
@@ -508,11 +518,11 @@
         },
         "package": {
           "type": "string",
-          "description": "Package for new objects (default $TMP). Non-$TMP packages require a transport number."
+          "description": "Package for new objects (default $TMP)."
         },
         "transport": {
           "type": "string",
-          "description": "Transport request number. Required for non-$TMP packages. Use SAPTransport(action=\"list\") to find or SAPTransport(action=\"create\") to create one."
+          "description": "Required for non-$TMP packages. Find or create a request with SAPTransport (list/create)."
         },
         "group": {
           "type": "string",
@@ -1546,7 +1556,7 @@
   },
   {
     "name": "SAPDiagnose",
-    "description": "ABAP diagnostics:\n- \"syntax\": check objects[] (CLAS/INTF/PROG/DDLS; version active/inactive). Single: prefer SAPRead SYNTAX.\n- \"unittest\": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n- \"unittest_ci\": harmless package tests with source reconciliation; empty/incomplete runs fail.\n- \"atc\": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. \"atc_variants\": read variants/default, optional variant name filter.\n- \"atc_ci\": BTP-only package ATC CI; on-prem: atc type DEVC.\n- \"cds_testcases\": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n- \"object_state\": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n- \"quickfix\": proposals: name+type+source+line; optional column/sourceUri.\n- \"apply_quickfix\": text deltas, no save; quickfix inputs + proposalUri/proposalUserContent.\n- \"dumps\": ST22, newest: user/from/to/maxResults/filters; id=detail.\n- \"feed_schema\": optional dump filters; action only.\n- \"traces\": list profiler traces; id+analysis analyzes one.\n- \"trace_start\": arm NEXT matching execution (write; defaults HTTP, SQL on); reproduce, then read \"traces\".\n- \"trace_requests\": list armed traces. \"trace_cancel\": cancel by id (write).\n- \"system_messages\": list SM02 messages. \"gateway_errors\": list /IWFND/ERROR_LOG (on-prem; detailUrl or id+errorType for detail).\n- \"odata_perf\": read OData timing (url: host-relative; DB/ABAP/framework/auth); needs allowDataPreview.\n- \"authorization_trace\": read STUSERTRACE/SUAUTHVALTRC (on-prem; needs SAP_ALLOW_DATA_PREVIEW).\n- \"cds_sql\": read CDS native SQL (name).\n- \"sql_trace_state\" / \"set_sql_trace_state\" (sqlOn; needs SAP_ALLOW_WRITES) / \"sql_trace_directory\": ST05 SQL-trace control.\nQuickfix: syntax/ATC → quickfix → apply_quickfix → SAPWrite.",
+    "description": "ABAP diagnostics:\n- \"syntax\": check objects[] (CLAS/INTF/PROG/DDLS; version active/inactive). Single: prefer SAPRead SYNTAX.\n- \"unittest\": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n- \"unittest_ci\": harmless package tests with source reconciliation; empty/incomplete runs fail.\n- \"atc\": name+type (DEVC tree) or objects[] (max 20). Variant defaults; unknown fails. \"atc_variants\": read/filter by name.\n- \"atc_exemption_proposal\": worklistId + quickfixInfo as markerId.\n- \"atc_ci\": BTP only.\n- \"cds_testcases\": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n- \"object_state\": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n- \"quickfix\": proposals: name+type+source+line; optional column/sourceUri.\n- \"apply_quickfix\": text deltas, no save; quickfix inputs + proposalUri/proposalUserContent.\n- \"dumps\": ST22, newest: user/from/to/maxResults/filters; id=detail.\n- \"feed_schema\": optional dump filters; action only.\n- \"traces\": list profiler traces; id+analysis analyzes one.\n- \"trace_start\": arm NEXT matching execution (write; defaults HTTP, SQL on); reproduce, then read \"traces\".\n- \"trace_requests\": list armed traces. \"trace_cancel\": cancel by id (write).\n- \"system_messages\": list SM02 messages. \"gateway_errors\": list /IWFND/ERROR_LOG (on-prem; detailUrl or id+errorType for detail).\n- \"odata_perf\": read OData timing (url: host-relative; DB/ABAP/framework/auth); needs allowDataPreview.\n- \"authorization_trace\": read STUSERTRACE/SUAUTHVALTRC (on-prem; needs SAP_ALLOW_DATA_PREVIEW).\n- \"cds_sql\": read CDS native SQL (name).\n- \"sql_trace_state\" / \"set_sql_trace_state\" (sqlOn; needs SAP_ALLOW_WRITES) / \"sql_trace_directory\": ST05 SQL-trace control.\nQuickfix: syntax/ATC → quickfix → apply_quickfix → SAPWrite.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1557,6 +1567,7 @@
             "unittest",
             "unittest_ci",
             "atc",
+            "atc_exemption_proposal",
             "atc_ci",
             "atc_variants",
             "cds_testcases",
@@ -1578,6 +1589,14 @@
             "sql_trace_directory",
             "authorization_trace"
           ]
+        },
+        "worklistId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "markerId": {
+          "type": "string",
+          "pattern": "^[!-~]{1,512}$"
         },
         "name": {
           "type": "string",
@@ -1633,7 +1652,7 @@
         },
         "source": {
           "type": "string",
-          "description": "Current source code (required for quickfix/apply_quickfix)."
+          "description": "Source required for quickfix/apply_quickfix."
         },
         "sourceUri": {
           "type": "string",
@@ -1657,11 +1676,11 @@
         },
         "proposalUri": {
           "type": "string",
-          "description": "Quickfix proposal URI from quickfix action (required for apply_quickfix)."
+          "description": "apply_quickfix: proposal URI from quickfix (required)."
         },
         "proposalUserContent": {
           "type": "string",
-          "description": "Opaque userContent from quickfix action (required for apply_quickfix). May be an empty string; pass through exactly."
+          "description": "apply_quickfix: pass quickfix userContent unchanged, including an empty string (required)."
         },
         "proposalAffectedObjects": {
           "type": "array",
@@ -1759,7 +1778,7 @@
         },
         "maxResults": {
           "type": "number",
-          "description": "Result limit (default 50; authorization_trace 100). Caps: dumps 500, system_messages/gateway_errors 200, authorization_trace 10000."
+          "description": "Result limit (default 50; authorization_trace and traces hitlist 100). Caps: dumps 500, system_messages/gateway_errors 200, hitlist 5000, authorization_trace 10000."
         },
         "sections": {
           "type": "array",

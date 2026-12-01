@@ -13,6 +13,7 @@ const targets: Record<string, Record<string, unknown>> = {
   unittest_ci: { packages: ['ZTEST'] },
   atc: { type: 'CLAS', name: 'ZCL_TEST' },
   atc_ci: { packages: ['ZTEST'] },
+  atc_exemption_proposal: { worklistId: 'SYNTHETIC-WORKLIST', markerId: 'SYNTHETIC-MARKER' },
   atc_variants: {},
   cds_testcases: { name: 'ZI_TEST' },
   dumps: {},
@@ -54,6 +55,7 @@ describe.each([false, true])('SAPDiagnose includeSubpackages (BTP=%s, #1132)', (
   const config = fullConfig(isBtp);
   const definition = getToolDefinitions(config).find((tool) => tool.name === 'SAPDiagnose')!;
   const properties = definition.inputSchema.properties as Record<string, unknown>;
+  const enabledCases = cases.filter(({ label }) => !isBtp || label !== 'atc_exemption_proposal');
   const call = (args: Record<string, unknown>) => handleToolCall(createClient(), config, 'SAPDiagnose', args);
 
   beforeEach(() => {
@@ -65,10 +67,14 @@ describe.each([false, true])('SAPDiagnose includeSubpackages (BTP=%s, #1132)', (
 
   it('covers every advertised action', () => {
     const actions = properties.action as { enum: string[] };
-    expect(Object.keys(targets).sort()).toEqual([...actions.enum].sort());
+    expect(
+      Object.keys(targets)
+        .filter((action) => !isBtp || action !== 'atc_exemption_proposal')
+        .sort(),
+    ).toEqual([...actions.enum].sort());
   });
 
-  it.each(cases)('dispatches $label with omitted, false and coerced false values', async ({ args }) => {
+  it.each(enabledCases)('dispatches $label with omitted, false and coerced false values', async ({ args }) => {
     for (const value of [undefined, false, 'false']) {
       vi.mocked(diagnose.handleSAPDiagnose).mockClear();
       const result = await call({ ...args, ...(value === undefined ? {} : { includeSubpackages: value }) });
@@ -83,7 +89,7 @@ describe.each([false, true])('SAPDiagnose includeSubpackages (BTP=%s, #1132)', (
     }
   });
 
-  it.each(cases)('still rejects recursion for $label before dispatch', async ({ args }) => {
+  it.each(enabledCases)('still rejects recursion for $label before dispatch', async ({ args }) => {
     for (const value of [true, 'true']) {
       const result = await call({ ...args, includeSubpackages: value });
       expect(result.isError).toBe(true);

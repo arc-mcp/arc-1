@@ -856,7 +856,8 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
     // use this metadata-only create fixture. Their read coverage is in app-objects.integration.test.ts.
     // TABL/DTI needs a parent table and TABLE~INDEX name; see table-index.integration.test.ts
     // and docs/research/2026-10-12-table-indexes.md for its dedicated lifecycle.
-    const codes = Object.keys(SDO_REGISTRY).filter((c) => !['UIAD', 'SAJC', 'SAJT', 'TABL/DTI'].includes(c));
+    // UIPG needs the wizard title, so a metadata-only body cannot establish package admission.
+    const codes = Object.keys(SDO_REGISTRY).filter((c) => !['UIAD', 'SAJC', 'SAJT', 'TABL/DTI', 'UIPG'].includes(c));
 
     // Load ADT discovery so SDO availability is gated per type — these collections are 8.16+ and absent
     // on older tenants (where an unconditional POST would 404/405, not the package-assignment we assert).

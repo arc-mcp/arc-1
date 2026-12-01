@@ -384,6 +384,8 @@ const SENSITIVE_KEY_FRAGMENTS = [
   'privatekey',
   'sshkey',
   'signature',
+  'markerid',
+  'quickfixinfo',
 ];
 const KNOWN_SENSITIVE_FIELD_KEYS = new Set([
   'password',
@@ -442,6 +444,7 @@ const CONTENT_KEYS = new Set([
   'oldcontent',
   'newcontent',
   'proposalusercontent',
+  'justification',
   'fixedvalues',
   'messages',
   'shorttexts',
@@ -480,7 +483,9 @@ function canonicalKey(key: string): string {
 function isSensitiveKey(key: string): boolean {
   const normalized = canonicalKey(key);
   return (
-    !KNOWN_SAFE_FIELD_KEYS.has(normalized) && SENSITIVE_KEY_FRAGMENTS.some((fragment) => normalized.includes(fragment))
+    normalized === 'marker' ||
+    (!KNOWN_SAFE_FIELD_KEYS.has(normalized) &&
+      SENSITIVE_KEY_FRAGMENTS.some((fragment) => normalized.includes(fragment)))
   );
 }
 

@@ -2,7 +2,7 @@
 import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { DataResponseBudget } from './data-result-context.js';
-import { extractShortText, parseSyntaxMessage } from './devtools.js';
+import { extractShortText, parseSyntaxMessage, storedCheckVersionAttr } from './devtools.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr, parseXml } from './xml-parser.js';
@@ -122,17 +122,20 @@ export async function syntaxCheckBatch(
     new Set(objects.map((object) => object.uri.toLowerCase())).size !== objects.length
   )
     throw new Error('Syntax batch requires 1..20 distinct objects.');
-  const body = `<chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">${objects.map((object) => `<chkrun:checkObject adtcore:uri="${escapeXmlAttr(object.uri)}" chkrun:version="${version}"/>`).join('')}</chkrun:checkObjectList>`;
+  const deadline = Date.now() + 30_000;
+  const signal = getCurrentContext()?.signal;
+  // Draft probes run one at a time under their own budget (error bodies included); the check keeps its own.
+  const probeOptions = { deadline, signal, responseBudget: new DataResponseBudget(512 * 1024, 'syntax-batch', true) };
+  let checkObjects = '';
+  for (const object of objects)
+    checkObjects += `<chkrun:checkObject adtcore:uri="${escapeXmlAttr(object.uri)}"${await storedCheckVersionAttr(http, object.uri, version, probeOptions)}/>`;
+  const body = `<chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">${checkObjects}</chkrun:checkObjectList>`;
   const response = await http.post(
     '/sap/bc/adt/checkruns',
     body,
     'application/vnd.sap.adt.checkobjects+xml',
     { Accept: 'application/vnd.sap.adt.checkmessages+xml' },
-    {
-      deadline: Date.now() + 30_000,
-      signal: getCurrentContext()?.signal,
-      responseBudget: new DataResponseBudget(512 * 1024, 'syntax-batch'),
-    },
+    { deadline, signal, responseBudget: new DataResponseBudget(512 * 1024, 'syntax-batch') },
   );
   return parseSyntaxBatch(response.body, objects, version);
 }

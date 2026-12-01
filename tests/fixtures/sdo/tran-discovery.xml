@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:atom="http://www.w3.org/2005/Atom">
+  <app:workspace>
+    <atom:title>Transactions</atom:title>
+    <app:collection href="/sap/bc/adt/aps/iam/tran">
+      <atom:category scheme="http://www.sap.com/wbobj/trant" term="trant"/>
+      <app:accept>application/vnd.sap.adt.blues.v2+xml</app:accept>
+    </app:collection>
+  </app:workspace>
+</app:service>

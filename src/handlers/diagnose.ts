@@ -4,6 +4,7 @@
  */
 
 import { type AtcBatchObject, atcDdicObjectUrl, runAtcBatch } from '../adt/atc-batch.js';
+import { ATC_PROPOSAL_ACTION, readAtcExemptionProposal } from '../adt/atc-exemption-proposal.js';
 import type { AunitAlert, AunitProgramSource, AunitRunResult } from '../adt/aunit.js';
 import {
   AunitIncompleteError,
@@ -71,6 +72,7 @@ import type {
   UnitTestResult,
 } from '../adt/types.js';
 import { getCurrentContext } from '../server/context.js';
+import { atcProposalRuns } from './atc-proposal-runs.js';
 import { handleCiQuality } from './diagnose-ci.js';
 import { cacheFeatureEvidence, getCachedFeatures, isBtpSystem } from './feature-cache.js';
 import { classIncludeUrl, normalizeObjectType, objectUrlForType, sourceUrlForType } from './object-types.js';
@@ -81,6 +83,8 @@ const AUNIT_SOURCE_MAX_BLOCKS = 80;
 const AUNIT_SOURCE_MAX_DEPTH = 5;
 const AUNIT_PACKAGE_SOURCE_CONCURRENCY = 8;
 const AUNIT_SOURCE_REQUEST_LIMIT = 500;
+const TRACE_HITLIST_LIMIT = 100;
+const TRACE_HITLIST_MAX = 5000;
 
 interface AunitEvidenceBudget {
   deadline: number;
@@ -650,6 +654,7 @@ export async function handleSAPDiagnose(
     signal?: AbortSignal;
     configuredAbapRelease?: string;
     configuredSystemType?: SystemType;
+    atcProposalBinding?: string;
   } = {},
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
@@ -891,8 +896,10 @@ export async function handleSAPDiagnose(
         );
       const objectUrl = objectUrlForType(type, name);
       const variant = args.variant as string | undefined;
+      const binding = args.resultFormat === 'structured' && type !== 'DEVC' ? options.atcProposalBinding : undefined;
       const result = await runAtcCheck(client.http, client.safety, objectUrl, variant, {
         ...(args.timeoutSeconds === undefined ? {} : { timeoutMs: Number(args.timeoutSeconds) * 1000 }),
+        onCompletedRun: binding ? (runId, run) => atcProposalRuns.remember(binding, runId, run) : undefined,
       });
       const response =
         result.processedObjectCount === 0
@@ -910,6 +917,25 @@ export async function handleSAPDiagnose(
       return textResult(
         toolJson({ findings: result.findings, variant: result.variant, variantSource: result.variantSource }),
       );
+    }
+    case ATC_PROPOSAL_ACTION: {
+      const binding = options.atcProposalBinding;
+      if (!binding)
+        return errorResult('ATC exemption proposals require an authenticated single-target on-premise route.');
+      const worklistId = String(args.worklistId ?? '');
+      const runId = atcProposalRuns.get(binding, worklistId);
+      if (!runId) {
+        return errorResult('Run structured ATC on this ARC-1 server before preparing a proposal from its worklist.');
+      }
+      const result = await readAtcExemptionProposal(
+        client.http,
+        client.safety,
+        runId,
+        worklistId,
+        String(args.markerId ?? ''),
+        getCurrentContext()?.signal,
+      );
+      return result.available ? textResult(toolJson(result)) : errorResult(toolJson(result));
     }
     case 'atc_variants': {
       // Discover which check variant to pass to action="atc": the system default (which action="atc"
@@ -1106,7 +1132,19 @@ export async function handleSAPDiagnose(
         switch (analysis) {
           case 'hitlist': {
             const hitlist = await getTraceHitlist(client.http, client.safety, id);
-            return textResult(toolJson(hitlist));
+            const limit = args.maxResults
+              ? Math.max(1, Math.min(TRACE_HITLIST_MAX, Math.trunc(Number(args.maxResults))))
+              : TRACE_HITLIST_LIMIT;
+            const result = textResult(toolJson(hitlist.slice(0, limit)));
+            if (hitlist.length > limit) {
+              result.content.push({
+                type: 'text',
+                text:
+                  `Showing the first ${limit} of ${hitlist.length} hit list entries (SAP orders them by net time).` +
+                  (limit < TRACE_HITLIST_MAX ? ` Pass maxResults (up to ${TRACE_HITLIST_MAX}) for more.` : ''),
+              });
+            }
+            return result;
           }
           case 'statements': {
             const statements = await getTraceStatements(client.http, client.safety, id);
@@ -1139,7 +1177,7 @@ export async function handleSAPDiagnose(
         toolJson({
           armed: true,
           request,
-          next: 'Reproduce the slow action (e.g. the OData call) as this user PROMPTLY — an http request captures the user\'s very next matching HTTP call, so avoid other ARC-1 calls in between (they would consume it). Then SAPDiagnose(action="traces") with no id to list recorded traces, find the new trace id, and read it with analysis="dbAccesses". Note: for an HTTP/OData trace, dbAccesses lists the tables the request touched but SAP returns no per-statement SQL text/timing here (hitlist/statements are usually empty); for the actual slow SQL + duration + plan use ST05 in SAP GUI. The profiler trace is richest for dialog/report/RFC traces of ABAP-side code.',
+          next: 'Reproduce the slow action (e.g. the OData call) as this user PROMPTLY — an http request captures the user\'s very next matching HTTP call, so avoid other ARC-1 calls in between (they would consume it). Then SAPDiagnose(action="traces") with no id to list recorded traces, find the new trace id, and read it with analysis="hitlist" (ABAP hot spots) and analysis="dbAccesses" (tables, counts, access time; no SQL text). For the exact SQL statement and its plan use ST05 in SAP GUI.',
         }),
       );
     }

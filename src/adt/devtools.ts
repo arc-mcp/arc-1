@@ -12,7 +12,8 @@ import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { logger } from '../server/logger.js';
 import { type AunitRunResult, parseAunitRunResult, withAunitCoverage } from './aunit.js';
-import { AdtApiError, AdtNetworkError, AdtSafetyError } from './errors.js';
+import { DataResponseBudget } from './data-result-context.js';
+import { AdtApiError, AdtNetworkError, AdtResponseLimitError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { canonicalHostRelativeAdtPath } from './path-safety.js';
@@ -40,6 +41,31 @@ export {
   listAtcVariants,
   runAtcCheck,
 } from './atc.js';
+
+/** `inactive` checks an empty source for a program or include without any user's draft, and always for a
+ *  function group: groups go version-less (own draft, else active), programs probe for a draft first. */
+export async function storedCheckVersionAttr(
+  http: AdtHttpClient,
+  uri: string,
+  version: 'active' | 'inactive',
+  requestOptions?: AdtRequestOptions,
+): Promise<string> {
+  if (version === 'inactive' && /^\/sap\/bc\/adt\/functions\/groups\/[^/]+$/.test(uri)) return '';
+  if (version === 'inactive' && /^\/sap\/bc\/adt\/programs\/(programs|includes)\/[^/?]+/.test(uri)) {
+    try {
+      const responseBudget = requestOptions?.responseBudget ?? new DataResponseBudget(512 * 1024, 'syntax-check', true);
+      const probe = `${uri.split('?')[0]}?version=inactive`;
+      const { body } = await http.get(probe, undefined, { ...requestOptions, responseBudget });
+      const doc = XMLValidator.validate(body) === true ? parseXml(body) : {};
+      const root = (doc.abapProgram ?? doc.abapInclude) as Record<string, unknown> | undefined;
+      if (root?.['@_version'] === 'active') version = 'active';
+    } catch (err) {
+      if (err instanceof AdtResponseLimitError) throw err;
+      // Fail closed: keep inactive, which reports an error rather than a false pass.
+    }
+  }
+  return ` chkrun:version="${version}"`;
+}
 
 /** Run syntax check on an ABAP object.
  *
@@ -97,7 +123,7 @@ export async function syntaxCheck(
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">
-  <chkrun:checkObject adtcore:uri="${escapeXmlAttr(objectUrl)}" chkrun:version="${version}"/>
+  <chkrun:checkObject adtcore:uri="${escapeXmlAttr(objectUrl)}"${await storedCheckVersionAttr(http, objectUrl, version, requestOptions)}/>
 </chkrun:checkObjectList>`;
 
   const resp = await http.post(
