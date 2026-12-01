@@ -55,6 +55,59 @@ describe('table change logging', () => {
   });
 });
 
+describe('table load unit', () => {
+  const loadUnitField = '<ts:loadUnit/>';
+  const columnSettings = fixture
+    .replace('<ts:storageType/>', '<ts:storageType>C</ts:storageType>')
+    .replace('<ts:sizeCategory>0', '<ts:sizeCategory>2');
+
+  it('sets only the page-loadable value and preserves the existing source and storage type', () => {
+    const patch = parseTableSettingsPatch('{"loadUnit":"P"}');
+    expect(patch).toEqual({ loadUnit: 'P' });
+    const after = patchTableSettingsXml(columnSettings, 'ZTEST', patch);
+    expect(after).toBe(columnSettings.replace(loadUnitField, '<ts:loadUnit>P</ts:loadUnit>'));
+    expect(parseTableSettings(after, 'ZTEST')).toMatchObject({ storageType: 'C', loadUnit: 'P' });
+    expect(parseTableSettings(after, 'ZTEST').source).toEqual(parseTableSettings(columnSettings, 'ZTEST').source);
+  });
+
+  it.each(['', 'A', 'Q', 'p', null])('rejects unverified input %j', (loadUnit) => {
+    expect(() => parseTableSettingsPatch(JSON.stringify({ loadUnit }))).toThrow(/Invalid TABL\/DTT source/);
+  });
+
+  it('preserves the native page-loadable element on retry and applies other settings', () => {
+    const xml = columnSettings.replace(loadUnitField, '<ts:loadUnit> P </ts:loadUnit>');
+    expect(patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toBe(xml);
+    expect(patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P', sizeCategory: 3 })).toBe(
+      xml.replace('<ts:sizeCategory>2', '<ts:sizeCategory>3'),
+    );
+  });
+
+  it.each([
+    '',
+    loadUnitField + loadUnitField,
+    '<ts:loadUnit ts:isEditable="false"/>',
+    '<ts:loadUnit>P</ts:loadUnit><ts:loadUnit>P</ts:loadUnit>',
+    '<ts:loadUnit>Q</ts:loadUnit>',
+    `<ts:future>${loadUnitField}</ts:future>`,
+    `<other:loadUnit xmlns:other="urn:other"/><ts:future>${loadUnitField}</ts:future>`,
+    '<other:loadUnit xmlns:other="urn:other">P</other:loadUnit><ts:future><ts:loadUnit>P</ts:loadUnit></ts:future>',
+  ])('refuses unavailable, ambiguous or unsupported native load-unit metadata %s', (field) => {
+    const xml = columnSettings.replace(loadUnitField, field);
+    expect(() => patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toThrow(/loadUnit/);
+    expect(patchTableSettingsXml(xml, 'ZTEST', { sizeCategory: 3 })).toBe(
+      xml.replace('<ts:sizeCategory>2', '<ts:sizeCategory>3'),
+    );
+  });
+
+  it.each([
+    columnSettings.replace('version="inactive"', 'version="new"'),
+    columnSettings.replace('<ts:storageType>C', '<ts:storageType>R'),
+    fixture,
+  ])('requires an activated table with affirmative column-store metadata', (xml) => {
+    expect(() => patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toThrow('activated column-store table');
+  });
+});
+
 describe('technical settings partial edits', () => {
   it('reads native values and separates the writable source from state and other settings', () => {
     expect(parseTableSettings(fixture, 'ZTEST')).toMatchObject({

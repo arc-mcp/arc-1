@@ -1545,7 +1545,7 @@ Verified live on a4h (S/4HANA 2023, kernel 7.58) end-to-end. The underlying `/ob
 ### Technical table settings
 
 `TABL/DTT` reads and updates the separately locked settings of a transparent table.
-Available on tested SAP_BASIS 758, 816 and BTP ABAP 920; unavailable on tested 750.
+Available on tested SAP_BASIS 758, 816 and BTP ABAP 920/921; unavailable on tested 750.
 The table's actual package controls update and activation permission.
 
 ```javascript
@@ -1555,14 +1555,14 @@ SAPWrite(action="update", type="TABL/DTT", name="ZORDERS",
 SAPActivate(type="TABL/DTT", name="ZORDERS")
 ```
 
-Update `source` is a nonempty partial JSON object. Copy selected fields from the
-read result's `source`, not the whole result. Supported fields:
+Update `source` is a nonempty partial JSON object. Build it from selected settings. Supported fields:
 
 | Field | Values |
 |-------|--------|
 | `dataClass` | Native data class, e.g. `APPL0`, `APPL1`, `APPL2`; SAP validates its meaning |
 | `sizeCategory` | Integer 0–9 |
 | `loggingEnabled` | `true` / `false` — “Log data changes”; requires the native field |
+| `loadUnit` | `"P"` (page-loadable), for an activated column-store table whose native load unit is empty or already `"P"` |
 | `buffering.allowed` | `N` forbidden, `A` permitted but off, `X` on |
 | `buffering.type` | `""` none, `P` single record, `G` generic, `X` full |
 | `buffering.areaKeyFields` | Number of leading key fields for generic buffering; otherwise 0 |
@@ -1582,7 +1582,11 @@ Actual data-change recording also requires the system profile parameter
 [`rec/client`](https://help.sap.com/saphelp_ewm900/helpdata/en/4d/b6a69336311dcee10000000a42189c/content.htm);
 ARC-1 does not change that parameter. Logging updates were verified on SAP_BASIS 758.
 
-Storage type and load unit remain read-only. No SQL or legacy fallback.
+For `source='{"loadUnit":"P"}'`, check the working `SAPRead` for top-level
+`storageType: "C"` and an empty or `"P"` load unit. A repeat with the load unit already
+set leaves that native element intact. Other supplied settings are still applied, and ARC-1
+skips the save if the document needs no changes. After saving, activate `TABL/DTT` separately
+and read `version="active"` to verify the change. Storage type is read-only.
 
 <a id="class-text-symbols"></a>
 
