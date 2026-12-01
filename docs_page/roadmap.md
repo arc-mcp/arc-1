@@ -172,10 +172,11 @@ releases.
 - **Priority / effort / status:** P3 / S / Ready
 - **Category:** Architecture
 
-**Remaining gap.** `SAPDiagnose object_state` refuses server-driven types. On DRTY, metadata
-identified active-only, inactive-only and divergent states on SAP_BASIS 758 and 816. Equal hashes
-also occurred with two real versions. Activating a draft between metadata and source caused source
-substitution even with `If-Match`. See the
+**Remaining gap.** `SAPDiagnose object_state` refuses DRTY. On SAP_BASIS 758 and 816, metadata
+identified active-only, inactive-only and divergent states. Equal hashes also occurred with two
+confirmed versions. Activating a draft between metadata and source caused source substitution.
+Replaying SAP's unquoted ETag in `If-Match` still returned the substituted source. Quoted tags
+were untested. See the
 [DRTY qualification](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-drty-object-state-qualification.md).
 
 **Resume with.** Start with DRTY. Reuse the explicit version metadata check and bracket source

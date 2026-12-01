@@ -38,9 +38,13 @@ source had no `version` selector.
 
 On both releases, a metadata GET selected `inactive` while a draft existed. A subsequent activation
 made the same inactive source request return the newly active body with HTTP 200. The source hash
-stayed the same because activation promoted the draft, while its source ETag changed. Supplying the
-old inactive source ETag in `If-Match` also returned HTTP 200 and the substituted response.
-A second metadata GET reported `active` and a changed metadata ETag.
+stayed the same because activation promoted the draft, while its source ETag changed. A second
+metadata GET reported `active` and a changed metadata ETag.
+
+SAP returned the source ETag without double quotes. Replaying the former inactive ETag verbatim in
+`If-Match` after activation returned HTTP 200 and the substituted response on both releases. The
+probe did not test a quoted `If-Match` entity tag as defined by
+[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1).
 
 The activation was also reproduced during a public `SAPRead(version="inactive")` dispatch by
 triggering activation from a separate client just before the actual source GET. SAPRead returned
