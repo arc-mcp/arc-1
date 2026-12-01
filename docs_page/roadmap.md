@@ -828,11 +828,14 @@ that never silently performs multi-object changes.
 
 **Idea.** Return concise SAP documentation for a symbol or keyword from the current code context.
 
-**Why it remains.** No supported implementation exists, and historic F1 endpoints have been
-release-sensitive. Generic web links would add little over existing model knowledge.
+**Why it remains.** The [live F1 probe](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-abap-f1-documentation.md)
+found browser HTML on SAP_BASIS 7.50, 7.58 and 8.16. Keyword misses and positions without help
+also returned HTTP 200, with different page content by release. Native search hits exceeded 64 KiB
+on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
 
-**Resume with.** Demonstrate one discovery-advertised, structured endpoint on multiple supported
-releases and define a useful fallback when documentation is unavailable.
+**Resume with.** Verify a discovery-advertised, structured keyword result on two supported releases,
+including an explicit no-result signal and measured response bounds. Qualify contextual identifier
+documentation separately if SAP exposes a distinct contract.
 
 <a id="feat-92"></a>
 ### FEAT-92 — Function-group include expansion on the program walker
