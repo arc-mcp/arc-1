@@ -35,6 +35,17 @@ function sourceResponse() {
   return new Response(source, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 
+function expectTransformationLimit(result: Awaited<ReturnType<typeof read>>) {
+  expect(result.isError).toBe(true);
+  expect(JSON.parse(result.content[0]!.text)).toMatchObject({
+    error: 'DATA_RESPONSE_TOO_LARGE',
+    message: expect.stringContaining('Inspect the full transformation in SAP ADT.'),
+    limitBytes: responseLimit,
+    retryable: false,
+  });
+  expect(result.content[0]?.text).not.toContain('maxRows');
+}
+
 function read(args: Record<string, unknown>, discoveryKnown = true) {
   const client = createClient();
   if (discoveryKnown) client.http.setDiscoveryMap(new Map([[collection, [metadataMime]]]));
@@ -199,8 +210,7 @@ describe('SAPRead transformations', () => {
 
     const result = await read({ version: 'active' });
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('8388608');
+    expectTransformationLimit(result);
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
@@ -213,8 +223,7 @@ describe('SAPRead transformations', () => {
 
     const result = await read({ version: 'active' });
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('8388608');
+    expectTransformationLimit(result);
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
@@ -274,8 +283,8 @@ describe('SAPRead transformations', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 
-  it('applies the canonical read deny rule to the native alias', async () => {
-    const config = { ...DEFAULT_CONFIG, denyActions: ['SAPRead.XSLT'] };
+  it('honors disabling SAPRead when called through the native alias', async () => {
+    const config = { ...DEFAULT_CONFIG, denyActions: ['SAPRead'] };
     const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'XSLT/VT', name: 'Z_XML_MAP' });
 
     expect(result.isError).toBe(true);
