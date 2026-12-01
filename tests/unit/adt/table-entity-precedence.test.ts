@@ -27,10 +27,7 @@ describe('review #968: blocked sibling vs. failing table-entity proof', () => {
       searchObject: vi.fn(async (name: string) => search(name)),
       readTableReplacement: vi.fn(async () => undefined),
       dependencyGraphAccept: () => undefined,
-      readDependencyGraph: vi.fn(async () => ({
-        body: graph,
-        contentType: 'application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml',
-      })),
+      readDependencyGraph: vi.fn(async () => graph),
       readActiveDdlMetadata: vi.fn(async () => {
         throw new AdtApiError('forbidden', 403, '/ddl', '');
       }),

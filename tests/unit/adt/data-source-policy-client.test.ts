@@ -279,11 +279,7 @@ describe('750 classic UNION graph negotiation', () => {
       .filter(([url]) => String(url).includes(graphPath))
       .map(([url, opts]) => ({ url: String(url), accept: new Headers(opts.headers).get('accept') }));
 
-  function legacyClient(
-    blocked: string[],
-    retryOnSameUrl = true,
-    responseHeaders: Record<string, string> = { 'content-type': `${legacy}; charset=utf-8` },
-  ) {
+  function legacyClient(blocked: string[]) {
     const c = client(blocked);
     vi.spyOn(c, 'searchObject').mockResolvedValue([
       {
@@ -297,11 +293,9 @@ describe('750 classic UNION graph negotiation', () => {
     const fallback = mockFetch.getMockImplementation()!;
     mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
       if (!String(url).includes(graphPath)) return fallback(url, opts);
-      const accept = new Headers(opts.headers).get('accept');
-      if (accept === legacy && (retryOnSameUrl || !new URL(url).searchParams.has('addMetrics'))) {
-        return mockResponse(200, legacyGraph, responseHeaders);
-      }
-      return mockResponse(406, `Supported media type: ${legacy}`);
+      return new Headers(opts.headers).get('accept') === legacy
+        ? mockResponse(200, legacyGraph)
+        : mockResponse(406, `Supported media type: ${legacy}`);
     });
     return c;
   }
@@ -332,28 +326,5 @@ describe('750 classic UNION graph negotiation', () => {
     expect(posts()).toHaveLength(1);
     expect(posts()[0]?.[1].body).toContain("d~TABNAME = 'SCARR' AND d~AS4LOCAL = 'A'");
     expect(appPosts()).toHaveLength(0);
-  });
-
-  it('denies the last operand after a separate element-info fallback request', async () => {
-    await expect(legacyClient(['SFLIGHT'], false).runTableQuery(name, { maxRows: 1 })).rejects.toMatchObject({
-      code: 'DATA_SOURCE_BLOCKED',
-      matchedSource: 'SFLIGHT',
-      sourcePath: [name, 'SFLIGHT'],
-    });
-    const requests = graphRequests();
-    expect(requests.map(({ accept }) => accept)).toEqual([v3, legacy, legacy]);
-    expect(requests[1]?.url).toBe(requests[0]?.url);
-    expect(requests[2]?.url).not.toContain('addMetrics');
-    expect(posts()).toHaveLength(0);
-  });
-
-  it('requires a returned media type even when discovery requested element-info', async () => {
-    const c = legacyClient(['USR02'], true, {});
-    c.http.setDiscoveryMap(new Map([[graphPath, [legacy]]]));
-    await expect(c.runTableQuery(name, { maxRows: 1 })).rejects.toMatchObject({
-      code: 'DATA_LINEAGE_UNRESOLVED',
-      reason: expect.stringContaining('invalid set operand'),
-    });
-    expect(posts()).toHaveLength(0);
   });
 });

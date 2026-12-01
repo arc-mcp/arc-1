@@ -22,13 +22,8 @@ describe('CDS set-operation lineage', () => {
     expect(graph.children.map((node) => [node.kind, node.name])).toEqual(sources.map((source) => ['TABLE', source]));
   });
 
-  it('accepts the four-property classic UNION operands only with the legacy media type', () => {
-    const xml = fixture('750-classic-union');
-    expect(() => parseCdsDependencyGraph(xml)).toThrow(/invalid set operand/);
-    expect(() =>
-      parseCdsDependencyGraph(xml, undefined, 'application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml; charset=utf-8'),
-    ).toThrow(/invalid set operand/);
-    const graph = parseCdsDependencyGraph(xml, undefined, 'application/vnd.sap.adt.elementinfo+xml; charset=utf-8');
+  it('accepts the four-property classic UNION operands of the 750 element-info graph', () => {
+    const graph = parseCdsDependencyGraph(fixture('750-classic-union'));
     expect(graph.aliases).toEqual(['ZARC1_SET_LEGACY_DEMO', 'ZARC1SETLEGACY']);
     expect(graph.children.map(({ name }) => name)).toEqual(['SCARR', 'SFLIGHT', 'SPFLI']);
   });
@@ -80,6 +75,8 @@ describe('CDS set-operation lineage', () => {
       classic.replace('<abapsource:elementInfo>', '<abapsource:elementInfo adtcore:name="SCARR">'),
     ],
     ['extra operand property', classic.replace(typeEntry('SELECT'), typeEntry('SELECT') + typeEntry('SELECT'))],
+    ['operand with an access-control state', classic.replace(/(>SELECT<.{0,80}"AC_STATE">)NA</, '$1NONE<')],
+    ['five-property operand without AC_STATE', classic.replace(/(>SELECT<.{0,80}")AC_STATE(">)/, '$1OTHER$2')],
     ['mixed sources and operands', classic.replace(typeEntry('UNION'), typeEntry('CDS_VIEW'))],
     [
       'empty operand',

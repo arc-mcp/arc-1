@@ -44,8 +44,8 @@ HTTP 404.
 On the same 750 release, the independent review also checked SAP's shipped classic UNION ALL,
 `ACMTST_DDL_SO_UNION_BPA`. SAP advertised element-info in its 406 response to the v3 request.
 The HTTP client retried on the same URL with `addMetrics=false` and received a legacy graph
-with both source tables. The policy reads the successful response's `Content-Type` to validate
-those operands. The separate element-info fallback still covers a 406 or 415 that reaches the policy.
+with both source tables. The policy therefore cannot infer the format from the media type it
+requested, so it validates each operand by its own shape.
 
 The shipped entity `ACMTST_CDSV_UN` also exposed a separate source-resolution limit. On 750 SP02,
 exact repository search returned an `STOB/DO` hit with a legacy `vit/wb` URI.
@@ -59,8 +59,9 @@ The inspected 758 backend class `CL_DDLS_DEPENDENCY_VISITOR` corroborates both l
 visitor builds the classic UNION list. The set-operation visitor and its left/right handlers
 build view-entity operand pairs, including grouped operands. The captured wrapper has no ADT
 attributes, an empty `ENTITY_NAME` and `AC_STATE=NA`. Its `TYPE` and `RELATION` agree.
-`NODE_NAME` is the display label, so `UNION_ALL` appears there as `UNION ALL`. The four-property
-legacy wrapper is accepted only on the element-info route and only for the flat classic layout.
+`NODE_NAME` is the display label, so `UNION_ALL` appears there as `UNION ALL`. The legacy wrapper
+has the same four properties without `AC_STATE`. Either shape is accepted, and every operand's
+sources are traversed in both.
 
 ## Guard behavior
 
@@ -75,8 +76,8 @@ requested columns for all five demo definitions via `SAPQuery`. Both `TABLE_QUER
 `TABLE_CONTENTS` returned a demo row for `DEMO_CDS_INTERSECT` on 758. Fixture replay through all three
 entry points verifies denial before the application data POST when a nested source is blocked. The
 750 freestyle catalog endpoint is unavailable on the tested route. Replay with the live XML covers
-the same-URL retry through all three guarded reads, the separate fallback, and advancement to
-the catalog check when the configured rule matches none of the operands.
+the same-URL retry through all three guarded reads and advancement to the catalog check when
+the configured rule matches none of the operands.
 
 On ABAP Environment, the built ARC-1 handler parsed the live UNION, EXCEPT and INTERSECT
 graphs. The required DDIC replacement-catalog request returned HTTP 400, so the guard denied
