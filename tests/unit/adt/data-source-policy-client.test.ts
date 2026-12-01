@@ -238,3 +238,32 @@ describe.each([
     expect(posts()).toHaveLength(0);
   });
 });
+
+it.each([
+  ['SAPQuery', (c: InstanceType<typeof AdtClient>) => c.runQuery('SELECT * FROM ZARC1_SET_DEMO', 1)],
+  ['TABLE_QUERY', (c: InstanceType<typeof AdtClient>) => c.runTableQuery('ZARC1_SET_DEMO', { maxRows: 1 })],
+  ['TABLE_CONTENTS', (c: InstanceType<typeof AdtClient>) => c.getTableContents('ZARC1_SET_DEMO', 1)],
+] as const)('denies a source in the nested right operand before any %s data POST', async (_, call) => {
+  const c = client(['SFLIGHT']);
+  vi.spyOn(c, 'searchObject').mockResolvedValue([
+    {
+      objectName: 'ZARC1_SET_DEMO',
+      objectType: 'STOB/DO',
+      uri: '/sap/bc/adt/ddic/ddl/sources/zarc1_set_demo/source/main#name=ZARC1_SET_DEMO',
+      packageName: '$TMP',
+      description: '',
+    },
+  ]);
+  const fallback = mockFetch.getMockImplementation()!;
+  mockFetch.mockImplementation(async (url: string, opts: RequestInit) =>
+    String(url).includes('/graphdata')
+      ? mockResponse(200, fixture('cds-dependency-graph-758-union-nested-view'))
+      : fallback(url, opts),
+  );
+  await expect(call(c)).rejects.toMatchObject({
+    code: 'DATA_SOURCE_BLOCKED',
+    matchedSource: 'SFLIGHT',
+    sourcePath: ['ZARC1_SET_DEMO', 'DEMO_CDS_INTERSECT', 'SFLIGHT'],
+  });
+  expect(posts()).toHaveLength(0);
+});
