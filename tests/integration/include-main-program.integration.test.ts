@@ -90,47 +90,55 @@ describe('INCL activation in its main program', () => {
   const main = generateUniqueName('ZARC1_ACTM');
   const include = generateUniqueName('ZARC1_ACTI');
   const call = (tool: string, args: Record<string, unknown>) => handleToolCall(client, DEFAULT_CONFIG, tool, args);
+  const created: Array<'INCL' | 'PROG'> = [];
   const ok = async (tool: string, args: Record<string, unknown>) => {
     const result = await call(tool, args);
     expect(result.isError, String(result.content[0]?.text)).not.toBe(true);
   };
+  const create = async (type: 'INCL' | 'PROG', name: string, source: string) => {
+    await ok('SAPWrite', {
+      action: 'create',
+      type,
+      name,
+      package: '$TMP',
+      description: 'ARC-1 include activation',
+      source,
+    });
+    created.push(type);
+  };
   beforeAll(() => requireSapCredentials());
   afterAll(async () => {
-    const failures = [
-      await deleteProgramFixture(call, main),
-      await call('SAPWrite', { action: 'delete', type: 'INCL', name: include }),
-    ]
-      .filter((result) => result.isError)
-      .map((result) => String(result.content[0]?.text));
+    const failures: string[] = [];
+    // Only fixtures this test created; the main program first, since SAP refuses to delete a referenced include.
+    for (const type of created.reverse()) {
+      try {
+        const result =
+          type === 'PROG'
+            ? await deleteProgramFixture(call, main)
+            : await call('SAPWrite', { action: 'delete', type, name: include });
+        if (result.isError) failures.push(String(result.content[0]?.text));
+      } catch (err) {
+        failures.push(String(err));
+      }
+    }
     expect(failures, 'temporary include fixtures must be deleted').toEqual([]);
   });
 
   it('activates a new include with its main program, then the include alone', async () => {
     const source = (n: number) => `DATA gv_arc1_${n} TYPE i.`;
-    await ok('SAPWrite', {
-      action: 'create',
-      type: 'INCL',
-      name: include,
-      package: '$TMP',
-      description: 'ARC-1 include activation',
-      source: source(1),
-    });
-    await ok('SAPWrite', {
-      action: 'create',
-      type: 'PROG',
-      name: main,
-      package: '$TMP',
-      description: 'ARC-1 include activation',
-      source: `REPORT ${main.toLowerCase()}.\nINCLUDE ${include.toLowerCase()}.\nWRITE gv_arc1_1.`,
-    });
+    await create('INCL', include, source(1));
+    await create('PROG', main, `REPORT ${main.toLowerCase()}.\nINCLUDE ${include.toLowerCase()}.\nWRITE gv_arc1_1.`);
     await ok('SAPActivate', {
       objects: [
         { type: 'INCL', name: include },
         { type: 'PROG', name: main },
       ],
     });
+    const active = { version: 'active' } as const;
+    expect((await client.getInclude(include, active)).source).toContain('gv_arc1_1');
+    expect((await client.getProgram(main, active)).source).toContain('WRITE gv_arc1_1');
     await ok('SAPWrite', { action: 'update', type: 'INCL', name: include, source: `${source(1)}\n${source(2)}` });
     await ok('SAPActivate', { type: 'INCL', name: include });
-    expect((await client.getInclude(include)).source).toContain('gv_arc1_2');
+    expect((await client.getInclude(include, active)).source).toContain('gv_arc1_2');
   }, 180_000);
 });
