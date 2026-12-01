@@ -33,6 +33,7 @@ import { getDirectPackageContents } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
 import { AdtPackageHierarchyResolver, fetchSuperPackage, type PackageHierarchyResolver } from './package-hierarchy.js';
 import { assertCanonicalAdtObjectUri, canonicalRevisionSourcePath } from './path-safety.js';
+import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { Semaphore } from './semaphore.js';
@@ -258,8 +259,8 @@ export class AdtClient {
   readonly usesBearerAuth: boolean;
   /** Memoized JWT-derived user (resolved lazily by getEffectiveUser). */
   private effectiveUser?: string;
-  /** Memoized internal ABAP user (XUBNAME) — resolved from the createdBy of a cloud object this session
-   *  created (no whoami endpoint); used as adtcore:responsible for BTP package create. Shared via withSafety. */
+  /** Internal ABAP user (XUBNAME) from a cloud object created by this client, kept as a fallback
+   *  for BTP package create when ADT system information is unavailable. */
   private internalUser?: string;
   /** The configured SAP client number (from --client / SAP_CLIENT) */
   readonly sapClient: string;
@@ -541,12 +542,11 @@ export class AdtClient {
 
   /** Resolve by URI (names can carry "(Function Module)"); uppercase: 7.50 search is case-sensitive. */
   async resolveFunctionGroup(fmName: string, request?: AdtRequestOptions): Promise<string | null> {
-    const results = await this.searchObject(fmName.toUpperCase(), 10, undefined, request);
+    const name = fmName.toUpperCase();
+    const results = await this.searchObject(name, 10, undefined, request);
     for (const r of results) {
-      const match = r.uri.match(/\/functions\/groups\/([^/]+)\/fmodules\/([^/?#]+)(?:[/?#]|$)/i);
-      if (match && decodeURIComponent(match[2]!).toUpperCase() === fmName.toUpperCase()) {
-        return decodeURIComponent(match[1]!).toUpperCase();
-      }
+      const object = readRepositoryObjectUri(r.uri);
+      if (object?.kind === 'function-module' && object.name === name) return object.group;
     }
     return null;
   }
@@ -1445,8 +1445,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     }
   }
 
-  /** The session's internal ABAP user (XUBNAME) for BTP package create, or undefined until a cloud
-   *  object create populates it (no whoami endpoint — see noteInternalUser). */
+  /** Fallback for BTP package create after a cloud object create has populated it. */
   getInternalUser(): string | undefined {
     return this.internalUser;
   }

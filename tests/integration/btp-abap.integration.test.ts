@@ -18,6 +18,7 @@
  *
  * Run:
  *   TEST_BTP_SERVICE_KEY_FILE=~/.config/arc-1/btp-abap-service-key.json npm run test:integration:btp
+ *   TEST_BTP_PACKAGE_WRITE_TESTS=true opts in to the disposable package lifecycles
  *
  * Or with env file:
  *   Set TEST_BTP_SERVICE_KEY_FILE in .env, then: npm run test:integration:btp
@@ -37,6 +38,7 @@ import {
 import { buildPackageXml } from '../../src/adt/ddic-xml.js';
 import { activate } from '../../src/adt/devtools.js';
 import { fetchDiscoveryDocument } from '../../src/adt/discovery.js';
+import { AdtApiError } from '../../src/adt/errors.js';
 import { createBearerTokenProvider, loadServiceKeyFile } from '../../src/adt/oauth.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
 import {
@@ -46,6 +48,8 @@ import {
   serverDrivenObjectUrl,
   supportsServerDrivenObject,
 } from '../../src/adt/server-driven.js';
+import { parseXml } from '../../src/adt/xml-parser.js';
+import { handleToolCall } from '../../src/handlers/dispatch.js';
 import {
   buildCreateXml,
   createContentTypeForType,
@@ -53,6 +57,7 @@ import {
   mergeMetadataWriteProperties,
   vendorContentTypeForType,
 } from '../../src/handlers/write-helpers.js';
+import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { expectSapFailureClass } from '../helpers/expected-error.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
 import { generateUniqueName } from './crud-harness.js';
@@ -61,8 +66,8 @@ import { hasBtpCredentials } from './helpers.js';
 // Load .env before anything else
 config();
 
-/** Create an ADT client configured for BTP ABAP */
-function getBtpTestClient(): AdtClient {
+/** Share the OAuth login while giving each client its own ADT session. */
+function createBtpTestClientFactory(): () => AdtClient {
   const keyFile = process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '';
   const serviceKey = loadServiceKeyFile(keyFile);
   // A pre-acquired dev JWT (TEST_BTP_ACCESS_TOKEN) skips the interactive browser login — required for
@@ -71,13 +76,14 @@ function getBtpTestClient(): AdtClient {
   const presetToken = process.env.TEST_BTP_ACCESS_TOKEN;
   const bearerTokenProvider = presetToken ? async () => presetToken : createBearerTokenProvider(serviceKey);
 
-  return new AdtClient({
-    baseUrl: serviceKey.url,
-    client: serviceKey.abap?.sapClient || '100',
-    language: 'EN',
-    safety: unrestrictedSafetyConfig(),
-    bearerTokenProvider,
-  });
+  return () =>
+    new AdtClient({
+      baseUrl: serviceKey.url,
+      client: serviceKey.abap?.sapClient || '100',
+      language: 'EN',
+      safety: unrestrictedSafetyConfig(),
+      bearerTokenProvider,
+    });
 }
 
 // Skip entire suite if no BTP credentials.
@@ -85,10 +91,12 @@ function getBtpTestClient(): AdtClient {
 const describeIf = hasBtpCredentials() ? describe : describe.skip;
 
 describeIf('BTP ABAP Environment Integration Tests', () => {
+  let newClient: () => AdtClient;
   let client: AdtClient;
 
   beforeAll(() => {
-    client = getBtpTestClient();
+    newClient = createBtpTestClientFactory();
+    client = newClient();
   });
 
   // ─── OAuth & Connectivity ──────────────────────────────────────
@@ -727,39 +735,26 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
   // ZLOCAL, recordChanges false. Live-verified 919. See docs/research/2026-06-27-btp-package-create-solved.md.
   describe('BTP package-create path', () => {
     const structurePkg = process.env.TEST_BTP_STRUCTURE_PACKAGE || 'ZLOCAL';
-    const writablePkg = process.env.TEST_BTP_PACKAGE;
+    // Keep the existing opt-ins and allow testing in ZLOCAL without a pre-existing development package or user override.
+    const packageWritesEnabled =
+      process.env.TEST_BTP_PACKAGE_WRITE_TESTS === 'true' ||
+      Boolean(process.env.TEST_BTP_INTERNAL_USER || process.env.TEST_BTP_PACKAGE);
 
-    // Resolve the session's internal ABAP user (no whoami endpoint exists): prefer an explicit env
-    // (TEST_BTP_INTERNAL_USER), else the createdBy trick — create a throwaway class in an object-hosting
-    // package, read its createdBy, delete it.
-    async function resolveInternalUser(pkg: string): Promise<string> {
-      if (process.env.TEST_BTP_INTERNAL_USER) return process.env.TEST_BTP_INTERNAL_USER;
-      const name = generateUniqueName('ZCL_ARC1_WHO');
-      const url = `/sap/bc/adt/oo/classes/${name.toLowerCase()}`;
-      const body = buildCreateXml('CLAS', name, pkg, 'whoami', undefined, 'EN', '', true);
+    async function readSessionUser(): Promise<string | undefined> {
       try {
-        await createObject(
-          client.http,
-          client.safety,
-          '/sap/bc/adt/oo/classes',
-          body,
-          createContentTypeForType('CLAS'),
-          undefined,
-          undefined,
-          '919',
-          'btp',
-          name,
+        const { body } = await client.http.get(
+          '/sap/bc/adt/core/http/systeminformation',
+          { Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json' },
+          { suppressNotFoundLog: true },
         );
-        return (await client.http.get(url)).body.match(/adtcore:createdBy="([^"]*)"/)?.[1] ?? '';
-      } finally {
-        try {
-          await client.http.withStatefulSession(async (s) => {
-            const lock = await lockObject(s, client.safety, url, 'MODIFY', '919', 'btp');
-            await deleteObject(s, client.safety, url, lock.lockHandle, lock.corrNr || undefined);
-          });
-        } catch {
-          // best-effort-cleanup
+        const { userName } = JSON.parse(body);
+        if (typeof userName !== 'string' || !userName.trim() || userName.includes('@')) {
+          throw new Error('ADT system information did not return an internal ABAP user.');
         }
+        return userName.trim();
+      } catch (error) {
+        if (error instanceof AdtApiError && error.statusCode === 404) return undefined;
+        throw error;
       }
     }
 
@@ -789,54 +784,81 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
       ).rejects.toThrow(/SPAK_ST_PACKAGES|deserializ/i);
     });
 
-    // Full create→read(createdBy)→delete. Nests under the structure package (ZLOCAL is proven nestable).
-    // Needs the internal user: set TEST_BTP_INTERNAL_USER, or TEST_BTP_PACKAGE (an object-hosting package
-    // for the createdBy trick). Skipped otherwise.
-    const canResolveUser = !!(process.env.TEST_BTP_INTERNAL_USER || writablePkg);
-    (canResolveUser ? it : it.skip)('create → read(createdBy=internal user) → delete a cloud sub-package', async () => {
-      const internalUser = client.getInternalUser() || (await resolveInternalUser(writablePkg ?? ''));
-      expect(internalUser).toBeTruthy();
-      expect(internalUser).not.toContain('@');
-      const name = generateUniqueName('ZARC1_PKG');
-      const url = `/sap/bc/adt/packages/${name.toLowerCase()}`;
-      const body = buildPackageXml({
-        name,
-        description: 'ARC-1 BTP package lifecycle',
-        superPackage: structurePkg,
-        responsible: internalUser,
-        cloud: true,
-      });
-      let created = false;
-      try {
-        await createObject(
-          client.http,
-          client.safety,
-          '/sap/bc/adt/packages',
-          body,
-          'application/*',
-          undefined,
-          undefined,
-          '919',
-          'btp',
-          name,
+    for (const creation of ['explicit ADT wire control', 'SAPManage with responsible omitted'] as const) {
+      it(`creates, verifies and deletes a cloud sub-package using ${creation}`, async (ctx) => {
+        requireOrSkip(
+          ctx,
+          packageWritesEnabled ? true : undefined,
+          'Set TEST_BTP_PACKAGE_WRITE_TESTS=true to enable the disposable BTP package lifecycle.',
         );
-        created = true;
-        const read = (await client.http.get(url)).body;
-        expect(read).toContain(`adtcore:createdBy="${internalUser}"`);
-      } finally {
-        if (created) {
+        const internalUser =
+          (creation === 'explicit ADT wire control' && process.env.TEST_BTP_INTERNAL_USER) || (await readSessionUser());
+        requireOrSkip(
+          ctx,
+          internalUser,
+          `${SkipReason.BACKEND_UNSUPPORTED}: ADT system information returned HTTP 404. The explicit control can use TEST_BTP_INTERNAL_USER.`,
+        );
+        const fresh = newClient();
+        const name = generateUniqueName('ZARC1_C25_PKG');
+        const fixture = { name, description: 'ARC-1 BTP package lifecycle', superPackage: structurePkg };
+        const url = `/sap/bc/adt/packages/${name}`;
+        const btpConfig = { ...DEFAULT_CONFIG, systemType: 'btp' as const, allowWrites: true };
+
+        async function readPackage(): Promise<unknown> {
           try {
-            await client.http.withStatefulSession(async (s) => {
-              const lock = await lockObject(s, client.safety, url, 'MODIFY', '919', 'btp');
-              await deleteObject(s, client.safety, url, lock.lockHandle, lock.corrNr || undefined);
-            });
-          } catch {
-            // best-effort-cleanup
+            const { body } = await client.http.get(
+              url,
+              { Accept: 'application/vnd.sap.adt.packages.v2+xml' },
+              { suppressNotFoundLog: true },
+            );
+            return parseXml(body).package;
+          } catch (error) {
+            if (error instanceof AdtApiError && error.statusCode === 404) return null;
+            throw error;
           }
         }
-      }
-      expect(created).toBe(true);
-    });
+
+        expect(await readPackage()).toBeNull();
+        try {
+          if (creation === 'explicit ADT wire control') {
+            const body = buildPackageXml({ ...fixture, responsible: internalUser, cloud: true });
+            await createObject(
+              fresh.http,
+              fresh.safety,
+              '/sap/bc/adt/packages',
+              body,
+              'application/*',
+              undefined,
+              undefined,
+              '919',
+              'btp',
+              name,
+            );
+          } else {
+            const created = await handleToolCall(fresh, btpConfig, 'SAPManage', {
+              action: 'create_package',
+              ...fixture,
+            });
+            expect(created.isError, created.content[0]?.text).toBeFalsy();
+          }
+
+          expect(await readPackage()).toMatchObject({
+            '@_name': name,
+            '@_createdBy': internalUser,
+            '@_responsible': internalUser,
+            superPackage: { '@_name': structurePkg },
+          });
+        } finally {
+          const stored = await readPackage();
+          if (stored !== null) {
+            expect(stored).toMatchObject({ '@_name': name, '@_description': fixture.description });
+            const deleted = await handleToolCall(fresh, btpConfig, 'SAPManage', { action: 'delete_package', name });
+            expect(deleted.isError, deleted.content[0]?.text).toBeFalsy();
+          }
+          expect(await readPackage()).toBeNull();
+        }
+      });
+    }
   });
 
   // ─── BTP-Specific: SDO (server-driven) object-create path ──────────────

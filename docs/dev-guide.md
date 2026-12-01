@@ -332,9 +332,10 @@ Preserve delta/state whitespace (#993); see `docs/research/2026-10-13-quickfix-e
 ### Package create/delete/move (DEVC)
 
 `src/handlers/manage.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`, `{schemas,tools}.ts`
-BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL` + `responsible`=internal ABAP user (IAS email rejected by `SPAK_ST_PACKAGES`;
-auto-resolved from the createdBy of a prior cloud object create — /sap/bc/adt/core/http/systeminformation not used yet).
-Details: docs/research/2026-06-27-btp-package-create-solved.md
+BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL`.
+When `responsible` is omitted, `src/adt/system-information.ts` reads `userName` in the current ADT
+session and falls back to the `createdBy` from a prior cloud object create by the same client.
+[Package identity verification](research/2026-12-01-btp-package-responsible.md).
 
 **Background** (Add package create/delete/move (DEVC)):
 `src/handlers/manage.ts` (`handleSAPManage`), `src/handlers/tools.ts`, `src/handlers/schemas.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`
@@ -607,7 +608,10 @@ extracted text is decoded once, never decode it again; regexes on the raw `respo
 `src/adt/errors.ts`, `xml-entities.ts` — the raw scanner decodes XML references once;
 pass `{ plainText: true }` when wrapping already-extracted text that can start with `<`.
 Raw-body classifiers remain separate. `abapgit.ts` inspects the entire error (up to 64 KiB) before extraction: credential terminology, sensitive URLs, duplicate diagnostic properties, or unresolved nested encodings cause all related diagnostics to be omitted together.
-T100 variables are joined for inspection before SAP's field splits can hide a label.
+T100 variables are joined for inspection before SAP's field splits can hide a label or a credential.
+Match the remote username, password/token, and wire header encoding only on the ADT request that sends them.
+For clone/pull rows without rejections, inspect `msgText` within one 64 KiB budget for the response.
+Retain row metadata when omitting message text.
 Normal errors retain decoded detail and T100 class IDs. Handlers withholding diagnostics set `AdtApiError.diagnosticsOmitted` so dispatch does not infer a cause or retry advice from hidden text.
 Keep raw-body scans linear; repeated opening tags must not restart an unbounded search for a closing tag.
 
@@ -1326,7 +1330,10 @@ Contract: `docs/research/2026-10-12-table-technical-settings.md`.
 `src/adt/ddic-xml.ts` (`buildTableTypeXml`/`parseTableType`), `src/handlers/write/create.ts` (POST creates a CHAR shell → follow-up PUT sets the real row type;
 `rowType`/`rowTypeKind` params), `src/adt/client.ts` (`getTableType`), `src/handlers/write-helpers.ts` (`mergeMetadataWriteProperties`
 update replaces the definition: refuse an omitted `rowType` unless `plainStandardTable`;
-details: docs/research/abap-types/types/ttyp.md). TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
+details: docs/research/abap-types/types/ttyp.md). Reads preserve the native key order.
+`secondaryKeysAllowed` is SAP's Further Secondary Keys setting for type genericity. With `notSpecified`,
+the primary key determines secondary-key genericity. The read lists stored keys independently of this setting.
+TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
 
 ### Unit test that starts an HTTP server
 

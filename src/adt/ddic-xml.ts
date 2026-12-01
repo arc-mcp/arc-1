@@ -5,7 +5,7 @@
  * structured XML payloads on create/update.
  */
 
-import { escapeXmlAttr, parseXml } from './xml-parser.js';
+import { escapeXmlAttr, getNestedArray, parseXml } from './xml-parser.js';
 
 export interface DomainFixedValue {
   low: string;
@@ -391,6 +391,14 @@ export function buildTableTypeXml(params: TableTypeCreateParams): string {
 </ttyp:tableType>`;
 }
 
+export interface TableTypeSecondaryKey {
+  name: string;
+  access: string;
+  definition: string;
+  description?: string;
+  components: string[];
+}
+
 export interface TableTypeInfo {
   name: string;
   description: string;
@@ -401,6 +409,11 @@ export interface TableTypeInfo {
   rowTypeDecimals: string;
   accessType: string;
   keyKind: string;
+  keyDefinition: string;
+  keyAlias: string;
+  keyComponents: string[];
+  secondaryKeysAllowed: string;
+  secondaryKeys: TableTypeSecondaryKey[];
   /** Standard table, non-unique standard key, no secondary keys: all that buildTableTypeXml writes. */
   plainStandardTable: boolean;
   package: string;
@@ -412,7 +425,13 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** Parse the key fields of a table-type read response (`<ttyp:tableType>`). */
+function tableTypeKeyComponents(key: Record<string, unknown>): string[] {
+  return getNestedArray(key, 'components', 'component')
+    .map((component) => String(component['@_name'] ?? ''))
+    .filter(Boolean);
+}
+
+/** Parse the row type and keys of a table-type read response (`<ttyp:tableType>`). */
 export function parseTableType(xml: string): TableTypeInfo {
   const parsed = parseXml(xml);
   const tt = asRecord(parsed.tableType);
@@ -446,7 +465,10 @@ export function parseTableType(xml: string): TableTypeInfo {
   }
   const accessType = String(tt.accessType ?? '');
   const keyKind = String(pk.kind ?? '');
+  const keyDefinition = String(pk.definition ?? '');
+  const keyAlias = String(pk.alias ?? '');
   const secondaryKeys = asRecord(tt.secondaryKeys) ?? {};
+  const secondaryKeysAllowed = String(secondaryKeys.allowed ?? '');
   return {
     name: String(tt['@_name'] ?? ''),
     description: String(tt['@_description'] ?? ''),
@@ -456,14 +478,25 @@ export function parseTableType(xml: string): TableTypeInfo {
     rowTypeDecimals: String(builtIn.decimals ?? ''),
     accessType,
     keyKind,
+    keyDefinition,
+    keyAlias,
+    keyComponents: tableTypeKeyComponents(pk),
+    secondaryKeysAllowed,
+    secondaryKeys: getNestedArray(tt, 'secondaryKeys', 'secondaryKey').map((key) => ({
+      name: String(key['@_identifier'] ?? ''),
+      access: String(key['@_access'] ?? ''),
+      definition: String(key['@_definition'] ?? ''),
+      ...(key['@_description'] ? { description: String(key['@_description']) } : {}),
+      components: tableTypeKeyComponents(key),
+    })),
     // Mirrors every value buildTableTypeXml hardcodes: an update resets whatever differs.
     plainStandardTable:
       Number(tt.initialRowCount ?? 0) === 0 &&
       accessType === 'standard' &&
-      String(pk.definition ?? '') === 'standard' &&
+      keyDefinition === 'standard' &&
       keyKind === 'nonUnique' &&
-      !String(pk.alias ?? '') &&
-      String(secondaryKeys.allowed ?? '') === 'notSpecified' &&
+      !keyAlias &&
+      secondaryKeysAllowed === 'notSpecified' &&
       secondaryKeys.secondaryKey === undefined,
     package: String(asRecord(tt.packageRef)?.['@_name'] ?? ''),
   };
