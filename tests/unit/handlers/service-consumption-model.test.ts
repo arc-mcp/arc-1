@@ -8,16 +8,19 @@ const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const DISCOVERY = '/sap/bc/adt/discovery';
 const COLLECTION = '/sap/bc/adt/businessservices/consmodels';
 const MEDIA = 'application/vnd.sap.adt.businessservices.serviceconsumptionmodel.v6+xml';
-const SUPPORTED = `
+function collectionDiscovery(accepts: string): string {
+  return `
 <app:service xmlns:app="http://www.w3.org/2007/app" xmlns:atom="http://www.w3.org/2005/Atom">
   <app:workspace>
     <app:collection href="${COLLECTION}">
       <atom:category scheme="http://www.sap.com/wbobj/raps" term="srvc"/>
-      <app:accept>text/html</app:accept>
-      <app:accept>${MEDIA}</app:accept>
+      ${accepts}
     </app:collection>
   </app:workspace>
 </app:service>`;
+}
+
+const SUPPORTED = collectionDiscovery(`<app:accept>text/html</app:accept><app:accept>${MEDIA}</app:accept>`);
 
 function properties(name: string, details: string, flags: string, version = 'active'): string {
   return `
@@ -161,6 +164,32 @@ describe('SAPRead SRVC', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each(['', '<app:accept/>'])(
+    'reads a listed collection without advertised POST media types (%j)',
+    async (accept) => {
+      const xml = properties('ZEXAMPLE_MODEL', '', '');
+      respond(propertiesResponse(xml), mockResponse(200, collectionDiscovery(accept)));
+
+      const result = await read({ version: 'active' });
+
+      expect(result.isError).toBeFalsy();
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({ name: 'ZEXAMPLE_MODEL', version: 'active' });
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      const [, options] = mockFetch.mock.calls[1]!;
+      expect(new Headers(options.headers).get('accept')).toBe(MEDIA);
+    },
+  );
+
+  it('preserves SAP denial of the properties GET when discovery has no POST media types', async () => {
+    respond(mockResponse(403, 'Denied'), mockResponse(200, collectionDiscovery('<app:accept/>')));
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('403');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
 
   it('preserves an authorization error from discovery', async () => {
     respond(mockResponse(500, ''), mockResponse(403, 'Denied'));

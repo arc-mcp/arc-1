@@ -52,7 +52,8 @@ export async function getServiceConsumptionModel(
   if (!Object.hasOwn(document, 'service'))
     throw new AdtError('SAP returned an invalid ADT discovery document for SRVC.');
   const accepts = parseDiscoveryObject(document).get(COLLECTION);
-  if (!accepts?.some((accept) => mediaType(accept) === PROPERTIES_MEDIA_TYPE)) {
+  // SAP can omit POST media types for display-only users. Let the guarded GET establish v6 support.
+  if (!accepts || (accepts.length > 0 && !accepts.some((accept) => mediaType(accept) === PROPERTIES_MEDIA_TYPE))) {
     throw new AdtError(
       'This SAP system does not advertise v6 Service Consumption Model (SRVC) metadata in ADT discovery.',
     );
