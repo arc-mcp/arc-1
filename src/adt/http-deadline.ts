@@ -21,6 +21,8 @@ export interface AdtRequestOptions extends RequestDeadlineOptions {
   probe?: boolean;
   /** Explicit post-content-decoding response allowance for a guarded data operation. */
   responseBudget?: DataResponseBudget;
+  /** Retain the UTF-8 byte order mark in successful verbatim source responses. */
+  preserveUtf8Bom?: boolean;
   /** Disable availability/DB-session replays when a mutation may already have completed. */
   retryTransientErrors?: boolean;
   /** Disable only 503 replay; retain rate-limit and DB-session recovery. */

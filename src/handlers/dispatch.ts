@@ -233,6 +233,15 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'search-help-metadata') {
     return `${message} SHLP metadata cannot be narrowed or paged here. Inspect the search help in SAP. No partial metadata was returned.`;
   }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
+    return `${message} Inspect the predefined field enabling in SAP ADT.`;
+  }
+  if (
+    err instanceof AdtResponseLimitError &&
+    ['iam-app-discovery', 'iam-app-definition'].includes(err.endpointFamily)
+  ) {
+    return `${message} Inspect the IAM app in SAP ADT. No partial definition was returned.`;
+  }
   if (err instanceof AdtResponseLimitError) {
     const mebibytes = err.limitBytes / (1024 * 1024);
     const displayLimit = Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${err.limitBytes}-byte`;
@@ -246,11 +255,14 @@ function buildBaseErrorMessage(
             : undefined;
     return toolJson({
       error: err.code,
-      message: hint
-        ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
-        : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
-          'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
-          'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.',
+      message:
+        err.endpointFamily === 'transformation'
+          ? `The SAP transformation response exceeded the ${displayLimit} limit. Inspect the full transformation in SAP ADT.`
+          : hint
+            ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
+            : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
+              'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
+              'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.',
       limitBytes: err.limitBytes,
       retryable: false,
       requestId: err.requestId ?? getCurrentContext()?.requestId,

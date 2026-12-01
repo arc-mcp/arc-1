@@ -3,7 +3,9 @@ export function activationDetailMatchesObject(detailUri: string | undefined, obj
   const normalize = (uri: string) => {
     try {
       // SAP may encode the same name differently, e.g. TABLE%7e001 versus TABLE~001.
-      return decodeURIComponent(uri.replace(/#.*$/, '')).replace(/\/+$/, '').toLowerCase();
+      return decodeURIComponent(uri.replace(/[?#].*$/, ''))
+        .replace(/\/+$/, '')
+        .toLowerCase();
     } catch {
       return '';
     }

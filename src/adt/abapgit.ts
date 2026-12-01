@@ -414,7 +414,9 @@ export function parseAbapGitRepos(xml: string): AbapGitRepo[] {
   const parsed = parseAbapGitXml(xml, 'repository-list');
   const root = rootNode(parsed, 'repositories');
   if (!root) throw unexpectedShape('repository-list', 'repositories');
-  assertKnownChildren(root, 'repository-list', ['repository']);
+  // S/4HANA Cloud adds a root atom:link (folderlogic); allow it attribute-only so no text hides there.
+  assertKnownChildren(root, 'repository-list', ['repository', 'link']);
+  for (const link of childNodes(root, 'link')) assertKnownChildren(link, 'repository-list', []);
   const repositories = childNodes(root, 'repository');
 
   return repositories.map((repo) => {
