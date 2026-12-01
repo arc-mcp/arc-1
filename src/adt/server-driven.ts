@@ -443,10 +443,10 @@ export function supportsServerDrivenObject(http: AdtHttpClient, code: string): b
 /**
  * Return the supported metadata media type, or false when the collection is unavailable.
  *
- * The sync check returns `undefined` on a cold discovery map — which the CLI always is
- * (`handleToolCall` runs without the startup probe). Callers that treated only an explicit `false`
- * as "unavailable" therefore fell through to the request and surfaced a raw 404 with a "verify the
- * name exists" hint, when in truth the object type does not exist on that release.
+ * The sync check returns `undefined` on a cold discovery map. Direct CLI calls normally probe
+ * before dispatch, but the map may stay cold if the probe is skipped or fails to populate it.
+ * Callers that treated only an explicit `false` as "unavailable" fell through to the request and
+ * surfaced a raw 404 with a "verify the name exists" hint for a type absent on that release.
  *
  * `safety` is REQUIRED: fetchDiscoveryDocument issues an unguarded GET, and this runs inside a tool
  * call, so it must pass the safety ceiling. Read is always permitted at that layer today, so this is
