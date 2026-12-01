@@ -1141,12 +1141,14 @@ components and secondary keys to the read.
 
 **Idea.** Read and summarize completed Cross Trace records through ADT.
 
-**Why it remains.** ARC-1 can control ST05 SQL tracing, but it cannot retrieve Cross Trace result
-records. Discovery shows Cross Trace resources on newer systems, yet their result contract and data
-volume limits are not implemented.
+**Why it remains.** A disposable 758 trace confirmed that one native header can supply record counts
+and timestamps. A trace header can appear while recording is still in progress, and SAP display
+permissions can include traces owned by other users. Record metadata can carry messages, properties
+and call stacks even when content is disabled.
 
-**Resume with.** Capture a bounded real trace result, define redaction and response-size behavior,
-and keep trace activation separate from result reading.
+**Resume with.** Prove the current ABAP session identity and completion contract on the intended
+ARC-1 route. Start with a byte-capped, allowlisted summary of one trace ID.
+[Live qualification](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cross-trace-result-qualification.md).
 
 <a id="feat-104"></a>
 ### FEAT-104 — Readable non-aggregated `trace_start` traces
