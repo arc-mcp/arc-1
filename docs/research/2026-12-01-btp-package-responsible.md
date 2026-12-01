@@ -27,3 +27,17 @@ Real metadata read-backs confirmed `ZLOCAL` and the internal responsible user. M
 returned HTTP 404 after cleanup. Unit coverage exercises the prior `createdBy` fallback.
 Live coverage used direct named-user OAuth on this one BTP release. The simulated miss,
 on-premises behavior, and reuse of the identity GET for transport tasks are covered by unit tests.
+
+The checked-in BTP suite covers both the explicit ADT wire control and an omitted
+`responsible` through the public tool dispatcher with a fresh client. It verifies the
+stored creator, responsible user, and parent, then deletes each fixture and checks for
+HTTP 404 by exact metadata URL. Both lifecycle tests passed on 921 SP03 with named-user
+OAuth and only the package-write opt-in enabled. The tests default to `ZLOCAL`.
+
+With the BTP service key and named-user OAuth configured, run the two disposable
+package lifecycles with:
+
+```bash
+TEST_BTP_PACKAGE_WRITE_TESTS=true npm run test:integration:btp -- \
+  -t 'BTP package-create path.*creates, verifies and deletes'
+```
