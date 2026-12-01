@@ -1,229 +1,150 @@
 # fr0ster/mcp-abap-adt
 
-> **Repository**: https://github.com/fr0ster/mcp-abap-adt
-> **Language**: TypeScript | **License**: MIT | **Stars**: 29
-> **Status**: Very Active (v6.5.1, 95+ releases in 5 months, 873+ commits)
-> **NPM**: `@mcp-abap-adt/core` — 3,625 monthly downloads
-> **Relationship**: Independent TypeScript ADT MCP server with most advanced auth system
+> **Repository**: [fr0ster/mcp-abap-adt](https://github.com/fr0ster/mcp-abap-adt) · **Stars**: 111
+> **Current release**: [v26.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v26.0.0) (2026-11-30 UTC), 202 published GitHub releases
+> **Language**: TypeScript, Node.js 22+ · **License**: AGPL-3.0-only server packages, Apache-2.0 handler library
+> **npm**: `@mcp-abap-adt/core` and transport-specific variants
 
----
+_Last updated: 2026-12-01 (2026-06-24 through v26.0.0; 63 GitHub releases. The commit and issue trackers also catch up from their April cursor.)_
 
-## Project Overview
+## Project overview
 
-A multi-package monorepo MCP server for SAP ADT with ~320 tools organized across 4 exposition tiers (read-only 55, high-level 140, low-level 124, compact 22). v5.0.0 added unified ADT feed tools (SM02 messages, gateway errors, feed reader) and migrated to adt-clients 4.0 factory API. v5.0.7-5.0.8 added 14 activation tools. v5.1.0-5.1.1 added 13 high-level Check handlers (per-type syntax/semantic validation). v5.2.0 added ActivateServiceDefinition/ActivateServiceBinding low-level handlers and replaced `binding_type`/`service_type` with `ServiceBindingVariant` enum. v6.0.0 simplified dump reading (RuntimeListDumps removed — use RuntimeListFeeds with feed_type=dumps) and fixed UpdateInterface on BTP Cloud (corrNr parameter was causing 400 errors when no transport exists). v6.1.0 decoupled RFC connection from legacy system type. Dropped Node 20 support (minimum Node 22). v6.2.x bumped connection/adt-clients deps and added internal debug/trace scripts. v6.3.0 enriched 13 per-type tool descriptions (Class/Program/Table/View/Domain/DataElement/Interface/FunctionModule/BehaviorDefinition/MetadataExtension/ServiceDefinition/ServiceBinding/Structure) with workflow cross-references for RAG ranking. v6.4.0 added per-instance `systemType` option for `EmbeddableMcpServer` (overrides process-global env var). v6.4.1 fixed Dockerfile for HTTP mode + header-based connection. v6.5.0 hardened FM read against group-mismatch silent success (containerRef metadata validation) and added pluggable ReadOnly-vs-HighLevel dedup strategy. Open issue #77 (2026-04-25): UpdateFunctionModule loses parameters — diagnostic probe added, fix not yet shipped. Features the most comprehensive authentication system of any project (9 providers including SAML, OIDC device flow, token exchange). Strict interface isolation via separate npm packages.
+fr0ster exposes SAP ADT operations as per-object MCP tools or through a smaller compact facade. Since the June comparison it has added revision diffs, message-class maintenance, native ATC, ABAP and AMDP debugger tools, ABAP Unit operations per test carrier, CTS task/object maintenance, access restrictions, standard MCP prompts, abapGit, source outlines and slices, and ABAP keyword documentation. It also split the installation into binaries with fixed tool sets. Published release notes, implementation links and ARC-1 classifications are in the tracker below.
 
-Key differentiator: "AI Pairing, Not Vibing (AIPNV)" philosophy — positioned as pair programming assistant, not autopilot.
+## Architecture and tool inventory
 
-## Architecture
+| Layer | v26.0.0 architecture |
+|---|---|
+| SAP ADT compatibility | `@mcp-abap-adt/adt-clients` ^49.0.0, `adt-strategies` ^0.30.0 and `interfaces-adt` ^34.2.0 own ADT contracts, request builders and result strategies. `@mcp-abap-adt/connection` ^25.2.1 and Axios ^1.20.0 handle transport. `sap-rfc-lite` is optional and needs the SAP NW RFC SDK. |
+| Reusable handlers | `@mcp-abap-adt/lib` exports handlers and `EmbeddableMcpServer`. The two compact handler libraries split read-only and modifying operations. Background-run memory and system-identity rules are separate packages. |
+| Server adapters | `server-runtime` shares stdio, HTTP and SSE launch/lifecycle code. Four tool sets (core, core-ro, compact, compact-ro) across three transports give 12 installable server variants. The binary determines the tool set. The former low-level tier moved to compact operations. |
+| SDK and validation | MCP SDK ^1.32.0, Zod ^4.6.5, Express ^5.2.1, fast-xml-parser ^5.12.0, js-yaml ^5.4.2 and Pino ^10.4.0. The runtime depends on auth-broker ^5.1.0, auth-providers ^6.0.2 and auth-stores ^5.1.0. |
+| Packaging | npm packages and the Glama reference image are defined in the repo. Dockerfile/Compose builds cover the 12 variants. Full and compact Node SEA builds are local to the organization licensing the included SAP NW RFC SDK. |
 
-Multi-package ecosystem with 7+ npm packages under `@mcp-abap-adt` scope:
+The [handler set documentation](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/user-guide/HANDLERS_MANAGEMENT.md) gives on-premises counts with data tools disabled. Registered sets deduplicate tools and vary by SAP kind and transport. The generated full and compact catalogs enumerate 374 and 41 definitions respectively, so their catalog totals differ from a launched binary's `tools/list`.
 
-| Package | Purpose | NPM Monthly |
-|---------|---------|-------------|
-| `@mcp-abap-adt/core` | Main MCP server, composition root | 3,625 |
-| `@mcp-abap-adt/adt-clients` | Builder-first ABAP object CRUD (449 commits in own repo) | 5,074 |
-| `@mcp-abap-adt/auth-broker` | Token orchestration (cache → refresh → browser flow) | 1,051 |
-| `@mcp-abap-adt/connection` | HTTP transport (CSRF, cookies, sessions) | — |
-| `@mcp-abap-adt/logger` | Pino-based structured logging | — |
-| `@mcp-abap-adt/configurator` | Auto-config for 11 MCP clients (`mcp-conf` CLI) | — |
-| `@mcp-abap-adt/sap-rfc-lite` | Lightweight RFC (replaces archived node-rfc, v4.7.0) | — |
+| On-premises set | stdio | Streamable HTTP | SSE |
+|---|---:|---:|---:|
+| Core | 287 | 287 | 285 |
+| Core read-only | 135 | 136 | 134 |
+| Compact | 40 | 39 | 38 |
+| Compact read-only | 22 | 22 | 21 |
 
-Design principles: Interface-Only Communication (IOC), Dependency Inversion, single composition root.
+The core read-only variants now include class local includes, syntax checks, revision tools and other reads formerly exclusive to the full binary. The compact API groups operations by type or action and exposes `HandlerGetPartial` from v26.0.0 for outlines and selected source. Optional data tools add two core tools or one compact tool. The library separates interface contracts, ADT compatibility, handler semantics and deployment. [Package manifests](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/package.json) · [Modular architecture](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/architecture/MODULAR_ARCHITECTURE.md) · [Generated tool catalog](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/user-guide/AVAILABLE_TOOLS.md).
 
-### Companion Repos
-- **fr0ster/mcp-abap-adt-clients** — 449 commits, ADT client library with batch operations, lock registry, WebSocket facade
-- **fr0ster/mcp-abap-adt-auth-broker** — JWT authentication broker for multi-destination token management
+## Authentication and transport
 
-## Tool Inventory (316 tools across 4 tiers)
+| Route | Current behavior |
+|---|---|
+| stdio | A configured local destination selects Basic, SNC (RFC only) or browser JWT authorization code via an ABAP/XSUAA service key or equivalent settings. Without a destination the launcher can list tools for a stated system type. |
+| Streamable HTTP | Request headers carry the SAP URL, optional client and either Basic credentials or a supplied SAP bearer token. No server-local service key, browser login, destination or OAuth issuer on this route. Includes health, JSON response mode, optional TLS and opt-in Host/Origin checks. |
+| SSE | Request headers supply SAP credentials. HTTPS and opt-in Host/Origin checks are available. |
+| Identity | `systeminformation` supplies the reached user and SID for default object responsibility and master system. Cloud requires the lookup, while on-premises permits a documented configured fallback. There is no operator-declared SID/client/user pin. |
+| Session lifecycle | stdio can recover a leftover SAP session. Users can hold an explicit HTTP session across calls. ARC-1's reuse attaches to a verified credential and keeps locks within a tool call. |
 
-### Read-Only Tier (52 tools)
-ReadClass, ReadProgram, ReadInterface, ReadDomain, ReadDataElement, ReadStructure, ReadTable, ReadView, ReadFunctionGroup, ReadFunctionModule, ReadBehaviorDefinition, ReadBehaviorImplementation, ReadMetadataExtension, ReadServiceDefinition, ReadServiceBinding, ReadPackage, GetProgFullCode, GetInclude, GetIncludesList, GetPackageContents, SearchObject, GetObjectsByType, GetObjectsList, GetWhereUsed, GetObjectInfo, GetObjectStructure, GetObjectNodeFromCache, GetAbapAST, GetAbapSemanticAnalysis, GetAbapSystemSymbols, GetAdtTypes, GetInactiveObjects, GetSession, GetSqlQuery, GetTransaction, GetTypeInfo, DescribeByList, GetTransport, ListTransports, GetEnhancements, GetEnhancementSpot, GetEnhancementImpl, RuntimeListFeeds, RuntimeGetDumpById, RuntimeListProfilerTraceFiles, RuntimeGetProfilerTraceData, RuntimeAnalyzeProfilerTrace, RuntimeCreateProfilerTraceParameters, RuntimeRunClassWithProfiling, RuntimeRunProgramWithProfiling _(v6.0.0: RuntimeListDumps removed → use RuntimeListFeeds(feed_type='dumps'); RuntimeAnalyzeDump removed)_
+The launcher rejects SAML, certificate and Kerberos auth types and OIDC device grants. The provider library historically exposed more strategies than the current server accepts. Browser login is for SAP credentials, while the HTTP server leaves client authentication to a proxy. Package/tool and destination choices are explicit, and the separate `mcp-conf` utility configures MCP clients. [Authentication](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/user-guide/AUTHENTICATION.md) · [HTTP](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/http/README.md) · [Configurator](https://github.com/fr0ster/mcp-abap-adt-conf).
 
-### High-Level Tier (140 tools)
-Full CRUD with automatic lock/activate for 16+ object types: Classes (including local definitions, types, macros, test classes), Programs, Interfaces, Domains, Data Elements, Structures, Tables, Views (CDS), Function Groups/Modules, Service Definitions/Bindings, Behavior Definitions/Implementations, Metadata Extensions (DDLX), Packages, Transports, Unit Tests (ABAP + CDS). v5.0.7: Added ActivateObjects (group activation) + 12 per-type Activate handlers. v5.1.0: Added 13 per-type Check handlers (CheckClass, CheckProgram, CheckDomain, CheckDataElement, CheckStructure, CheckTable, CheckView, CheckFunctionGroup, CheckFunctionModule, CheckServiceDefinition, CheckBehaviorDefinition, CheckBehaviorImplementation, CheckMetadataExtension) for syntax/semantic validation per object type.
+## Safety, testing and distribution
 
-### Low-Level Tier (122 tools)
-Fine-grained per-operation-per-object: Lock/Unlock/Check/Activate/Validate/Create/Update/Delete + generic variants
+- **Startup policy**: v24.0.0 adds action denials, package and request allowlists, and a table allowlist or denylist. Data tools are off by default. Table lists match table arguments and do not analyze free SQL. Administrators can separately deny the SQL action. abapGit import is refused when any package or request allowlist is configured. [Access restrictions](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/user-guide/ACCESS_RESTRICTIONS.md).
+- **Isolation**: package choices fix the server's maximum surface. Stdio session recovery and HTTP-held state differ from ARC-1's request-contained lock lifecycle and per-user authorization. [Security policy](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/SECURITY.md).
+- **Test and release checks**: `node:test` replaced Jest in v24.0.2. Biome, cross-platform builds, type checks, tests, a semantic tool-retrieval check, and `npm audit` run in GitHub CI. Release verification checks registry metadata and installation, and builds Docker variants. Dependabot activity starts [2026-07-01](https://github.com/fr0ster/mcp-abap-adt/pull/135). The public v26.0.0 workflows show no parser fuzz job, secret scanner, published SBOM, or container scanner. GitHub platform secret-scanning settings are unverified. [CI](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/.github/workflows/ci.yml) · [Release workflow](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/.github/workflows/release.yml) · [Portable builds and signing](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/installation/PORTABLE.md).
 
-### Compact Tier (22 tools)
-Unified by `object_type` parameter: HandlerCreate, HandlerGet, HandlerUpdate, HandlerDelete, HandlerActivate, HandlerLock, HandlerUnlock, HandlerValidate, HandlerCheckRun, HandlerTransportCreate, HandlerUnitTestRun/Status/Result, HandlerCdsUnitTestStatus/Result, HandlerDumpList/View, HandlerProfileList/Run/View, HandlerServiceBindingListTypes/Validate
+## Where fr0ster offers more coverage
 
-## Authentication (9 Providers — Most Advanced)
+| Capability | ARC-1 classification | Scope and evidence |
+|---|---|---|
+| ABAP keyword documentation | **GAP** | v25.0.0 uses discovery-gated query/topic reads with extracted text/links. A miss can still be HTTP 200 and a positional form is absent. ARC-1's existing live probe and the remaining structured/bounded contract are in [FEAT-21](../../docs_page/roadmap.md#feat-21). [Upstream implementation](https://github.com/fr0ster/mcp-abap-adt/pull/404). |
+| Type groups (`TYPE/DG`) | **GAP** | v25.0.0 reads source, metadata and revisions on supported systems and writes on-premises. ARC-1 has [native metadata evidence](../research/abap-types/types/type.md) and [relation routing](../../src/adt/relation-objects.ts). Its public [read registry](../../src/handlers/tools.ts) has no type-group source operation. [Upstream implementation](https://github.com/fr0ster/mcp-abap-adt/pull/411). |
+| Source outlines and partial reads | **PARTIAL** | v25.0.0 exposes class/interface methods, program events and routines; v26.0.0 adds compact routing. ARC-1 already provides class method extraction/decomposition, regex ranges and FORM/MODULE edits. Event-block edits are outside ARC-1's current parser guarantee. [ARC-1 read and edit contract](../../docs_page/tools.md#sapread) · [Upstream source parts](https://github.com/fr0ster/mcp-abap-adt/pull/401). |
+| ABAP Unit and ATC result workflows | **PARTIAL** | fr0ster provides start/status/result tools and ATC Display ID lookup. ARC-1's `SAPDiagnose` runs Unit/ATC and returns coverage, bounded evidence and CI formats in one tool call. The native result lookup is separate. [ARC-1 diagnostics](../../docs_page/tools.md#sapdiagnose) · [ATC Display ID](https://github.com/fr0ster/mcp-abap-adt/pull/345). |
+| CTS move and sort/compress | **PARTIAL** | v18.1.0 moves object entries and sorts/compresses tasks. ARC-1 can create requests, remove entries and review source by transport. Adding a task to an existing request is separate. Additional historical families remain [FEAT-90](../../docs_page/roadmap.md#feat-90). [ARC-1 transport](../../src/handlers/transport.ts) · [Upstream tools](https://github.com/fr0ster/mcp-abap-adt/pull/294). |
+| abapGit | **PARTIAL** | v24.2.0 adds linking, pulls and push on supported cloud/on-premises paths. Cloud pull allows verified selective overwrite; suitable on-prem operations offer background handles. ARC-1 has list/check/stage/clone/pull/push/unlink under package and Git gates, with bounded outcome evidence. [ARC-1 SAPGit](../../src/handlers/git.ts) · [Upstream loop](https://github.com/fr0ster/mcp-abap-adt/pull/374). |
+| Read envelopes and MCP prompts | **PARTIAL** | fr0ster supports explicit multi-call read envelopes and MCP prompt registrations. ARC-1 has one-call syntax batches and built-in skills; its MCP capability declaration is tool-only. [ARC-1 syntax batches](../../docs/dev-guide.md#explicit-syntax-batches-sapdiagnose-syntax-objects) · [Server capability](../../src/server/server.ts) · [Envelopes](https://github.com/fr0ster/mcp-abap-adt/pull/402) · [Prompts](https://github.com/fr0ster/mcp-abap-adt/pull/362). |
+| Native standalone TLS and Host/Origin checks | **GAP** | fr0ster documents opt-in listeners and Host/Origin checks. ARC-1 deploys behind a TLS router/proxy. Direct native TLS and Host-header hardening remain [FEAT-07](../../docs_page/roadmap.md#feat-07) and [SEC-14](../../docs_page/roadmap.md#sec-14) for deployment-specific triggers. [Upstream listener options](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/user-guide/CLI_OPTIONS.md#dns-rebinding-protection-http-and-sse). |
+| Client configurator and embeddable MCP library | **GAP** | fr0ster packages its configurator and embedding APIs separately. The ARC-1 CLI exposes generic direct tool calls. General embedding remains [FEAT-59](../../docs_page/roadmap.md#feat-59). [ARC-1 CLI](../../src/cli.ts) · [Upstream package map](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/README.md#packages). |
+| Generic ABAP execution, RFC/SNC and debugger | **NOT-PLANNED** | fr0ster's execution, profiling, RFC and ABAP/AMDP debugger operations have no ARC-1 core counterpart under [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md). Native Unit and ATC remain gated developer workflows. |
 
-| Provider | Flow |
-|----------|------|
-| AuthorizationCodeProvider | Browser-based BTP OAuth2 |
-| ClientCredentialsProvider | Machine-to-machine |
-| DeviceFlowProvider | Devices without browsers |
-| OidcBrowserProvider | Generic OIDC browser flow |
-| OidcDeviceFlowProvider | OIDC device flow |
-| OidcPasswordProvider | OIDC resource owner password |
-| OidcTokenExchangeProvider | OIDC token exchange |
-| Saml2BearerProvider | SAML2 bearer assertion |
-| Saml2PureProvider | Pure SAML2 flow |
+### Previously listed gaps now covered by ARC-1
 
-### Header-Based Auth Priority
-| Priority | Method | Headers |
-|----------|--------|---------|
-| 4 (highest) | SAP Destination | `x-sap-destination` |
-| 3 | MCP Destination + JWT | `x-mcp-destination` + `x-sap-auth-type=jwt` |
-| 2 | Direct JWT | `x-sap-jwt-token` |
-| 1 | Basic Auth | `x-sap-login` + `x-sap-password` |
+- **ALREADY-HAVE**: inactive-object listing, system messages, gateway errors and dump/trace feed reads, with tool-specific bounds. [SAPRead and SAPDiagnose](../../docs_page/tools.md#sapdiagnose).
+- **ALREADY-HAVE**: DDLX CRUD, SRVB publication with SAP-verified variant/service evidence, enhancement/BAdI reads, and CDS test-case discovery where advertised. [Source and service operation reference](../../docs_page/tools.md#sapwrite).
+- **ALREADY-HAVE**: recursive program/include reads, with a separate function-group implementation and [FEAT-92](../../docs_page/roadmap.md#feat-92) for unification. Upstream removed `GetProgFullCode` in v6.11.2 and lists includes independently. [ARC-1 include internals](../../docs/dev-guide.md#prog-incl-include-expansion-expand_includes) · [Upstream issue](https://github.com/fr0ster/mcp-abap-adt/issues/100).
+- **ALREADY-HAVE**: source revision list/fetch/diff and transport attribution, 406/415 media-type negotiation, and authenticated error handling. [Versions and diagnostics](../../docs_page/tools.md#sapread) · [ADT HTTP transport](../../src/adt/http.ts).
+- **ALREADY-HAVE**: FM create, update and delete with true source signature read-back and SAP GUI-style parameter comment stripping. Upstream #77 was closed on 2026-05-12. [New upstream #389](https://github.com/fr0ster/mcp-abap-adt/issues/389) separately tracks comment-block refusal. [ARC-1 function module contract](../../docs_page/tools.md#sapwrite).
+- **ALREADY-HAVE**: message-class CRUD and text symbols for program/class/function groups, along with table settings and table type reads/writes. Native coverage is shape and release specific. [FEAT-34](../../docs_page/roadmap.md#feat-34) · [FEAT-70](../../docs_page/roadmap.md#feat-70) · [FEAT-78](../../docs_page/roadmap.md#feat-78).
 
-### Token Lifecycle
-AuthBroker: cache → refresh_token → browser OAuth2 → typed error. Automatic 401/403 retry.
+## Other ARC-1 differences
 
-## Safety/Security
+ARC-1 retains distinct MCP authorization and audit controls, Cloud Connector and destination discovery, per-user identity, scoped pinned writes, managed data limits and transitive CDS/table source policy, SAP-aware local lint, source caching and context compression. fr0ster's action/package/request controls and read-only binaries now cover part of the earlier safety gap. Its tool-specific reads, deployment recipes and Docker builds overlap features previously listed as ARC-1-only. [ARC-1 authorization](../../docs_page/authorization.md) · [ARC-1 deployment](../../docs_page/deployment.md) · [fr0ster security](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/SECURITY.md).
 
-- **Exposition control**: Limit active tool tiers (read-only, high-level, low-level, compact)
-- **try-finally unlock**: Fixed in v4.5.0 — prevents lock leaks
-- **Sensitive data redaction** in logs (Pino)
-- **Session isolation**: HTTP/SSE = fresh connections per-request
-- **`--unsafe` flag**: Controls file-based vs in-memory session persistence
-- **SAP_SYSTEM_TYPE**: On-premise vs cloud tool availability
-- **Lock registry**: Persistent `.locks/active-locks.json` with CLI recovery tools
-- **No read-only flag or op filtering** like ARC-1 — relies on exposition control only
+## Changelog & relevance tracker
 
-## Transport (MCP Protocol)
+Release rows use the GitHub publication date or, for a changelog-only entry, the date on the tagged changelog. Repeated maintenance releases and all commit-level references are in the [commit tracker](fr0ster/commits.json), with issue states in the [issue tracker](fr0ster/issues.json).
 
-| Transport | Supported |
-|-----------|-----------|
-| stdio | Yes (default) |
-| HTTP Streamable | Yes (`--http-port`) |
-| SSE | Yes (`--sse-port`) |
-| TLS/HTTPS | Yes (v4.6.0: `--tls-cert`, `--tls-key`, `--tls-ca`) |
+| Date | Upstream source | Change | ARC-1 classification |
+|---|---|---|---|
+| 2026-11-30 | [v26.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v26.0.0) · [#414](https://github.com/fr0ster/mcp-abap-adt/pull/414) | Compact `HandlerGetPartial` takes outlines and selected source elements. | **PARTIAL**. Class-method extraction and procedural edits exist in [SAPRead/SAPWrite](../../docs_page/tools.md#sapread), with narrower source landmarks. |
+| 2026-11-30 | [v25.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v25.0.0) · [#404](https://github.com/fr0ster/mcp-abap-adt/pull/404), [#411](https://github.com/fr0ster/mcp-abap-adt/pull/411) | Keyword/title/link reads and `TYPE/DG` reads and revision tools. Type-group mutations are on-premises. | **GAP**. The first is [FEAT-21](../../docs_page/roadmap.md#feat-21). Type-group [native contract](../research/abap-types/types/type.md) exists without standalone source CRUD. |
+| 2026-11-30 | [v25.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v25.0.0) · [#401](https://github.com/fr0ster/mcp-abap-adt/pull/401), [#409](https://github.com/fr0ster/mcp-abap-adt/pull/409), [#410](https://github.com/fr0ster/mcp-abap-adt/pull/410) | Outline and source-part reads; program outline, include-parent lookup and enhancement implementation served on cloud. | **PARTIAL**. [ARC-1 method extraction](../../src/context/method-surgery.ts) is shipped; [FEAT-105](../../docs_page/roadmap.md#feat-105) covers several include parents for syntax checks. |
+| 2026-11-30 | [v25.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v25.0.0) · [#402](https://github.com/fr0ster/mcp-abap-adt/pull/402), [#403](https://github.com/fr0ster/mcp-abap-adt/pull/403), [#408](https://github.com/fr0ster/mcp-abap-adt/pull/408) | Core read envelopes, per-item refusal in expanded package listings, and more reads visible to read-only launchers. | **PARTIAL**. ARC-1 [syntax batches](../../docs_page/tools.md#sapdiagnose) and [policy-pruned tool lists](../../src/authz/policy.ts) cover scoped batching and visibility. Explicit across-call envelopes are absent. |
+| 2026-11-27 | [v24.2.2](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.2.2) · [#390](https://github.com/fr0ster/mcp-abap-adt/pull/390), [#397](https://github.com/fr0ster/mcp-abap-adt/pull/397) | Read envelope limits are caller-controlled. Dump summaries always read the backend's default view. | **ALREADY-HAVE** for [structured dump modes and bounded requests](../../docs_page/tools.md#sapdiagnose). ARC-1 keeps explicit server limits. |
+| 2026-11-26 | [v24.2.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.2.1) · [#382](https://github.com/fr0ster/mcp-abap-adt/pull/382), [#383](https://github.com/fr0ster/mcp-abap-adt/pull/383) | Terse/detail output expands to data, node and ATC tools; where-used assigns class elements to their class. | **ALREADY-HAVE** in [bounded source/data/diagnostics output and native where-used enrichment](../../docs_page/tools.md). |
+| 2026-11-26 | [v24.2.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.2.0) · [#374](https://github.com/fr0ster/mcp-abap-adt/pull/374) | abapGit package loop ships for on-premises and cloud, including selective cloud overwrite and some on-premises background jobs. | **PARTIAL**. [SAPGit](../../src/handlers/git.ts) already provides conservative abapGit and gCTS features. |
+| 2026-11-26 | [v24.2.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.2.0) · [#362](https://github.com/fr0ster/mcp-abap-adt/pull/362), [#373](https://github.com/fr0ster/mcp-abap-adt/pull/373), [#376](https://github.com/fr0ster/mcp-abap-adt/pull/376), [#380](https://github.com/fr0ster/mcp-abap-adt/pull/380) | Nine MCP prompts, tighter package checks on Unit/activate/CTS inputs, request/task reads and batching for multiple checks and enhancement details. | **PARTIAL**. [Safety ceiling](../../src/adt/safety.ts), [transport reads](../../src/adt/transport.ts) and native syntax batch already exist. MCP prompt resources and general batch envelopes are absent. |
+| 2026-11-20 | [v24.1.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.1.1) · [#370](https://github.com/fr0ster/mcp-abap-adt/pull/370) | SAP session recovery distinguishes dead sessions from write failures. | **PARTIAL**. [ARC-1 HTTP recovery](../../src/adt/http.ts) bounds retries and handles CSRF/cookie invalidation; principal-propagation reuse breadth stays [OPS-06](../../docs_page/roadmap.md#ops-06). |
+| 2026-11-20 | [v24.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.1.0) · [#366](https://github.com/fr0ster/mcp-abap-adt/pull/366) | Table-settings and text-element tools documented and wired in the server. | **ALREADY-HAVE** for [ARC-1's supported shapes](../../docs_page/tools.md#technical-table-settings); wider field/release coverage remains [FEAT-70](../../docs_page/roadmap.md#feat-70). |
+| 2026-11-20 | [v24.0.2](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.0.2) · [#361](https://github.com/fr0ster/mcp-abap-adt/pull/361), [#365](https://github.com/fr0ster/mcp-abap-adt/pull/365) | `node:test` replaces Jest; release verification checks package data as served by registry; run tools wait through initial status. | **ALREADY-HAVE** for [release checks](../../.github/workflows/release.yml) and [Unit result corroboration](../../docs_page/tools.md#sapdiagnose). |
+| 2026-11-19 | [v24.0.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.0.1) · [#364](https://github.com/fr0ster/mcp-abap-adt/pull/364) | Activation message positions, listing transports by other users, SQL handling on 7.51 and keep-alive. | **PARTIAL**. [ARC-1 transports/activation](../../docs_page/tools.md#saptransport) report native evidence; SQL quirks need release-specific tests. Default keep-alive is deployment-specific. |
+| 2026-11-17 | [v24.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.0.0) · [#349](https://github.com/fr0ster/mcp-abap-adt/pull/349) | Startup action, package, request and table access restrictions. | **ALREADY-HAVE**. See [ARC-1 safety policy](../../src/adt/safety.ts) and the [experimental data source policy](../../docs_page/authorization.md). |
+| 2026-11-03 | [v23.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v23.1.0) · [#345](https://github.com/fr0ster/mcp-abap-adt/pull/345) | ATC result list and get by Display ID. | **PARTIAL**. [ARC-1 diagnostics](../../src/handlers/diagnose.ts) run ATC and correlate worklists/findings; no general Display ID result fetch. |
+| 2026-11-02 | [v23.0.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v23.0.1) · [#341](https://github.com/fr0ster/mcp-abap-adt/pull/341) | `GetMainPrograms` discovers include parents. | **PARTIAL**. ARC-1 uses native parent lists for syntax and activation; managing several parents remains [FEAT-105](../../docs_page/roadmap.md#feat-105). |
+| 2026-11-02 | [v23.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v23.0.0) · [#336](https://github.com/fr0ster/mcp-abap-adt/pull/336) | On-premises `PROG/I` and `TTYP/DA` writes. | **ALREADY-HAVE** for [ARC-1 include and supported table-type writes](../../docs_page/tools.md#sapwrite); complex table types remain [FEAT-78](../../docs_page/roadmap.md#feat-78). |
+| 2026-10-31 | [v22.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v22.0.0) · [#329](https://github.com/fr0ster/mcp-abap-adt/pull/329) | ATC checks and findings, read-only ATC reads, object type availability and activation descriptions. | **ALREADY-HAVE** for the [ARC-1 policy-gated ATC workflow](../../docs/dev-guide.md#atc-run-sapdiagnose-actionatc); result lookup differs. |
+| 2026-10-30 | [v21.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v21.0.0) · [#324](https://github.com/fr0ster/mcp-abap-adt/pull/324), [#327](https://github.com/fr0ster/mcp-abap-adt/pull/327), [#330](https://github.com/fr0ster/mcp-abap-adt/pull/330) | Removes implicit Basic fallback, distinguishes multiple DDIC objects matching one name, removes stdio held-state idle bound. | **PARTIAL**. ARC-1 has [explicit startup validation](../../src/server/config.ts), typed DDIC reads and [bounded sessions](../../src/adt/http.ts). Its source-position type gap [FEAT-36](../../docs_page/roadmap.md#feat-36) is a different API. |
+| 2026-10-23 | [v20.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v20.1.0) · [#313](https://github.com/fr0ster/mcp-abap-adt/pull/313), [#315](https://github.com/fr0ster/mcp-abap-adt/pull/315), [#316](https://github.com/fr0ster/mcp-abap-adt/pull/316) | Async/sync Unit runner switched by caller; seven-day npm age rule removed; cleanup exposes possible residual lock. | **ALREADY-HAVE** for SAP Unit, dependency gates and [confirmed-save versus failed-unlock handling](../../src/adt/crud.ts). |
+| 2026-10-22 | [v20.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v20.0.0) · [#309](https://github.com/fr0ster/mcp-abap-adt/pull/309), [#311](https://github.com/fr0ster/mcp-abap-adt/pull/311) | Explicit held HTTP sessions, npm package age protection later rescinded. | **PARTIAL**. ARC-1 has [configured supply-chain controls](../../docs_page/security-guide.md#13-dependency-supply-chain-security) and per-credential reuse on qualified routes. Cross-tool locks are outside its synchronous mutation contract. |
+| 2026-10-21 | [v19.2.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v19.2.0) · [#304](https://github.com/fr0ster/mcp-abap-adt/pull/304), [#305](https://github.com/fr0ster/mcp-abap-adt/pull/305), [#306](https://github.com/fr0ster/mcp-abap-adt/pull/306) | Shared runtime package; corrected data counts, single-message reads and package-description I/O. | **ALREADY-HAVE** for [ARC-1 bounded data/message/package reads](../../docs_page/tools.md#sapread). Packaging differences are internal. |
+| 2026-10-21 | [v19.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v19.0.0) · [#287](https://github.com/fr0ster/mcp-abap-adt/pull/287) | Fixed binary tool sets, authentication chain upgrades, named destinations only in stdio and stdio leftover session recovery. | **PARTIAL**. ARC-1's [safety surface](../../docs_page/authorization.md) and [per-user session model](../../docs_page/roadmap.md#ops-06) implement different deployment boundaries. |
+| 2026-10-12 | [v18.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v18.1.0) · [#294](https://github.com/fr0ster/mcp-abap-adt/pull/294) | CTS task sort/compress and move object entries. | **PARTIAL**. ARC-1 [CTS tool](../../src/handlers/transport.ts) supports request creation and entry removal. Standalone task creation, general object move and sort/compress remain absent. |
+| 2026-10-12 | [v18.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v18.0.0) · [#293](https://github.com/fr0ster/mcp-abap-adt/pull/293) | Expands debugger sessions and breakpoint management. | **NOT-PLANNED** under [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md). |
+| 2026-10-11 | [v17.2.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v17.2.0) · [#290](https://github.com/fr0ster/mcp-abap-adt/pull/290) | ABAP/AMDP debugger, memory snapshot tools. | **NOT-PLANNED** under [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md). |
+| 2026-10-06 | [v17.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v17.1.0) · [#278](https://github.com/fr0ster/mcp-abap-adt/pull/278) | Portable full and compact executables can be built with a licensed local SDK. | **ALREADY-HAVE** for ARC-1 release executables. Signing and additions stay [OPS-07](../../docs_page/roadmap.md#ops-07). |
+| 2026-10-05 | [v17.0.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v17.0.1) · [#276](https://github.com/fr0ster/mcp-abap-adt/pull/276) | Registry and Glama release metadata checks. | **ALREADY-HAVE** for [ARC-1 release metadata checks](../../.github/workflows/release.yml). |
+| 2026-10-03 | [v16.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v16.0.0) · [migration](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/docs/MIGRATION-16.0.md) | Explicit auth vocabulary narrows accepted server grants; SNC over RFC; configured language reaches creation. | **NOT-PLANNED** for RFC/SNC under [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md). ARC-1's [startup configuration](../../src/server/config.ts) separately checks auth choices. |
+| 2026-10-01 | [v15.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v15.1.0) · [#260](https://github.com/fr0ster/mcp-abap-adt/pull/260), [#262](https://github.com/fr0ster/mcp-abap-adt/pull/262) | Compact search, where-used and data, plus dump IDs, paging, filters and compact summary. | **ALREADY-HAVE** in [ARC-1 search and diagnostics](../../docs_page/tools.md); wider dump qualification remains [FEAT-74](../../docs_page/roadmap.md#feat-74) and [FEAT-94](../../docs_page/roadmap.md#feat-94). |
+| 2026-09-30 | [v15.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v15.0.0) · [#255](https://github.com/fr0ster/mcp-abap-adt/pull/255) | Per-carrier ABAP Unit APIs and release-specific modes. | **PARTIAL**. [SAPDiagnose unittest](../../docs_page/tools.md#sapdiagnose) covers CLAS/PROG/FUGR/DEVC and handles legacy and native results, with different run lifetime. |
+| 2026-09-30 | [v14.1.2](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v14.1.2) · [#251](https://github.com/fr0ster/mcp-abap-adt/pull/251) | Pass the V2 service name when publishing a binding. | **ALREADY-HAVE** for variant and service handling in [ARC-1 binding tools](../../src/adt/devtools.ts). |
+| 2026-09-29 | [v14.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v14.1.0) · [#248](https://github.com/fr0ster/mcp-abap-adt/pull/248) | Fiori service binding preview URL discovery. | **PARTIAL**. [ARC-1 SRVB service info](../../docs/dev-guide.md#service-binding-odata-info-sapread-typesrvb-includeservice_info) only reports URLs supported by publication evidence. Upstream [#386](https://github.com/fr0ster/mcp-abap-adt/issues/386) and [#387](https://github.com/fr0ster/mcp-abap-adt/issues/387) remain open for unpublished bindings. |
+| 2026-09-28 | [v14.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v14.0.0), [v13.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v13.1.0) · [changelog](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/CHANGELOG.md) | Separate carrier and compact routing changes and SAP-verified tool availability. | **ALREADY-HAVE** for [ARC-1's registered type and feature gates](../../src/adt/features.ts), with its own handler layout. |
+| 2026-09-24 | [v12.0.0 changelog](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/CHANGELOG.md#1200---2026-09-24) · [#221](https://github.com/fr0ster/mcp-abap-adt/issues/221) | CTS object listing, add/remove, standalone task creation and action logs. | **PARTIAL**. [SAPTransport](../../src/handlers/transport.ts) can list and remove entries. Dedicated task creation and add/action-log operations differ. |
+| 2026-09-21 | [v11.0.0 changelog](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/CHANGELOG.md#1100---2026-09-21) | Initial native ATC run/status/findings tools, explicit DDLX check versions, and blank-cell data-preview alignment. | **ALREADY-HAVE** for [ARC-1 ATC, syntax and bounded preview](../../docs_page/tools.md). Separate stored ATC result reads are covered above. |
+| 2026-09-11 | [v10.0.0 changelog](https://github.com/fr0ster/mcp-abap-adt/blob/v26.0.0/CHANGELOG.md#1000---2026-09-11) | License split between server and library; distinguishes confirmed writes and expected refusals. | **ALREADY-HAVE** for [ARC-1 mutation result handling](../../src/adt/crud.ts). License is a packaging difference. |
+| 2026-09-03 | [v9.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v9.0.0) · [#169](https://github.com/fr0ster/mcp-abap-adt/pull/169) | List transports from the CTS tree. | **ALREADY-HAVE** in [ARC-1 transport enumeration](../../src/adt/transport.ts). |
+| 2026-07-24 | [v8.13.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.13.0) · [#166](https://github.com/fr0ster/mcp-abap-adt/pull/166) | Unified structured errors. | **ALREADY-HAVE** in [ARC-1 dispatcher](../../src/handlers/dispatch.ts). |
+| 2026-07-22 | [v8.12.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.12.0), [v8.11.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.11.0) | CI dependency audit remediation; stop masking SAP read errors as success. | **ALREADY-HAVE** in [dependency gates](../../docs_page/security-guide.md#13-dependency-supply-chain-security) and [typed ADT errors](../../src/adt/errors.ts). |
+| 2026-07-16 | [v8.7.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.7.1) · [#149](https://github.com/fr0ster/mcp-abap-adt/pull/149) | Service definition create follows shell creation with source update. | **ALREADY-HAVE** via [ARC-1 create workflow](../../src/handlers/write/create.ts). |
+| 2026-07-15 | [v8.7.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.7.0) · [#148](https://github.com/fr0ster/mcp-abap-adt/pull/148) | Mutation critical sections complete cleanup after cancellation. | **ALREADY-HAVE** for [synchronous try/finally lock cleanup](../../src/adt/crud.ts). |
+| 2026-07-05 | [v8.6.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.6.0) · [#145](https://github.com/fr0ster/mcp-abap-adt/pull/145) | Message-class and individual T100 message CRUD. | **ALREADY-HAVE** for [MSAG class/message maintenance](../../docs_page/tools.md#sapwrite). |
+| 2026-06-30 | [v8.5.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.5.0) · [#134](https://github.com/fr0ster/mcp-abap-adt/pull/134) | Revision entries include the originating transport where SAP returns one. | **ALREADY-HAVE** for [ARC-1 VERSIONS](../../docs/dev-guide.md#add-source-revision-history-read-versions-version_source); non-source history stays [FEAT-90](../../docs_page/roadmap.md#feat-90). |
+| 2026-06-29 | [v8.4.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.4.0) · [#133](https://github.com/fr0ster/mcp-abap-adt/pull/133) | Object-version diffs. | **ALREADY-HAVE** for [bounded ARC-1 source diff](../../docs_page/tools.md#sapread). |
+| 2026-06-28 | [v8.3.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.3.0), [v8.2.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.2.0) · [#130](https://github.com/fr0ster/mcp-abap-adt/pull/130) | Object history list/fetch and type-specific shortcuts. | **ALREADY-HAVE** via [VERSIONS and VERSION_SOURCE](../../src/handlers/read.ts). |
+| 2026-06-27 | [v8.1.1](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.1.1) · [#129](https://github.com/fr0ster/mcp-abap-adt/pull/129) | Scope append where-used to `TABL/DS`. | **ALREADY-HAVE** for [structure traversal](../../docs_page/tools.md#sapcontext); wider append evidence remains [FEAT-97](../../docs_page/roadmap.md#feat-97). |
+| 2026-06-26 | [v8.1.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.1.0), [v8.0.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v8.0.0) · [#110](https://github.com/fr0ster/mcp-abap-adt/pull/110), [#125](https://github.com/fr0ster/mcp-abap-adt/pull/125), [#126](https://github.com/fr0ster/mcp-abap-adt/pull/126) | Validated where-used filters, master language inputs, compact argument completeness and View→Ddl rename. | **PARTIAL**. ARC-1 uses [ADT type routing and validated tool schemas](../../src/handlers/schemas.ts); language and native where-used filters vary by operation. |
 
-## Configuration
+### Before the scan window
 
-- CLI args, environment variables, YAML config files
-- `--mcp=<destination>`: service key selection
-- `--auth-broker`: force auth-broker usage
-- `--connection-type`: http or rfc
-- Health endpoint: `GET /mcp/health` (v4.3.0)
-- Configurator: `mcp-conf --client cline --name abap --mcp TRIAL`
-
-## Testing
-
-- Jest (unit + integration)
-- Integration tests by handler tier and object type
-- YAML test config (`test-config.yaml`)
-- Global setup/teardown for lifecycle
-- Test helpers: HighTester, LowTester, LambdaTester
-- Husky + lint-staged pre-commit hooks (v4.5.2)
-
-## Dependencies
-
-Runtime: @modelcontextprotocol/sdk ^1.27.1, axios ^1.13.6, fast-xml-parser ^5.4.2, xml-js ^1.6.11, pino ^10.1.0, js-yaml ^4.1.1, zod ^4.3.6
-Optional: @mcp-abap-adt/sap-rfc-lite (replaces archived node-rfc, v4.7.0)
-Dev: Biome, Jest, TypeScript, Express, Husky
-
-## Release History (Major Milestones)
-
-| Version | Date | Key Changes |
-|---------|------|-------------|
-| v5.2.0 | Apr 15, 2026 | ActivateServiceDefinition/ActivateServiceBinding handlers (#59, #60). Replaced `binding_type`/`service_type` with `binding_variant` (ServiceBindingVariant enum: ODATA_V2_UI, ODATA_V2_WEB_API, ODATA_V4_UI, ODATA_V4_WEB_API). SERVICE_BINDING_VARIANT_MAP for centralized ADT parameter derivation. Shared SRVD fixtures for integration tests. |
-| v5.0.9-5.1.1 | Apr 13, 2026 | 13 high-level Check handlers (per-type syntax/semantic validation, #54). Try/finally lock fix (#57). Dropped Node 20, minimum Node 22. Fixed stdio log leak (#46), CSRF cookie corruption on sequential creates (#45). Skip syntax check on save-without-activate (#52). Total tools: 316. |
-| v5.0.6-5.0.8 | Apr 13, 2026 | ActivateObjects group activation tool + 12 per-type Activate handlers + ActivateObjectLow. Post-merge fix: renamed low-level handler names/descriptions for LLM discoverability. [Eval](fr0ster/evaluations/feat-49-activate-objects.md) |
-| v5.0.0-5.0.1 | Apr 11-12, 2026 | RuntimeListFeeds (unified ADT feed reader), RuntimeListSystemMessages (SM02), RuntimeGetGatewayErrorLog (/IWFND/ERROR_LOG with detail view), adt-clients 4.0 factory API migration. Removed compact wrappers in v5.0.1 (LLM confusion). [Deep dive](fr0ster/evaluations/v5.0.0-release-deep-dive.md) |
-| v4.9.0 | Apr 9, 2026 | Minor release between v4.8.x and v5.0.0 |
-| v4.8.0-4.8.7 | Apr 2-8, 2026 | Structured dump list, dump lookup by datetime+user, from/to time filters, search TSV format |
-| v4.7.0-4.7.1 | Apr 1, 2026 | Replaced archived `node-rfc` with `@mcp-abap-adt/sap-rfc-lite` |
-| v4.6.0 | Mar 31, 2026 | HTTPS/TLS support for MCP server |
-| v4.5.0-4.5.2 | Mar 26-27, 2026 | try-finally lock fix (9 handlers), 415/406 Content-Type auto-retry via adt-clients 3.12.0 (per-endpoint caching), ListTransports Accept negotiation rewrite, RAG-optimized SearchObject description, auth priority fix. [Deep dive](fr0ster/evaluations/v4.5.0-release-deep-dive.md) |
-| v4.4.0 | Mar 22, 2026 | Tool descriptions enriched for embedding-based discovery |
-| v4.3.0 | Mar 19, 2026 | `/mcp/health` endpoint, improved request logging |
-| v4.0.0-4.1.1 | Mar 13, 2026 | Major version bump (v3→v4) |
-| v3.x | Mar 3-6, 2026 | Short-lived (3 releases) |
-| v2.x | Dec 30, 2025 - Feb 23, 2026 | ~20 releases |
-| v1.1.0 | Nov 21, 2025 | First release |
-
-**Total: 95+ releases in ~5 months. Average: ~4 releases/week.**
-
-## Known Issues
-
-| Issue | Description | Relevant to ARC-1? |
-|-------|-------------|-------------------|
-| #22 | Lock leak — try-catch instead of try-finally for unlock | **Resolved** — ARC-1 already uses try-finally |
-| #22, #23, #25 | 415 Content-Type errors — SAP needs specific Accept/Content-Type | **Resolved** — ARC-1 already has 406/415 auto-retry in http.ts ([evaluation](fr0ster/evaluations/415-content-type-retry.md), [deep dive](fr0ster/evaluations/v4.5.0-release-deep-dive.md)) |
-| #24 | SAP_JWT_TOKEN overrides SAP_AUTH_TYPE | **No action** — ARC-1 infers auth type from credentials, no priority conflict ([evaluation](fr0ster/evaluations/dce44ca-auth-type-priority.md)) |
-| #7, #6 | 409 conflict details not propagated to LLM | **Verify** — check ARC-1 AdtApiError includes SAP error body ([evaluation](fr0ster/evaluations/issue-7-6-409-error-details.md)) |
-| #13 | Check runs fail with non-EN languages | **Verify** — check ARC-1 syntax check/ATC parsing uses language-independent attributes ([evaluation](fr0ster/evaluations/issue-13-i18n-check-handling.md)) |
-| #30 | Object history + transport contents | **Medium** — transport contents useful, object history lower priority ([evaluation](fr0ster/evaluations/issue-30-object-history-transport-contents.md)) |
-| #31 | RuntimeRunClassWithProfiling stale trace ID | **Not applicable** — ARC-1 doesn't have execute-with-profiling |
-| #33, #32 | Test infra: transport/lock conflicts | **Not relevant** — specific to their multi-system test setup |
-| BTP Cloud | Data preview may not work | Yes — document BTP limitations |
-
----
-
-## Features This Project Has That ARC-1 Lacks
-
-| Feature | Priority | Effort | Notes |
-|---------|----------|--------|-------|
-| **GetInactiveObjects** (list pending activations) | Medium | 0.5d | `GET /sap/bc/adt/activation/inactive` — shows what needs activation. Natural LLM workflow: list inactive → batch activate. |
-| **SM02 system messages** (RuntimeListSystemMessages) | Medium | 0.5d | AI agent situational awareness (maintenance windows, system announcements) |
-| **Gateway error log** (RuntimeGetGatewayErrorLog) | Medium | 1d | /IWFND/ERROR_LOG with detail view — essential for OData debugging. On-prem only. |
-| **Unified ADT feed reader** (RuntimeListFeeds) | Low | 0.5d | Feed descriptor/variant discovery. ARC-1 already has dump + trace feeds. |
-| **9 auth providers** (SAML, OIDC device flow, etc.) | Low | 5d+ | Only if enterprise demand |
-| **TLS/HTTPS for MCP server** | Critical | 1d | Required for production without reverse proxy |
-| **sap-rfc-lite** (RFC connectivity) | Low | 3d | Alternative to ADT HTTP |
-| **Auto-configurator** for 11 MCP clients | High | 2d | Great onboarding UX |
-| **SSE transport** | Medium | 2d | If clients need it |
-| **Runtime profiling** (execute + profile) | Medium | 2d | Extend SAPDiagnose |
-| **Runtime dump analysis** (list + analyze) | Critical | 1d | Basic diagnostic gap |
-| **ABAP AST parsing** (JSON syntax tree) | Medium | 3d | Could enhance code intelligence |
-| **Semantic analysis + system symbols** | Medium | 3d | Advanced code intel |
-| **Enhancement discovery** (spots + implementations) | Medium | 2d | Useful for customization |
-| **CDS unit testing** (create/run/check) | Medium | 1d | Extend SAPDiagnose |
-| **Embeddable server** (EmbeddableMcpServer) | Low | 1d | SDK/library use case |
-| **GetProgFullCode** (recursive includes) | High | 1d | Reduces round trips |
-| ~~**Content-Type 415 auto-retry**~~ | ~~Critical~~ | ~~0.5d~~ | ✅ **Done** — ARC-1 has 406/415 auto-retry in http.ts. Only gap: per-endpoint caching (P3 optimization). [Deep dive](fr0ster/evaluations/v4.5.0-release-deep-dive.md) |
-| **Compact mode** (22 tools) | Low | 2d | ARC-1 already has intent-based |
-| **RAG-optimized tool descriptions** | Medium | 1d | Improve embedding discoverability |
-| **DDLX/Metadata Extension** (read + CRUD) | Critical | 1d | RAP completeness |
-| **Health check endpoint** | — | — | ARC-1 already has /health |
-| **Lock registry with crash recovery** | Low | 2d | Persistent lock state |
-| **Batch HTTP operations** (multipart/mixed) | Medium | 2d | Reduces SAP round trips |
-| ~~**Service Binding read/CRUD**~~ | ~~High~~ | ~~1d~~ | ✅ **Done** — ARC-1 has full SRVB read/create/activate/publish/unpublish/delete. Gap: publish endpoint hardcodes `odatav2` (should use `odatav4` for V4 bindings). |
-
-## Features ARC-1 Has That This Project Lacks
-
-- abaplint integration (local offline linting)
-- SQLite caching
-- Read-only mode + op filtering + package filtering + SQL blocking + transport gating + dry-run
-- MCP scope system (OAuth scope-gated tools)
-- BTP Destination Service (built-in, not just service keys)
-- Principal propagation (per-user SAP identity)
-- Cloud Connector proxy
-- Audit logging (BTP Audit Log sink)
-- MCP elicitation (interactive parameter collection)
-- Intent-based routing (11 vs 287 tools — simpler LLM decision surface)
-- npm `arc-1` package + Docker image
-- Context compression (SAPContext with depth control)
-- BOR business objects read
-- Messages (T100) read
-- release-please CI/CD pipeline
-
----
-
-## Changelog & Relevance Tracker
+Historical priority and status wording below records the earlier evaluations. Current dispositions are above.
 
 | Date | Change | Relevant? | Action for ARC-1 | Status |
 |------|--------|-----------|-------------------|--------|
-| 2026-11-26 | [v24.2.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v24.2.0) ships the abapGit tools ([#374](https://github.com/fr0ster/mcp-abap-adt/pull/374)): on-prem + cloud pull with selective overwrite and background jobs | Low (not infra) | ARC-1 has abapGit/gCTS in SAPGit; selective cloud pull is a possible future tool gap | — |
-| 2026-11-20 | v24.0.0–v24.1.1 — access restrictions fixed at server start (#349); session keep-alive (24.0.1); **ADT session recovery** (#370); `release:verify` checks a release as the registry serves it (#365); Jest → `node:test` | **Med** (infra) | ALREADY-HAVE: startup safety ceiling, CSRF/session auto-recovery, npm visibility + `mcpName` check in `release.yml`. Keep-alive pings would hold SAP sessions open — no action; per-user reuse stays OPS-06. Install-from-registry smoke test: low value, not parked | — |
-| 2026-10-22 | v20.0.0–v20.1.0 — "harden dependencies against supply-chain attacks" (#311, npm 7-day release-age rule) then rule **dropped** (#315); HTTP held state across calls (#309) | Low | Supply chain already covered (Dependabot, audit, Dependency Review, CodeQL, Socket; SEC-20/21). Held state across calls: deliberately not (locks never cross an MCP round-trip) | — |
-| 2026-10-11 | v17.2–v18.1 — debugger tools (ABAP, AMDP, memory), transport sort/compress + move objects | No (infra) | Debugger not planned (ADR-0009) | — |
-| 2026-10-05 | v17.0.0–v17.1.0 — **portable builds**: one executable per platform, no Node (RFC SDK supplied by user); registry + Glama metadata checked in release; core drops dotenv | Low | ALREADY-HAVE: unsigned Node SEA executables per release (signing gaps → OPS-07) | — |
-| 2026-10-03 | v16.0.0, v19.0.0 — auth chain on auth-broker 4→5, providers 5→6, connection 14 | Low | No new auth method in the notes; cert/Kerberos stays PARTIAL (deferred) | — |
-| 2026-07-15 | v8.7.0 uninterruptible critical section for mutating tools (#148); v8.11.0 read handlers stop masking failures (#160); v8.13.0 unified error contract (#166); v8.5.1/v8.12.x supply-chain remediation, `npm audit` unblocks CI | Low | ALREADY-HAVE: lock→modify→unlock inside one call with `finally` unlock; typed errors formatted in `dispatch.ts`; `npm audit` gate | — |
-| 2026-06-26 | v8.0–v8.5 — object history + version diff tools, `master_language` param, where-used filters | No (infra) | ARC-1 has versions and transport diff | — |
 | 2026-06-22 | v7.2.0–v7.2.1 — `d1688c9` **DNS-rebinding protection** (Host/Origin allowlist) for HTTP/SSE (#120); `f57f165` GetStructuresList returns append structures (#121) | **High** (security) | **GAP**: ARC-1 validates `Origin`/CORS + OAuth redirect/issuer hosts but **not** the `Host` header — no DNS-rebinding defense for localhost / stdio-HTTP-bridge deployments where a browser can reach `/mcp`. MCP SDK 1.29.0 exposes `enableDnsRebindingProtection`/`allowedHosts` but marks them `@deprecated` ("use external middleware"), so it needs a hand-rolled Express middleware + an `ARC1_ALLOWED_HOSTS` knob (loopback-auto-protect default). A4 (DNS-rebinding) is named as a threat in `docs/security-model.md:75` with no control. → roadmap **SEC-14** (plan written: `docs/plans/2026-06-25-sec-14-dns-rebinding-host-validation.md`). Append-structures read = minor DDIC detail. | ⏸ **IMPLEMENTED then DEFERRED (PR #500)**: mandatory HTTP auth is the primary rebind control; Host validation only matters in the no-auth mode a real deploy shouldn't use, so it's parked to avoid the `ARC1_ALLOWED_HOSTS` setup surface. |
 | 2026-06-19 | v7.1.0–v7.1.3 — `248c851` function-group include MCP tools (read/list + **CRUD**); `864e769` UpdateFunctionInclude `activate` flag | **Medium** | **PARTIAL**: ARC-1 reads FUGR includes (`getFunctionGroupExpanded`) + writes FUNC modules & standalone INCL, but cannot create/update/delete a FUGR's *structural* includes (LZ…TOP / L…UXX / PBO/PAI). The class analogue already exists (`safeUpdateClassInclude`, `crud.ts`). Small gap — fold into FEAT-18 when next touching FUGR. | ✅ **DONE (structural-include UPDATE) — PR #505**: `SAPWrite update type=INCL`+`group` edits LZ…TOP / form includes (lock-the-include, fail-closed package gate); live-verified 758 + 816. Structural create/delete remains out of scope. |
 | 2026-06-11 | v7.0.0–v7.0.3 — BREAKING `e9c1a33` EmbeddableMcpServer dedups Read/Get by default; `a304a25` 423 lock fix (adt-clients 5.4.4); `03ec60a`/`5e43453` master language from SAP_LANGUAGE | No / Resolved | Dedup = architecture-specific to fr0ster's ReadOnly-vs-HighLevel tier split (N/A — ARC-1's 12 intent tools have no Read/Get duplication). 423 lock: ARC-1 **already** handles it release-aware (`errors.ts:559` → SM12-actionable hint). Master language: ARC-1 shipped #343. | Done |
-| 2026-05-28 | v6.11.0–v6.11.3 — `0ac4c58` FM lock/unlock wiring + dead `filePath` cleanup; `01d2974`/`46a0917` ReadProgram rejects non-PROG types + structured include errors; `e6d8e7a` remove redundant GetProgFullCode | Low | ARC-1's intent tools + `object-types.ts` normalization already reject wrong types; FM lock handled by centralized stateful session. Include traversal for programs is `SAPRead(type="PROG"|"INCL", expand_includes=true)` (bounded, closing note on omissions); function groups keep their own walk (FEAT-92). | Evaluated |
+| 2026-05-28 | v6.11.0–v6.11.3 — `0ac4c58` FM lock/unlock wiring + dead `filePath` cleanup; `01d2974`/`46a0917` ReadProgram rejects non-PROG types + structured include errors; `e6d8e7a` remove redundant GetProgFullCode | Low | ARC-1's intent tools + `object-types.ts` normalization already reject wrong types; FM lock handled by centralized stateful session. Include traversal for programs is `SAPRead(type="PROG", expand_includes=true) and the INCL equivalent` (bounded, closing note on omissions); function groups keep their own walk (FEAT-92). | Evaluated |
 | 2026-05-23 | v6.9.0–v6.10.0 — `e9b8da3` **certificate (X.509/mTLS) + Kerberos/SPNEGO auth**; `1f2cd7a` NTLM hard-reject; `07a63f6` SearchSource time budget + partial results | **Low/Med** | **Cert/Kerberos = GAP**, but Low relevance: ARC-1 is BTP-native (Basic/cookie/OAuth/XSUAA/OIDC/PP); `applyAuthHeader` is Basic-only. mTLS + SPNEGO only matter for on-prem CERTRULE / Kerberos-SSO shops. Defer unless a customer needs direct-to-SAP cert auth. | Track |
 | 2026-05-13 | v6.6.0–v6.8.0 — `65d6edc` **SearchSource** (grep across a package's PROG/FUGR/CLAS source) + `cf5491d` package masks (#87); `b18d6f8` **RuntimeRunClass/RuntimeRunProgram** with optional profiling (#84/#85); `8d84741` trace-lookup tunables | **Med** | (1) SearchSource = **ALREADY-HAVE**: ARC-1's `SAPSearch searchType='source_code'` → `informationsystem/textSearch` (package-scoped, line-level matches). (2) RuntimeRunClass: *execute* stays a deliberate non-goal (roadmap **29c**, security — running arbitrary ABAP from an LLM); the *profiling* half maps to **FEAT-09** (ARC-1 reads existing traces, cannot yet create one). | Evaluated |
-| 2026-04-25 | Issue #77 (open) + commit `3a3fa65` — UpdateFunctionModule loses parameters; diagnostic probe-update-fm script added to investigate ADT read-modify-write semantics on FMs | **High** | ARC-1 has a related latent bug: SAPWrite(type='FUNC', action='update') would build the wrong URL (`objectBasePath('FUNC')` returns `/functions/groups/` not the `fmodules` endpoint) AND wouldn't preserve parameters. Either remove FUNC from `SAPWRITE_TYPES_ONPREM` until upstream fix lands, or implement properly. Watch fr0ster's investigation. | [Eval](fr0ster/evaluations/issue-77-fm-update-parameter-loss.md) |
+| 2026-04-25 | [Issue #77](https://github.com/fr0ster/mcp-abap-adt/issues/77) and [`3a3fa65`](https://github.com/fr0ster/mcp-abap-adt/commit/3a3fa65) — function update dropped parameters | Low | **ALREADY-HAVE**. ARC-1 uses the function group URI, source-based signatures and verified read-back. | [Closed; current evaluation](fr0ster/evaluations/issue-77-fm-update-parameter-loss.md) |
 | 2026-04-24 | v6.5.0-v6.5.1 — `795633a` FM group validation against ADT containerRef metadata; `1246cc2` pluggable ReadOnly-vs-HighLevel dedup strategy | **Medium** | (1) `795633a`: ADT silently resolves FM by name regardless of group in URL — wrong-group request returns right FM's source. ARC-1 has the same latent bug in `getFunction(group, name)` — consider hardening when next touching FM code path. (2) `1246cc2`: dedup is architecture-specific to fr0ster's tier split; not applicable to ARC-1. | [Eval](fr0ster/evaluations/795633a-fm-group-validation.md) |
 | 2026-04-21 | v6.4.0-v6.4.1 — `b2ef76d` Dockerfile HTTP-mode fix + `--allow-destination-header` for header-based connections (#71); `c726f70` per-instance systemType for EmbeddableMcpServer (#69) | **Low** | (1) Dockerfile: ARC-1 already has http-streamable default + correct paths. Optional `HEALTHCHECK` directive is a small DX polish. Header-based per-request connection switching = multi-tenant gateway feature, defer. (2) Per-instance systemType: not applicable to ARC-1 (one process per system); track for any future embed/SDK. | [Eval](fr0ster/evaluations/b2ef76d-dockerfile-http-fix.md), [Eval](fr0ster/evaluations/c726f70-per-instance-systemtype.md) |
 | 2026-04-20 | Issue #68 (closed, superseded by #69) — Add CreateProgram / UpdateProgram / DeleteProgram for classic executable reports | No | ARC-1 already supports PROG CRUD via SAPWrite (`case 'PROG'` in `buildCreateXml` + `objectBasePath`, ZARC1_TEST_REPORT covered in `tests/e2e/fixtures.ts`). Win for the intent-based architecture. | [Eval](fr0ster/evaluations/issue-68-program-crud.md) |
@@ -233,14 +154,14 @@ Dev: Biome, Jest, TypeScript, Express, Husky
 | 2026-04-16 | v6.0.0 — BREAKING: remove RuntimeListDumps (use RuntimeListFeeds(dumps) instead); fix UpdateInterface on BTP Cloud — corrNr param causes 400 on BTP when no transport (#61, #62) | **Medium** | (1) Dump simplification validates ARC-1's "defer" decision — datetime+user lookup had timezone bugs, fr0ster removed it 2 weeks after adding. ARC-1's simpler dump_id-only flow was correct. (2) UpdateInterface fix: **not applicable to ARC-1** — centralized `safeUpdateSource()` in `crud.ts` uses `transport ?? (lock.corrNr \|\| undefined)` for ALL types, so INTF updates already work correctly on BTP. | [Eval](fr0ster/evaluations/c2b8006-dump-simplify-updateintf-fix.md) |
 | 2026-04-16 | v6.1.0 — RFC connection decoupled from legacy system type | No | ARC-1 is HTTP-only | — |
 | 2026-04-15 | v5.2.0 — ActivateServiceDefinition/ActivateServiceBinding + ServiceBindingVariant enum (#59, #60) | **Medium** | Activation: ARC-1 already handles via SAPActivate — no action. ServiceBindingVariant: ARC-1's `normalizeSrvbBindingType()` is already more LLM-friendly (fuzzy parsing vs strict enum). **Bug found**: ARC-1 hardcodes `odatav2` in publish/unpublish endpoints — should use `odatav4` for V4 bindings. Fix `publishServiceBinding()`/`unpublishServiceBinding()` in devtools.ts. | **Done (PR #130, 2026-04-15)** |
-| 2026-04-13 | v5.0.7-5.0.8 — ActivateObjects group activation + 12 per-type Activate handlers (289→303 tools) | **No action** | ARC-1 already has SAPActivate with batch_activate. Gap: GetInactiveObjects endpoint (P2). Post-merge naming fix validates ARC-1's intent-based approach. | [Eval](fr0ster/evaluations/feat-49-activate-objects.md) |
+| 2026-04-13 | v5.0.7-5.0.8 — ActivateObjects group activation + 12 per-type Activate handlers (289→303 tools) | **No action** | ARC-1 already has SAPActivate with batch_activate. `SAPRead INACTIVE_OBJECTS` also lists the pending set. See [ARC-1 reads](../../docs_page/tools.md#sapread). Post-merge naming fix validates ARC-1's intent-based approach. | [Eval](fr0ster/evaluations/feat-49-activate-objects.md) |
 | 2026-04-12 | v5.0.1 — Removed compact feed wrappers (LLM confusion, 292→289 tools) | Lesson | Validates ARC-1's intent-based approach — duplicate tools confuse LLMs | Done |
-| 2026-04-11 | v5.0.0 — RuntimeListFeeds, RuntimeListSystemMessages (SM02), RuntimeGetGatewayErrorLog (/IWFND/ERROR_LOG), adt-clients 4.0 factory API | **Medium** | Add `system_messages` + `gateway_errors` actions to SAPDiagnose | [Eval](fr0ster/evaluations/v5.0.0-release-deep-dive.md) |
+| 2026-04-11 | v5.0.0 — RuntimeListFeeds, RuntimeListSystemMessages (SM02), RuntimeGetGatewayErrorLog (/IWFND/ERROR_LOG), adt-clients 4.0 factory API | **Medium** | **ALREADY-HAVE** through `SAPDiagnose` actions `system_messages` and `gateway_errors`. See [diagnostics](../../docs_page/tools.md#sapdiagnose). | [Eval](fr0ster/evaluations/v5.0.0-release-deep-dive.md) |
 | 2026-04-09 | v4.9.0 — Minor release | No | — | — |
 | 2026-04-08 | v4.8.2-4.8.7 — Merge RuntimeAnalyzeDump into RuntimeGetDumpById, search TSV format (#40) | Medium | Search TSV format: consider for SAPSearch optimization | [Eval](fr0ster/evaluations/8a22669-search-tsv-format.md) |
 | 2026-04-02 | v4.8.0-4.8.1 — Structured dump list, datetime+user lookup, from/to filters | Medium | Defer — ARC-1 SAPDiagnose dumps work fine as-is | Evaluated |
 | 2026-04-01 | v4.7.0-4.7.1 — sap-rfc-lite replaces node-rfc | No | ARC-1 uses HTTP only | — |
-| 2026-03-31 | v4.6.0 — TLS/HTTPS support | **Critical** | Add TLS support for HTTP Streamable | TODO |
+| 2026-03-31 | [v4.6.0](https://github.com/fr0ster/mcp-abap-adt/releases/tag/v4.6.0) — native TLS | Low | **GAP** on direct standalone TLS. ARC-1 supports deployment routers/proxies and keeps native termination in [FEAT-07](../../docs_page/roadmap.md#feat-07). | Revisit on trigger |
 | 2026-03-27 | v4.5.2 — Husky + lint-staged pre-commit hook | No | ARC-1 already has Biome pre-commit | Done |
 | 2026-03-26 | v4.5.1 — ListTransports Accept negotiation rewrite | **Resolved** | Covered by ARC-1's global 415/406 retry in http.ts | Done |
 | 2026-03-26 | v4.5.0 — adt-clients 3.12.0 (415/406 auto-retry + per-endpoint caching) | **Resolved** | ARC-1 already has 415/406 retry. Per-endpoint caching is P3 optimization. [Deep dive](fr0ster/evaluations/v4.5.0-release-deep-dive.md) | Done |
@@ -253,8 +174,6 @@ Dev: Biome, Jest, TypeScript, Express, Husky
 | 2026-03-13 | v4.0.0 — SAP_SYSTEM_TYPE, available_in, legacy support | Mixed | System type: done. available_in: not needed (11 tools). Legacy: out of scope. | Evaluated |
 | 2026-03-06 | v3.2.1 — Legacy system auto-detection, RFC auth | No | ARC-1 targets 7.50+, HTTP only | — |
 | 2026-03-04 | v3.1.0-3.2.0 — Create/Update separation, table contents | Medium | Keep current combined create+write. Table contents: already have RunQuery | Evaluated |
-| 2026-02-09 | v2.2.0 — MCP client auto-configurator | Medium | Implement lightweight `arc-1 config` snippet printer | TODO |
+| 2026-02-09 | v2.2.0 — MCP client auto-configurator | Medium | **GAP**. The [ARC-1 CLI](../../src/cli.ts) calls tools directly. A multi-client configurator remains a separate use case. | Deferred |
 
-_Last updated: 2026-11-24 (infra-focused scan v7.2.1 → v24.1.1: ~50 releases). Net: no new infra GAP — portable executables, release verification, session recovery and supply-chain hardening are ALREADY-HAVE or covered by OPS-06/OPS-07/SEC-20; SEC-14 (DNS rebinding) still open._
-
-> **Detailed commit-level tracking**: See [fr0ster/commits.json](fr0ster/commits.json) and [fr0ster/evaluations/](fr0ster/evaluations/) for per-commit analysis.
+See the [fr0ster tracker overview](fr0ster/overview.md) and the focused evaluations linked there.
