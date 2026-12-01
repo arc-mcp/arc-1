@@ -71,6 +71,8 @@ export interface SdoRegistryEntry {
    * for the blue family, `dtdc` for DTDC. Version-agnostic (matches v1/v2).
    */
   discoveryMarker: string;
+  /** Require positive evidence for the collection even when discovery cannot be loaded. */
+  requireDiscovery?: true;
   /**
    * Source flavor — drives BOTH the client-side validation and the PUT Content-Type. NOT uniform:
    * the AFF-JSON types 415 on text/plain, and the DDL-text types 415 on
@@ -79,11 +81,13 @@ export interface SdoRegistryEntry {
   sourceFormat: SdoSourceFormat;
   /** Object URLs use the lower-case name (SAP's own clients address these types in lower case). */
   lowercaseName?: true;
+  /** Required wizard field copied from generalInformation in the AFF source. */
+  creationProperty?: { field: string; maxLength?: number };
   /**
-   * Check source against the schema SAP serves (`<object>/schema`, before a create `<collection>/$new/schema`)
-   * before saving, because SAP drops invalid values silently.
+   * Full documents require SAP's published schema and its required fields.
+   * The original check validates supplied fields and permits a missing schema.
    */
-  schemaCheck?: true;
+  schemaCheck?: true | 'full';
 }
 
 /** AFF JSON body vs plain DDL text. Required per entry — a wrong guess is a hard 415 from SAP. */
@@ -121,14 +125,18 @@ export function serverDrivenSourceContentType(code: string): string {
   }
 }
 
-/** True when creates and updates of the type are checked against SAP's object schema first. */
-export function serverDrivenSchemaCheck(code: string): boolean {
-  return sdoEntry(code).schemaCheck === true;
+/** Schema validation policy for creates and updates. */
+export function serverDrivenSchemaCheck(code: string): SdoRegistryEntry['schemaCheck'] {
+  return sdoEntry(code).schemaCheck;
 }
 
 /** Declared source flavor for a registered type (drives the client-side JSON parse gate). */
 export function serverDrivenSourceFormat(code: string): SdoSourceFormat {
   return sdoEntry(code).sourceFormat;
+}
+
+export function serverDrivenCreationProperty(code: string): SdoRegistryEntry['creationProperty'] {
+  return sdoEntry(code).creationProperty;
 }
 
 /**
@@ -147,6 +155,7 @@ export const SDO_TYPES = [
   'DSFD',
   'DTDC',
   'UIAD',
+  'UIST',
   'DRTY',
   'APLO',
   'SAJC',
@@ -155,6 +164,7 @@ export const SDO_TYPES = [
   'NONT',
   'TABL/DTI',
   'SMBC',
+  'UIPG',
 ] as const;
 
 /** Curated registry of high-value server-driven object types — keys are exactly SDO_TYPES. */
@@ -240,6 +250,16 @@ export const SDO_REGISTRY = {
     ...BLUE_METADATA,
     sourceFormat: 'json',
   },
+  UIST: {
+    href: '/sap/bc/adt/fiori/uisttop',
+    label: 'Launchpad Space Template',
+    createType: 'UIST/TOP',
+    metadataContentType: BLUES_V2,
+    ...BLUE_METADATA,
+    sourceFormat: 'json',
+    lowercaseName: true,
+    creationProperty: { field: 'title', maxLength: 100 },
+  },
   // Plain blue sibling of DSFD. DRTY/STY covers scalar types AND enums, so create needs no subtype
   // routing. DDL-text source (JSON PUT = 415). Verified 758/816: docs/research/2026-09-18-drty-cds-type-adt-contract.md
   DRTY: {
@@ -268,6 +288,7 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V2,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+    creationProperty: { field: 'className' },
   },
   SAJT: {
     href: '/sap/bc/adt/applicationjob/templates',
@@ -276,6 +297,7 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V2,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+    creationProperty: { field: 'catalogName' },
   },
   // SAP object type and its node types (RAP business object modeling): blues v2, AFF JSON source.
   RONT: {
@@ -317,6 +339,18 @@ export const SDO_REGISTRY = {
     lowercaseName: true,
     schemaCheck: true,
   },
+  UIPG: {
+    href: '/sap/bc/adt/fiori/uipgtyp',
+    label: 'Launchpad Page Template',
+    createType: 'UIPG/TYP',
+    metadataContentType: BLUES_V2,
+    ...BLUE_METADATA,
+    requireDiscovery: true,
+    sourceFormat: 'json',
+    lowercaseName: true,
+    creationProperty: { field: 'title', maxLength: 100 },
+    schemaCheck: 'full',
+  },
 } satisfies Record<(typeof SDO_TYPES)[number], SdoRegistryEntry>;
 
 // String-indexed view of the registry for the unknown-code lookups below (the satisfies-typed
@@ -342,9 +376,10 @@ export function serverDrivenObjectUrl(code: string, name: string): string {
   return `${entry.href}/${encodeObjectNameSegment(entry.lowercaseName ? name.toLowerCase() : name)}`;
 }
 
-/** URL SAP serves create-time resources under (`<collection>/$new`, e.g. `$new/schema`). */
-export function serverDrivenNewObjectUrl(code: string): string {
-  return `${sdoEntry(code).href}/$new`;
+/** Full source schema on create. For UIPG, `$new/schema` only describes the wizard. */
+export function serverDrivenCreateSchemaUrl(code: string): string {
+  const entry = sdoEntry(code);
+  return `${entry.href}/${entry.schemaCheck === 'full' ? '$schema' : '$new/schema'}`;
 }
 
 /**
@@ -372,6 +407,7 @@ export function supportsServerDrivenObject(http: AdtHttpClient, code: string): b
   const entry = REGISTRY_BY_CODE[code];
   if (!entry) return false;
   if (!http.hasDiscoveryData()) return undefined;
+  if (entry.requireDiscovery && !http.hasDiscoveryCollection(entry.href)) return false;
   const accept = http.discoveryAcceptFor(entry.href);
   // SAP lists a collection without media types for a user who may not create the object type.
   if (!accept && http.hasDiscoveryCollection(entry.href)) return undefined;
@@ -393,10 +429,8 @@ export function supportsServerDrivenObject(http: AdtHttpClient, code: string): b
  * before every tool call, and writing to the shared client would leak one user's capability view
  * under the non-strict principal-propagation fallback.
  *
- * Still-unknown uses the registry media type (proceed): `hasDiscoveryData()` cannot tell "discovery
- * unreachable" from "discovery empty", and failing closed would break every SDO read on a system
- * where /sap/bc/adt/discovery is 403'd. This gate only improves the error message — the real
- * controls are checkOperation and the package allowlist.
+ * Older types keep their known-path fallback when discovery is unreachable. Types that require
+ * discovery need the exact collection. SAP permissions and the package allowlist apply in both cases.
  *
  * Re-check a cached negative with the caller's identity. Keep it if the caller supplies no evidence.
  */
@@ -413,10 +447,14 @@ export async function ensureServerDrivenSupport(
   if (cached !== true) {
     checkOperation(safety, OperationType.Read, 'FetchDiscovery');
     const { map } = await fetchDiscoveryDocument(http);
-    if (map.size === 0)
-      return cached === false ? false : { metadataContentType: entry.metadataContentType, discovery: map };
+    if (map.size === 0) {
+      return cached === false || entry.requireDiscovery
+        ? false
+        : { metadataContentType: entry.metadataContentType, discovery: map };
+    }
     discovery = map;
-    accept = resolveAcceptType(map, entry.href);
+    if (entry.requireDiscovery && !map.has(entry.href)) return false;
+    accept = entry.requireDiscovery ? map.get(entry.href)?.[0] : resolveAcceptType(map, entry.href);
     if (accept ? !accept.includes(entry.discoveryMarker) : !map.has(entry.href)) return false;
   }
   return {

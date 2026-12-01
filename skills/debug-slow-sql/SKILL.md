@@ -114,10 +114,8 @@ one in SAT/ST12; then list/analyze it with the `traces` action above.
 
 **Two caveats `trace_start` itself flags — heed them:** (1) an HTTP trace captures the user's *very next* matching
 HTTP call, so after arming make **no** other ARC-1/MCP calls until the user has reproduced — your own ADT calls
-will consume the trap. (2) For HTTP/OData traces on HANA the profiler is weak: `hitlist`/`statements` are usually
-empty (or 400 `"Data is invalid…"`), and business tables hide inside a `<DB Access from Kernel>` bucket — use
-`dbAccesses` only for "did we touch table X, how often", and use **ST05** (rung 4) for the actual OData SQL +
-timings. The profiler is richest for dialog/report/RFC traces of ABAP-side code.
+will consume the trap. (2) `dbAccesses` has no SQL text, and for HTTP/OData traces on HANA business tables can hide
+inside a `<DB Access from Kernel>` bucket — use **ST05** (rung 4) for the actual OData SQL and its plan.
 
 ### 4. The exact SQL + plan → ST05 SQL trace
 ARC-1 can **arm/disarm** the ST05 SQL trace and point you to the records (it can't read the records over ADT —

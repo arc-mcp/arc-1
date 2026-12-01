@@ -71,6 +71,8 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'BDEF', btp: true },
   { type: 'SRVD', btp: true },
   { type: 'SRVB', btp: true },
+  { type: 'SRVC', btp: true },
+  { type: 'XSLT', btp: true },
   // API package (SOD1) and API package assignment (SOD2, with ORD document and resource definitions). Discovery-gated.
   { type: 'SOD1', btp: false },
   { type: 'SOD2', btp: false },
@@ -79,11 +81,13 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'KTD', btp: true },
   { type: 'TABL', btp: true },
   { type: 'TABL/DTT', btp: true },
+  { type: 'DTIX/DF', btp: true },
   { type: 'VIEW', btp: false },
   { type: 'DOMA', btp: true },
   { type: 'DTEL', btp: true },
   { type: 'SHLP', btp: false },
   { type: 'SIA6', btp: true },
+  { type: 'ENHS', btp: true },
   { type: 'TRAN', btp: false },
   { type: 'TTYP', btp: true },
   // DDIC lock objects: one XML metadata document, returned as JSON. Live-verified on-prem 8.16 + BTP trial.
