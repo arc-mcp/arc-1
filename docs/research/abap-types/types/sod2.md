@@ -77,7 +77,24 @@ confirmed creation from failed read-back. ADT exact lookup identified the assign
 `$TMP` package on both systems. The normal single-target delete call verified that evidence against
 the allowlist and successfully removed the unreadable assignment.
 
-## Not covered
+## BTP ABAP Environment and value helps, 2026-12-01
 
-`$apidetails` and the value helps (`apiobjecttype`, `tadir`, `odatav4groupservice`,
-`leadingbusinessobjecttype`). BTP ABAP Environment remains unverified and the types are excluded from its tool schemas.
+Named-user service-key OAuth on SAP_BASIS 921 SP03 advertised the SOD2 collection
+and returned blues.v1 metadata for existing assignments. An OData V4 sample
+returned both a populated OpenAPI tab and EDMX tab in the usual
+`$swaggerfile` wrapper. SAP returned an empty ORD slot for that sample.
+The on-premise controls (758 SP02 and 816 SP01 over Basic) also returned SOD2
+metadata. The 758 sample had an empty ORD slot and the 816 sample returned the
+previously observed embedded 403. This read run used existing objects. BTP
+catalog writes and a populated BTP ORD document still need qualification.
+
+Eclipse ADT's SOD2 UI plug-in 3.60.1 resolves the API object type and leading
+business object type through the `apiobjecttypevalues` and
+`leadingbusinessobjecttypevalues` discovery IDs. GET `/apiobjecttype/values`
+with wizard context in `data`, and `/leadingbusinessobjecttype/values` with a
+name filter, returned up to ten named items each in bounded requests on 758, 816 and 921.
+GET `$apidetails` with the assignment's `apiWbObjectType`, `apiWbObjectName`
+and `apiSubWbObjectName` returned the expected `apiDetails` wrapper on all three.
+The attempted `tadir/values` request returned HTTP 500 on each system. A
+successful wizard request covering this lookup and `odatav4groupservice/values`
+still needs to be captured. See [the SOD1 value-help response shape](sod1.md#btp-abap-environment-and-value-helps-2026-12-01).
