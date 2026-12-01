@@ -1191,6 +1191,8 @@ one, and otherwise returns `checked:false` with up to five candidates. A caller-
 the several-programs case: SAP validates `?context=` against its own main-program list and rejects any
 other program ("Master program X is invalid for include Y"), even one that contains the `INCLUDE` but was
 never generated (8.16, `SAPMS38M`). Stored and draft code can be checked through the main program itself.
+`SAPActivate` has the same gap: an include with several main programs is refused, while an explicit
+`?context=` from SAP's list activates it on 7.58 and 8.16.
 The `SAPRead` and `SAPDiagnose` schemas sit at their description-count budgets in
 `scripts/ci/check-tool-schema-budget.ts`, so a parameter also needs a budget raise and snapshot updates.
 

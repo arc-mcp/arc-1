@@ -1705,6 +1705,12 @@ finished. ARC-1 does not replay activation after availability or database-sessio
 
 Use batch activation for RAP stacks where objects depend on each other (DDLS, BDEF, SRVD, DDLX, SRVB must be activated together). Batch responses include per-object status (`active`, `requested`, `warning`, `error`, `unknown`). After an overall failure, objects without their own error stay `unknown`; SAP may have cancelled their activation too. Messages match the object URI or its source/include path, and global messages appear separately. Read active/inactive source before selecting objects to retry.
 
+A program `INCL` is activated in its main program, passed as `?context=` when the include metadata names
+exactly one (SAP_BASIS 7.50 otherwise refuses with "Select a master program"; 7.58 and 8.16 pick it themselves).
+A new include and its new main program can be activated together in one batch. An include with several
+main programs is sent unchanged, and SAP refuses it (7.58/8.16: "used in multiple master programs");
+activate one of the main programs instead.
+
 Use `type="REPT"` (or the native alias `PROG/PX`) to activate an existing program text-pool
 draft, including one listed by `SAPRead(type="INACTIVE_OBJECTS")`. It targets the text pool
 separately from program source and supports single or batch activation. The result says
