@@ -63,6 +63,7 @@ export const SLASH_TYPE_MAP: Record<string, string> = {
   'VIEW/DV': 'VIEW', // docs/research/abap-types/types/view.md
   'SKTD/TYP': 'SKTD', // docs/research/abap-types/types/sktd.md
   'SMBC/TYP': 'SMBC', // docs/research/abap-types/types/smbc.md
+  'UIPG/TYP': 'UIPG', // docs/research/abap-types/types/uipg.md
   'TTYP/DA': 'TTYP', // docs/research/abap-types/types/ttyp.md — live a4h 758 + 816 return adtcore:type="TTYP/DA"
   'ENQU/DL': 'ENQU', // docs/research/abap-types/types/enqu.md — live 758 + 816 return adtcore:type="ENQU/DL"
 };
@@ -99,6 +100,7 @@ export const SLASH_TYPE_EVIDENCE: Record<string, string> = {
   'VIEW/DV': 'docs/research/abap-types/types/view.md',
   'SKTD/TYP': 'docs/research/abap-types/types/sktd.md',
   'SMBC/TYP': 'docs/research/abap-types/types/smbc.md',
+  'UIPG/TYP': 'docs/research/abap-types/types/uipg.md',
   'TTYP/DA': 'docs/research/abap-types/types/ttyp.md',
   'ENQU/DL': 'docs/research/abap-types/types/enqu.md',
 };
@@ -141,6 +143,7 @@ export const KNOWN_BASE_TYPES = new Set([
   'VIEW',
   'SKTD',
   'SMBC',
+  'UIPG',
   'SOD1',
   'SOD2',
   'TTYP',
@@ -572,9 +575,9 @@ export function objectBasePath(type: string): string {
 
 /** Map object type + name to the ADT object URL used by CRUD/DevTools/etc. Name is URI-encoded. */
 export function objectUrlForType(type: string, name: string): string {
-  if (type === 'TABL/DTI') return serverDrivenObjectUrl(type, name);
-  // KTD, SMBC, SOD1 and SOD2 use lowercase names in their verified ADT paths.
-  const effectiveName = ['SKTD', 'SMBC', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
+  if (Object.hasOwn(SDO_REGISTRY, type)) return serverDrivenObjectUrl(type, name);
+  // KTD, SOD1 and SOD2 use lowercase names in their verified ADT paths.
+  const effectiveName = ['SKTD', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
   return `${objectBasePath(type)}${encodeObjectNameSegment(effectiveName)}`;
 }
 
