@@ -7,7 +7,7 @@ import { isIamAppName } from './iam-app-name.js';
 import { encodeObjectNameSegment } from './path-safety.js';
 import { RequestAttemptBudget } from './request-attempt-budget.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
-import { parseXml } from './xml-parser.js';
+import { normalizeDiscoveryPath, parseXml } from './xml-parser.js';
 
 const COLLECTION = '/sap/bc/adt/aps/cloud/iam/sia6';
 const CATEGORY_SCHEME = 'http://www.sap.com/aps/cloud/iam';
@@ -55,7 +55,7 @@ export async function readIamAppDefinition(http: AdtHttpClient, safety: SafetyCo
   if (!Array.isArray(service?.workspace)) throw new AdtError('Could not verify SIA6 support from ADT discovery.');
   const advertised = service.workspace.some((workspace) =>
     workspace.collection?.some((collection) => {
-      if (collection['@_href'] !== COLLECTION) return false;
+      if (normalizeDiscoveryPath(collection['@_href'] ?? '') !== COLLECTION) return false;
       const categories = Array.isArray(collection.category) ? collection.category : [collection.category];
       return categories.some((category) => category?.['@_term'] === 'sia6' && category['@_scheme'] === CATEGORY_SCHEME);
     }),

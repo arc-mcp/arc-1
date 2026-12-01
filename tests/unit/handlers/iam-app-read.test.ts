@@ -55,6 +55,23 @@ describe('SAPRead SIA6', () => {
     },
   );
 
+  it.each([`${collection}/`, `https://adt.example.invalid${collection}`])(
+    'accepts the advertised collection spelling %s without following its URL',
+    async (href) => {
+      mockFetch.mockResolvedValueOnce(mockResponse(200, discovery.replace(collection, href)));
+      mockFetch.mockResolvedValueOnce(definitionResponse(definition));
+
+      const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA6', name });
+
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]?.text ?? '').definition).toBe(definition);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      const objectUrl = new URL(String(mockFetch.mock.calls[1]?.[0]));
+      expect(objectUrl.origin).toBe('http://sap:8000');
+      expect(objectUrl.pathname).toBe(`${collection}/zarc1_iam_read_test`);
+    },
+  );
+
   it('uses one encoded segment and preserves empty containers and absent content fields', async () => {
     const body = `<sia6:sia6 xmlns:sia6="http://www.sap.com/iam/sia6" xmlns:adtcore="http://www.sap.com/adt/core"
         adtcore:type="SIA6" adtcore:name="/ARC1/DEMO_IAM"><sia6:content><sia6:services/>
@@ -74,6 +91,17 @@ describe('SAPRead SIA6', () => {
     expect(new URL(String(mockFetch.mock.calls[1]?.[0])).pathname).toContain(`${collection}/%2Farc1%2Fdemo_iam`);
   });
 
+  it('returns the entire definition just below the response limit', async () => {
+    const padding = 'x'.repeat(2 * 1024 * 1024 - Buffer.byteLength(definition) - 1024);
+    const body = definition.replace('</sia6:content>', `<!--${padding}--></sia6:content>`);
+    mockFetch.mockResolvedValueOnce(discovered()).mockResolvedValueOnce(definitionResponse(body));
+
+    const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA6', name });
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]?.text ?? '').definition).toBe(body);
+  });
+
   it.each([
     [{ version: 'inactive' }, 'active definition only'],
     [{ name: '../ZTEST' }, 'exact IAM app name'],
@@ -88,18 +116,19 @@ describe('SAPRead SIA6', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it.each([DISCOVERY_WITHOUT_SERVER_DRIVEN, discovery.replace('term="sia6"', 'term="other"')])(
-    'requires the matching category on successful discovery',
-    async (body) => {
-      mockFetch.mockResolvedValueOnce(mockResponse(200, body));
+  it.each([
+    DISCOVERY_WITHOUT_SERVER_DRIVEN,
+    discovery.replace('term="sia6"', 'term="other"'),
+    discovery.replace(collection, 'https://adt.example.invalid/sap/bc/adt/other'),
+  ])('requires the matching category on successful discovery', async (body) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, body));
 
-      const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA6', name });
+    const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA6', name });
 
-      expect(result.isError).toBe(true);
-      expect(result.content[0]?.text).toContain('does not advertise the IAM app collection');
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('does not advertise the IAM app collection');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     ['discovery', 403],
