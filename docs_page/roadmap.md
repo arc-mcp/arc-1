@@ -312,9 +312,10 @@ SQL views through `DDLDEPENDENCY OBJECTTYPE=VIEW`. SAP also permits CDS view-ent
 these remain unmapped and fail closed.
 
 Direct CDS view entities and transactional projection views are handled by the graph traversal
-after [#912](https://github.com/arc-mcp/arc-1/issues/912); that does not resolve this catalog-mapping gap.
-The issue's 816 evidence reports `DDLDEPENDENCY OBJECTTYPE=STOB` without a `VIEW` row, but still lacks
-a live table-to-view-entity replacement capture.
+after [#912](https://github.com/arc-mcp/arc-1/issues/912). Read-only checks on 758 SP02 and 816 SP01
+found two active table replacements per system, both classic. Since both CDS forms have a `STOB`
+row, a view-entity mapping needs independent proof of the target kind. SAP activation code
+corroborates the entity-name form. See the [catalog evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-compat-07-replacement-catalog.md).
 
 **Resume with.** A live table using a CDS view-entity replacement, verified `VIEWREF`/`STOB` identities,
 and graph-alias/blocklist regressions before broadening the catalog join.
