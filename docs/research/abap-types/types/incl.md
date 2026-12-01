@@ -47,12 +47,20 @@ Bounded, unfiltered ADT quick search over direct HTTPS Basic in client 001 retur
 host-relative forms on SAP_BASIS 750 SP02, 758 SP02 and 816 SP01. Examples use SAP-delivered
 objects and abbreviated paths under `/sap/bc/adt/`.
 
-| Search name | Search type | URI below the ADT root |
+| Quick-search query | Raw ADT type | URI below the ADT root |
 |---|---|---|
 | `LSPO1F01` | `FUGR/I` | `functions/groups/spo1/includes/lspo1f01` |
 | `LSPO1U01` | `FUGR/I` | `functions/groups/spo1/fmodules/popup_to_confirm_step` |
 | `POPUP_TO_CONFIRM` | `FUGR/FF` | `functions/groups/spo1/fmodules/popup_to_confirm` |
 | `MSSY2MON` | `PROG/I` | `programs/includes/mssy2mon` |
+
+On 750, SAP returned the generated alias with the display name `LSPO1U01 (Include)`. ARC-1
+retained the label because the URI leaf is `popup_to_confirm_step`, so exact lookup for `LSPO1U01`
+returned zero matches. Include history asks for an explicit group on an empty result. The mutation
+owner lookup returned no group, leaving the existing standalone fallback available subject to the
+normal package and SAP checks. The probe stopped at owner resolution. On 758 and 816, SAP returned
+the exact name `LSPO1U01`. The function-module URI reached both owner lookups, which asked for an
+explicit group.
 
 The 750 run also found `/IWBEP/LEPM_RETAIL_SCENARIOTOP` with a structural URI. On 758 and 816
 that search returned no hit, while `/AIF/LADV_MSG_SUM_UITOP` returned a structural URI. In both
@@ -137,7 +145,8 @@ Read-only probes, direct HTTPS Basic, client 001. All three releases answer alik
 - With a stored inactive draft (2026-12-01, all three releases, `$TMP` include in a one-include report),
   the `?context=` check reports the draft's error for `version="active"`, `"inactive"` and omitted; the
   main program's own `active` check reports it too, so SAP checks the user's working state either way.
-- Repository quick search finds `/IWBEP/LEPM_RETAIL_SCENARIOTOP` on 7.50 but not on 7.58 and 8.16, and
-  returns `LSPO1U01` as `FUGR/I` with its `/fmodules/` URI; the metadata names the group for both.
+- The include metadata names the group for `/IWBEP/LEPM_RETAIL_SCENARIOTOP` and `LSPO1U01`. The
+  raw search hits and exact lookup results are recorded in the
+  [later URI qualification](#2026-12-01-repository-uri-qualification).
 
 `src/handlers/syntax.ts` passes the main program named in the metadata and otherwise returns `checked:false`.
