@@ -733,7 +733,7 @@ export function getToolDefinitions(
           },
           package: {
             type: 'string',
-            description: 'Package for new objects (default $TMP). Non-$TMP packages require a transport number.',
+            description: 'Package for new objects (default $TMP).',
           },
           transport: {
             type: 'string',

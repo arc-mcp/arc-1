@@ -47,7 +47,8 @@ import {
   createServerDrivenObject,
   deleteServerDrivenObject,
   ensureServerDrivenSupport,
-  serverDrivenNewObjectUrl,
+  serverDrivenCreateSchemaUrl,
+  serverDrivenCreationProperty,
   serverDrivenObjectUrl,
   serverDrivenSchemaCheck,
   serverDrivenSourceFormat,
@@ -1000,6 +1001,7 @@ export async function handleServerDrivenObjectWrite(
 
   const transport = args.transport as string | undefined;
   const objUrl = serverDrivenObjectUrl(type, name);
+  const schemaCheck = serverDrivenSchemaCheck(type);
   const { metadataContentType } = support;
   const activationHint =
     type === 'APLO'
@@ -1028,13 +1030,16 @@ export async function handleServerDrivenObjectWrite(
   };
 
   // A string is a note to include after a successful write. A tool error stops the write.
-  const checkSchema = async (schemaBaseUrl: string, json: unknown): Promise<string | ToolResult> => {
-    if (!serverDrivenSchemaCheck(type)) return '';
-    const schema = await getObjectSchema(client.http, client.safety, schemaBaseUrl);
+  const checkSchema = async (schemaUrl: string, json: unknown): Promise<string | ToolResult> => {
+    if (!schemaCheck) return '';
+    const schema = await getObjectSchema(client.http, client.safety, schemaUrl);
     if (schema === undefined) {
+      if (schemaCheck === 'full') {
+        return errorResult(`SAP's source schema for ${type} is unavailable. Nothing was written.`);
+      }
       return `\nSAP's schema for ${type} could not be read; values SAP does not accept may have been dropped. Read the source back to compare.`;
     }
-    const problems = checkAgainstObjectSchema(schema, json);
+    const problems = checkAgainstObjectSchema(schema, json, schemaCheck === 'full');
     if (!problems.length) return '';
     return errorResult(
       `SAPWrite ${action} for ${type} ${name}: the source does not match SAP's schema for this object. Nothing was written.\n- ${problems.join('\n- ')}`,
@@ -1062,19 +1067,24 @@ export async function handleServerDrivenObjectWrite(
       // that the caller never asked for and has to clean up by hand.
       const parsed = hasSourceArg ? parseSource() : undefined;
       if (parsed && 'error' in parsed) return parsed.error;
-      const schemaNote = parsed ? await checkSchema(serverDrivenNewObjectUrl(type), parsed.json) : '';
-      if (typeof schemaNote !== 'string') return schemaNote;
-      // The job creation wizard requires this reference before the source PUT (notably on 758).
       let creationProperties: Record<string, string> | undefined;
-      if (type === 'SAJC' || type === 'SAJT') {
-        const field = type === 'SAJC' ? 'className' : 'catalogName';
-        const job = parsed?.json as { generalInformation?: Record<string, unknown> } | null | undefined;
-        const reference = job?.generalInformation?.[field];
-        if (typeof reference !== 'string' || !reference.trim()) {
+      const property = serverDrivenCreationProperty(type);
+      if (property) {
+        const { field, maxLength } = property;
+        const document = parsed?.json as { generalInformation?: Record<string, unknown> } | null | undefined;
+        const value = document?.generalInformation?.[field];
+        if (typeof value !== 'string' || !value.trim()) {
           return errorResult(`Creating ${type} requires source.generalInformation.${field} in the AFF JSON source.`);
         }
-        creationProperties = { [field]: reference };
+        if (maxLength !== undefined && value.length > maxLength) {
+          return errorResult(
+            `Creating ${type} requires source.generalInformation.${field} to be at most ${maxLength} characters.`,
+          );
+        }
+        creationProperties = { [field]: value };
       }
+      const schemaNote = parsed ? await checkSchema(serverDrivenCreateSchemaUrl(type), parsed.json) : '';
+      if (typeof schemaNote !== 'string') return schemaNote;
       await createServerDrivenObject(client.http, client.safety, type, name, {
         package: pkg,
         description,
@@ -1113,7 +1123,7 @@ export async function handleServerDrivenObjectWrite(
       const parsed = parseSource();
       if ('error' in parsed) return parsed.error;
       await enforceAllowedPackageForObjectUrl(client, objUrl, `Operations on ${type} '${name}'`, metadataContentType);
-      const schemaNote = await checkSchema(objUrl, parsed.json);
+      const schemaNote = await checkSchema(`${objUrl}/schema`, parsed.json);
       if (typeof schemaNote !== 'string') return schemaNote;
       await updateServerDrivenObjectSource(client.http, client.safety, type, name, source, { transport });
       invalidate();
