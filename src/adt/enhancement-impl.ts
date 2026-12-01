@@ -16,6 +16,8 @@
  * SAPRead returns the implementation as JSON and SAPWrite takes the same JSON in "source", so a
  * read → edit → write cycle needs no reshaping. Read-only keys (name, package, technology, …) are ignored.
  */
+
+import { getEnhancementSpotDocument } from './enhancement-spot.js';
 import {
   ABAP_NAME_RE,
   buildFilterTreeXml,
@@ -38,8 +40,6 @@ import {
 
 export const ENHO_XHB_CONTENT_TYPE = 'application/vnd.sap.adt.enh.enhoxhb.v4+xml';
 export const ENHO_XHB_COLLECTION = '/sap/bc/adt/enhancements/enhoxhb';
-/** Media type of the spot read, live-verified from discovery and the response Content-Type. */
-export const ENHS_XSB_CONTENT_TYPE = 'application/vnd.sap.adt.enh.enhs.v2+xml';
 
 export interface BadiImplementationEntry {
   name: string;
@@ -372,10 +372,7 @@ async function readEnhancementSpot(
   safety: SafetyConfig,
   spot: string,
 ): Promise<{ internal: boolean; badis: Map<string, Map<string, FilterDeclaration>> }> {
-  checkOperation(safety, OperationType.Read, 'GetEnhancementSpot');
-  const resp = await http.get(`/sap/bc/adt/enhancements/enhsxsb/${encodeURIComponent(spot.toLowerCase())}`, {
-    Accept: ENHS_XSB_CONTENT_TYPE,
-  });
+  const resp = await getEnhancementSpotDocument(http, safety, spot);
   const result = new Map<string, Map<string, FilterDeclaration>>();
   // A regex, not the parser: each filter's `<enhs:filterCheck>` is copied into the implementation as SAP wrote it.
   for (const badi of resp.body.matchAll(

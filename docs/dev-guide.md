@@ -530,6 +530,17 @@ an explicitly empty array is also refused on update. Supplied table/parameter en
 Definition lock modes are E/S/X or empty, not runtime mode O.
 Evidence: `docs/research/2026-09-28-enqu-lock-object-adt-contract.md`, fixture `tests/fixtures/xml/lockobject-emekkoe.xml`.
 
+### ENHS/XSB (BAdI enhancement spot) read
+
+`src/adt/enhancement-spot.ts`, `src/handlers/enhancement-spot-input.ts`, `src/handlers/read.ts`.
+`SAPRead(type="ENHS")` uses `GET /sap/bc/adt/enhancements/enhsxsb/{spot}?version=active` and
+requires native ENHS v2 XML with the requested active identity. The public parser follows the
+spot's definition hierarchy. The shared unversioned GET used by `getEnhancementSpotBadis` keeps
+SAP's raw filter checks for ENHO. Keep ENHS registration read-only and leave `objectBasePath`
+and the separate relation root unchanged. The two-sibling fixture reuses a filter name with
+different checks so a flattened result cannot pass. Live 758 SP02, 816 SP01 and BTP 921 SP03
+advertised the collection. Legacy 750 SP02 discovery for the tested identity lacked it.
+
 ### ENHO/XHB (BAdI implementation) write
 
 `src/adt/enhancement-impl.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`, `src/handlers/object-types.ts`

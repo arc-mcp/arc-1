@@ -38,9 +38,9 @@ import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
 import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
+import { SAPREAD_INPUT_CHECKS } from './read-object-input.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
 import { searchHelpInputIssue } from './search-help-input.js';
-import { serviceConsumptionModelInputIssue } from './service-consumption-model-input.js';
 import {
   ATC_BATCH_TYPES_BTP,
   SAPCONTEXT_TYPES_BTP,
@@ -105,8 +105,9 @@ function validateSapReadInput(
 ): void {
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  if (input.type === 'SHLP' || input.type === 'SRVC') {
-    const issue = input.type === 'SHLP' ? searchHelpInputIssue(input) : serviceConsumptionModelInputIssue(input);
+  const validateType = SAPREAD_INPUT_CHECKS.get(input.type ?? '');
+  if (validateType) {
+    const issue = validateType(input);
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
   }
@@ -339,7 +340,6 @@ export const SAPReadSchemaBtp = z
     lineEnd: z.coerce.number().int().positive().optional(),
     ...extensionReadFields,
     format: z.enum(['text', 'structured', 'editable']).optional(),
-    // Keep this aligned with the on-prem schema; the handler owns the per-type default.
     version: z.enum(['active', 'inactive', 'auto']).optional(),
     force_refresh: looseOptionalBoolean,
     maxRows: z.coerce.number().optional(),

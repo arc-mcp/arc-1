@@ -13,6 +13,7 @@ import {
   isEnhancementIncludeName,
   readEnhancementIncludeRevision,
 } from '../adt/enhancement-include.js';
+import { readActiveEnhancementSpot } from '../adt/enhancement-spot.js';
 import { enhancementSourceUnavailable } from '../adt/enhancements.js';
 import {
   AdtApiError,
@@ -260,6 +261,8 @@ async function handleSAPReadBase(
   if (methodError) return errorResult(methodError);
 
   if (type === 'SHLP') return handleSearchHelp(client, args);
+
+  if (type === 'ENHS') return textResult(toolJson(await readActiveEnhancementSpot(client.http, client.safety, name)));
 
   if (type === 'SRVC') {
     const version = args.version === 'active' || args.version === 'inactive' ? args.version : undefined;
