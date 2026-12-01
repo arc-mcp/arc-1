@@ -36,7 +36,7 @@ import { dumpFilters, validateDumpFilterInputs } from './dump-filter-inputs.js';
 import { sourcePreconditionError, supportsEditContent } from './editable-source.js';
 import { FUNCTION_PROCESSING_TYPES, FUNCTION_UPDATE_TASK_KINDS } from './function-processing.js';
 import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
-import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
+import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES, pcfnReadInputIssue } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
@@ -105,11 +105,9 @@ function validateSapReadInput(
 ): void {
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  if (input.type === 'SHLP') {
-    const issue = searchHelpInputIssue(input);
-    if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
-    return;
-  }
+  const issue = input.type === 'SHLP' ? searchHelpInputIssue(input) : pcfnReadInputIssue(input.type, input.name);
+  if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
+  if (input.type === 'SHLP') return;
   validateExtensionReadInput(input as Record<string, unknown>, ctx);
   if (input.packageScope !== undefined) {
     const allowed = new Set(['type', 'name', 'packageScope', 'objectType', 'maxResults', 'format']);

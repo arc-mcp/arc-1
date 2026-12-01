@@ -808,6 +808,12 @@ DESD/DTSC/CSNM/COTA/EVTO need 8.16+. NO probe-catalog entry (816-only types brea
 Fixtures `tests/fixtures/sdo/`. Live-verified: a4h-2025 (816) reads DESD+EVTB;
 a4h (758) reads EVTB, skips DESD.
 
+Read-only server-driven types use a read-table row and read entry. PCFN uses the same discovery and
+version checks with a separate metadata entry and stays outside `SDO_TYPES` and `SDO_REGISTRY`.
+Its metadata and source share a decoded response budget. The reader verifies identity, package,
+version, source media type and required AFF structure before returning the complete source.
+Keep direct and batch writes and activation refusals covered by public dispatch tests.
+
 ### Add server-driven object (SDO) write via SAPWrite/SAPActivate (create/update/delete + activate for DESD/EVTB/DTSC/CSNM/EVTO/COTA/DSFD/DTDC/UIAD/DRTY/APLO/SAJC/SAJT/RONT/NONT — UIAD uses a dedicated candidate-validation path)
 
 `src/adt/server-driven.ts` (`createServerDrivenObject`

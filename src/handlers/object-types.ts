@@ -155,6 +155,15 @@ export function normalizeObjectType(type: string): string {
   return FRIENDLY_TYPE_ALIAS_MAP[normalized] ?? SLASH_TYPE_MAP[normalized] ?? normalized;
 }
 
+export function pcfnReadInputIssue(type: string, name: string | undefined) {
+  if (
+    type !== 'PCFN' ||
+    (name && name === name.trim() && name.length <= 30 && /^(?:\/[A-Z0-9_]+\/)?[A-Z0-9_]+$/i.test(name))
+  )
+    return;
+  return { key: 'name', message: 'PCFN requires an exact ABAP object name (1–30 characters).' };
+}
+
 /** Object search accepts SAP slash subtypes; only friendly aliases may collapse. */
 export function normalizeSearchObjectType(type: string): string {
   const normalized = type.trim().toUpperCase();
@@ -278,17 +287,19 @@ export function normalizeTypeArgsForValidation(
 ): Record<string, unknown> {
   const cleaned = stripLlmEmptyValues(args);
   switch (toolName) {
-    case 'SAPRead':
+    case 'SAPRead': {
+      const type = normalizeObjectType(String(cleaned.type ?? ''));
       return {
         ...cleaned,
-        type: normalizeObjectType(String(cleaned.type ?? '')),
+        type: type === 'PCFN/PCF' ? 'PCFN' : type,
         objectType:
           cleaned.objectType === undefined
             ? undefined
-            : normalizeObjectType(String(cleaned.type ?? '')) === 'DEVC' && cleaned.packageScope === 'direct'
+            : type === 'DEVC' && cleaned.packageScope === 'direct'
               ? String(cleaned.objectType).trim().toUpperCase()
               : normalizeObjectType(String(cleaned.objectType)),
       };
+    }
     case 'SAPManage':
       // Strict-schema clients populate optional fields on unrelated actions and revoke.
       // Only a release consumes this selection; keep [] meaningful there.
