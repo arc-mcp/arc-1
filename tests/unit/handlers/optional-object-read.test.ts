@@ -4,9 +4,11 @@ import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
-const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
+const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 
 const NAME = 'ZARC1_NX_RRA8T6PLO';
+const COMPONENTS_PATH = '/sap/bc/adt/system/components';
+const HISTORY_MEDIA_TYPE = 'application/atom+xml;type=feed';
 const CASES = [
   {
     type: 'DDLX',
@@ -33,29 +35,50 @@ function exception(message: string, properties: Record<string, string> = {}): st
   );
 }
 
-function sourceMiss(number: string, name = NAME) {
+function sourceDiagnostic(number: string) {
+  return exception('Object database read failed', {
+    'T100KEY-ID': 'SWB_TOOL',
+    'T100KEY-NO': number,
+    'T100KEY-V1': NAME,
+  });
+}
+
+function historyDiagnostic(type: string, name = NAME, number = '001') {
+  return exception('Versioning message', {
+    'T100KEY-ID': 'WB_VERSIONING',
+    'T100KEY-NO': number,
+    'T100KEY-V1': type,
+    'T100KEY-V2': name,
+  });
+}
+
+function sourceMiss(number: string) {
+  return mockResponse(404, sourceDiagnostic(number), { 'sap-cache-control': '+0' });
+}
+
+function historyMiss(type: string, name = NAME, number = '001', freshness: string | null = '+0') {
   return mockResponse(
     404,
-    exception('Object database read failed', {
-      'T100KEY-ID': 'SWB_TOOL',
-      'T100KEY-NO': number,
-      'T100KEY-V1': name,
-    }),
-    { 'sap-cache-control': '+0' },
+    historyDiagnostic(type, name, number),
+    freshness === null ? {} : { 'sap-cache-control': freshness },
   );
 }
 
-function historyMiss(type: string, name = NAME, number = '001', fresh = true) {
-  return mockResponse(
-    404,
-    exception('Versioning message', {
-      'T100KEY-ID': 'WB_VERSIONING',
-      'T100KEY-NO': number,
-      'T100KEY-V1': type,
-      'T100KEY-V2': name,
-    }),
-    fresh ? { 'sap-cache-control': '+0' } : {},
+function components(release: string, identityComponents = ['SAP_ABA']) {
+  const entries = ['SAP_BASIS', ...identityComponents].map(
+    (name) =>
+      `<atom:entry><atom:id>${name}</atom:id><atom:title>${release};SAPK-${release}02;0002;Component</atom:title></atom:entry>`,
   );
+  return mockResponse(200, `<atom:feed xmlns:atom="http://www.w3.org/2005/Atom">${entries.join('')}</atom:feed>`, {
+    'content-type': HISTORY_MEDIA_TYPE,
+  });
+}
+
+function routeMiss(path: string, language = 'EN') {
+  const resource = path.slice(0, 50);
+  const message =
+    language === 'EN' ? `Resource  ${resource} does not exist.` : `Ressource  ${resource} existiert nicht`;
+  return mockResponse(404, exception(message));
 }
 
 function requests() {
@@ -68,20 +91,32 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
     resetCachedFeatures();
   });
 
-  it.each(['EN', 'DE'])('reports the 750 router response in %s without another lookup', async (language) => {
-    const resource = path.slice(0, 50);
-    const message =
-      language === 'EN' ? `Resource  ${resource} does not exist.` : `Ressource  ${resource} existiert nicht`;
-    mockFetch.mockResolvedValueOnce(mockResponse(404, exception(message)));
+  it.each(['EN', 'DE'])('reports the router response in %s after verifying installed 750', async (language) => {
+    mockFetch.mockResolvedValueOnce(routeMiss(path, language)).mockResolvedValueOnce(components('750'));
 
-    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, abapRelease: '750' }, 'SAPRead', {
+    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, abapRelease: '758' }, 'SAPRead', {
       type,
       name: NAME,
     });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain(`SAP could not route this ${canonicalType} read`);
-    expect(requests().map((url) => url.pathname)).toEqual([path]);
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH]);
+  });
+
+  it.each([
+    ['758', () => components('758')],
+    ['a refused component feed', () => mockResponse(403, 'Forbidden')],
+    ['cloud 750', () => components('750', ['SAP_CLOUD', 'SAP_ABA'])],
+  ])('keeps router wording inconclusive with %s', async (_label, reply) => {
+    mockFetch.mockResolvedValueOnce(routeMiss(path)).mockResolvedValueOnce(reply());
+    setCachedFeatures({ abapRelease: '750', systemType: 'onprem', systemTypeSource: 'probe' });
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: NAME });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH]);
   });
 
   it('leaves existence unconfirmed if the apparent router error names a different path', async () => {
@@ -98,23 +133,24 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
   });
 
   it.each(['758', '816'])('retains the informational result after same-object confirmation on %s', async (release) => {
-    mockFetch.mockResolvedValueOnce(sourceMiss(sourceKey)).mockResolvedValueOnce(historyMiss(canonicalType));
+    mockFetch
+      .mockResolvedValueOnce(sourceMiss(sourceKey))
+      .mockResolvedValueOnce(components(release))
+      .mockResolvedValueOnce(historyMiss(canonicalType));
 
-    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, abapRelease: release }, 'SAPRead', {
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
       type,
       name: NAME,
     });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0]?.text).toBe(`${absentText} found for "${NAME}".`);
-    expect(requests().map((url) => url.pathname)).toEqual([path, `${path}/versions`]);
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH, `${path}/versions`]);
     expect(requests()[0]?.searchParams.get('version')).toBe('active');
-    expect(requests()[1]?.searchParams.has('version')).toBe(false);
-    expect(mockFetch.mock.calls[1]?.[1]).toMatchObject({
-      method: 'GET',
-      headers: { Accept: 'application/atom+xml;type=feed' },
-      redirect: 'manual',
-    });
+    expect(requests()[2]?.searchParams.has('version')).toBe(false);
+    for (const [, request] of mockFetch.mock.calls.slice(1)) {
+      expect(request).toMatchObject({ method: 'GET', headers: { Accept: HISTORY_MEDIA_TYPE }, redirect: 'manual' });
+    }
   });
 
   it.each([
@@ -126,11 +162,14 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
     ['versioning authorization failure returned as 404', () => historyMiss(canonicalType, NAME, '008')],
     ['mismatched type', () => historyMiss('DDLS')],
     ['mismatched name', () => historyMiss(canonicalType, 'Z_OTHER')],
-    ['possibly replayed 404', () => historyMiss(canonicalType, NAME, '001', false)],
+    ['missing cache header', () => historyMiss(canonicalType, NAME, '001', null)],
+    ['empty cache header', () => historyMiss(canonicalType, NAME, '001', '')],
+    ['positive cache lifetime', () => historyMiss(canonicalType, NAME, '001', '+60')],
   ])('leaves an inactive-version 404 unconfirmed after %s', async (_label, reply) => {
     mockFetch.mockImplementation((url: string) => {
       const requestPath = new URL(url).pathname;
       if (requestPath === path) return Promise.resolve(sourceMiss(sourceKey));
+      if (requestPath === COMPONENTS_PATH) return Promise.resolve(components('758'));
       if (requestPath === `${path}/versions`) return Promise.resolve(reply());
       return Promise.resolve(mockResponse(200, '<inactiveObjects/>'));
     });
@@ -147,26 +186,170 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
     expect(requests().filter((url) => url.pathname === `${path}/versions`)).toHaveLength(1);
   });
 
-  it.each(['750', '919'])('keeps object existence unconfirmed without a history request on %s', async (release) => {
-    mockFetch.mockResolvedValueOnce(sourceMiss(sourceKey));
+  it.each([
+    [
+      'permission and absence numbers in one property set',
+      (xml: string) =>
+        xml.replace(
+          '<entry key="T100KEY-NO">001</entry>',
+          '<entry key="T100KEY-NO">008</entry><entry key="T100KEY-NO">001</entry>',
+        ),
+    ],
+    [
+      'permission in the primary diagnostic and absence in a detail',
+      (xml: string) =>
+        xml
+          .replace('<entry key="T100KEY-NO">001</entry>', '<entry key="T100KEY-NO">008</entry>')
+          .replace('</properties>', '</properties><detail><entry key="T100KEY-NO">001</entry></detail>'),
+    ],
+    [
+      'the only T100 fields inside a nested diagnostic',
+      (xml: string) =>
+        xml.replace('<properties>', '<properties><detail>').replace('</properties>', '</detail></properties>'),
+    ],
+    ['two native property sets', (xml: string) => xml.replace('</properties>', '</properties><properties/>')],
+    ['a wrapper around the exception', (xml: string) => `<wrapper>${xml}</wrapper>`],
+    ['an unrelated exception namespace', (xml: string) => xml.replace('/abapxml/types/', '/other/types/')],
+  ])('leaves history inconclusive with %s', async (_label, change) => {
+    mockFetch
+      .mockResolvedValueOnce(sourceMiss(sourceKey))
+      .mockResolvedValueOnce(components('758'))
+      .mockResolvedValueOnce(
+        mockResponse(404, change(historyDiagnostic(canonicalType)), { 'sap-cache-control': '+0' }),
+      );
 
-    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, abapRelease: release }, 'SAPRead', {
-      type,
-      name: NAME,
-    });
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: NAME });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH, `${path}/versions`]);
+  });
+
+  it.each([
+    [
+      'duplicate primary keys',
+      (xml: string) => xml.replace('</properties>', `<entry key="T100KEY-NO">${sourceKey}</entry></properties>`),
+    ],
+    [
+      'only nested primary keys',
+      (xml: string) =>
+        xml.replace('<properties>', '<properties><detail>').replace('</properties>', '</detail></properties>'),
+    ],
+    [
+      'a contradictory localized message',
+      (xml: string) => xml.replace('failed</localizedMessage>', 'denied</localizedMessage>'),
+    ],
+  ])('stops at the source response with %s', async (_label, change) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(404, change(sourceDiagnostic(sourceKey))));
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: NAME });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
     expect(requests().map((url) => url.pathname)).toEqual([path]);
   });
 
-  it('honors the administrator’s version-history deny rule', async () => {
-    mockFetch.mockResolvedValueOnce(sourceMiss(sourceKey));
-    const client = createClient();
-    const denyActions = ['SAPRead.VERSIONS'];
+  it.each([
+    ['750', () => components('750')],
+    ['919', () => components('919')],
+    ['an installed cloud component', () => components('816', ['SAP_CLOUD'])],
+    ['only SAP_BASIS', () => components('758', [])],
+    ['a duplicated SAP_BASIS', () => components('758', ['SAP_ABA', 'SAP_BASIS'])],
+    ['an unavailable component feed', () => mockResponse(403, 'Forbidden')],
+    ['syntax metadata', () => mockResponse(200, '<syntaxConfiguration etag="758"/>')],
+  ])('keeps existence unconfirmed without a history request for %s', async (_label, reply) => {
+    mockFetch.mockResolvedValueOnce(sourceMiss(sourceKey)).mockResolvedValueOnce(reply());
+    setCachedFeatures({ abapRelease: '816', systemType: 'onprem' });
+
+    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, abapRelease: '758' }, 'SAPRead', {
+      type,
+      name: NAME,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH]);
+  });
+
+  it('uses the selected target client on a warm cache with conflicting release entries', async () => {
+    setCachedFeatures({ abapRelease: '816', systemType: 'btp' });
+    setCachedFeatures({ abapRelease: '750', systemType: 'btp' }, 'OTH/001');
+    setCachedFeatures({ abapRelease: '750', systemType: 'onprem' }, 'SEL/001');
+    mockFetch
+      .mockResolvedValueOnce(sourceMiss(sourceKey))
+      .mockResolvedValueOnce(components('758'))
+      .mockResolvedValueOnce(historyMiss(canonicalType));
 
     const result = await handleToolCall(
-      client.withSafety({ ...client.safety, denyActions }),
+      createClient(),
+      { ...DEFAULT_CONFIG, targetId: 'SEL/001', abapRelease: '750' },
+      'SAPRead',
+      { type, name: NAME },
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]?.text).toBe(`${absentText} found for "${NAME}".`);
+    expect(requests().map((url) => [url.host, url.pathname])).toEqual(
+      [path, COMPONENTS_PATH, `${path}/versions`].map((resource) => ['sap:8000', resource]),
+    );
+  });
+
+  it.each(['configured', 'probed'])('skips qualification when the selected target is %s as cloud', async (kind) => {
+    mockFetch.mockResolvedValueOnce(sourceMiss(sourceKey));
+    if (kind === 'probed') {
+      setCachedFeatures({ abapRelease: '816', systemType: 'btp', systemTypeSource: 'probe' }, 'SEL/001');
+    }
+
+    const result = await handleToolCall(
+      createClient(),
+      { ...DEFAULT_CONFIG, targetId: 'SEL/001', systemType: kind === 'configured' ? 'btp' : 'auto' },
+      'SAPRead',
+      { type, name: NAME },
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
+    expect(requests().map((url) => url.pathname)).toEqual([path]);
+  });
+
+  it.each(['router wording', 'an object miss'])(
+    'propagates cancellation during components lookup for %s',
+    async (kind) => {
+      const controller = new AbortController();
+      mockFetch
+        .mockResolvedValueOnce(kind === 'router wording' ? routeMiss(path) : sourceMiss(sourceKey))
+        .mockImplementationOnce(async () => {
+          controller.abort();
+          return components('758');
+        });
+
+      const result = await handleToolCall(
+        createClient(),
+        DEFAULT_CONFIG,
+        'SAPRead',
+        { type, name: NAME },
+        undefined,
+        undefined,
+        undefined,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        controller.signal,
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/cancelled/i);
+      expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH]);
+    },
+  );
+
+  it.each(['SAPRead.VERSIONS', 'SAPRead.COMPONENTS'])('honors the administrator’s %s deny rule', async (denied) => {
+    mockFetch.mockResolvedValueOnce(sourceMiss(sourceKey));
+    const denyActions = [denied];
+
+    const result = await handleToolCall(
+      createClient(),
       { ...DEFAULT_CONFIG, abapRelease: '758', denyActions },
       'SAPRead',
       { type, name: NAME },

@@ -56,6 +56,7 @@ import { extractOwnMethodSignature } from '../context/method-signature.js';
 import { extractMethod, formatMethodListing, listMethods } from '../context/method-surgery.js';
 import { isActionDenied } from '../server/deny-actions.js';
 import { logger } from '../server/logger.js';
+import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
@@ -87,6 +88,7 @@ const BTP_HINTS: Record<string, string> = {
 
 export type SourceVersion = 'active' | 'inactive';
 type RequestedSourceVersion = SourceVersion | 'auto';
+type ReadConfig = Pick<ServerConfig, 'abapRelease' | 'denyActions' | 'systemType'>;
 
 const VERSIONED_SOURCE_READ_TYPES = new Set([
   'PROG',
@@ -262,18 +264,10 @@ export async function handleSAPRead(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
-  configuredRelease?: string,
+  config?: ReadConfig,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
-  const base = await handleSAPReadBase(
-    client,
-    args,
-    cachingLayer,
-    cacheSecurity,
-    minimalErrors,
-    captured,
-    configuredRelease,
-  );
+  const base = await handleSAPReadBase(client, args, cachingLayer, cacheSecurity, minimalErrors, captured, config);
   const type = normalizeObjectType(String(args.type ?? ''));
   if (
     !EXTENSION_READ_TYPES.has(type) ||
@@ -287,7 +281,7 @@ export async function handleSAPRead(
     base,
     captured.version,
     captured.source,
-    configuredRelease,
+    config?.abapRelease,
   );
 }
 
@@ -298,8 +292,9 @@ async function handleSAPReadBase(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
-  configuredRelease?: string,
+  config?: ReadConfig,
 ): Promise<ToolResult> {
+  const configuredRelease = config?.abapRelease;
   const type = normalizeObjectType(String(args.type ?? ''));
   const name = String(args.name ?? '');
   const requestedVersion = (args.version ?? 'active') as RequestedSourceVersion;
@@ -931,7 +926,7 @@ async function handleSAPReadBase(
         if (args.grep) return grepText(source);
         return cachedTextResult(source, cacheHit, revalidated, versionWarning);
       } catch (err) {
-        return optionalObjectReadError(client, type, name, effectiveVersion, err, configuredRelease);
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'SRVB': {
@@ -970,7 +965,7 @@ async function handleSAPReadBase(
           : markdown;
         return textResult(text);
       } catch (err) {
-        return optionalObjectReadError(client, type, name, effectiveVersion, err, configuredRelease);
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'TABL': {
