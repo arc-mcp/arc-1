@@ -6,7 +6,7 @@
  */
 
 import { encodeObjectNameSegment } from '../adt/path-safety.js';
-import { SDO_REGISTRY, serverDrivenObjectUrl } from '../adt/server-driven.js';
+import { isServerDrivenObjectType, SDO_REGISTRY, serverDrivenObjectUrl } from '../adt/server-driven.js';
 
 // ─── Object URL Mapping ──────────────────────────────────────────────
 
@@ -572,9 +572,9 @@ export function objectBasePath(type: string): string {
 
 /** Map object type + name to the ADT object URL used by CRUD/DevTools/etc. Name is URI-encoded. */
 export function objectUrlForType(type: string, name: string): string {
-  if (type === 'TABL/DTI') return serverDrivenObjectUrl(type, name);
-  // KTD, SMBC, SOD1 and SOD2 use lowercase names in their verified ADT paths.
-  const effectiveName = ['SKTD', 'SMBC', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
+  if (isServerDrivenObjectType(type)) return serverDrivenObjectUrl(type, name);
+  // KTD and API catalog objects use lowercase names in their verified ADT paths.
+  const effectiveName = ['SKTD', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
   return `${objectBasePath(type)}${encodeObjectNameSegment(effectiveName)}`;
 }
 
