@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdtApiError } from '../../../src/adt/errors.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import { logger } from '../../../src/server/logger.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
@@ -35,9 +36,17 @@ function client(blockedDataSources = ['USR02'], maxDataPreviewResponseBytes = 2 
 
 let catalogBody: string;
 let catalogStatus: number;
+let graphBody: string;
+let activeDdlBody: string;
+let activeDdlStatus: number;
+let activeDdlMetadataLink: string;
 beforeEach(() => {
   catalogBody = catalog;
   catalogStatus = 200;
+  graphBody = graph;
+  activeDdlBody = 'define view entity ZARC1_TEST as select from SCARR { key CARRID }';
+  activeDdlStatus = 200;
+  activeDdlMetadataLink = '';
   mockFetch.mockReset();
   mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
     const path = String(url);
@@ -48,12 +57,26 @@ beforeEach(() => {
         `<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="/sap/bc/adt/ddic/tables/${name}" adtcore:type="TABL/DT" adtcore:name="${name} (Database Table)"/></adtcore:objectReferences>`,
       );
     }
-    if (path.includes('/graphdata')) return mockResponse(200, graph);
-    if (opts.method === 'POST')
+    if (path.includes('/graphdata')) return mockResponse(200, graphBody);
+    if (path.includes('/ddic/ddl/sources/') && path.includes('?version=active') && !path.includes('/source/main')) {
+      const name = new URL(path).pathname.split('/').at(-1)?.toUpperCase();
       return mockResponse(
-        String(opts.body).includes('FROM DD02L AS d') ? catalogStatus : 200,
-        String(opts.body).includes('FROM DD02L AS d') ? catalogBody : data,
+        200,
+        `<ddl:ddlSource xmlns:ddl="http://www.sap.com/adt/ddic/ddlsources" xmlns:adtcore="http://www.sap.com/adt/core" xmlns:atom="http://www.w3.org/2005/Atom" adtcore:name="${name}" adtcore:type="DDLS/DF" adtcore:version="active">${activeDdlMetadataLink}</ddl:ddlSource>`,
       );
+    }
+    if (path.includes('/ddic/ddl/sources/') && path.includes('/source/main')) {
+      return mockResponse(activeDdlStatus, activeDdlBody);
+    }
+    if (opts.method === 'POST') {
+      const isCatalog = String(opts.body).includes('FROM DD02L AS d');
+      const requestedTable = String(opts.body).match(/d~TABNAME = '([^']+)'/)?.[1];
+      const body =
+        isCatalog && catalogBody === replacement && requestedTable !== 'DEMO_SUMDIST'
+          ? catalog.replaceAll('SCARR', requestedTable ?? '')
+          : catalogBody;
+      return mockResponse(isCatalog ? catalogStatus : 200, isCatalog ? body : data);
+    }
     return mockResponse(200, '', { 'x-csrf-token': 'TOKEN' });
   });
 });
@@ -66,7 +89,10 @@ describe('catalog replacement policy through the real client', () => {
     expect(String(posts()[0]?.[0])).toContain('rowNumber=2');
     expect(posts()[0]?.[1].body).toContain("d~TABNAME = 'SCARR' AND d~AS4LOCAL = 'A'");
     expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/source/main'))).toBe(false);
-    expect(audit.mock.calls.filter(([event]) => event.event === 'data_source_policy_decision')).toHaveLength(1);
+    const decisions = audit.mock.calls.filter(([event]) => event.event === 'data_source_policy_decision');
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]?.[0]).toMatchObject({ decision: 'allow' });
+    expect(decisions[0]?.[0]).not.toHaveProperty('executed');
     audit.mockRestore();
   });
 
@@ -80,13 +106,63 @@ describe('catalog replacement policy through the real client', () => {
     expect(posts()).toHaveLength(2);
   });
 
+  it('caps TABLE_QUERY rows locally when SAP includes a lookahead row', async () => {
+    const result = await client().runTableQuery('SCARR', { maxRows: 1 });
+    expect(result.rows).toEqual([{ MANDT: '001', MTEXT: 'Production', LOGSYS: 'PRODCLNT001' }]);
+    expect(posts()).toHaveLength(2);
+    expect(String(appPosts()[0]?.[0])).toContain('rowNumber=1');
+  });
+
   it.each([['SCARR'], ['DD02L'], ['DDLDEPENDENCY']])('does not read blocked catalog or root %s', async (blocked) => {
-    await expect(client([blocked]).runTableQuery('SCARR')).rejects.toMatchObject({
-      code: 'DATA_SOURCE_BLOCKED',
-      matchedSource: blocked,
+    const audit = vi.spyOn(logger, 'emitAudit');
+    try {
+      await expect(client([blocked]).runTableQuery('SCARR')).rejects.toMatchObject({
+        code: 'DATA_SOURCE_BLOCKED',
+        matchedSource: blocked,
+      });
+      expect(posts()).toHaveLength(0);
+      if (blocked === 'SCARR') expect(mockFetch).not.toHaveBeenCalled();
+      const decisions = audit.mock.calls.filter(([event]) => event.event === 'data_source_policy_decision');
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]?.[0]).toMatchObject({ decision: 'deny', executed: false });
+    } finally {
+      audit.mockRestore();
+    }
+  });
+
+  it('does not claim data submission when the application POST fails after an allow decision', async () => {
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const originalFetch = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
+      if (opts.method === 'POST' && !String(opts.body).includes('FROM DD02L AS d')) {
+        return mockResponse(400, 'SAP rejected the application query');
+      }
+      return originalFetch(url, opts);
     });
-    expect(posts()).toHaveLength(0);
-    if (blocked === 'SCARR') expect(mockFetch).not.toHaveBeenCalled();
+    try {
+      await expect(client().runTableQuery('SCARR')).rejects.toBeInstanceOf(AdtApiError);
+      expect(appPosts()).toHaveLength(1);
+      const decisions = audit.mock.calls.filter(([event]) => event.event === 'data_source_policy_decision');
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]?.[0]).toMatchObject({ decision: 'allow' });
+      expect(decisions[0]?.[0]).not.toHaveProperty('executed');
+    } finally {
+      audit.mockRestore();
+    }
+  });
+
+  it('audits every parsed batch root when a later root is blocked', async () => {
+    const audit = vi.spyOn(logger, 'emitAudit');
+    try {
+      await expect(
+        client(['USR02']).runQueryBatch(['SELECT * FROM SCARR', 'SELECT * FROM USR02']),
+      ).rejects.toMatchObject({ code: 'DATA_SOURCE_BLOCKED' });
+      expect(posts()).toHaveLength(0);
+      const decision = audit.mock.calls.find(([event]) => event.event === 'data_source_policy_decision')?.[0];
+      expect(decision).toMatchObject({ decision: 'deny', directRoots: ['SCARR', 'USR02'], executed: false });
+    } finally {
+      audit.mockRestore();
+    }
   });
 
   it.each([
@@ -110,6 +186,106 @@ describe('catalog replacement policy through the real client', () => {
     expect(mockFetch.mock.calls.find(([url]) => String(url).includes('/graphdata'))?.[0]).toContain(
       'ddlsourceName=DEMO_CDS_SUMDIST',
     );
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('refuses a conversion function found in the active CDS source', async () => {
+    catalogBody = replacement;
+    activeDdlBody = 'define view DEMO_CDS_SUMDIST as select from SCARR { currency_conversion( amount => 1 ) }';
+    await expect(client(['TCURR']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('implicit data dependencies'),
+    });
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('refuses an unreviewed CDS scalar function before application data is read', async () => {
+    catalogBody = replacement;
+    activeDdlBody = 'define view DEMO_CDS_SUMDIST as select from SCARR { z_read_hidden_table( CARRID ) }';
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('unverified function Z_READ_HIDDEN_TABLE'),
+    });
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('accepts a legacy CDS field-list declaration on 750', async () => {
+    catalogBody = replacement;
+    activeDdlBody =
+      'define view DEMO_CDS_SUMDIST (client, carrname, distid, sum_distance) as select from SCARR { key CARRID }';
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+  });
+
+  it('accepts grouped CDS conditions as syntax rather than callable functions', async () => {
+    catalogBody = replacement;
+    activeDdlBody =
+      "define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID } where ( CARRID = 'LH' and ( MANDT = '001' or MANDT = '002' ) )";
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+  });
+
+  it('accepts a grouped UNION ALL branch as syntax', async () => {
+    catalogBody = replacement;
+    activeDdlBody =
+      'define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID } union all ( select from SPFLI { key CARRID } )';
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+  });
+
+  it('ignores inactive CDS comments and literals but sees a call split by a comment', async () => {
+    catalogBody = replacement;
+    activeDdlBody =
+      "// currency_conversion(\ndefine view DEMO_CDS_SUMDIST as select from SCARR { 'z_read_hidden_table(' as note, lower( CARRID ) as id }";
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+    activeDdlBody =
+      'define view DEMO_CDS_SUMDIST as select from SCARR { z_read_hidden_table /*hidden*/ ( CARRID ) as id }';
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('Z_READ_HIDDEN_TABLE'),
+    });
+    expect(appPosts()).toHaveLength(1);
+  });
+
+  it('rejects a namespaced scalar call even when its suffix is a safe built-in name', async () => {
+    catalogBody = replacement;
+    activeDdlBody = 'define view DEMO_CDS_SUMDIST as select from SCARR { /123/LOWER( CARRID ) as id }';
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('/123/LOWER'),
+    });
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('refuses CDS extensions advertised by active DDLS metadata', async () => {
+    catalogBody = replacement;
+    activeDdlMetadataLink =
+      '<atom:link rel="http://www.sap.com/adt/relations/ddic/ddl/extendedView" href="source/main#name=DEMO_CDS_SUMDIST"/>';
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('extension outside the SQL graph'),
+    });
+    expect(appPosts()).toHaveLength(0);
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/source/main'))).toBe(false);
+  });
+
+  it('refuses a CDS graph whose DDLS URI does not identify its node', async () => {
+    catalogBody = replacement;
+    graphBody = graph.replace('/sources/demo_cds_sumdist/', '/sources/other_ddls/');
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('no verified DDLS source identity'),
+    });
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('refuses unavailable active CDS source content', async () => {
+    catalogBody = replacement;
+    activeDdlStatus = 403;
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+    });
     expect(appPosts()).toHaveLength(0);
   });
 
@@ -216,7 +392,7 @@ describe.each([
         expect.objectContaining({
           event: 'data_source_policy_decision',
           decision: 'allow',
-          metadataRequests: 3,
+          metadataRequests: sourcePath.length * 2 + 1,
           graphNodes: sourcePath.length,
         }),
       );
@@ -229,14 +405,64 @@ describe.each([
     }
   });
 
-  it('denies a blocked descendant before any catalog or application POST', async () => {
-    await expect(client([table]).runQuery(`SELECT * FROM ${name}`, 1)).rejects.toMatchObject({
-      code: 'DATA_SOURCE_BLOCKED',
-      matchedSource: table,
-      sourcePath,
+  if (name === 'DEMO_MANAGED_ROOT_PROJ') {
+    it('does not misclassify a graph-proven parameterized FROM operand as a scalar function', async () => {
+      const fallback = mockFetch.getMockImplementation()!;
+      mockFetch.mockImplementation(async (url: string, opts: RequestInit) =>
+        String(url).includes('/sources/DEMO_MANAGED_ROOT_PROJ/source/main')
+          ? mockResponse(
+              200,
+              'define view entity DEMO_MANAGED_ROOT_PROJ as select from DEMO_MANAGED_ROOT_WAS ( p_distance_l: 12 ) { key ID }',
+            )
+          : fallback(url, opts),
+      );
+      await expect(client().runQuery('SELECT * FROM DEMO_MANAGED_ROOT_PROJ', 1)).resolves.toBeDefined();
+      expect(appPosts()).toHaveLength(1);
     });
-    expect(posts()).toHaveLength(0);
+  }
+
+  it('denies a blocked descendant before any catalog or application POST', async () => {
+    const audit = vi.spyOn(logger, 'emitAudit');
+    try {
+      await expect(client([table]).runQuery(`SELECT * FROM ${name}`, 1)).rejects.toMatchObject({
+        code: 'DATA_SOURCE_BLOCKED',
+        matchedSource: table,
+        sourcePath,
+      });
+      expect(posts()).toHaveLength(0);
+      expect(audit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'data_source_policy_decision',
+          decision: 'deny',
+          graphNodes: sourcePath.length,
+        }),
+      );
+    } finally {
+      audit.mockRestore();
+    }
   });
+
+  if (name === 'DEMO_MANAGED_ROOT_PROJ') {
+    it('inspects a nested CDS source and refuses its implicit dependency', async () => {
+      const fallback = mockFetch.getMockImplementation()!;
+      mockFetch.mockImplementation(async (url: string, opts: RequestInit) =>
+        String(url).includes('/sources/DEMO_MANAGED_ROOT_WAS/source/main')
+          ? mockResponse(
+              200,
+              'define view entity DEMO_MANAGED_ROOT_WAS as select from DEMO_TAB_ROOT_3 { unit_conversion( quantity => 1 ) }',
+            )
+          : fallback(url, opts),
+      );
+      await expect(client(['T006']).runQuery(`SELECT * FROM ${name}`, 1)).rejects.toMatchObject({
+        code: 'DATA_LINEAGE_UNRESOLVED',
+        reason: expect.stringContaining('implicit data dependencies'),
+      });
+      expect(
+        mockFetch.mock.calls.some(([url]) => String(url).includes('/sources/DEMO_MANAGED_ROOT_WAS/source/main')),
+      ).toBe(true);
+      expect(appPosts()).toHaveLength(0);
+    });
+  }
 });
 
 it.each([

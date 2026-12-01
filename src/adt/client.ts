@@ -36,6 +36,7 @@ import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { Semaphore } from './semaphore.js';
+import { assertFreestyleSqlLength, assertSqlBatchWithinLimit } from './sql-batch-limits.js';
 import { searchTablSubtype } from './tabl-subtype.js';
 import {
   buildTableQuerySql,
@@ -1310,7 +1311,11 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
       },
       readActiveDdlMetadata: async (name) => {
         checkOperation(this.safety, OperationType.Read, 'GetDdlSourceMetadata');
-        return (await this.http.get(`/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`)).body;
+        const path = `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`;
+        return (await this.http.get(path, undefined, { responseBudget: budget, signal })).body;
+      },
+      readActiveDdlSource: async (name) => {
+        return (await this.getDdls(name, { version: 'active', responseBudget: budget, signal })).source;
       },
       dependencyGraphAccept: () => this.http.discoveryAcceptFor(CDS_DEPENDENCY_GRAPH_PATH),
       readDependencyGraph: async (path, accept) => {
@@ -1419,6 +1424,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
   ): Promise<{ columns: string[]; rows: Record<string, string>[] } & Partial<DataPreviewMeta>> {
     checkOperation(this.safety, OperationType.FreeSQL, 'RunQuery');
     if (statements.length === 0) throw new Error('runQueryBatch requires at least one statement');
+    assertSqlBatchWithinLimit(statements);
 
     const rowLimit = clampPreviewRows(maxRows);
     return this.withDataResultScope(async (budget, signal) => {
@@ -1441,6 +1447,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     signal?: AbortSignal,
   ): Promise<string> {
     const rowLimit = clampPreviewRows(maxRows);
+    assertFreestyleSqlLength(sql);
     return this.postDataPreview(
       `/sap/bc/adt/datapreview/freestyle?rowNumber=${rowLimit}`,
       fitFreestyleSqlLines(sql),
@@ -1470,10 +1477,12 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     // One canonical identity: authorize it, then build the statement from the SAME string.
     const source = canonicalDataSourceName(tableName, 'TABLE_QUERY table name');
     const sql = buildTableQuerySql(source, opts.columns, opts.where, opts.preserveLiteralSpaces);
+    assertFreestyleSqlLength(sql);
     const maxRows = clampPreviewRows(opts.maxRows);
     return this.withDataResultScope(async (budget, signal) => {
       await this.dataSourceBlocklistGuard(budget, signal).enforceSources([source]);
-      return parseTableContents(await this.postFreestyleQuery(sql, maxRows, budget, signal));
+      const result = parseTableContents(await this.postFreestyleQuery(sql, maxRows, budget, signal));
+      return { ...result, rows: result.rows.slice(0, maxRows) };
     });
   }
 
