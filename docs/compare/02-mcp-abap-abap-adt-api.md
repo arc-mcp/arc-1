@@ -1,144 +1,61 @@
 # mario-andreschak/mcp-abap-abap-adt-api
 
-> **Repository**: https://github.com/mario-andreschak/mcp-abap-abap-adt-api
-> **Language**: TypeScript | **License**: ISC | **Stars**: ~107
-> **Status**: Dormant (last commit Feb 2025, ~13 months inactive)
-> **Relationship**: Thin MCP wrapper around `abap-adt-api` npm package (by Marcello Urbani)
+> **Repository**: [mario-andreschak/mcp-abap-abap-adt-api](https://github.com/mario-andreschak/mcp-abap-abap-adt-api)
+>
+> **Language**: TypeScript | **License**: MIT | **Stars**: 215 as of 2026-12-01
+>
+> **Version**: npm and MCP Registry 0.1.1, published in July. Main last changed on 2026-09-16 ([`1602da7`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/1602da7)) and still reports 0.1.1. GitHub has zero releases and zero tags. The September runtime is available from source. [Publication record](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/17), [main README](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/README.md)
 
----
+## Architecture and tool inventory
 
-## Project Overview
+The server translates individual ADT client methods into MCP tools for a trusted local operator. The September main branch has **128 listed tools**: 126 handler entries and two local tools, `healthcheck` and `readResultPage`. Handlers cover object and source lifecycle, activation, DDIC lookup, discovery, classic CTS, ATC, unit tests, code intelligence, refactoring, Git, feeds, traces and debugger operations. The tool count comes from the actual stdio protocol check. [Handler registry](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/handlers/registry.ts), [stdio verification](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/scripts/verify-stdio.mjs)
 
-A 1:1 MCP wrapper around the `abap-adt-api` npm package (v6.2.0). Every method of that library is exposed as an individual MCP tool, resulting in ~95+ tools with no intent-based abstraction. Uses a BaseHandler pattern with 26 domain-specific handler files.
+`src/index.ts` starts the SDK v2 stdio transport. `src/server.ts` owns the session, dispatches validated calls and pages large output. `src/schema.ts` builds Zod v4 inputs from pinned ADT declarations and compatibility rules for older JSON-string callers. `src/lib/http.ts` supplies the bounded SAP transport. Main uses Node 22.22.2+ or 24.15.0+, `@modelcontextprotocol/server` 2.0.0, `abap-adt-api` **8.4.3**, and fast-xml-parser. The separately maintained [library tracker](abap-adt-api/overview.md) covers the library through v10.1.2. The wrapper's pin determines which library features it can expose. [Manifest](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/package.json), [runtime](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/server.ts), [schema](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/schema.ts)
 
-## Architecture
+## Authentication, transport and safety
 
-```
-src/
-  index.ts           # AbapAdtServer (extends MCP Server), large switch router
-  lib/logger.ts      # Logging utility
-  types/tools.ts     # ToolDefinition interface
-  handlers/          # 26 handler files, each extending BaseHandler
-    BaseHandler.ts   # Abstract base with rate limiting, metrics, error handling
-    ...26 domain handlers...
-```
+| Area | September main |
+|---|---|
+| MCP transport | stdio with the 2026-07-28 and 2025-11-25 protocol paths. July documentation described an external FLUJO HTTP proxy for stdio. The repository has no native HTTP or SSE listener. [Entry point](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/index.ts), [July proxy documentation](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/319c4c7) |
+| SAP authentication | Basic or a configured, broker-issued SAP bearer token, restarted to rotate. SAP-issued session cookies are maintained internally. The wrapper supplies no cookie import, OAuth/XSUAA login flow, MCP auth, principal propagation or expected SID/client/user verification. [Runtime](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/server.ts), [registry manifest](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/server.json) |
+| Runtime bounds | Pins outbound traffic to the configured SAP origin and `/sap/`, verifies TLS with optional private CA support, refuses redirects, caps request bodies at 2 MiB and responses at 4 MiB, and aborts in-flight SAP sockets on a request deadline or cancellation. The trusted local client shares a serialized session. Interrupted calls require deliberate recovery. [HTTP transport](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/lib/http.ts), [runtime](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/server.ts) |
+| Authorization | SAP authorizations apply to the configured session. There are no ARC-1-style server read-only, package or transport gates, SQL block or per-caller audit. Lock and unlock remain separate tools. [README](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/README.md), [lock handlers](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/handlers/ObjectLockHandlers.ts) |
+| Build and distribution | npm packaging and a non-root Dockerfile. CI tests source and packaged stdio on Node 22/24 and Linux/Windows, runs `npm audit` and checks offline Docker startup and UID. The 12 runtime tests use local HTTP/XML fixtures. A read-only live canary is opt-in. The public workflow shows no image publication, release provenance, SBOM, leak-scan job or parser-fuzz job. [CI workflow](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/.github/workflows/ci.yml), [successful main run](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/actions/runs/35157445770), [test source](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/test/runtime.test.ts) |
 
-**Key dependency**: `abap-adt-api` by Marcello Urbani — the entire project delegates to this library. Note: while this MCP wrapper is dormant, the underlying library is **actively maintained** (v8.0.0 released 2026-04-04, with new DDIC write ops, documentation API, and refactoring support). See [`docs/compare/abap-adt-api/`](abap-adt-api/) for detailed commit/issue tracking of the library.
+## Capabilities and remaining differences
 
-## Tool Inventory (~95+ tools)
+| Feature | Classification against ARC-1 main | Evidence |
+|---|---|---|
+| Rename and extract method | **GAP**, [FEAT-05](../../docs_page/roadmap.md#feat-05). ARC-1 covers package reassignment via `SAPManage.change_package`. | [Wrapper refactoring handlers](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/handlers/RefactorHandlers.ts), ARC-1 `src/adt/refactoring.ts` |
+| ABAP F1 help | **GAP**, [FEAT-21](../../docs_page/roadmap.md#feat-21). The wrapper exposes contextual documentation. Library v10.1 additionally provides keyword search and topic retrieval. | [Wrapper analysis handlers](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/handlers/CodeAnalysisHandlers.ts), [library comparison](abap-adt-api/evaluations/09a34de-keyword-documentation.md) |
+| ATC exemption workflow | **PARTIAL**. ARC-1 runs ATC, lists variants and reads the proposal for a verified finding. Submission and contact changes are outside that contract. | [Wrapper ATC handlers](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/handlers/AtcHandlers.ts), ARC-1 `src/adt/atc-exemption-proposal.ts`, [#990](https://github.com/arc-mcp/arc-1/issues/990) |
+| Recoverable pages of a previous tool result | **PARTIAL**. ARC-1 bounds data and offers feature-specific paging or slicing. The wrapper keeps a time-limited local snapshot and retrieves it without another SAP call. | [Result pages](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/lib/results.ts), ARC-1 `src/adt/bounded-response.ts`, `src/handlers/transport-review.ts`, [source read formats](../../docs_page/tools.md#source-preconditions) |
+| Profiler traces | **PARTIAL**. ARC-1 reads native ABAP profiler traces and controls ST05 state. The wrapper also exposes profiler configuration creation and deletion. | [Wrapper trace handlers](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/src/handlers/TraceHandlers.ts), ARC-1 `src/adt/diagnostics.ts`, [FEAT-09](../../docs_page/roadmap.md#feat-09) for Cross Trace reading |
+| abapGit repo management, PrettyPrint, revision history, fix proposals, DDIC write | **ALREADY-HAVE**. ARC-1 has an abapGit bridge, PrettyPrint and settings, revision reads, proposal/delta reads, and DOMA/DTEL create or metadata updates. Open wrapper PR #25 proposes dedicated DDIC setters. Its pinned library already handles generic DOMA and DTEL create. | ARC-1 `src/adt/{abapgit,devtools,ddic-xml,revision-feed}.ts`, `src/handlers/write/metadata-update.ts`, [wrapper #25](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/pull/25) |
+| Service binding, DDIC reads, inactive drafts | **ALREADY-HAVE**. ARC-1 reads, publishes and unpublishes service bindings, reads structured DDIC objects and lists inactive objects in the caller's SAP context. | ARC-1 `src/adt/{client,devtools}.ts`, `src/handlers/read.ts` |
+| ABAP execution, debugger and RFC | **NOT-PLANNED** in ARC-1 core. | [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| Reentrance tickets and raw compatibility graph | **NOT-PLANNED** for a general tool surface. ARC-1 uses its own auth and ADT discovery. | ARC-1 `src/adt/discovery.ts`, [enterprise authentication](../../docs_page/enterprise-auth.md) |
 
-### Auth (3): login, logout, dropSession
-### Object Management (5): objectStructure, searchObject, findObjectPath, objectTypes, reentranceTicket
-### Source (2): getObjectSource, setObjectSource
-### Lock (2): lock, unLock
-### Deletion (1): deleteObject
-### Activation (3): activateObjects, activateByName, inactiveObjects
-### Registration (3): objectRegistrationInfo, validateNewObject, createObject
-### Transport (15): transportInfo, createTransport, hasTransportConfig, transportConfigurations, getTransportConfiguration, setTransportsConfig, createTransportsConfig, userTransports, transportsByConfig, transportDelete, transportRelease, transportSetOwner, transportAddUser, systemUsers, transportReference
-### Class (3): classIncludes, classComponents, createTestInclude
-### Code Analysis (14): syntaxCheckCode, syntaxCheckCdsUrl, codeCompletion, findDefinition, usageReferences, syntaxCheckTypes, codeCompletionFull, runClass, codeCompletionElement, usageReferenceSnippets, fixProposals, fixEdits, fragmentMappings, abapDocumentation
-### Unit Tests (4): unitTestRun, unitTestEvaluation, unitTestOccurrenceMarkers, createTestInclude
-### ATC (10): atcCustomizing, atcCheckVariant, createAtcRun, atcWorklists, atcUsers, atcExemptProposal, atcRequestExemption, isProposalMessage, atcContactUri, atcChangeContact
-### Git/abapGit (10): gitRepos, gitExternalRepoInfo, gitCreateRepo, gitPullRepo, gitUnlinkRepo, stageRepo, pushRepo, checkRepo, remoteRepoInfo, switchRepoBranch
-### Debugger (13): debuggerListeners, debuggerListen, debuggerDeleteListener, debuggerSetBreakpoints, debuggerDeleteBreakpoints, debuggerAttach, debuggerSaveSettings, debuggerStackTrace, debuggerVariables, debuggerChildVariables, debuggerStep, debuggerGoToStack, debuggerSetVariableValue
-### Refactoring (3): extractMethodEvaluate, extractMethodPreview, extractMethodExecute
-### Rename (3): renameEvaluate, renamePreview, renameExecute
-### Discovery (7): featureDetails, collectionFeatureDetails, findCollectionByUrl, loadTypes, adtDiscovery, adtCoreDiscovery, adtCompatibiliyGraph
-### DDIC (4): annotationDefinitions, ddicElement, ddicRepositoryAccess, packageSearchHelp
-### Query (2): tableContents, runQuery
-### Feed (2): feeds, dumps
-### Node (2): nodeContents, mainPrograms
-### PrettyPrinter (3): prettyPrinterSetting, setPrettyPrinterSetting, prettyPrinter
-### Revision (1): revisions
-### Service Binding (3): publishServiceBinding, unPublishServiceBinding, bindingDetails
-### Trace (9): tracesList, tracesListRequests, tracesHitList, tracesDbAccess, tracesStatements, tracesSetParameters, tracesCreateConfiguration, tracesDeleteConfiguration, tracesDelete
+ARC-1 also ships centralized HTTP, OIDC/XSUAA authentication, admin safety controls, principal propagation, multi-sink audit, ETag-backed source reads, method-level edits and offline abaplint. The wrapper's result and syntax caches serve one local session. [ARC-1 tool reference](../../docs_page/tools.md), [ARC-1 authorization](../../docs_page/authorization.md)
 
-## Authentication
+## Changelog & relevance tracker
 
-| Method | Supported |
-|--------|-----------|
-| Basic Auth | Yes |
-| OIDC/OAuth/JWT | **No** |
-| BTP | **No** |
-| API Key | **No** |
+| Date | Change | Classification and ARC-1 evidence |
+|---|---|---|
+| 2026-09-19 | Open [PR #25](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/pull/25) proposes local file transfer, dedicated DOMA/DTEL setters and creation language metadata. | **PARTIAL**. ARC-1 already supports DDIC property writes, bounded source reads and CLI file input. The proposal's creation master-language metadata differs from ABAP language-version selection in FEAT-85. See `src/handlers/write/metadata-update.ts`, `src/cli.ts`, [FEAT-85](../../docs_page/roadmap.md#feat-85). |
+| 2026-09-18 | [Issue #24](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/24) requests review of outstanding PRs. | **NOT-PLANNED** as a feature. |
+| 2026-09-16 | [`1602da7`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/1602da7) merged PR #23. | **PARTIAL** for compatibility: source implementation of both stdio protocol eras; ARC-1 serves the legacy era under [ADR-0006](../adr/0006-mcp-legacy-era-until-triggers.md). |
+| 2026-09-06 | [`cdf71ee`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/cdf71ee) replaced the router and argument contract, pinned library 8.4.3, added result pages, bounds, error redaction, socket cancellation, serialized session operations and packaging CI. | **ALREADY-HAVE** for Zod inputs, redacted SAP errors, bounded and cancellable SAP requests, CI, and lock lifecycle inside a tool call (`src/handlers/schemas.ts`, `src/handlers/dispatch.ts`, `src/adt/{http,bounded-response,crud}.ts`). **PARTIAL** for reusable result snapshots, v2 stdio and caller-supplied static SAP bearer. |
+| 2026-09-04 | Open [PRs #21](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/pull/21) and [#22](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/pull/22) cover SAP errors, repeat login and recovery. [`29c7e13`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/29c7e13) only changed the README. | **ALREADY-HAVE** for structured SAP error reporting and controlled session setup. Explicit login and blind mutation replay are outside ARC-1's locked workflow. See `src/adt/{errors,http,crud}.ts`. |
+| 2026-08-19 | Open [PR #20](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/pull/20) proposes targeted line edits with an expected-text check and broader response caps. | **ALREADY-HAVE** for targeted edits with source preconditions, using `SAPWrite.edit_content` or method/unit edits (`src/adt/source-precondition.ts`, `src/handlers/write/{class-edit,update-delete}.ts`). |
+| 2026-08-16 | Open [PR #19](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/pull/19) proposes preserving native SAP error bodies and structured properties. | **ALREADY-HAVE** classified, redacted SAP errors in ARC-1 (`src/adt/errors.ts`, `src/handlers/dispatch.ts`). |
+| 2026-08-04 | [Issue #18](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/18) reported a debugger listener timeout. The reporter closed it after identifying a working debugger workflow. | **NOT-PLANNED**, [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md). |
+| 2026-07-10 | [`7e66e10`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/7e66e10), [`8c7be23`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/8c7be23), [`832dcdd`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/832dcdd), [`319c4c7`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/319c4c7): Smithery removal, npm and registry prep, FLUJO installation and proxy docs. | **ALREADY-HAVE** native HTTP, npm and registry distribution. See ARC-1 `src/server/http.ts`, `package.json`, `server.json`. |
+| 2026-07-09 | [Issue #16](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/16) describes cross-call locks failing with HTTP 423. The reporter retested the updated package successfully. | **ALREADY-HAVE** single-call locked writes in ARC-1 (`src/adt/crud.ts`). |
+| 2026-07-02 | [`3ea2537`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/3ea2537), [`a46a417`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/a46a417), [`c07907b`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/c07907b), [`850162f`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/850162f): source pagination, syntax snapshot cache, stderr logging and a stateful-header reset for lock-handle calls. | **ALREADY-HAVE** line-range reads, cached active/inactive source, stderr-only logging and single-call locked writes (`src/handlers/read.ts`, `src/cache/caching-layer.ts`, `src/server/logger.ts`, `src/adt/crud.ts`). |
+| 2026-07-02 | [`f99dc95`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/f99dc95) fixed extract-method argument decoding, [`f7771d6`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/f7771d6) removed a duplicate `createTestInclude` tool registration and [`94abb13`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/94abb13) advanced the library to 8.4.1. | **GAP** for extract-method workflows ([FEAT-05](../../docs_page/roadmap.md#feat-05)). **ALREADY-HAVE** class test-include authoring (`src/handlers/write/class-edit.ts`). |
+| 2026-05-02 | [Issue #14](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/14) reported failed Smithery installation. | **NOT-PLANNED** as a workflow change. Use ARC-1's supported npm, MCPB and Docker install paths ([deployment](../../docs_page/deployment.md)). |
 
-## Safety/Security
+For library tags, fixes and issue status, see the [ADT library tracker](abap-adt-api/overview.md). In particular, its October external cookie provider and Effect v4 migration and its November system-information, relations, feed and keyword-documentation APIs describe the library's own releases.
 
-**None.** No read-only mode, no operation filtering, no package restrictions, no audit logging.
-
-## Transport (MCP Protocol)
-
-stdio only. No HTTP or SSE.
-
-## Testing
-
-**Zero tests.** Jest is configured but no test specs exist.
-
-## Known Issues
-
-| Issue | Description | Relevant to ARC-1? |
-|-------|-------------|-------------------|
-| #4, #6, #9 | getObjectSource truncates large source files | Yes -- verify ARC-1 handles large sources |
-| #11 | JSON parse errors in responses | Yes -- ensure robust XML/JSON parsing |
-| #10 | Requests XSUAA OAuth 2.0 support | ARC-1 already has OIDC |
-| ~95 tools | LLMs struggle with tool selection | ARC-1 solved with intent-based routing |
-| No caching | Every request hits SAP | ARC-1 has SQLite + memory cache |
-
----
-
-## Features This Project Has That ARC-1 Lacks
-
-| Feature | Priority | Effort | Status |
-|---------|----------|--------|--------|
-| ABAP Debugger (13 tools) | Low | 5d | Not planned — complex, needs WebSocket |
-| Full ATC management (exemptions) | Medium | 2d | Open — exemption mgmt useful |
-| abapGit integration (10 tools) | Medium | 3d | Open — repo management |
-| Refactoring — extract method | Medium | 2d | Open — roadmap FEAT-05, [API ref](abap-adt-api/evaluations/460200a-extract-method.md) |
-| Refactoring — rename | Medium | 2d | Open — roadmap FEAT-05 |
-| Refactoring — change package | Medium | 1d | Open — [API ref](abap-adt-api/evaluations/a55c8f8-change-package.md) |
-| PrettyPrinter | Medium | 0.5d | Open — roadmap FEAT-10 |
-| Revision history | Medium | 1d | Open — [API ref](abap-adt-api/evaluations/d3c6940-source-versions.md) |
-| Fix proposals / fix edits | High | 2d | Open — [API ref](abap-adt-api/evaluations/issue-37-quickfix.md) |
-| abapDocumentation (F1 help) | Medium | 0.5d | Open — [API ref](abap-adt-api/evaluations/7d5c653-abap-documentation.md) |
-| DDIC domain/data element write | High | 1d | Open — [API ref](abap-adt-api/evaluations/646bb9b-dtel-doma-write.md) |
-| Reentrance ticket | Low | 0.5d | Not planned |
-| ADT compatibility graph | Low | 0.5d | Not planned |
-
-### Closed Gaps (ARC-1 now has these)
-
-| Feature | Was Listed As | Implemented In |
-|---------|-------------|---------------|
-| ~~Trace/perf analysis~~ | Medium, 2d | `src/adt/diagnostics.ts` (SAPDiagnose traces) |
-| ~~Service binding read~~ | Medium, 1d | `src/adt/client.ts` (getSrvb) |
-| ~~DDIC exploration~~ | Medium, 1d | `src/adt/client.ts` (getDomain, getDataElement, getStructure) |
-
-## Features ARC-1 Has That This Project Lacks
-
-HTTP Streamable, OIDC/JWT auth, BTP support, principal propagation, API key auth, safety system (read-only, op filter, pkg filter, SQL blocking, transport guard), caching (SQLite + memory), abaplint integration, audit logging (multi-sink), MCP elicitation, Docker/npm distribution, 707+ unit tests, intent-based routing (11 tools vs 95+), hyperfocused mode, method-level surgery, context compression.
-
----
-
-## Changelog & Relevance Tracker
-
-| Date | Change | Relevant? | Action for ARC-1 | Status |
-|------|--------|-----------|-------------------|--------|
-| 2026-09-16 | `cdf71ee` restore bounded ADT workflows and **MCP SDK v2** support (community PR #23) | Low | ARC-1 stays on SDK v1 under [ADR-0006 (MCP legacy era)](../adr/0006-mcp-legacy-era-until-triggers.md); first competitor on SDK 2 — re-check the ADR's triggers on the next scan | Watch |
-| 2026-07-10 | npm publishing, MCP registry `server.json`, Smithery removed | No | ARC-1 already publishes npm + MCP registry | — |
-| 2026-07-02 | logs to stderr, response-bloat fix + source pagination, source cache, stateful session restored before lock operations | No | ALREADY-HAVE (stderr-only logging, line-range reads, ETag cache, `withStatefulSession`) | — |
-| 2025-02-27 | MCP wrapper: last commit | N/A | Wrapper appears abandoned | — |
-
-**Note**: The underlying `abap-adt-api` library (not the MCP wrapper) is actively maintained:
-
-| Date | Library Change | Relevant? | Decision | Status |
-|------|---------------|-----------|----------|--------|
-| 2026-04-05 | v8.0.1 — continued error handling improvements | Low | ARC-1 has own error handling in adt/errors.ts | -- |
-| 2026-04-04 | v8.0.0 — improved error handling | Yes | [Verify](abap-adt-api/evaluations/cffc79a-error-handling.md) | Verify |
-| 2026-03-03 | v7.1.1 — DDIC domain/data element write, structure/domain support, language attributes | Yes | [Implement DDIC write](abap-adt-api/evaluations/646bb9b-dtel-doma-write.md) | Open |
-| 2025-12-19 | v7.1.0 — ABAP documentation API | Yes | [Consider](abap-adt-api/evaluations/7d5c653-abap-documentation.md) | Open |
-| 2025-10-05 | v7.0.0 — Change package refactoring | Yes | [Consider](abap-adt-api/evaluations/a55c8f8-change-package.md) | Open |
-| 2024-10-26 | v6.2.0 — Extract method refactoring | Yes | [Consider](abap-adt-api/evaluations/460200a-extract-method.md) | Open |
-| 2024-05-07 | v6.0.0 — Source version loading | Yes | [Consider](abap-adt-api/evaluations/d3c6940-source-versions.md) | Open |
-
-> **Detailed tracking**: See [`docs/compare/abap-adt-api/`](abap-adt-api/) for per-commit and per-issue evaluations of the underlying library.
-
-_Last updated: 2026-11-24 (wrapper revived Jul–Sep 2026 by community PRs; no infra gap)_
+_Last updated: 2026-12-01 (2026-04-27–2026-12-01. Wrapper through `1602da7`; library through v10.1.2 / `ea3174c`.)_

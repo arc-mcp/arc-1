@@ -1,5 +1,7 @@
 # Change Package Refactoring
 
+> **2026-12-01 recheck — ALREADY-HAVE.** ARC-1 now supports package reassignment through `SAPManage.change_package`, backed by `src/adt/refactoring.ts` and `src/handlers/manage.ts`. Rename and extract are the remaining [FEAT-05](../../../../docs_page/roadmap.md#feat-05) work.
+
 > **Priority**: Medium
 > **Source**: abap-adt-api commit a55c8f8 (v7.0.0, 2025-10-05)
 > **ARC-1 component**: `src/adt/crud.ts` (new feature)

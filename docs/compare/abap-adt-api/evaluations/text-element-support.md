@@ -1,5 +1,7 @@
 # abap-adt-api v8.3.0 — Text element support
 
+> **2026-12-01 recheck — ALREADY-HAVE.** ARC-1 now reads and edits text pools for the qualified PROG, CLAS and FUGR parts. See `src/adt/text-elements.ts` and `src/handlers/write/update-delete.ts`. Broader translation is [FEAT-34](../../../../docs_page/roadmap.md#feat-34).
+
 > **Priority**: Low
 > **Source**: marcellourbani/abap-adt-api commit `a3a8ffd` (2026-04-26)
 > **ARC-1 component**: `src/adt/client.ts` (`getTextElements`)

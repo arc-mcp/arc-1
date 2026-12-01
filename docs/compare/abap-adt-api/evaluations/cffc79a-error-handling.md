@@ -1,5 +1,7 @@
 # Improved Error Handling (v8.0.0)
 
+> **2026-12-01 recheck — ALREADY-HAVE.** ARC-1 classifies SAP error responses and emits redacted diagnostics through `src/adt/errors.ts`, `src/handlers/dispatch.ts` and `src/server/logger.ts`.
+
 > **Priority**: Medium
 > **Source**: abap-adt-api commit cffc79a (v8.0.0, 2026-04-04)
 > **ARC-1 component**: `src/adt/errors.ts`, `src/adt/http.ts`
