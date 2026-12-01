@@ -235,8 +235,10 @@ source expansion stops.
 
 Prefer `SAPRead(type="SYNTAX", objectType="CLAS", name="ZCL_ORDER")` for a SAP syntax check.
 Use `version="inactive"` after saving a draft, or pass `source` to check proposed text without
-saving it. Omission checks the active version. For programs, function groups, function modules
-and includes, `version="inactive"` checks the active source when no draft exists. The object must already exist; `checked:false`
+saving it. Omission checks the active version. For programs and includes, `version="inactive"`
+first reads the metadata and checks the active source when no user has a draft; for a function
+group it checks your own draft, else the active version (SAP's group check cannot see another
+user's function-module draft). The object must already exist; `checked:false`
 means SAP did not validate it, even if there are no native findings. With `source`, ARC-1 first
 reads the object's metadata and returns `checked:false` when SAP answers `404`: for an absent
 program SAP would otherwise check the text as a standalone include without program attributes

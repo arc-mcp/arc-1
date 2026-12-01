@@ -77,9 +77,7 @@ describe('FUNC syntax routing (#1160)', () => {
         ? '/sap/bc/adt/functions/groups/%2Farc%2Fgroup/fmodules/%2Farc%2Ffunc'
         : root;
       expect(String(posts[0][1]?.body)).toContain(expected);
-      if (options.version === 'inactive' && !options.source)
-        expect(String(posts[0][1]?.body)).not.toContain('chkrun:version');
-      else expect(String(posts[0][1]?.body)).toContain(`chkrun:version="${options.version ?? 'active'}"`);
+      expect(String(posts[0][1]?.body)).toContain(`chkrun:version="${options.version ?? 'active'}"`);
       if (options.source) expect(String(posts[0][1]?.body)).toContain(Buffer.from(options.source).toString('base64'));
       expect(mockFetch.mock.calls.every(([, o]) => ['GET', 'HEAD', 'POST'].includes(o?.method ?? 'GET'))).toBe(true);
     });

@@ -60,8 +60,7 @@ describe('read-only syntax entry point', () => {
     const legacySent = mockFetch.mock.calls.filter(([, o]) => o?.method === 'POST');
     expect(legacySent[0][0]).toEqual(sent[0][0]);
     expect(legacySent[0][1]?.body).toEqual(sent[0][1]?.body);
-    if (options.version === 'inactive') expect(sent[0][1]?.body).not.toContain('chkrun:version');
-    else expect(sent[0][1]?.body).toContain(`chkrun:version="${options.version ?? 'active'}"`);
+    expect(sent[0][1]?.body).toContain(`chkrun:version="${options.version ?? 'active'}"`);
     if (options.source?.trim()) {
       expect(sent[0][1]?.body).toContain('<chkrun:artifacts>');
       expect(sent[0][1]?.body).toContain(Buffer.from(options.source).toString('base64'));
@@ -247,9 +246,15 @@ describe('read-only syntax entry point', () => {
       }
     });
 
-    it.each([{}, { version: 'inactive' }])('does not probe stored-version checks %j', async (options) => {
-      await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', { ...args, ...options }, reader);
+    it('does not probe stored active checks', async () => {
+      await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', args, reader);
       expect(gets()).toHaveLength(0);
+      expect(posts()).toHaveLength(1);
+    });
+
+    it('probes a stored inactive program check for a draft', async () => {
+      await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', { ...args, version: 'inactive' }, reader);
+      expect(gets().map(([url]) => new URL(String(url)).searchParams.get('version'))).toEqual(['inactive']);
       expect(posts()).toHaveLength(1);
     });
   });

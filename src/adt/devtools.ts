@@ -41,11 +41,24 @@ export {
   runAtcCheck,
 } from './atc.js';
 
-/** Program checks (/programs/, /functions/) read an empty inactive version when no draft exists; omitting the version checks the draft, else active. */
-export function storedCheckVersionAttr(uri: string, version: 'active' | 'inactive'): string {
-  return version === 'inactive' && /^\/sap\/bc\/adt\/(programs|functions)\//.test(uri)
-    ? ''
-    : ` chkrun:version="${version}"`;
+/** `inactive` checks an empty source for a program or include without any user's draft, and always for a
+ *  function group: groups go version-less (own draft, else active), programs probe for a draft first. */
+export async function storedCheckVersionAttr(
+  http: AdtHttpClient,
+  uri: string,
+  version: 'active' | 'inactive',
+  requestOptions?: AdtRequestOptions,
+): Promise<string> {
+  if (version === 'inactive' && /^\/sap\/bc\/adt\/functions\/groups\/[^/]+$/.test(uri)) return '';
+  if (version === 'inactive' && uri.startsWith('/sap/bc/adt/programs/')) {
+    try {
+      const { body } = await http.get(`${uri}?version=inactive`, undefined, requestOptions);
+      if (/adtcore:version="(\w*)"/.exec(body)?.[1] === 'active') version = 'active';
+    } catch {
+      // Fail closed: keep inactive, which reports an error rather than a false pass.
+    }
+  }
+  return ` chkrun:version="${version}"`;
 }
 
 /** Run syntax check on an ABAP object.
@@ -104,7 +117,7 @@ export async function syntaxCheck(
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">
-  <chkrun:checkObject adtcore:uri="${escapeXmlAttr(objectUrl)}"${storedCheckVersionAttr(objectUrl, version)}/>
+  <chkrun:checkObject adtcore:uri="${escapeXmlAttr(objectUrl)}"${await storedCheckVersionAttr(http, objectUrl, version, requestOptions)}/>
 </chkrun:checkObjectList>`;
 
   const resp = await http.post(

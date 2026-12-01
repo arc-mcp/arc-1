@@ -122,17 +122,18 @@ export async function syntaxCheckBatch(
     new Set(objects.map((object) => object.uri.toLowerCase())).size !== objects.length
   )
     throw new Error('Syntax batch requires 1..20 distinct objects.');
-  const body = `<chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">${objects.map((object) => `<chkrun:checkObject adtcore:uri="${escapeXmlAttr(object.uri)}"${storedCheckVersionAttr(object.uri, version)}/>`).join('')}</chkrun:checkObjectList>`;
+  const deadline = Date.now() + 30_000;
+  const signal = getCurrentContext()?.signal;
+  const attrs = await Promise.all(
+    objects.map((object) => storedCheckVersionAttr(http, object.uri, version, { deadline, signal })),
+  );
+  const body = `<chkrun:checkObjectList xmlns:chkrun="http://www.sap.com/adt/checkrun" xmlns:adtcore="http://www.sap.com/adt/core">${objects.map((object, i) => `<chkrun:checkObject adtcore:uri="${escapeXmlAttr(object.uri)}"${attrs[i]}/>`).join('')}</chkrun:checkObjectList>`;
   const response = await http.post(
     '/sap/bc/adt/checkruns',
     body,
     'application/vnd.sap.adt.checkobjects+xml',
     { Accept: 'application/vnd.sap.adt.checkmessages+xml' },
-    {
-      deadline: Date.now() + 30_000,
-      signal: getCurrentContext()?.signal,
-      responseBudget: new DataResponseBudget(512 * 1024, 'syntax-batch'),
-    },
+    { deadline, signal, responseBudget: new DataResponseBudget(512 * 1024, 'syntax-batch') },
   );
   return parseSyntaxBatch(response.body, objects, version);
 }
