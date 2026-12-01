@@ -235,7 +235,10 @@ source expansion stops.
 
 Prefer `SAPRead(type="SYNTAX", objectType="CLAS", name="ZCL_ORDER")` for a SAP syntax check.
 Use `version="inactive"` after saving a draft, or pass `source` to check proposed text without
-saving it. Omission checks the active version. The object must already exist; `checked:false`
+saving it. Omission checks the active version. For programs and includes, `version="inactive"`
+first reads the metadata and checks the active source when no user has a draft; for a function
+group it checks your own draft, else the active version. SAP's include and function-group checks
+do not see another user's include or function-module draft; a `FUNC` check does. The object must already exist; `checked:false`
 means SAP did not validate it, even if there are no native findings. With `source`, ARC-1 first
 reads the object's metadata and returns `checked:false` when SAP answers `404`: for an absent
 program SAP would otherwise check the text as a standalone include without program attributes
@@ -2715,7 +2718,7 @@ administrators can disable them with `SAP_DENY_ACTIONS`.
 
 **Actions:**
 
-- **`syntax`** — Check an explicit `objects` list in one request (see [syntax batches](#check-several-objects-for-syntax-errors)). For a single object, prefer [SAPRead syntax checks](#read-only-syntax-checks). `version` defaults to active; inactive checks a saved draft. For single objects, optional `source` checks unsaved text without writing. Returns errors/warnings with line, column, and message; `checked:false` means no validation occurred.
+- **`syntax`** — Check an explicit `objects` list in one check request (inactive adds one metadata read per program; see [syntax batches](#check-several-objects-for-syntax-errors)). For a single object, prefer [SAPRead syntax checks](#read-only-syntax-checks). `version` defaults to active; inactive checks a saved draft. For single objects, optional `source` checks unsaved text without writing. Returns errors/warnings with line, column, and message; `checked:false` means no validation occurred.
 - **`unittest`** — Run ABAP unit tests for one `CLAS`, `PROG`, or `FUGR`, or for a whole `DEVC` package, with the maximum risk fixed to **harmless** (`dangerous=false`, `critical=false`) and all three duration categories enabled. Package scope is exact by default; `includeSubpackages=true` explicitly includes the subtree. Native JUnit uses SAP's package object set; legacy, coverage, and corroboration runs use the resolved executable roots. ARC-1 reads package membership and active source before and after the run. Changed membership/source, unreadable source, invalid object URIs, and the 1,000-row package-search bound are incomplete evidence, never a pass. Returns results per test class/method with status, alert messages, and execution time. Risk-level refusals are skipped/incomplete evidence, not passing tests. Pass `coverage=true` to also return **statement / branch / procedure** coverage (`{executed, total, percent}` each) plus **`methodsBelowFull`** — the methods under 100% statement coverage, worst first — via a second ADT round-trip to the coverage-measurement endpoint; the output becomes `{tests, coverage}`. Best-effort — if the coverage endpoint is unavailable the tests still return with a `coverageNote`. Use `resultFormat="structured"` for explicit outcome/completeness evidence or `resultFormat="junit"` for native/generated JUnit; the latter still reconciles public-endpoint results with a harmless legacy run so missing risk alerts cannot turn the result green.
 - **`unittest_ci`** — Single-target CI adapter for explicit packages/package trees. Runs the existing harmless-only native AUnit API plus legacy and active-source reconciliation for each package under one deadline. Empty, all-skipped, omitted-test or otherwise incomplete evidence sets `fail:true` and `status:"incomplete"`; failures also set `fail:true`. Returns totals and per-package outcomes. No risky test or failure-bypass controls. Requires API availability and normal ADT source access. Uses the configured SAP identity; BTP API authorization may require `SAP_COM_0735`.
 
@@ -2809,7 +2812,8 @@ Use `SAPDiagnose` with an explicit list of stored objects:
   use the existing single-object `SAPRead(type="SYNTAX", objectType, name, source?)`.
 - Each object is `passed`, `failed` or `not-checked`. The overall result is `incomplete` when
   reports are missing, ambiguous or unowned; inspect the per-object findings, including known failures.
-- One native check request, with a 30-second deadline and 512-KiB response-body limit. No automatic
+- One native check request (with `inactive`, plus one metadata read per program), sharing a 30-second
+  deadline; the check and the metadata reads each have a 512-KiB response-body limit. No automatic
   single-object retries. Omit top-level `name`, `type`, `url` and `source` for batches.
 - This checks stored source at execution time. It does not prove a historical transport snapshot,
   activation success or a source hash. SAP may report warnings even when syntax passes.
