@@ -73,13 +73,13 @@ sequence.
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
 | [COMPAT-06](#compat-06) | Standard outbound proxy support | P2 | M | Ready | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
+| [COMPAT-26](#compat-26) | CDS join-result wrapper lineage | P3 | S | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
 | [COMPAT-18](#compat-18) | Newly created program metadata on 7.50 | P2 | S | Needs research | Compatibility |
 | [COMPAT-19](#compat-19) | Remaining BTP IDE navigation qualification | P1 | S | Needs environment | Compatibility |
 | [COMPAT-20](#compat-20) | Canonical ADT editor identity for AI edits | P2 | M | Needs research | Compatibility |
 | [COMPAT-21](#compat-21) | Eclipse Copilot links and exact project selection | P2 | M | Needs research | Compatibility |
-| [COMPAT-10](#compat-10) | CDS set-operation lineage | P2 | M | Needs research | Compatibility |
 | [COMPAT-12](#compat-12) | Deletion with another user's text draft | P3 | S | Needs research | Compatibility |
 | [COMPAT-15](#compat-15) | Empty inactive text-pool recovery | P2 | M | Needs research | Compatibility |
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
@@ -321,21 +321,21 @@ corroborates the entity-name form. See the [catalog evidence](https://github.com
 **Resume with.** A live table using a CDS view-entity replacement, verified `VIEWREF`/`STOB` identities,
 and graph-alias/blocklist regressions before broadening the catalog join.
 
-<a id="compat-10"></a>
-### COMPAT-10 — CDS set-operation lineage
+<a id="compat-26"></a>
+### COMPAT-26 — CDS join-result wrapper lineage
 
-- **Priority / effort / status:** P2 / M / Needs research
+- **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Compatibility
 
-**Remaining gap.** The strict caller-SQL parser supports `UNION`, but SAP's dependency graphs for
-CDS set operations contain structural nodes outside the current kind allowlist. A4H 758's
-`DEMO_CDS_UNION_VE` is denied on `TYPE=SELECT`; this predates the view-entity fix in
-[#914](https://github.com/arc-mcp/arc-1/pull/914). See the
-[review evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-04-issue-912-cds-lineage.md#separately-tracked-limitations).
+**Remaining gap.** With the experimental data-source blocklist active, a CDS dependency graph that
+contains a `TYPE=RESULT` node is denied as an unsupported kind. SAP emits this anonymous wrapper
+around a joined view and the association targets read through it; `/SSB/CORE_DD_TILE` has one on
+758 and 816. See the
+[capture notes](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cds-set-operation-lineage.md#remaining-unsupported-shape).
 
-**Resume with.** Captured graphs for classic/view-entity UNION, EXCEPT and INTERSECT where supported;
-define structural-node identity and traversal without mistaking branch labels for data-source names.
-Prove every branch is checked before allowing these shapes. Keep unknown nodes fail-closed.
+**Resume with.** A user report, or captures showing which relations and contents the wrapper can
+have. Validate its exact shape as for set operands, pass its sources into the normal checks, and
+keep unknown kinds fail-closed.
 
 <a id="compat-16"></a>
 ### COMPAT-16 — API-release directory cleanup

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/ddl/sources/demo_cds_except/source/main#start=5,19" adtcore:type="DDLS/DF" adtcore:name="DEMO_CDS_EXCEPT" xmlns:abapsource="http://www.sap.com/adt/abapsource" xmlns:adtcore="http://www.sap.com/adt/core">
+  <abapsource:properties><abapsource:entry abapsource:key="TYPE">CDS_VIEW_ENTITY</abapsource:entry><abapsource:entry abapsource:key="RELATION"/><abapsource:entry abapsource:key="ENTITY_NAME">DEMO_CDS_EXCEPT</abapsource:entry><abapsource:entry abapsource:key="NODE_NAME">DEMO_CDS_EXCEPT</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NONE</abapsource:entry></abapsource:properties>
+  <abapsource:elementInfo>
+    <abapsource:properties><abapsource:entry abapsource:key="TYPE">SELECT</abapsource:entry><abapsource:entry abapsource:key="RELATION">SELECT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SELECT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/sflight/source/main#start=6,13;end=6,20" adtcore:type="TABL/DT" adtcore:name="SFLIGHT">
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SFLIGHT</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    </abapsource:elementInfo>
+  </abapsource:elementInfo>
+  <abapsource:elementInfo>
+    <abapsource:properties><abapsource:entry abapsource:key="TYPE">EXCEPT</abapsource:entry><abapsource:entry abapsource:key="RELATION">EXCEPT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">EXCEPT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/sflight/source/main#start=6,13;end=6,20" adtcore:type="TABL/DT" adtcore:name="SFLIGHT">
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SFLIGHT</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    </abapsource:elementInfo>
+  </abapsource:elementInfo>
+</abapsource:elementInfo>
