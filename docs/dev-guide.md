@@ -357,7 +357,7 @@ each block names where it is included
 
 **Background** (Read PROG/INCL with nested includes (`SAPRead expand_includes=true`)):
 `src/adt/include-expansion.ts` (`findIncludeStatements` — abaplint `Statements.Include` on a copy that keeps only statements mentioning INCLUDE, at their rows, parsed in blocks of 2,000, because abaplint's structure pass is super-linear: 10k lines ≈ 0.8 s, 100k ≈ 108 s, 40k INCLUDE statements ≈ 3.4 s in one parse (2.120.71);
-`expandIncludes` — customer includes first, then the rest breadth-first in the order found (deterministic); a shorter route can reuse parsed references from a source already read. Cycle guard, ownership rule, 5 levels / 80 sources / 20 s / 40k chars for text (a client with a 25k-token result limit refused an 81k-char SAPMV45A expansion and saved a 62 KB one to a file), 4M for grep;
+`expandIncludes` — customer includes first, then the rest breadth-first in the order found (deterministic); a shorter route can reuse parsed references from a source already read. Cycle guard, ownership rule, 5 levels / 80 sources / 20 s / 40k chars for text (a client with a 25k-token result limit refused an 81k-char SAPMV45A expansion and saved a 62 KB one to a file). Grep searches the whole block that reaches 4,000,000 characters and fetches no further includes.
 `readProgramExpanded` — one deadline + the request's cancel signal for the program and include reads (the inactive-object lookup before it is outside)), `src/handlers/expanded-read.ts` (`=== name ===` blocks + `[include expansion]` note, customer code first;
 refuses when `SAPRead.INCL` is denied), tests.
 

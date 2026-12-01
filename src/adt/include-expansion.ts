@@ -64,7 +64,7 @@ export const EXPANSION_TEXT_LIMITS: IncludeExpansionLimits = {
   maxChars: 40_000,
   maxMs: EXPANSION_DEADLINE_MS,
 };
-/** grep reads more than it returns; the character limit only bounds memory and SAP work. */
+/** grep searches the entire block that reaches this threshold, then reads no further includes. */
 export const EXPANSION_SEARCH_LIMITS: IncludeExpansionLimits = { ...EXPANSION_TEXT_LIMITS, maxChars: 4_000_000 };
 
 export interface IncludeExpansionOptions {
@@ -582,7 +582,11 @@ function listed(issues: IncludeIssue[]): string {
  * Explain every include that is not shown (or searched) in full, customer code first, or undefined
  * when there is none. `searched` words the notes for grep output.
  */
-export function expansionNotes(result: IncludeExpansionResult, searched: boolean): string | undefined {
+export function expansionNotes(
+  result: IncludeExpansionResult,
+  searched: boolean,
+  grepFollowup = 'Search one include with SAPRead(type="INCL", name="...", grep="...").',
+): string | undefined {
   const verb = searched ? 'searched' : 'expanded';
   const of = (predicate: (issue: IncludeIssue) => boolean) => result.issues.filter(predicate);
   const lines: string[] = [];
@@ -622,7 +626,7 @@ export function expansionNotes(result: IncludeExpansionResult, searched: boolean
   const name = of((issue) => issue.reason === 'name');
   if (name.length) lines.push(`Not ${verb} (unsupported include name): ${listed(name)}.`);
   if (lines.length === 0) return undefined;
-  if (searched) lines.push('Search one include with SAPRead(type="INCL", name="...", grep="...").');
+  if (searched) lines.push(grepFollowup);
   else if (shortened.length === 0) lines.push('Read one include with SAPRead(type="INCL", name="...").');
   else
     lines.push(

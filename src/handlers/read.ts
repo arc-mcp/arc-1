@@ -53,6 +53,7 @@ import { readLineRange } from '../context/line-range.js';
 import { extractOwnMethodSignature } from '../context/method-signature.js';
 import { extractMethod, formatMethodListing, listMethods } from '../context/method-surgery.js';
 import { logger } from '../server/logger.js';
+import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
@@ -212,24 +213,18 @@ async function swotlv<T>(minimalErrors: boolean, run: () => Promise<T>): Promise
   }
 }
 
+type ReadEnvironment = Pick<ServerConfig, 'abapRelease' | 'systemType'>;
+
 export async function handleSAPRead(
   client: AdtClient,
   args: Record<string, unknown>,
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
-  configuredRelease?: string,
+  environment?: ReadEnvironment,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
-  const base = await handleSAPReadBase(
-    client,
-    args,
-    cachingLayer,
-    cacheSecurity,
-    minimalErrors,
-    captured,
-    configuredRelease,
-  );
+  const base = await handleSAPReadBase(client, args, cachingLayer, cacheSecurity, minimalErrors, captured, environment);
   const type = normalizeObjectType(String(args.type ?? ''));
   if (
     !EXTENSION_READ_TYPES.has(type) ||
@@ -243,7 +238,7 @@ export async function handleSAPRead(
     base,
     captured.version,
     captured.source,
-    configuredRelease,
+    environment?.abapRelease,
   );
 }
 
@@ -254,7 +249,7 @@ async function handleSAPReadBase(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
-  configuredRelease?: string,
+  environment?: ReadEnvironment,
 ): Promise<ToolResult> {
   const type = normalizeObjectType(String(args.type ?? ''));
   const name = String(args.name ?? '');
@@ -548,7 +543,7 @@ async function handleSAPReadBase(
   switch (type) {
     case 'PROG': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       const { source, cacheHit, revalidated } = await cachedGet('PROG', name, effectiveVersion, (ifNoneMatch) =>
         client.getProgram(name, { ifNoneMatch, version: effectiveVersion }),
@@ -755,7 +750,11 @@ async function handleSAPReadBase(
       try {
         // Grep implies expansion so it can search the nested function-module bodies.
         if (args.expand_includes === true || grepArg) {
-          return await readExpandedSource(client, 'FUGR', name, grepArg, expandedVersions);
+          const btp = environment?.systemType === 'btp' || isBtpSystem();
+          const grepFollowup = btp
+            ? `Search a known function module with SAPRead(type="FUNC", group=${JSON.stringify(name)}, name="...", grep="...").`
+            : undefined;
+          return await readExpandedSource(client, 'FUGR', name, grepArg, expandedVersions, { grepFollowup });
         }
         const fg = await client.getFunctionGroup(name);
         return textResult(toolJson(fg));
@@ -772,7 +771,7 @@ async function handleSAPReadBase(
     }
     case 'INCL': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       let read: Awaited<ReturnType<typeof cachedGet>>;
       try {
@@ -970,7 +969,7 @@ async function handleSAPReadBase(
       }
       const enhancement = await client.getEnhancementImplementation(
         name,
-        getCachedFeatures()?.abapRelease ?? configuredRelease,
+        getCachedFeatures()?.abapRelease ?? environment?.abapRelease,
       );
       return textResult(toolJson(enhancement));
     }

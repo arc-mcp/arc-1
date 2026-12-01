@@ -11,6 +11,7 @@ import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
+const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 const { resolveConfig } = await import('../../../src/server/config.js');
 const { validateDenyActions } = await import('../../../src/server/deny-actions.js');
 
@@ -62,7 +63,10 @@ describe('SAPRead FUGR grep', () => {
     serve();
   });
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetCachedFeatures();
+  });
 
   describe.each(['SAPRead.INCL', 'SAPRead.IN*'])('include deny policy %s', (denial) => {
     it.each([
@@ -332,6 +336,29 @@ describe('SAPRead FUGR grep', () => {
     expect(expanded.text).toContain('expand_includes');
     expect(mockFetch).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { systemType: 'btp', detected: false },
+    { systemType: 'auto', detected: true },
+    { systemType: 'onprem', detected: false },
+  ] as const)(
+    'suggests a supported follow-up for partial FUGR grep in $systemType mode',
+    async ({ systemType, detected }) => {
+      if (detected) setCachedFeatures({ systemType: 'btp' });
+      mockFetch.mockResolvedValueOnce(mockResponse(200, 'INCLUDE lsvimtdt.'));
+
+      const result = await readFugr({ grep: 'NEEDLE' }, [], systemType);
+
+      expect(result.isError).toBeUndefined();
+      expect(result.text).toContain('Not searched (SAP include): lsvimtdt');
+      if (systemType === 'onprem') {
+        expect(result.text).toContain('SAPRead(type="INCL", name="...", grep="...")');
+      } else {
+        expect(result.text).toContain('SAPRead(type="FUNC", group="ZDEMO", name="...", grep="...")');
+        expect(result.text).not.toContain('SAPRead(type="INCL"');
+      }
+    },
+  );
 
   it.each(['zbody', 'z5'])('follows the shorter SAP path through %s after the customer path', async (shortPath) => {
     const sources: Record<string, string> = {
