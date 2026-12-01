@@ -130,6 +130,19 @@ describe('SAPRead SIA6', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('reports discovery overflow before requesting the definition', async () => {
+    const body = discovery.replace('</app:service>', `<!--${'x'.repeat(2 * 1024 * 1024)}--></app:service>`);
+    mockFetch.mockResolvedValueOnce(mockResponse(200, body, { 'content-type': 'application/atomsvc+xml' }));
+
+    const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA6', name });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('Ask your SAP administrator to check the ADT discovery response.');
+    expect(result.content[0]?.text).toContain('No IAM app definition was requested.');
+    expect(result.content[0]?.text).not.toContain('Inspect the IAM app in SAP ADT');
+    expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/sap/bc/adt/discovery']);
+  });
+
   it.each([
     ['discovery', 403],
     ['object', 403],
@@ -151,7 +164,10 @@ describe('SAPRead SIA6', () => {
     [mockResponse(200, definition, { 'content-type': 'application/xml' }), 'Unexpected media type'],
     [definitionResponse('<sia6>'), 'Invalid XML'],
     [definitionResponse(definition.replace(name, 'ZOTHER_IAM')), 'identity does not match'],
-    [definitionResponse('x'.repeat(2 * 1024 * 1024 + 1)), 'No partial definition was returned'],
+    [
+      definitionResponse('x'.repeat(2 * 1024 * 1024 + 1)),
+      'Inspect the IAM app in SAP ADT. No partial definition was returned.',
+    ],
   ])('refuses an unsuitable definition: %s', async (response, message) => {
     mockFetch.mockResolvedValueOnce(discovered()).mockResolvedValueOnce(response);
 
