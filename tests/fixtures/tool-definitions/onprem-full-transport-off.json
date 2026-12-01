@@ -21,6 +21,7 @@
             "SRVD",
             "SRVB",
             "SRVC",
+            "XSLT",
             "SOD1",
             "SOD2",
             "SKTD",
@@ -64,6 +65,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -71,9 +73,10 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
-          "description": "TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. FTG2 aliases FEATURE_TOGGLE. SRVC: discovery-gated model properties as JSON. SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TABL/DTI: TABLE~INDEX, prefers pending JSON. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type."
+          "description": "TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. FTG2 aliases FEATURE_TOGGLE. SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type."
         },
         "name": {
           "type": "string",
@@ -189,7 +192,7 @@
             "inactive",
             "auto"
           ],
-          "description": "Source defaults active; inactive requests a draft (SAP may return active if none); auto selects developer view. DTEL/ENQU/server-driven types default to developer view. Server-driven types return an error if SAP cannot confirm an explicit version (e.g. no draft)."
+          "description": "Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT."
         },
         "includeSignature": {
           "type": "boolean",
@@ -401,6 +404,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -408,7 +412,8 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
           "description": "Object type (for create/update/delete/edit_method/edit_unit/add_unit/edit_class_definition/add_method/edit_method_signature/delete_method/change_method_visibility). KTD aliases SKTD. Class-section surgery actions require CLAS. UIAD: validates AFF JSON and saves active; create honors header.abapLanguageVersion. Manual cloudDevelopment items are editable; generated items can be read-only. SOD1/SOD2: source is the SAPRead JSON or the fields to change; saved active."
         },
@@ -509,7 +514,7 @@
         },
         "package": {
           "type": "string",
-          "description": "Package for new objects (default $TMP). Non-$TMP packages require a transport number."
+          "description": "Package for new objects (default $TMP)."
         },
         "transport": {
           "type": "string",
@@ -1760,7 +1765,7 @@
         },
         "maxResults": {
           "type": "number",
-          "description": "Result limit (default 50; authorization_trace 100). Caps: dumps 500, system_messages/gateway_errors 200, authorization_trace 10000."
+          "description": "Result limit (default 50; authorization_trace and traces hitlist 100). Caps: dumps 500, system_messages/gateway_errors 200, hitlist 5000, authorization_trace 10000."
         },
         "sections": {
           "type": "array",

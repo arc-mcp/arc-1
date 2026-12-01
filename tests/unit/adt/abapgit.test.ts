@@ -65,6 +65,61 @@ describe('abapGit client helpers', () => {
     expect(repos[0]?.links.some((link) => link.href.endsWith('/checks'))).toBe(true);
   });
 
+  it('parseAbapGitRepos accepts the atom:link that S/4HANA Cloud Public Edition puts directly under the list root', () => {
+    const repos = parseAbapGitRepos(loadFixture('abapgit-repos-v2-cloud.xml'));
+    expect(repos).toHaveLength(2);
+    expect(repos[0]).toMatchObject({
+      key: '000000000001',
+      package: '/NS/EXAMPLE',
+      url: 'https://github.com/example/abap-cloud-sample.git',
+      branchName: 'refs/heads/main',
+      createdBy: 'DEVELOPER',
+      createdAt: '20260101120000.123456',
+      deserializedBy: 'DEVELOPER',
+    });
+    // The root link describes the list, not a repository: it must not leak into a repository's links.
+    expect(repos[0]?.links.map((link) => link.type)).toEqual([
+      'pull_link',
+      'modifiedobjects_link',
+      'stage_link',
+      'push_link',
+      'check_link',
+      'status_link',
+      'log_link',
+    ]);
+    expect(repos[0]?.links.some((link) => link.rel.endsWith('/folderlogic'))).toBe(false);
+
+    // A repository that is linked but was never deserialized has no status and log links.
+    expect(repos[1]).toMatchObject({
+      key: '000000000002',
+      package: '/NS/EXAMPLE_LINKED',
+      url: 'https://github.com/example/abap-cloud-linked.git',
+      branchName: 'refs/heads/main',
+    });
+    expect(repos[1]?.deserializedBy).toBeUndefined();
+    expect(repos[1]?.links.map((link) => link.type)).toEqual([
+      'pull_link',
+      'modifiedobjects_link',
+      'stage_link',
+      'push_link',
+      'check_link',
+    ]);
+
+    // Assumed, not observed: a system without repositories would answer with the root link alone.
+    expect(parseAbapGitRepos('<repositories><link rel="folderlogic"/></repositories>')).toEqual([]);
+  });
+
+  it('parseAbapGitRepos accepts a root link only as an attribute-only element', () => {
+    expect(() => parseAbapGitRepos('<repositories><link>FAILED</link></repositories>')).toThrow(/invalid <link>/);
+    expect(() => parseAbapGitRepos('<repositories><link/></repositories>')).toThrow(/invalid <link>/);
+    expect(() => parseAbapGitRepos('<repositories><link rel="x">FAILED</link></repositories>')).toThrow(
+      /unexpected child elements/,
+    );
+    expect(() => parseAbapGitRepos('<repositories><link rel="x"><error>FAILED</error></link></repositories>')).toThrow(
+      /unexpected child elements/,
+    );
+  });
+
   it('parseAbapGitExternalInfo parses access mode and branches', () => {
     const info = parseAbapGitExternalInfo(loadFixture('abapgit-external-info.xml'));
     expect(info.accessMode).toBe('PUBLIC');
