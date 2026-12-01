@@ -34,7 +34,7 @@ import { isOperationAllowed, OperationType } from '../adt/safety.js';
 import {
   ensureServerDrivenSupport,
   getServerDrivenObject,
-  isServerDrivenObjectType,
+  isServerDrivenReadType,
   serverDrivenUnavailableMessage,
 } from '../adt/server-driven.js';
 import { getServiceConsumptionModel } from '../adt/service-consumption-model.js';
@@ -342,7 +342,7 @@ async function handleSAPReadBase(
   // See docs/research/2026-06-15-version-diff-saved-read-action.md.
   if (args.action === 'diff') {
     if (!name) return errorResult('SAPRead action="diff" requires a "name".');
-    if (isServerDrivenObjectType(type)) {
+    if (isServerDrivenReadType(type)) {
       return errorResult(
         'SAPRead action="diff" does not support server-driven types; read version="active" and version="inactive" separately.',
       );
@@ -423,9 +423,9 @@ async function handleSAPReadBase(
     return textResult(toolJson(await getTransformation(client, name, version)));
   }
 
-  // Types in SDO_REGISTRY use the discovery-gated engine for metadata and JSON or DDL-text source.
+  // Server-driven readers use the discovery-gated engine for metadata and JSON or DDL-text source.
   // Preserve the unversioned developer view for omitted/auto; explicit selection is checked by SAP metadata.
-  if (isServerDrivenObjectType(type)) {
+  if (isServerDrivenReadType(type)) {
     if (!name) return errorResult(`"name" is required for SAPRead type=${type}.`);
     const support = await ensureServerDrivenSupport(client.http, client.safety, type);
     if (!support) {

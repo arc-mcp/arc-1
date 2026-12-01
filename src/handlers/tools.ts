@@ -402,14 +402,14 @@ export function getToolDefinitions(
               'TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. ' +
               (btp ? '' : 'FTG2 aliases FEATURE_TOGGLE. ') +
               'SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. ' +
-              'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type.',
+              'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields.',
           },
           name: { type: 'string', description: 'Repository object name' },
           action: {
             type: 'string',
             enum: ['diff'],
             description:
-              'Set to "diff" for a unified diff between two source versions (uses from/to) — cheaper than fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL.',
+              'Unified diff (from/to) saves fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL.',
           },
           from: {
             type: 'string',
@@ -423,11 +423,11 @@ export function getToolDefinitions(
           },
           fromLabel: {
             type: 'string',
-            description: 'Diff OLD-side display label; does not change source resolution.',
+            description: 'Old version display label only.',
           },
           toLabel: {
             type: 'string',
-            description: 'Diff NEW-side display label; does not change source resolution.',
+            description: 'New version display label only.',
           },
           include: {
             type: 'string',

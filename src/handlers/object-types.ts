@@ -155,6 +155,7 @@ export const KNOWN_BASE_TYPES = new Set([
 ]);
 
 const READ_TYPE_ALIASES = new Map<string, string>([
+  ['PCFN/PCF', 'PCFN'],
   ['SRVC/SVM', 'SRVC'],
   ['XSLT/VT', 'XSLT'],
 ]);
@@ -164,6 +165,15 @@ export function normalizeObjectType(type: string): string {
   const normalized = String(type).trim().toUpperCase();
   if (!normalized) return '';
   return FRIENDLY_TYPE_ALIAS_MAP[normalized] ?? SLASH_TYPE_MAP[normalized] ?? normalized;
+}
+
+export function pcfnReadInputIssue(type: string, name: string | undefined) {
+  if (
+    type !== 'PCFN' ||
+    (name && name === name.trim() && name.length <= 30 && /^(?:\/[A-Z0-9_]+\/)?[A-Z0-9_]+$/i.test(name))
+  )
+    return;
+  return { key: 'name', message: 'PCFN requires an exact ABAP object name (1–30 characters).' };
 }
 
 /** Object search accepts SAP slash subtypes; only friendly aliases may collapse. */

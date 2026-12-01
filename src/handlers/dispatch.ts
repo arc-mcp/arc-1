@@ -232,6 +232,9 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'search-help-metadata') {
     return `${message} SHLP metadata cannot be narrowed or paged here. Inspect the search help in SAP. No partial metadata was returned.`;
   }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
+    return `${message} Inspect the predefined field enabling in SAP ADT.`;
+  }
   if (
     err instanceof AdtResponseLimitError &&
     ['iam-app-discovery', 'iam-app-definition'].includes(err.endpointFamily)

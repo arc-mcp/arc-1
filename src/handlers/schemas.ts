@@ -23,7 +23,6 @@ import {
 } from '../adt/atc-batch.js';
 import { DTEL_MAX_LABEL_LENGTHS, TABLE_TYPE_DIMENSION_MAX } from '../adt/ddic-xml.js';
 import { isValidFmParameterDescription } from '../adt/fm-parameter-docs.js';
-import { isIamAppName } from '../adt/iam-app-name.js';
 import { DIRECT_PACKAGE_NAME, DIRECT_PACKAGE_TYPE } from '../adt/package-contents.js';
 import { canonicalRevisionSourcePath, isCanonicalHostRelativeAdtPath } from '../adt/path-safety.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
@@ -39,7 +38,7 @@ import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
 import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
-import { SAPREAD_INPUT_CHECKS } from './read-object-input.js';
+import { readObjectNameIssue, SAPREAD_INPUT_CHECKS } from './read-object-input.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
 import { searchHelpInputIssue } from './search-help-input.js';
 import {
@@ -112,9 +111,8 @@ function validateSapReadInput(
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
   }
-  if (input.type === 'SIA6' && !isIamAppName(input.name)) {
-    ctx.addIssue({ code: 'custom', path: ['name'], message: 'SIA6 requires an exact IAM app name.' });
-  }
+  const nameIssue = readObjectNameIssue(input.type, input.name);
+  if (nameIssue) ctx.addIssue({ code: 'custom', path: [nameIssue.key], message: nameIssue.message });
   validateExtensionReadInput(input as Record<string, unknown>, ctx);
   if (input.packageScope !== undefined) {
     const allowed = new Set(['type', 'name', 'packageScope', 'objectType', 'maxResults', 'format']);

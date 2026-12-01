@@ -27,13 +27,15 @@
 import { logger } from '../server/logger.js';
 import { postCreate } from './create-request.js';
 import { lockObject, unlockObject } from './crud.js';
+import { DataResponseBudget } from './data-result-context.js';
 import { fetchDiscoveryDocument, resolveAcceptType } from './discovery.js';
 import { AdtApiError, AdtError } from './errors.js';
-import type { AdtHttpClient } from './http.js';
+import type { AdtHttpClient, AdtResponse } from './http.js';
+import { DIRECT_PACKAGE_NAME } from './package-contents.js';
 import { encodeObjectNameSegment } from './path-safety.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { parseTableIndexName, TABLE_INDEX_COLLECTION, tableIndexParentUrl } from './table-index.js';
-import type { DiscoveryMap, ServerDrivenObjectResult } from './types.js';
+import type { DiscoveryMap, ServerDrivenObjectMetadata, ServerDrivenObjectResult } from './types.js';
 import { escapeXmlAttr, parseServerDrivenMetadata, parseXml } from './xml-parser.js';
 
 /** Registry entry for a curated server-driven object type. */
@@ -107,6 +109,16 @@ const BLUE_METADATA = {
 
 const BLUES_V1 = 'application/vnd.sap.adt.blues.v1+xml';
 const BLUES_V2 = 'application/vnd.sap.adt.blues.v2+xml';
+
+// PCFN reads share the native blue format. Only entries in SDO_REGISTRY can reach mutation builders.
+const PCFN_READ = {
+  href: '/sap/bc/adt/predefinedfields/objects',
+  metadataRootLocalName: BLUE_METADATA.metadataRootLocalName,
+  discoveryMarker: BLUE_METADATA.discoveryMarker,
+  metadataContentType: BLUES_V1,
+  lowercaseName: true,
+} as const;
+const PCFN_MAX_BYTES = 2 * 1024 * 1024;
 
 /** Content-Type for the source PUT, derived from the type's declared source flavor. */
 export function serverDrivenSourceContentType(code: string): string {
@@ -362,6 +374,16 @@ export function isServerDrivenObjectType(code: string): boolean {
   return Object.hasOwn(SDO_REGISTRY, code);
 }
 
+export function isServerDrivenReadType(code: string): boolean {
+  return code === 'PCFN' || isServerDrivenObjectType(code);
+}
+
+function findReadEntry(
+  code: string,
+): Pick<SdoRegistryEntry, 'href' | 'metadataContentType' | 'discoveryMarker' | 'requireDiscovery'> | undefined {
+  return code === 'PCFN' ? PCFN_READ : REGISTRY_BY_CODE[code];
+}
+
 /** Registry lookup that throws a clean 400 for an unknown code (shared by every engine fn). */
 function sdoEntry(code: string): SdoRegistryEntry {
   const entry = REGISTRY_BY_CODE[code];
@@ -372,7 +394,10 @@ function sdoEntry(code: string): SdoRegistryEntry {
 /** ADT object URL for a server-driven object: collection href + url-encoded name. */
 export function serverDrivenObjectUrl(code: string, name: string): string {
   if (code === 'TABL/DTI') parseTableIndexName(name);
-  const entry = sdoEntry(code);
+  return objectUrlForEntry(sdoEntry(code), name);
+}
+
+function objectUrlForEntry(entry: Pick<SdoRegistryEntry, 'href' | 'lowercaseName'>, name: string): string {
   return `${entry.href}/${encodeObjectNameSegment(entry.lowercaseName ? name.toLowerCase() : name)}`;
 }
 
@@ -404,7 +429,7 @@ export async function serverDrivenMetadataContentType(
  * Version-agnostic: `discoveryMarker` is a substring, so it matches v1 and v2.
  */
 export function supportsServerDrivenObject(http: AdtHttpClient, code: string): boolean | undefined {
-  const entry = REGISTRY_BY_CODE[code];
+  const entry = findReadEntry(code);
   if (!entry) return false;
   if (!http.hasDiscoveryData()) return undefined;
   if (entry.requireDiscovery && !http.hasDiscoveryCollection(entry.href)) return false;
@@ -439,7 +464,7 @@ export async function ensureServerDrivenSupport(
   safety: SafetyConfig,
   code: string,
 ): Promise<{ metadataContentType: string; discovery?: DiscoveryMap } | false> {
-  const entry = REGISTRY_BY_CODE[code];
+  const entry = findReadEntry(code);
   if (!entry) return false;
   const cached = supportsServerDrivenObject(http, code);
   let accept = http.discoveryAcceptFor(entry.href);
@@ -472,6 +497,81 @@ export function serverDrivenUnavailableMessage(tool: string, code: string): stri
   );
 }
 
+function confirmServerDrivenVersion(
+  metadata: ServerDrivenObjectMetadata,
+  code: string,
+  name: string,
+  version?: string,
+) {
+  // SAP can substitute the other version when the requested one does not exist.
+  if (version && metadata.version !== version) {
+    throw new AdtError(
+      `Cannot confirm ${version} version of ${code} ${name}: SAP metadata reports ${metadata.version || 'no version'}. ` +
+        'No source returned. Use version="auto" for the available developer view.',
+    );
+  }
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parsePcfnSource(response: AdtResponse): Record<string, unknown> {
+  const media = response.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
+  if (media !== 'application/json') throw new AdtError('SAP returned an unexpected media type for the PCFN source.');
+  let source: unknown;
+  try {
+    source = JSON.parse(response.body);
+  } catch {
+    throw new AdtError('SAP returned invalid JSON source for the predefined field enabling.');
+  }
+  if (
+    !isJsonObject(source) ||
+    typeof source.formatVersion !== 'string' ||
+    !source.formatVersion ||
+    !isJsonObject(source.header) ||
+    !isJsonObject(source.persistence) ||
+    typeof source.persistence.databaseTable !== 'string' ||
+    typeof source.persistence.persistenceInclude !== 'string' ||
+    typeof source.persistence.fieldPrefix !== 'string' ||
+    !Array.isArray(source.predefinedFields) ||
+    !source.predefinedFields.every(isJsonObject) ||
+    !Array.isArray(source.relatedViewEntities) ||
+    !source.relatedViewEntities.every(isJsonObject)
+  ) {
+    throw new AdtError('SAP returned an unexpected JSON source structure for the predefined field enabling.');
+  }
+  return source;
+}
+
+async function readPcfn(
+  http: AdtHttpClient,
+  name: string,
+  version?: 'active' | 'inactive',
+): Promise<ServerDrivenObjectResult> {
+  const url = objectUrlForEntry(PCFN_READ, name);
+  const query = version ? `?version=${version}` : '';
+  const options = { responseBudget: new DataResponseBudget(PCFN_MAX_BYTES, 'pcfn-read', true) };
+  const meta = await http.get(`${url}${query}`, { Accept: PCFN_READ.metadataContentType }, options);
+  const metadata = parseServerDrivenMetadata(meta.body, PCFN_READ.metadataRootLocalName);
+  if (metadata.type !== 'PCFN/PCF' || metadata.name.toUpperCase() !== name.toUpperCase()) {
+    throw new AdtError('SAP returned unexpected metadata for the predefined field enabling name or type.');
+  }
+  if (
+    !metadata.package ||
+    metadata.package.trim() !== metadata.package ||
+    !DIRECT_PACKAGE_NAME.test(metadata.package)
+  ) {
+    throw new AdtError('SAP did not report a valid package for the predefined field enabling.');
+  }
+  if (metadata.version !== 'active' && metadata.version !== 'inactive') {
+    throw new AdtError('SAP did not report an active or inactive version for the predefined field enabling.');
+  }
+  confirmServerDrivenVersion(metadata, 'PCFN', name, version);
+  const source = await http.get(`${url}/source/main${query}`, { Accept: 'application/json' }, options);
+  return { ...metadata, source: parsePcfnSource(source) };
+}
+
 /**
  * Read a server-driven object: its metadata (blue:blueSource or dtdc:dtdcSource) + source (AFF JSON
  * or DDL text). The source is JSON-parsed when possible (raw text otherwise). Throws AdtApiError 404
@@ -487,6 +587,7 @@ export async function getServerDrivenObject(
   metadataContentType?: string,
 ): Promise<ServerDrivenObjectResult> {
   checkOperation(safety, OperationType.Read, 'GetServerDrivenObject');
+  if (code === 'PCFN') return readPcfn(http, name, version);
   const entry = sdoEntry(code);
   const objUrl = serverDrivenObjectUrl(code, name);
 
@@ -496,14 +597,7 @@ export async function getServerDrivenObject(
     Accept: metadataContentType ?? (await serverDrivenMetadataContentType(http, safety, code)),
   });
   const metadata = parseServerDrivenMetadata(metaResp.body, entry.metadataRootLocalName);
-
-  // SAP can substitute the other version when the requested one does not exist.
-  if (version && metadata.version !== version) {
-    throw new AdtError(
-      `Cannot confirm ${version} version of ${code} ${name}: SAP metadata reports ${metadata.version || 'no version'}. ` +
-        'No source returned. Use version="auto" for the available developer view.',
-    );
-  }
+  confirmServerDrivenVersion(metadata, code, name, version);
 
   const srcResp = await http.get(`${objUrl}/source/main${query}`, { Accept: 'application/json, */*' });
   let source: unknown = srcResp.body;
