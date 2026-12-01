@@ -1335,6 +1335,22 @@ describe('Runtime Diagnostics', () => {
       expect(entries[1]).toMatchObject({ calledProgram: '', callingProgram: 'SAPLSEOR', netTime: 31457 });
       expect(entries[4]).toMatchObject({ callingProgram: '', grossTime: 404935, netTime: 0 });
     });
+
+    it('falls back to the callee name when SAP sends no context (SAT program entry, #1299)', () => {
+      const sat = `<trc:hitlist xmlns:trc="http://www.sap.com/adt/runtime/traces/abaptraces" xmlns:adtcore="http://www.sap.com/adt/core">
+        <trc:entry hitCount="1" description="Program Z_TESTING2"><trc:calledProgram adtcore:uri="/sap/bc/adt/programs/programs/z_testing2/source/main" adtcore:type="PROG/P" adtcore:name="Z_TESTING2"/>
+        <trc:grossTime time="1647" percentage="81.173"/><trc:traceEventNetTime time="1639" percentage="80.7787"/></trc:entry></trc:hitlist>`;
+      expect(parseTraceHitlist(sat)).toEqual([
+        {
+          description: 'Program Z_TESTING2',
+          callingProgram: '',
+          calledProgram: 'Z_TESTING2',
+          hitCount: 1,
+          grossTime: 1647,
+          netTime: 1639,
+        },
+      ]);
+    });
   });
 
   describe('parseTraceStatements', () => {
