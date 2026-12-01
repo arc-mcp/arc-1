@@ -142,8 +142,11 @@ types on SAP_BASIS 758 SP02 and 816 SP01 using Basic authentication, and on BTP 
 
 Primary and secondary component names arrive as the qualified `ttyp:name` attribute on repeated
 `ttyp:component` elements. The secondary key identifier, access, definition and description are
-attributes of `ttyp:secondaryKey`. The `allowed` element indicates whether additional secondary
-keys are permitted. A value of `notAllowed` or `notSpecified` can accompany existing keys.
+attributes of `ttyp:secondaryKey`. The `allowed` element carries SAP's Further Secondary Keys
+setting. `allowed` makes the type generic with respect to secondary keys. `notAllowed` makes the
+secondary-key specification concrete. With `notSpecified`, the type is generic with respect to
+secondary keys only if its primary key is generic. The native response can list stored keys with
+either `notAllowed` or `notSpecified`.
 
 ARC-1 1.11.0 at `034184f39734` returned the access type and primary kind and preserved the
 namespaced identity. With the new projection, the same `SAPRead(type="TTYP")` calls returned the
