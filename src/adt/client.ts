@@ -587,13 +587,13 @@ export class AdtClient {
     return this.fetchSource(`/sap/bc/adt/programs/includes/${encodeURIComponent(name)}/source/main`, opts);
   }
 
-  /** Expand ABAP source. Ownership exclusions are silent. `truncated` only reports budget omissions. */
+  /** Expand ABAP source in whole blocks (no display cut). Ownership exclusions are silent; `truncated` reports limits. */
   async getFunctionGroupExpanded(
     name: string,
     opts?: SourceReadOptions,
   ): Promise<{ blocks: Array<{ name: string; source: string; unreadable?: true }>; truncated: boolean }> {
     checkOperation(this.safety, OperationType.Read, 'GetFunctionGroupExpanded');
-    const { blocks, truncated } = await readFunctionGroupExpanded(this, name, opts);
+    const { blocks, truncated } = await readFunctionGroupExpanded(this, name, opts, true);
     return {
       blocks: blocks.map(({ name, source, unreadable }) => ({ name, source, ...(unreadable ? { unreadable } : {}) })),
       truncated,

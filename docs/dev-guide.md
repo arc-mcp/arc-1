@@ -372,8 +372,9 @@ bodies live in nested LZ…U01 includes; dynpros NOT reachable via ADT;
 `readFunctionGroupExpanded` uses the PROG/INCL walker with the generated function-pool name as the
 root for ownership, source locations and cycle detection. It reads `/functions/groups/<group>/source/main`
 and then `/programs/includes/<include>/source/main`. The requested version applies to every source.
-`AdtClient.getFunctionGroupExpanded` omits sources excluded by ownership silently and uses
-`truncated` for expansion limits. The MCP response names the ownership omissions.
+`AdtClient.getFunctionGroupExpanded` returns whole blocks under the grep limits (no 40k-character
+cut), omits sources excluded by ownership silently and uses `truncated` for expansion limits. The
+MCP response names the ownership omissions.
 Recursion is required — `FUNCTION…ENDFUNCTION` bodies live in nested `LZ<grp>U01/U02` includes.
 Dynpros + GUI status are NOT reachable via ADT (SE51/SE41 only;
 404 on a4h).

@@ -222,24 +222,25 @@ describe('AdtClient', () => {
     describe('getFunctionGroupExpanded (recursive include walk)', () => {
       // Mock the FUGR include graph: main → UXX → U01 (FUNCTION body lives in U01).
       // A one-level walk would stop at UXX and miss the function module source.
+      const top = '* global data\n'.repeat(4_000); // Larger than the 40,000-character display budget.
       const sourceFor = (url: string): string => {
         if (url.includes('/functions/groups/') && url.includes('/source/main')) {
           return 'FUNCTION-POOL zdemo.\nINCLUDE lzdemotop.\nINCLUDE lzdemouxx.\n* INCLUDE lzdemof00.\nINCLUDE lsvimtdt.';
         }
-        if (url.includes('/includes/lzdemotop/')) return '* global data';
+        if (url.includes('/includes/lzdemotop/')) return top;
         if (url.includes('/includes/lzdemouxx/')) return 'INCLUDE lzdemou01.';
         if (url.includes('/includes/lzdemou01/')) return 'FUNCTION zdemo_fm.\n  WRITE / 1.\nENDFUNCTION.';
         return '';
       };
 
-      it('returns the extension shape for nested reads and silently omits SAP includes from a customer pool', async () => {
+      it('returns whole nested sources in the extension shape and silently omits SAP includes from a customer pool', async () => {
         mockFetch.mockImplementation((url: string) => Promise.resolve(mockResponse(200, sourceFor(url))));
         const client = createClient();
         const result = await client.getFunctionGroupExpanded('ZDEMO');
         expect(result).toEqual({
           blocks: [
             { name: 'FUGR ZDEMO (main)', source: sourceFor('/functions/groups/ZDEMO/source/main') },
-            { name: 'lzdemotop', source: '* global data' },
+            { name: 'lzdemotop', source: top },
             { name: 'lzdemouxx', source: 'INCLUDE lzdemou01.' },
             { name: 'lzdemou01', source: 'FUNCTION zdemo_fm.\n  WRITE / 1.\nENDFUNCTION.' },
           ],
