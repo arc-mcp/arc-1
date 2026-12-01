@@ -5,7 +5,7 @@ import { AdtApiError } from '../adt/errors.js';
 import { type RequestDeadlineOptions, throwIfRequestCancelled } from '../adt/http-deadline.js';
 import { RequestAttemptBudget } from '../adt/request-attempt-budget.js';
 import { checkOperation, OperationType } from '../adt/safety.js';
-import { parseInstalledComponents, parseXml } from '../adt/xml-parser.js';
+import { parseXml } from '../adt/xml-parser.js';
 import { getCurrentContext } from '../server/context.js';
 import { isActionDenied } from '../server/deny-actions.js';
 import type { ServerConfig } from '../server/types.js';
@@ -16,6 +16,7 @@ import { errorResult, textResult } from './shared.js';
 type OptionalObjectType = 'DDLX' | 'SKTD';
 
 const ATOM_FEED_MEDIA_TYPE = 'application/atom+xml;type=feed';
+const ATOM_NAMESPACE = 'http://www.w3.org/2005/Atom';
 const RESPONSE_LIMIT = 64 * 1024;
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -99,6 +100,55 @@ function supplementalReadOptions(request: RequestDeadlineOptions) {
   };
 }
 
+function atomChildren(node: Record<string, unknown>, localName: string, parent?: Record<string, unknown>): unknown[] {
+  const children: unknown[] = [];
+  for (const [name, value] of Object.entries(node)) {
+    const separator = name.indexOf(':');
+    if (name.startsWith('@_') || separator !== name.lastIndexOf(':') || name.slice(separator + 1) !== localName)
+      continue;
+    const declaration = separator === -1 ? '@_xmlns' : `@_xmlns:${name.slice(0, separator)}`;
+    for (const child of Array.isArray(value) ? value : [value]) {
+      if ((record(child)?.[declaration] ?? node[declaration] ?? parent?.[declaration]) === ATOM_NAMESPACE) {
+        children.push(child);
+      }
+    }
+  }
+  return children;
+}
+
+function atomText(fields: unknown[]): string | undefined {
+  if (fields.length !== 1) return undefined;
+  const [field] = fields;
+  if (typeof field === 'string') return field;
+  const leaf = record(field);
+  if (!leaf || Object.keys(leaf).some((key) => key !== '#text' && !key.startsWith('@_'))) return undefined;
+  if (leaf['@_type'] !== undefined && leaf['@_type'] !== 'text') return undefined;
+  return typeof leaf['#text'] === 'string' ? leaf['#text'] : undefined;
+}
+
+function componentFeedRelease(feed: Record<string, unknown>): string | undefined {
+  // A continuation could carry SAP_CLOUD. The selected-client check reads just this page.
+  const hasContinuation = atomChildren(feed, 'link').some((link) => {
+    const relation = record(link)?.['@_rel'];
+    return relation === 'next' || relation === 'http://www.iana.org/assignments/relation/next';
+  });
+  if (hasContinuation) return undefined;
+
+  const components = new Map<string, string>();
+  for (const child of atomChildren(feed, 'entry')) {
+    const entry = record(child);
+    if (!entry) return undefined;
+    const name = atomText(atomChildren(entry, 'id', feed))?.toUpperCase();
+    const title = atomText(atomChildren(entry, 'title', feed));
+    if (!name || !title || components.has(name)) return undefined;
+    components.set(name, title);
+  }
+  if (components.has('SAP_ABA') && !components.has('SAP_CLOUD')) {
+    return /^([0-9]{3});/.exec(components.get('SAP_BASIS') ?? '')?.[1];
+  }
+  return undefined;
+}
+
 async function installedOnPremRelease(client: AdtClient, request: RequestDeadlineOptions): Promise<string | undefined> {
   try {
     const response = await client.http.get(
@@ -108,18 +158,11 @@ async function installedOnPremRelease(client: AdtClient, request: RequestDeadlin
     );
     if (
       response.statusCode !== 200 ||
-      !/^application\/atom\+xml(?:\s*;|$)/i.test(response.headers['content-type'] ?? '') ||
-      !nativeRoot(response.body, 'atom:feed', '@_xmlns:atom', 'http://www.w3.org/2005/Atom')
+      !/^application\/atom\+xml(?:\s*;|$)/i.test(response.headers['content-type'] ?? '')
     )
       return undefined;
-    const components = parseInstalledComponents(response.body);
-    const basis = components.filter((component) => component.name.toUpperCase() === 'SAP_BASIS');
-    if (
-      basis.length === 1 &&
-      components.some((component) => component.name.toUpperCase() === 'SAP_ABA') &&
-      !components.some((component) => component.name.toUpperCase() === 'SAP_CLOUD')
-    )
-      return basis[0]?.release;
+    const feed = nativeRoot(response.body, 'atom:feed', '@_xmlns:atom', ATOM_NAMESPACE);
+    if (feed) return componentFeedRelease(feed);
   } catch {
     // Unavailable components evidence leaves the response inconclusive. Preserve cancellation below.
     throwIfRequestCancelled({ signal: request.signal });

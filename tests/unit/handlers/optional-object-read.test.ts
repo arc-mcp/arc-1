@@ -64,14 +64,22 @@ function historyMiss(type: string, name = NAME, number = '001', freshness: strin
   );
 }
 
-function components(release: string, identityComponents = ['SAP_ABA']) {
-  const entries = ['SAP_BASIS', ...identityComponents].map(
-    (name) =>
-      `<atom:entry><atom:id>${name}</atom:id><atom:title>${release};SAPK-${release}02;0002;Component</atom:title></atom:entry>`,
-  );
-  return mockResponse(200, `<atom:feed xmlns:atom="http://www.w3.org/2005/Atom">${entries.join('')}</atom:feed>`, {
+function componentTitle(release: string) {
+  return `${release};SAPK-${release}02;0002;Component`;
+}
+
+function componentEntry(name: string, release: string) {
+  return `<atom:entry><atom:id>${name}</atom:id><atom:title>${componentTitle(release)}</atom:title></atom:entry>`;
+}
+
+function componentFeed(content: string) {
+  return mockResponse(200, `<atom:feed xmlns:atom="http://www.w3.org/2005/Atom">${content}</atom:feed>`, {
     'content-type': HISTORY_MEDIA_TYPE,
   });
+}
+
+function components(release: string, identityComponents = ['SAP_ABA']) {
+  return componentFeed(['SAP_BASIS', ...identityComponents].map((name) => componentEntry(name, release)).join(''));
 }
 
 function routeMiss(path: string, language = 'EN') {
@@ -269,6 +277,82 @@ describe.each(CASES)('SAPRead $type absence qualification', ({ type, canonicalTy
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
     expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH]);
+  });
+
+  it.each([
+    [
+      'a foreign title preceding the installed 750 title',
+      componentEntry('SAP_BASIS', '750').replace(
+        '<atom:title>',
+        `<catalog:title xmlns:catalog="urn:catalog">${componentTitle('758')}</catalog:title><atom:title>`,
+      ) + componentEntry('SAP_ABA', '750'),
+    ],
+    [
+      'a foreign SAP_ABA entry',
+      componentEntry('SAP_BASIS', '758') +
+        '<catalog:entry xmlns:catalog="urn:catalog"><catalog:id>SAP_ABA</catalog:id>' +
+        `<catalog:title>${componentTitle('758')}</catalog:title></catalog:entry>`,
+    ],
+    [
+      'a page with an Atom continuation',
+      `${componentEntry('SAP_BASIS', '758')}${componentEntry('SAP_ABA', '758')}<atom:link rel="next" href="?page=2"/>`,
+    ],
+    [
+      'a continuation using another Atom prefix',
+      componentEntry('SAP_BASIS', '758') +
+        componentEntry('SAP_ABA', '758') +
+        '<page:link xmlns:page="http://www.w3.org/2005/Atom" rel="next" href="?page=2"/>',
+    ],
+    [
+      'a continuation expressed as an Atom relation URI',
+      componentEntry('SAP_BASIS', '758') +
+        componentEntry('SAP_ABA', '758') +
+        '<atom:link rel="http://www.iana.org/assignments/relation/next" href="?page=2"/>',
+    ],
+    [
+      'a duplicate native title',
+      componentEntry('SAP_BASIS', '758').replace(
+        '</atom:entry>',
+        `<atom:title>${componentTitle('750')}</atom:title></atom:entry>`,
+      ) + componentEntry('SAP_ABA', '758'),
+    ],
+    [
+      'an entry that rebinds the Atom prefix',
+      componentEntry('SAP_BASIS', '758') +
+        componentEntry('SAP_ABA', '758').replace('<atom:entry>', '<atom:entry xmlns:atom="urn:catalog">'),
+    ],
+    [
+      'a title without installed-component fields',
+      componentEntry('SAP_BASIS', '758').replace(componentTitle('758'), '758') + componentEntry('SAP_ABA', '758'),
+    ],
+  ])('stops after the component feed with %s', async (_label, body) => {
+    mockFetch
+      .mockResolvedValueOnce(sourceMiss(sourceKey))
+      .mockResolvedValueOnce(componentFeed(body))
+      .mockResolvedValueOnce(historyMiss(canonicalType));
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: NAME });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH]);
+  });
+
+  it('uses the installed 758 title when a foreign title supplies a different release', async () => {
+    const basis = componentEntry('SAP_BASIS', '758').replace(
+      '<atom:title>',
+      `<catalog:title xmlns:catalog="urn:catalog">${componentTitle('750')}</catalog:title><atom:title>`,
+    );
+    mockFetch
+      .mockResolvedValueOnce(sourceMiss(sourceKey))
+      .mockResolvedValueOnce(componentFeed(basis + componentEntry('SAP_ABA', '758')))
+      .mockResolvedValueOnce(historyMiss(canonicalType));
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: NAME });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]?.text).toBe(`${absentText} found for "${NAME}".`);
+    expect(requests().map((url) => url.pathname)).toEqual([path, COMPONENTS_PATH, `${path}/versions`]);
   });
 
   it('uses the selected target client on a warm cache with conflicting release entries', async () => {
