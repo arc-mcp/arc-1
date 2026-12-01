@@ -658,7 +658,7 @@ describe('CLI subprocess entry', () => {
         },
       );
       expect(version.status, version.stderr).toBe(0);
-      expect(version.stdout, version.stderr).toMatch(/^ARC-1 v\d+\.\d+\.\d+/);
+      expect(version.stdout, version.stderr).toMatch(/^ARC-1 v\d+\.\d+\.\d+\n$/); // exactly once
     } finally {
       rmSync(linkDir, { recursive: true, force: true });
     }

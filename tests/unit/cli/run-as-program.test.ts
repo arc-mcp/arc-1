@@ -9,6 +9,8 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), 'arc1-run-as-program-')));
 mkdirSync(join(dir, 'real'));
 const file = join(dir, 'real', 'entry.js');
 writeFileSync(file, '');
+const host = join(dir, 'real', 'host.js');
+writeFileSync(host, '');
 symlinkSync(join(dir, 'real'), join(dir, 'link'), 'junction');
 const linked = join(dir, 'link', 'entry.js');
 const url = pathToFileURL(file).href;
@@ -17,7 +19,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('isRunAsProgram', () => {
   it('trusts import.meta.main when Node sets it', () => {
-    expect(isRunAsProgram({ main: true, url }, undefined)).toBe(true);
+    expect(isRunAsProgram({ main: true, url }, '')).toBe(true);
   });
 
   it('without import.meta.main, matches argv[1] as launched and through a symlink', () => {
@@ -28,8 +30,10 @@ describe('isRunAsProgram', () => {
   });
 
   it('is false when the module is imported', () => {
-    expect(isRunAsProgram({ main: false, url }, undefined)).toBe(false);
-    expect(isRunAsProgram({ url }, join(dir, 'real', 'host.js'))).toBe(false);
-    expect(isRunAsProgram({ url: `${url}#bundle` }, file)).toBe(false);
+    expect(isRunAsProgram({ main: false, url }, '')).toBe(false);
+    expect(isRunAsProgram({ url }, host)).toBe(false);
+    expect(isRunAsProgram({ url }, join(dir, 'real', 'missing.js'))).toBe(false);
+    // The CommonJS single-executable bundle turns import.meta into {}.
+    expect(isRunAsProgram({}, file)).toBe(false);
   });
 });
