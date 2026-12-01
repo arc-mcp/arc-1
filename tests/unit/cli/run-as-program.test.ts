@@ -33,6 +33,14 @@ describe('isRunAsProgram', () => {
 
   it('is false when the module is imported', () => {
     expect(isRunAsProgram({ main: false, url }, '')).toBe(false);
+    // `node -e` / REPL: process.argv[1] is undefined.
+    const argv1 = process.argv[1];
+    process.argv[1] = undefined as unknown as string;
+    try {
+      expect(isRunAsProgram({ url })).toBe(false);
+    } finally {
+      process.argv[1] = argv1;
+    }
     // Preloaded through a symlinked argv[1]: Node evaluates the symlinked path again as the entry.
     expect(isRunAsProgram({ main: false, url }, linked)).toBe(false);
     expect(isRunAsProgram({ url }, host)).toBe(false);
