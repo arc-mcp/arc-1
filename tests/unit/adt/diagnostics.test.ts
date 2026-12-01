@@ -1833,7 +1833,8 @@ describe('verdictFromStatistics', () => {
     expect(v.bound).toBe('app');
     // regression: the note used to say arm via action="traces" (wrong)
     expect(v.note).toContain('trace_start');
-    expect(v.note).toMatch(/dbAccesses|ST12|SAT/);
+    expect(v.note).toContain('analysis="hitlist"');
+    expect(v.note).not.toMatch(/usually empty/);
   });
 
   it('does not let an inconsistent gwapp/gwappdb split produce negative app time', () => {
