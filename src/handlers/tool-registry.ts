@@ -74,8 +74,8 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'SRVC', btp: true },
   { type: 'XSLT', btp: true },
   // API package (SOD1) and API package assignment (SOD2, with ORD document and resource definitions). Discovery-gated.
-  { type: 'SOD1', btp: false },
-  { type: 'SOD2', btp: false },
+  { type: 'SOD1', btp: true },
+  { type: 'SOD2', btp: true },
   { type: 'SKTD', btp: true },
   // Friendly alias for Knowledge Transfer Documents; normalized to canonical SKTD at dispatch.
   { type: 'KTD', btp: true },
