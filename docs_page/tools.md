@@ -2985,9 +2985,9 @@ group membership; inspect a group's tiles in SAP Fiori Launchpad Designer.
 | `action` | string | Yes | `probe`, `features`, `cache_stats`, `create_package`, `delete_package`, `change_package`, `set_api_state`, `flp_list_catalogs`, `flp_list_groups`, `flp_list_tiles`, `flp_create_catalog`, `flp_create_group`, `flp_create_tile`, `flp_add_tile_to_group`, `flp_delete_catalog` |
 | `name` | string | No | Required for `create_package` and `delete_package` (package name) |
 | `description` | string | No | Required for `create_package` (package description) |
-| `superPackage` | string | No | Optional parent package for `create_package` (use `$TMP` for local packages) |
-| `softwareComponent` | string | No | Optional software component for `create_package` (default: `LOCAL`) |
-| `responsible` | string | No | Package-responsible ABAP user (XUBNAME, max 12 characters). Defaults to the connection user; pass explicitly under principal propagation. SAP rejects email identities here. |
+| `superPackage` | string | No | Parent package for `create_package`. Required on BTP (use `ZLOCAL` for local development). Optional on-prem (use `$TMP` for local packages). |
+| `softwareComponent` | string | No | Optional software component for `create_package`. Defaults to `LOCAL` on-prem and `ZLOCAL` on BTP. |
+| `responsible` | string | No | Package-responsible ABAP user (XUBNAME, max 12 characters). BTP defaults to the current ADT user and can fall back to the creator of an earlier object created by the same client. On-prem defaults to the connection user. Pass an ABAP user explicitly if it cannot be resolved. |
 | `transportLayer` | string | No | Optional transport layer for `create_package` |
 | `recordChanges` | boolean | No | Whether the new package records object changes in transports. The default follows software-component/transport-layer context; literal LOCAL packages default false. |
 | `packageType` | string | No | Optional package type for `create_package`: `development`, `structure`, `main` (default: `development`) |

@@ -258,8 +258,8 @@ export class AdtClient {
   readonly usesBearerAuth: boolean;
   /** Memoized JWT-derived user (resolved lazily by getEffectiveUser). */
   private effectiveUser?: string;
-  /** Memoized internal ABAP user (XUBNAME) — resolved from the createdBy of a cloud object this session
-   *  created (no whoami endpoint); used as adtcore:responsible for BTP package create. Shared via withSafety. */
+  /** Internal ABAP user (XUBNAME) from a cloud object created by this client, kept as a fallback
+   *  for BTP package create when ADT system information is unavailable. */
   private internalUser?: string;
   /** The configured SAP client number (from --client / SAP_CLIENT) */
   readonly sapClient: string;
@@ -1501,8 +1501,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     }
   }
 
-  /** The session's internal ABAP user (XUBNAME) for BTP package create, or undefined until a cloud
-   *  object create populates it (no whoami endpoint — see noteInternalUser). */
+  /** Fallback for BTP package create after a cloud object create has populated it. */
   getInternalUser(): string | undefined {
     return this.internalUser;
   }

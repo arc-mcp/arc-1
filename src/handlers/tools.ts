@@ -1515,7 +1515,7 @@ export function getToolDefinitions(
         responsible: {
           type: 'string',
           description:
-            'Person-responsible: an existing ABAP user (XUBNAME, max 12 chars); an email is rejected. Defaults to the connection user; pass explicitly under principal propagation. BTP: auto-resolved from prior creates.',
+            'Person-responsible: an existing ABAP user (XUBNAME, max 12 chars). BTP defaults to the current ADT user; on-prem defaults to the connection user. Pass an ABAP user if it cannot be resolved.',
         },
         transportLayer: {
           type: 'string',

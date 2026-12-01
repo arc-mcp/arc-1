@@ -93,7 +93,6 @@ sequence.
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
 | [COMPAT-22](#compat-22) | Integration Suite remote MCP discovery and cross-user validation | P2 | M | Needs research | Compatibility |
 | [COMPAT-24](#compat-24) | Uniform not-found for reads of deleted objects | P3 | S | Needs research | Compatibility |
-| [COMPAT-25](#compat-25) | Resolve the BTP package responsible from ADT system information | P2 | S | Ready | Compatibility |
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
 | [FEAT-85](#feat-85) | Set the ABAP language version of packages and objects | P1 | M | Needs research | ABAP authoring |
 | [FEAT-101](#feat-101) | Business configuration generator (`smbc`) | P2 | M | Needs research | ABAP authoring |
@@ -729,17 +728,6 @@ Find a language-independent 750 FUNC absence signal and an authorized native loo
 FUNC and ENHO subtype reads. For DDLX/SKTD, distinguish an unavailable route, a missing version
 and an absent object before changing the current result. The pinned-write checklist still calls
 for exact `SAPSearch` corroboration.
-
-<a id="compat-25"></a>
-### COMPAT-25 — Resolve the BTP package responsible from ADT system information
-
-**Priority:** P2 · **Effort:** S · **Status:** Ready · **Category:** Compatibility
-
-A first package create on BTP can require an explicit internal ABAP user. H01 returns that user in
-`userName` from `GET /sap/bc/adt/core/http/systeminformation` with Accept
-`application/vnd.sap.adt.core.http.systeminformation.v1+json`. When next changing BTP package
-creation, use it when no responsible was supplied and verify a fresh-session create under ZLOCAL.
-Preserve the existing fallback when the endpoint is unavailable.
 
 ## Developer workflows
 
