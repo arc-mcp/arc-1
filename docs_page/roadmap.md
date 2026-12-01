@@ -1153,7 +1153,7 @@ and keep trace activation separate from result reading.
 `hitlist`/`statements` with HTTP 416 and `dbAccesses` with HTTP 400 ([#1299](https://github.com/arc-mcp/arc-1/issues/1299)).
 Eclipse defaults to 30720 KB, but raising the limit alone is unsafe: the flat `statements` XML was
 about 12 times the trace file size, and that read has no response cap. Aggregated traces (the default)
-are unaffected.
+get the same limit; the tested ones stayed under it.
 
 **Resume with.** Raise the limit together with a byte cap or paging on the `statements` read, then
 verify a non-aggregated `trace_start` trace end to end on more than one release.
