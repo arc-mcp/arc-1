@@ -65,7 +65,7 @@ sequence.
 
 | ID | Idea | Priority | Effort | Status | Category |
 |---|---|---:|---:|---|---|
-| [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Ready | Architecture |
+| [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Needs research | Architecture |
 | [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Needs research | Architecture |
 | [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
@@ -151,20 +151,20 @@ sequence.
 <a id="arch-01"></a>
 ### ARCH-01 — Discovery-driven endpoint routing
 
-- **Priority / effort / status:** P1 / M / Ready
+- **Priority / effort / status:** P1 / M / Needs research
 - **Category:** Architecture
 
-**Idea.** Resolve source and object endpoints from ADT discovery metadata for object families where
-ARC-1 still constructs a known URL directly.
+**Idea.** Use ADT discovery to choose read endpoints where SAP supports more than one route.
 
-**Why it remains.** Specialized discovery gates exist, but there is no general resolver comparable
-to `resolveSourceUrl()` with deterministic fallbacks and release-aware tests. This is the remaining
-useful part of the former "remove static release gates" proposal; it should not be tracked twice.
+**Why it remains.** Ordinary single-identity TABL source reads now use the advertised legacy
+structures service when it matches the SAP_BASIS 750 SP02 discovery contract. DOMA, DDLX, BDEF and
+SRVB still use their native collection paths. ENHO has subtype-specific readers and release
+protections. Further routing changes need evidence of a compatible alternative or a misroute.
 
-**Resume with.** Start with the six object families identified in
-[the implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-05-08-discovery-driven-endpoint-routing.md).
-Preserve known-good fallbacks, cache discovery per target, and prove behavior on at least two SAP
-releases.
+**Resume with.** Revisit the remaining families when a concrete misroute and its safe native
+alternative are confirmed. Keep the existing behavior when discovery is unavailable and verify the
+alternative under the calling SAP identity on at least two releases.
+See [the original routing plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-05-08-discovery-driven-endpoint-routing.md).
 
 <a id="arch-02"></a>
 ### ARCH-02 — Server-driven source-state version verification

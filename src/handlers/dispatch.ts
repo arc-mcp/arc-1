@@ -735,7 +735,15 @@ export function getToolRegistry(): ToolRegistry {
     r.register({ name, source: 'builtin', policy, invoke });
   };
   reg('SAPRead', (ctx) =>
-    handleSAPRead(ctx.client, ctx.args, ctx.cache, ctx.cacheSecurity, ctx.config.minimalErrors, ctx.config.abapRelease),
+    handleSAPRead(
+      ctx.client,
+      ctx.args,
+      ctx.cache,
+      ctx.cacheSecurity,
+      ctx.config.minimalErrors,
+      ctx.config.abapRelease,
+      !ctx.config.ppEnabled && !ctx.config.targetId && !ctx.cacheSecurity.isPerUserClient,
+    ),
   );
   reg('SAPSearch', (ctx) => handleSAPSearch(ctx.client, ctx.args, ctx.config.minimalErrors));
   reg('SAPQuery', (ctx) => handleSAPQuery(ctx.client, ctx.args, ctx.config.minimalErrors));

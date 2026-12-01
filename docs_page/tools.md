@@ -454,7 +454,7 @@ SAPRead(type="KTD", name="ZCL_ORDER")            — read the object's Knowledge
 SAPRead(type="FUGR", name="ZUTILS", expand_includes=true)    — function group with bounded include expansion
 SAPRead(type="FUGR", name="ZUTILS", grep="ENQUEUE_")         — matches per include, not the whole include tree
 SAPRead(type="TABL", name="BAPIRET2")            — DDIC structure (auto-resolved to /structures/)
-SAPRead(type="TABL", name="T000")                — transparent table (auto-resolved to /tables/)
+SAPRead(type="TABL", name="T000")                — transparent table definition
 SAPRead(type="DOMA", name="BUKRS")               — domain metadata with fixed values
 SAPRead(type="DTEL", name="MANDT")               — data element metadata with labels
 SAPRead(type="AUTH", name="BUKRS")               — authorization field metadata
@@ -482,6 +482,12 @@ SAPRead(type="TABLE_QUERY", name="MARA", columns=["MANDT","MATNR"], where=[{fiel
 SAPRead(type="SYSTEM")
 SAPRead(type="INACTIVE_OBJECTS")                 — list objects pending activation
 ```
+
+For ordinary `TABL` source reads on a single SAP target with a shared login, ARC-1 uses the
+legacy structures service first when discovery advertises its legacy media type and omits the
+table collection. SAP_BASIS 750 SP02 can return a table's field and type declarations as
+`define type` through this service. With unprobed or inconclusive discovery, ARC-1 tries the
+table endpoint first and falls back to the structures endpoint on HTTP 404.
 
 Data-preview cells are strings and preserve SAP’s whitespace, including leading blanks and numeric
 padding. `SAPQuery.executedQueryString` preserves SAP’s SQL echo; it is not a capture of the submitted request.
