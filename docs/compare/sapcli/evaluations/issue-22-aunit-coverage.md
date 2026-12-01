@@ -7,10 +7,9 @@
 ## What sapcli implemented
 Coverage retrieval through ADT runtime trace coverage endpoints, including paging behavior, and output formatting suitable for CI consumption.
 
-## ARC-1 relevance
-High. ARC-1 can run tests but currently lacks integrated AUnit coverage output.
+## ARC-1 assessment
 
-## Suggested ARC-1 action
-1. Add coverage retrieval in `src/adt/devtools.ts` after successful AUnit run.
-2. Expose optional coverage output in SAPDiagnose.
-3. Add fixture-driven parsing tests and one live integration test path.
+**ALREADY-HAVE**. `SAPDiagnose unittest` with `coverage: true` returns the statement,
+branch and procedure metrics in the measurement result. Extra CI serializers are tracked
+separately under [FEAT-42](../../../../docs_page/roadmap.md#feat-42).
+[Coverage parser](../../../../src/adt/aunit.ts), [handler](../../../../src/handlers/diagnose.ts).
