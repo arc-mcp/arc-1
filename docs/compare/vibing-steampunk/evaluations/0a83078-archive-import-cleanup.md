@@ -1,8 +1,8 @@
 # Archive import and version-checked cleanup
 
-**Priority**: Medium  
-**Sources**: [`0a83078`](https://github.com/oisee/vibing-steampunk/commit/0a83078), [`1b917ee`](https://github.com/oisee/vibing-steampunk/commit/1b917ee), [`ae8f064`](https://github.com/oisee/vibing-steampunk/commit/ae8f064), [#355](https://github.com/oisee/vibing-steampunk/issues/355), [#396](https://github.com/oisee/vibing-steampunk/issues/396)  
-**ARC-1 component**: SAPGit and repository deletion
+- **Priority**: Medium
+- **Sources**: [`0a83078`](https://github.com/oisee/vibing-steampunk/commit/0a83078), [`1b917ee`](https://github.com/oisee/vibing-steampunk/commit/1b917ee), [`ae8f064`](https://github.com/oisee/vibing-steampunk/commit/ae8f064), [#355](https://github.com/oisee/vibing-steampunk/issues/355), [#396](https://github.com/oisee/vibing-steampunk/issues/396)
+- **ARC-1 component**: SAPGit and repository deletion
 
 ## Upstream behavior
 

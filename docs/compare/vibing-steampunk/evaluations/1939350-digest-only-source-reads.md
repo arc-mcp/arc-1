@@ -1,8 +1,8 @@
 # Digest-only and conditional source reads
 
-**Priority**: Medium  
-**Sources**: [`1939350`](https://github.com/oisee/vibing-steampunk/commit/1939350)  
-**ARC-1 component**: SAPRead and the source cache
+- **Priority**: Medium
+- **Sources**: [`1939350`](https://github.com/oisee/vibing-steampunk/commit/1939350)
+- **ARC-1 component**: SAPRead and the source cache
 
 ## Upstream behavior
 

@@ -1,8 +1,8 @@
 # Expected SAP target identity
 
-**Priority**: Medium  
-**Sources**: [`8434b58`](https://github.com/oisee/vibing-steampunk/commit/8434b58), [#382](https://github.com/oisee/vibing-steampunk/issues/382)  
-**ARC-1 component**: ADT system information and multi-target configuration
+- **Priority**: Medium
+- **Sources**: [`8434b58`](https://github.com/oisee/vibing-steampunk/commit/8434b58), [#382](https://github.com/oisee/vibing-steampunk/issues/382)
+- **ARC-1 component**: ADT system information and multi-target configuration
 
 ## Upstream behavior
 

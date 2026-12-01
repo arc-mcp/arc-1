@@ -71,6 +71,6 @@ or checked-in CI. The project's August parser-test and CI proposals remain unmer
 
 The scan checked both in-range commits, both in-range new issues, the updated composite-key report
 and public pull request records. GitHub has no tagged release notes in the window. Current-source
-claims refer to main at `9ae49cf`. ARC-1 comparisons use `ba6490079`.
+claims refer to main at `9ae49cf`. ARC-1 comparisons use `a7e35186f`.
 
 _Last updated: 2026-12-01. Scan range: 2026-03-30 through 2026-12-01._

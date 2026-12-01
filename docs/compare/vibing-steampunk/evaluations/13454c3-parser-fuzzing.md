@@ -1,8 +1,8 @@
 # Fuzz tests for SAP response decoders
 
-**Priority**: Medium  
-**Sources**: [`13454c3`](https://github.com/oisee/vibing-steampunk/commit/13454c3)  
-**ARC-1 component**: ADT XML, feed and response bounds
+- **Priority**: Medium
+- **Sources**: [`13454c3`](https://github.com/oisee/vibing-steampunk/commit/13454c3)
+- **ARC-1 component**: ADT XML, feed and response bounds
 
 ## Upstream behavior
 

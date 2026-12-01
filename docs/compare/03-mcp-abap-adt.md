@@ -81,6 +81,6 @@ Dates identify the cited commit, merge or issue. Main gained the August paginati
 The scan checked all 30 commits in the window, four issues created during the window, two older
 issues closed during it and public pull request records. GitHub has no tagged release notes in the
 window. Package and MCP Registry version updates come from the commits and current manifests.
-Current-source claims refer to main at `11346da`. ARC-1 comparisons use `ba6490079`.
+Current-source claims refer to main at `11346da`. ARC-1 comparisons use `a7e35186f`.
 
 _Last updated: 2026-12-01. Scan range: 2026-03-30 through 2026-12-01._

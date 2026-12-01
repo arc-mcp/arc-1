@@ -1,8 +1,8 @@
 # Syntax-check caller-supplied snippets
 
-**Priority**: Medium  
-**Sources**: [`38876f2`](https://github.com/oisee/vibing-steampunk/commit/38876f2)  
-**ARC-1 component**: SAPDiagnose syntax and SAPWrite preflight
+- **Priority**: Medium
+- **Sources**: [`38876f2`](https://github.com/oisee/vibing-steampunk/commit/38876f2)
+- **ARC-1 component**: SAPDiagnose syntax and SAPWrite preflight
 
 ## Upstream behavior
 

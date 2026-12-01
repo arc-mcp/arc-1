@@ -1,8 +1,8 @@
 # Enhancement Framework source plug-ins
 
-**Priority**: Medium  
-**Sources**: [`038b439`](https://github.com/oisee/vibing-steampunk/commit/038b439), [`bb848a4`](https://github.com/oisee/vibing-steampunk/commit/bb848a4)  
-**ARC-1 component**: SAPWrite ENHO and partial-create evidence
+- **Priority**: Medium
+- **Sources**: [`038b439`](https://github.com/oisee/vibing-steampunk/commit/038b439), [`bb848a4`](https://github.com/oisee/vibing-steampunk/commit/bb848a4)
+- **ARC-1 component**: SAPWrite ENHO and partial-create evidence
 
 ## Upstream behavior
 

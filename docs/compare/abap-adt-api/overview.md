@@ -13,11 +13,12 @@ The library has 122 stars, 114 tags and zero GitHub Release objects. Its current
 | Tracked | 109 | 30 |
 | Added this scan | 62 | 11 |
 | Open / closed | — | 11 / 19 |
+| Evaluated | 58 | 30 |
 | Pending evaluation | 0 | 0 |
-| Skipped or out of scope | 62 | 9 |
+| Skipped by status | 51 | 0 |
 | Linked evaluation files | 15 | 8 |
 
-The commit count uses the actual [tracker records](commits.json), including reviewed skips. The previous tracker counters overstated the number of stored commit rows by six. The [issue tracker](issues.json) keeps its original historical scope and adds every issue newer than #44. Issue states reflect GitHub even where a later source fix covers the report. Issue #1 predates the tracker coverage.
+The commit count uses the actual [tracker records](commits.json), including reviewed skips. Of the evaluated records, 11 commits and nine issues have skip priority. The previous tracker counters overstated the number of stored commit rows by six. The [issue tracker](issues.json) keeps its original historical scope and adds every issue newer than #44. Issue states reflect GitHub even where a later source fix covers the report. Issue #1 predates the tracker coverage.
 
 ## New library evidence
 

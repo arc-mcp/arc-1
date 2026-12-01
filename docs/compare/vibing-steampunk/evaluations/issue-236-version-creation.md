@@ -1,8 +1,8 @@
 # Generate an explicit source history revision
 
-**Priority**: Medium  
-**Sources**: [#236](https://github.com/oisee/vibing-steampunk/issues/236)  
-**ARC-1 component**: SAPRead source revision history
+- **Priority**: Medium
+- **Sources**: [#236](https://github.com/oisee/vibing-steampunk/issues/236)
+- **ARC-1 component**: SAPRead source revision history
 
 ## Upstream behavior
 

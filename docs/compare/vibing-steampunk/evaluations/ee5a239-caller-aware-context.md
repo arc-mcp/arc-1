@@ -1,8 +1,8 @@
 # Callers, load graph and smaller dependency contracts
 
-**Priority**: Medium  
-**Sources**: [`ee5a239`](https://github.com/oisee/vibing-steampunk/commit/ee5a239), [`533eb51`](https://github.com/oisee/vibing-steampunk/commit/533eb51), [`d710ceb`](https://github.com/oisee/vibing-steampunk/commit/d710ceb), [`4203ca9`](https://github.com/oisee/vibing-steampunk/commit/4203ca9), [`370b478`](https://github.com/oisee/vibing-steampunk/commit/370b478)  
-**ARC-1 component**: SAPContext and SAPNavigate
+- **Priority**: Medium
+- **Sources**: [`ee5a239`](https://github.com/oisee/vibing-steampunk/commit/ee5a239), [`533eb51`](https://github.com/oisee/vibing-steampunk/commit/533eb51), [`d710ceb`](https://github.com/oisee/vibing-steampunk/commit/d710ceb), [`4203ca9`](https://github.com/oisee/vibing-steampunk/commit/4203ca9), [`370b478`](https://github.com/oisee/vibing-steampunk/commit/370b478)
+- **ARC-1 component**: SAPContext and SAPNavigate
 
 ## Upstream behavior
 

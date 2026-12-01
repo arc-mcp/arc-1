@@ -121,4 +121,4 @@ The rows below group features by their latest cited commit.
 | 2026-04-28 | [`d7a6f2d`](https://github.com/jfilak/sapcli/commit/d7a6f2d), [`df954a3`](https://github.com/jfilak/sapcli/commit/df954a3) add the TRAN mapper and variant-specific create. | **PARTIAL** for read versus authoring. [FEAT-62](../../docs_page/roadmap.md#feat-62) records the current BTP qualification and remaining lifecycle. |
 | 2026-04-24 | [`942d70b`](https://github.com/jfilak/sapcli/commit/942d70b) prints branch and procedure coverage. | **ALREADY-HAVE**. [ARC-1 AUnit](../../src/adt/aunit.ts) |
 
-_Last updated: 2026-12-01 (2026-06-24–2026-12-01, through `87e7701`. The tracker backfills the earlier 2026-04-12 cursor. Comparison baseline is ARC-1 `main` at `ba6490079`.)_
+_Last updated: 2026-12-01 (2026-06-24–2026-12-01, through `87e7701`. The tracker backfills the earlier 2026-04-12 cursor. Comparison baseline is ARC-1 `main` at `a7e35186f`.)_

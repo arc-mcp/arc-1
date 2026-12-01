@@ -5,9 +5,9 @@
   "lastCheckedSha": "ea3174c",
   "stats": {
     "totalTracked": 109,
-    "evaluated": 109,
+    "evaluated": 58,
     "pending": 0,
-    "skipped": 62,
+    "skipped": 51,
     "evaluationFiles": 15
   },
   "releases": [

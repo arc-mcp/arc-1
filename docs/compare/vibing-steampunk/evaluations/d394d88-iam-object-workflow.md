@@ -1,8 +1,8 @@
 # Business catalogs and IAM app assignment
 
-**Priority**: Medium  
-**Sources**: [`d394d88`](https://github.com/oisee/vibing-steampunk/commit/d394d88)  
-**ARC-1 component**: SAPRead/SAPWrite object coverage
+- **Priority**: Medium
+- **Sources**: [`d394d88`](https://github.com/oisee/vibing-steampunk/commit/d394d88)
+- **ARC-1 component**: SAPRead/SAPWrite object coverage
 
 ## Upstream behavior
 
