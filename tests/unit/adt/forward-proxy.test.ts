@@ -319,7 +319,7 @@ it('reports malformed proxy settings without leaking their contents or connectin
   vi.stubEnv('HTTP_PROXY', 'http://fixture:sensitive-credential@[invalid');
   await expect(async () => sapClient(`http://${origin}`).get('/sap/bc/adt/test')).rejects.toMatchObject({
     name: 'AdtNetworkError',
-    message: 'ADT network error: Invalid SAP outbound proxy environment configuration.',
+    message: 'ADT network error: Invalid HTTP_PROXY or HTTPS_PROXY value. Use an absolute http:// or https:// URL.',
     cause: undefined,
   });
   expect(connections).toBe(0);

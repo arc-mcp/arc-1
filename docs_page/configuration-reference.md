@@ -68,8 +68,9 @@ end-to-end Cloud Connector forwarding and SAP ICM log capture remain unverified.
 For a directly configured `SAP_URL`, the CLI and MCP server read `HTTP_PROXY`, `HTTPS_PROXY`, and
 `NO_PROXY` from the process environment. Lowercase forms take precedence. With only `HTTP_PROXY` set,
 it also routes HTTPS requests. `NO_PROXY` accepts comma- or space-separated hosts with optional ports,
-and `*` bypasses the proxy for all hosts. ARC-1 applies the same routing rules to each followed
-redirect. [Undici environment proxy rules](https://github.com/nodejs/undici/blob/v8.13.1/docs/docs/api/EnvHttpProxyAgent.md)
+and `*` bypasses the proxy for all hosts. Each proxy value must be an absolute `http://` or `https://`
+URL. ARC-1 does not start with a value it cannot parse. ARC-1 applies the same routing rules to each
+followed redirect. [Undici environment proxy rules](https://github.com/nodejs/undici/blob/v8.13.1/docs/docs/api/EnvHttpProxyAgent.md)
 
 For an HTTPS SAP URL, the proxy opens a CONNECT tunnel and ARC-1 verifies the SAP certificate inside
 it. `SAP_INSECURE=true` skips SAP certificate verification. An HTTPS proxy uses its own TLS connection

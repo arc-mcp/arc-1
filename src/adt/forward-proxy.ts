@@ -20,7 +20,7 @@ export function createForwardProxyDispatcher(insecure: boolean | undefined): Env
     });
   } catch {
     // URL/URI parsing errors can retain the original value, including proxy credentials.
-    throw new AdtNetworkError('Invalid SAP outbound proxy environment configuration.');
+    throw new AdtNetworkError('Invalid HTTP_PROXY or HTTPS_PROXY value. Use an absolute http:// or https:// URL.');
   }
 }
 
