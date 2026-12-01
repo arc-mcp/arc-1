@@ -410,11 +410,16 @@ to reduce SAP's response. A failed request returns an error, not partial results
 Cancellation cannot undo backend work already started. ARC-1 sends no user filter
 for `$TMP`; whether SAP includes other users' local objects is unverified.
 
-An empty tree cannot distinguish an empty, missing or inaccessible package and
-returns an explicit error. Advertised folders returning no objects also fail
-instead of establishing emptiness. Direct mode was tested on SAP_BASIS 750 SP02 and 758
-SP02; 740 SP04, BTP ABAP and an existing empty package remain unverified. Normal
-read scope and the selected SAP identity apply; write-package gates are unchanged.
+An empty tree returns an explicit error because the package may be empty,
+missing or inaccessible. On 758 SP02 and 921 SP03, verified empty packages and
+missing package names both returned HTTP 200 with a zero-byte tree. An expansion
+that returns no objects also fails. Normal read scope and the selected SAP
+identity apply; write-package gates are unchanged.
+
+Direct mode was verified with direct Basic authentication on SAP_BASIS 750 SP02,
+758 SP02 and 816 SP01, and with direct named-user OAuth on SAP BTP ABAP
+Environment 921 SP03. Native 740 SP04 and package-specific visibility under
+restricted SAP permissions remain unverified. [COMPAT-17 qualification](roadmap.md#compat-17)
 
 **Structured class format:**
 
