@@ -55,16 +55,15 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   } else {
     objectUrl = objectUrlForType(type, name);
   }
+  // A parent check covers stored code only, never the caller's unsaved text.
+  const parentAdvice = (advice: string) =>
+    content === undefined ? advice : `${advice} That checks stored code, not the supplied source.`;
   // SAP checks an include only within a main program, passed as ?context= (as Eclipse does).
   let artifactUri: string | undefined;
   if (type === 'INCL') {
     const main = await includeMainProgram(client, objectUrl, name);
     if (typeof main !== 'string') {
-      // A parent check covers stored code only, never the caller's unsaved text.
-      const advice =
-        main.advice && content !== undefined
-          ? `${main.advice} That checks stored code, not the supplied source.`
-          : main.advice;
+      const advice = main.advice && main.advice !== REPLAYED_404_ADVICE ? parentAdvice(main.advice) : main.advice;
       return notChecked({ hasErrors: false, messages: [], checked: false }, main.reason, advice);
     }
     artifactUri = `${objectUrl}/source/main`;
@@ -119,7 +118,7 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
     // A never-activated object has no active version to check.
     const advice =
       type === 'INCL'
-        ? INCLUDE_ADVICE
+        ? parentAdvice(INCLUDE_ADVICE)
         : !version && content === undefined
           ? `${DEFAULT_ADVICE} If it was never activated, re-run with version="inactive".`
           : undefined;
