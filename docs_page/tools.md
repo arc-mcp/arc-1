@@ -296,6 +296,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `BDEF` | Behavior definition |
 | `SRVD` | Service definition |
 | `SRVB` | Service binding (structured JSON: OData version, binding type, publish status) |
+| `XSLT` / `XSLT/VT` | XSLT programs and Simple Transformations where SAP exposes the ADT transformation collection. Returns JSON with `name`, native `type`, `version`, `package`, `description` and `transformationType`. A complete ADT `text/plain` response supplies the verbatim XML in `source`. An explicit version must match SAP's metadata. Omitted `version` or `auto` uses SAP's developer view. This read-only operation allows up to 8 MiB of combined ADT metadata and source. |
 | `SMBC` | Business Configuration Maintenance Object: native JSON, available on 758/816 and BTP. `SMBC/TYP` is accepted. Omitted/`auto` uses SAP’s developer view; explicit versions are verified. Transport `check` and `history` are supported. For create, update and delete, see [Server-driven object writes](#server-driven-object-writes). |
 | `SOD1` | API package (on-prem, discovery-gated): `{name, description, package, abbreviation, alias, namespace, type, isScopeDependent, tags, urls, assignments}`, where `assignments` lists the API package assignments (SOD2) that point to it. Written via `SAPWrite(type="SOD1")` — see [API package writes](#api-package-writes-sod1-sod2). |
 | `SOD2` | API package assignment (on-prem, discovery-gated). Without `include`: metadata JSON (API object, API kind, filled API details, tags). `include="ord"`: the ORD document; `include="specs"`: available resource definitions by content (`openapi`, `edmx`, `wsdl`, `asyncapi`, `sqlapi`, `rfc`); `include="<kind>"`: that document. Long XML lines get breaks between whole tags in element-only content. Mixed content stays together. JSON breaks between tokens. Use `grep` or `lineStart`/`lineEnd` above 100,000 characters. Each read allows up to 8 MiB for SAP’s decompressed wrapper. These are the Eclipse buttons "ORD Document" and "Resource Definition". |
@@ -433,6 +434,7 @@ SAPRead(type="PROG", name="ZTEST_REPORT", lineStart=40, lineEnd=55) — raw line
 SAPRead(type="DDLS", name="ZI_TRAVEL", include="elements")   — extract CDS view elements
 SAPRead(type="DCLS", name="ZI_TRAVEL_DCL")       — CDS access control source
 SAPRead(type="DDLX", name="ZC_TRAVEL")          — metadata extension with UI annotations
+SAPRead(type="XSLT", name="Z_XML_MAP", version="active") — transformation metadata and verbatim XML source
 SAPRead(type="SRVB", name="ZUI_TRAVEL_O4")       — service binding metadata as JSON
 SAPRead(type="SRVB", name="ZUI_TRAVEL_O4", include="service_info")  — service versions, publish state, URL path relative to the SAP host, entity sets and navigations (OData V2/V4). Unpublished services report no URL or entity sets, with a note; not cached
 SAPRead(type="KTD", name="ZCL_ORDER")            — read the object's Knowledge Transfer Document as Markdown
@@ -1710,6 +1712,9 @@ finished. ARC-1 does not replay activation after availability or database-sessio
 | `service_type` | string | No | `odatav2` or `odatav4` for SRVB publish/unpublish routing; auto-detected from binding metadata when omitted. |
 | `preaudit` | boolean | No | Request pre-activation audit from SAP (default: `true`). Set `false` to skip pre-audit for faster activation. |
 | `objects` | array | No | For batch: array of `{type, name, group?}` objects to activate together |
+
+An unsupported object type stops single or batch activation before ARC-1 contacts SAP. Omitting
+the type for a single object uses the program route.
 
 Use batch activation for RAP stacks where objects depend on each other (DDLS, BDEF, SRVD, DDLX, SRVB must be activated together). Batch responses include per-object status (`active`, `requested`, `warning`, `error`, `unknown`). After an overall failure, objects without their own error stay `unknown`; SAP may have cancelled their activation too. Messages match the object URI or its source/include path, and global messages appear separately. Read active/inactive source before selecting objects to retry.
 

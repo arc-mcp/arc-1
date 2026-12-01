@@ -26,7 +26,12 @@ import { type CacheSecurityContext, invalidateInactiveList } from './cache-secur
 import { buildCdsActivationDependencyHint } from './cds-hints.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
 import { includeActivationUrl, resolveIncludeGroupForMutation } from './include-group.js';
-import { functionGroupIncludeObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
+import {
+  functionGroupIncludeObjectUrl,
+  KNOWN_BASE_TYPES,
+  normalizeObjectType,
+  objectUrlForType,
+} from './object-types.js';
 import { inspectServiceBindingPublishFailure } from './publish-failure.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
 import { activationTextsForObject, tablActivationDiagnostic } from './tabl-activation-diagnostics.js';
@@ -103,6 +108,11 @@ function applyActivationToCache(
 
 function textPoolActivationHint(name: string): string {
   return `\nIf ${name} has never been activated, use SAPActivate(type="PROG", name="${name}") to activate its texts.`;
+}
+
+function supportsActivationType(type: string): boolean {
+  // An omitted type deliberately uses the legacy program route. SHLP only has a metadata reader.
+  return type === '' || (type !== 'SHLP' && (KNOWN_BASE_TYPES.has(type) || isServerDrivenObjectType(type)));
 }
 
 export async function handleSAPActivate(
@@ -242,17 +252,20 @@ export async function handleSAPActivate(
   const multiIdentity = cacheSecurity.isPerUserClient || ppEnabled;
 
   if (args.objects && Array.isArray(args.objects)) {
-    const rawObjects = args.objects as Array<Record<string, unknown>>;
+    const requestedObjects = (args.objects as Array<Record<string, unknown>>).map((object) => ({
+      type: normalizeObjectType(String(object.type ?? type)),
+      name: String(object.name ?? ''),
+      group: object.group,
+    }));
+    const unsupported = requestedObjects.find((object) => !supportsActivationType(object.type));
+    if (unsupported) return errorResult(`SAPActivate does not support object type "${unsupported.type}".`);
+
     // Gate availability once per distinct server-driven type before resolving batch URLs.
-    const batchSdoTypes = [
-      ...new Set(
-        rawObjects.map((o) => normalizeObjectType(String(o.type ?? type))).filter((t) => isServerDrivenObjectType(t)),
-      ),
-    ];
-    if (batchSdoTypes.includes('UIPG')) {
+    const batchSdoTypes = new Set(requestedObjects.map((object) => object.type).filter(isServerDrivenObjectType));
+    if (batchSdoTypes.has('UIPG')) {
       return errorResult('UIPG requires single-object SAPActivate. Pass "type" and "name" instead of "objects".');
     }
-    if (batchSdoTypes.includes('UIST')) {
+    if (batchSdoTypes.has('UIST')) {
       return errorResult('Activate a launchpad space template with SAPActivate(type="UIST", name=...) on its own.');
     }
     const metadataTypes = new Map<string, string>();
@@ -270,9 +283,7 @@ export async function handleSAPActivate(
     // (issue #250); each batch entry must carry `group` or be auto-resolvable
     // by name.
     const objects = await Promise.all(
-      rawObjects.map(async (o) => {
-        const objType = normalizeObjectType(String(o.type ?? type));
-        const objName = String(o.name ?? '');
+      requestedObjects.map(async ({ type: objType, name: objName, group: objGroup }) => {
         if (objType === 'REPT') assertTextElementsService(client.http, 'PROG');
         let url: string;
         if (objType === 'TABL/DTT') {
@@ -285,7 +296,7 @@ export async function handleSAPActivate(
             tablesEndpointAvailable: isTablesEndpointAvailable(),
           });
         } else if (objType === 'FUNC') {
-          let group = String(o.group ?? args.group ?? '').trim();
+          let group = String(objGroup ?? args.group ?? '').trim();
           if (!group) {
             const resolved = cachingLayer
               ? await cachingLayer.resolveFuncGroup(client, objName)
@@ -301,7 +312,7 @@ export async function handleSAPActivate(
           url = `/sap/bc/adt/functions/groups/${groupLc}/fmodules/${encodeURIComponent(objName.toLowerCase())}`;
         } else if (objType === 'INCL') {
           // Omitted group: resolve from the include (fail-closed); a standalone include keeps the flat URL.
-          const group = await resolveIncludeGroupForMutation(client, objName, o.group ?? args.group);
+          const group = await resolveIncludeGroupForMutation(client, objName, objGroup ?? args.group);
           url = group ? functionGroupIncludeObjectUrl(group, objName) : objectUrlForType(objType, objName);
         } else {
           url = objectUrlForType(objType, objName);
@@ -390,6 +401,7 @@ export async function handleSAPActivate(
   // For FUNC the URL needs the parent function group baked into the path
   // (issue #250) — `objectBasePath('FUNC')` deliberately throws so generic
   // builders fail loudly. Auto-resolve the group when omitted.
+  if (!supportsActivationType(type)) return errorResult(`SAPActivate does not support object type "${type}".`);
   let objectUrl: string;
   let metadataType: string | undefined;
   if (type === 'REPT') assertTextElementsService(client.http, 'PROG');
