@@ -517,12 +517,15 @@ note. Each include heading names the parent and line of its INCLUDE statement. G
 are numbered within the matching source, with up to 100 displayed across sources.
 
 The shared limits apply, including 20 seconds for the source reads and 40,000 source characters
-for expanded text. A partial search can omit function-module bodies. Follow up with a known include,
-`SAPRead(type="INCL", name="LZUTILSU01", grep="...")`, or a function module,
-`SAPRead(type="FUNC", group="ZUTILS", name="Z_UTIL", grep="...")`.
+for expanded text. A partial search can omit function-module bodies. Read a known function module
+with `SAPRead(type="FUNC", group="ZUTILS", name="Z_UTIL", grep="...")`. On premises you can
+also read the include directly with `SAPRead(type="INCL", name="LZUTILSU01", grep="...")`.
 The group's effective version applies to every source. If `SAP_DENY_ACTIONS` denies
 `SAPRead.INCL`, both explicit expansion and FUGR `grep` are refused before reading sources.
 Plain FUGR metadata reads remain available.
+
+The BTP tool schema accepts FUGR `grep`. Explicit `expand_includes` and standalone `INCL`
+reads are on-premises options. Nested FUGR source retrieval has been verified on premises.
 
 ### Program include expansion
 

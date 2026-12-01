@@ -589,7 +589,7 @@ export class AdtClient {
     return this.fetchSource(`/sap/bc/adt/programs/includes/${encodeURIComponent(name)}/source/main`, opts);
   }
 
-  /** Expand ABAP source of a function group, retaining the extension-facing block shape. */
+  /** Expand ABAP source. Ownership exclusions are silent. `truncated` only reports budget omissions. */
   async getFunctionGroupExpanded(
     name: string,
     opts?: SourceReadOptions,

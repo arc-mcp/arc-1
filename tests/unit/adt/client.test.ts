@@ -224,7 +224,7 @@ describe('AdtClient', () => {
       // A one-level walk would stop at UXX and miss the function module source.
       const sourceFor = (url: string): string => {
         if (url.includes('/functions/groups/') && url.includes('/source/main')) {
-          return 'FUNCTION-POOL zdemo.\nINCLUDE lzdemotop.\nINCLUDE lzdemouxx.\n* INCLUDE lzdemof00.  " commented — must be skipped';
+          return 'FUNCTION-POOL zdemo.\nINCLUDE lzdemotop.\nINCLUDE lzdemouxx.\n* INCLUDE lzdemof00.\nINCLUDE lsvimtdt.';
         }
         if (url.includes('/includes/lzdemotop/')) return '* global data';
         if (url.includes('/includes/lzdemouxx/')) return 'INCLUDE lzdemou01.';
@@ -232,21 +232,20 @@ describe('AdtClient', () => {
         return '';
       };
 
-      it('recurses into nested includes and captures the FUNCTION body', async () => {
+      it('returns the extension shape for nested reads and silently omits SAP includes from a customer pool', async () => {
         mockFetch.mockImplementation((url: string) => Promise.resolve(mockResponse(200, sourceFor(url))));
         const client = createClient();
-        const { blocks, truncated } = await client.getFunctionGroupExpanded('ZDEMO');
-
-        const names = blocks.map((b) => b.name);
-        expect(names[0]).toBe('FUGR ZDEMO (main)');
-        // UXX is referenced by main; U01 is referenced only by UXX → only reachable via recursion.
-        expect(names).toContain('lzdemouxx');
-        expect(names).toContain('lzdemou01');
-        const u01 = blocks.find((b) => b.name === 'lzdemou01');
-        expect(u01?.source).toContain('FUNCTION zdemo_fm');
-        // Commented INCLUDE line must be skipped.
-        expect(names).not.toContain('lzdemof00');
-        expect(truncated).toBe(false);
+        const result = await client.getFunctionGroupExpanded('ZDEMO');
+        expect(result).toEqual({
+          blocks: [
+            { name: 'FUGR ZDEMO (main)', source: sourceFor('/functions/groups/ZDEMO/source/main') },
+            { name: 'lzdemotop', source: '* global data' },
+            { name: 'lzdemouxx', source: 'INCLUDE lzdemou01.' },
+            { name: 'lzdemou01', source: 'FUNCTION zdemo_fm.\n  WRITE / 1.\nENDFUNCTION.' },
+          ],
+          truncated: false,
+        });
+        expect(mockFetch).toHaveBeenCalledTimes(4);
       });
 
       it('dedups repeated includes (cycle guard) — no duplicate blocks, no infinite loop', async () => {

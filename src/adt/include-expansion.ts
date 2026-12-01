@@ -317,16 +317,24 @@ interface PendingInclude {
   statement: IncludeStatement;
   /** Where its INCLUDE statement is. */
   at: { parent: string; line: number };
-  depth: number;
+  visit: IncludeVisit;
   ancestors: Set<string>;
   customer: boolean;
   /** Order in which it was found; keeps the walk deterministic. */
   order: number;
 }
 
+interface IncludeVisit {
+  /** Shallowest route discovered so far. The read itself is queued at most once. */
+  depth: number;
+  pending?: PendingInclude;
+  /** Retain parsed references so a shorter route can reach more children without another read. */
+  children?: IncludeStatement[];
+}
+
 /** Customer includes first, then the others; each group breadth-first in the order found. */
 function byPriority(a: PendingInclude, b: PendingInclude): number {
-  return Number(b.customer) - Number(a.customer) || a.depth - b.depth || a.order - b.order;
+  return Number(b.customer) - Number(a.customer) || a.visit.depth - b.visit.depth || a.order - b.order;
 }
 
 /**
@@ -348,7 +356,8 @@ export async function expandIncludes(
   const blocks: ExpansionBlock[] = [];
   const issues: IncludeIssue[] = [];
   const rootKey = root.ref.toUpperCase();
-  const seen = new Set<string>([rootKey]);
+  // A depth omission can be reopened if another branch reaches this name within the limit.
+  const visits = new Map<string, IncludeVisit | 'depth'>([[rootKey, { depth: 0 }]]);
   const cycles = new Set<string>();
   const pending: PendingInclude[] = [];
   let found = 0;
@@ -388,9 +397,10 @@ export async function expandIncludes(
     return true;
   };
 
-  /** Queue the includes that `source` names, or report why one is not read. */
-  const discover = (ref: string, source: string, depth: number, ancestors: Set<string>): void => {
-    for (const statement of findIncludeStatements(source)) {
+  /** Queue include references, or reconsider the children of a source reached by a shorter route. */
+  const discover = (ref: string, children: IncludeStatement[], depth: number, ancestors: Set<string>): void => {
+    const childDepth = depth + 1;
+    for (const statement of children) {
       const key = statement.name.toUpperCase();
       const at = { parent: ref, line: statement.line };
       if (ancestors.has(key)) {
@@ -398,32 +408,46 @@ export async function expandIncludes(
         cycles.add(`${ref.toUpperCase()} ${key}`);
         continue;
       }
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const reason = skipReason(statement.name, rootOwner) ?? stop ?? (depth >= limits.maxDepth ? 'depth' : undefined);
+      const previous = visits.get(key);
+      if (previous === 'depth' && childDepth > limits.maxDepth) continue;
+      if (previous && previous !== 'depth') {
+        if (childDepth >= previous.depth) continue;
+        previous.depth = childDepth;
+        if (previous.pending) {
+          Object.assign(previous.pending, { statement, at, ancestors: new Set([...ancestors, key]) });
+        } else if (previous.children?.length) {
+          discover(statement.name, previous.children, childDepth, new Set([...ancestors, key]));
+        }
+        continue;
+      }
+      const visit: IncludeVisit = { depth: childDepth };
+      const reason =
+        skipReason(statement.name, rootOwner) ?? stop ?? (childDepth > limits.maxDepth ? 'depth' : undefined);
+      visits.set(key, reason === 'depth' ? 'depth' : visit);
       if (reason) {
         issues.push({ kind: 'skipped', reason, include: statement.name, ...at });
         continue;
       }
-      const customer = includeOwner(statement.name) === 'customer';
-      pending.push({
+      visit.pending = {
         statement,
         at,
-        depth: depth + 1,
+        visit,
         ancestors: new Set([...ancestors, key]),
-        customer,
+        customer: includeOwner(statement.name) === 'customer',
         order: found++,
-      });
+      };
+      pending.push(visit.pending);
     }
   };
 
   add(root.label, root.source);
-  discover(root.ref, root.source, 0, new Set([rootKey]));
+  discover(root.ref, findIncludeStatements(root.source), 0, new Set([rootKey]));
   while (pending.length > 0) {
     let first = 0;
     for (let i = 1; i < pending.length; i++) if (byPriority(pending[i]!, pending[first]!) < 0) first = i;
     const next = pending.splice(first, 1)[0]!;
-    const { statement, at } = next;
+    const { statement, at, visit } = next;
+    visit.pending = undefined;
     if (!stop && timeUp()) stop = 'time';
     const reason = stop ?? (blocks.length + absent >= limits.maxBlocks ? 'blocks' : undefined);
     if (reason) {
@@ -456,12 +480,18 @@ export async function expandIncludes(
       }
       continue;
     }
-    if (add(statement.name, source, at)) discover(statement.name, source, next.depth, next.ancestors);
+    if (add(statement.name, source, at)) {
+      visit.children = findIncludeStatements(source);
+      discover(statement.name, visit.children, visit.depth, next.ancestors);
+    }
   }
-  const truncated = issues.some(
+  const remainingIssues = issues.filter(
+    (issue) => issue.reason !== 'depth' || visits.get(issue.include.toUpperCase()) === 'depth',
+  );
+  const truncated = remainingIssues.some(
     (issue) => issue.kind === 'shortened' || (issue.kind === 'skipped' && LIMIT_REASONS.has(issue.reason)),
   );
-  return { blocks, issues, truncated, limits };
+  return { blocks, issues: remainingIssues, truncated, limits };
 }
 
 export interface ProgramExpansionVersions {

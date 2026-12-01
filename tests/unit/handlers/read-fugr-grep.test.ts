@@ -41,11 +41,15 @@ function serve(fail: string[] = []): void {
   });
 }
 
-async function readFugr(args: Record<string, unknown>, denyActions: string[] = []) {
+async function readFugr(
+  args: Record<string, unknown>,
+  denyActions: string[] = [],
+  systemType = DEFAULT_CONFIG.systemType,
+) {
   const client = createClient();
   const result = await handleToolCall(
     client.withSafety({ ...client.safety, denyActions }),
-    { ...DEFAULT_CONFIG, denyActions },
+    { ...DEFAULT_CONFIG, denyActions, systemType },
     'SAPRead',
     { type: 'FUGR', name: 'ZDEMO', ...args },
   );
@@ -315,6 +319,46 @@ describe('SAPRead FUGR grep', () => {
     await readFugr({ grep: 'ENQUEUE_EZDEMO', version: 'inactive' });
     expect(mockFetch.mock.calls).toHaveLength(5);
     for (const [url] of mockFetch.mock.calls) expect(new URL(String(url)).searchParams.get('version')).toBe('inactive');
+  });
+
+  it('accepts nested FUGR grep in BTP mode and rejects the explicit expansion field before I/O', async () => {
+    const searched = await readFugr({ grep: 'ENQUEUE_EZDEMO' }, [], 'btp');
+    expect(searched.isError).toBeUndefined();
+    expect(searched.text).toContain('=== lzdemou01 (lzdemouxx line 1) ===');
+
+    mockFetch.mockClear();
+    const expanded = await readFugr({ expand_includes: true }, [], 'btp');
+    expect(expanded.isError).toBe(true);
+    expect(expanded.text).toContain('expand_includes');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['zbody', 'z5'])('follows the shorter SAP path through %s after the customer path', async (shortPath) => {
+    const sources: Record<string, string> = {
+      main: 'INCLUDE z1.\nINCLUDE lsaptop.',
+      z1: 'INCLUDE z2.',
+      z2: 'INCLUDE z3.',
+      z3: 'INCLUDE z4.',
+      z4: 'INCLUDE z5.',
+      z5: 'INCLUDE zbody.',
+      lsaptop: `INCLUDE ${shortPath}.`,
+      zbody: 'FUNCTION needle.\nENDFUNCTION.',
+    };
+    const reads: string[] = [];
+    mockFetch.mockImplementation((url: string) => {
+      if (!url.includes('/source/main')) return Promise.resolve(mockResponse(404, 'not found'));
+      const source = /\/includes\/([^/]+)\//.exec(url)?.[1] ?? 'main';
+      reads.push(source);
+      return Promise.resolve(mockResponse(200, sources[source]!));
+    });
+
+    const { isError, text } = await readFugr({ name: 'FPOOL', grep: 'NEEDLE' });
+
+    expect(isError).toBeUndefined();
+    expect(text).toContain('1 match(es) for /NEEDLE/i in 1 of 8 source(s):');
+    expect(text).toMatch(/^>\s+1: FUNCTION needle\.$/m);
+    expect(text).not.toContain('Limit reached');
+    expect(reads).toEqual(['main', 'z1', 'z2', 'z3', 'z4', 'z5', 'lsaptop', 'zbody']);
   });
 
   it.each([
