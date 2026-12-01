@@ -338,8 +338,11 @@ export function normalizeTypeArgsForValidation(
       // which validateSapWriteInput would otherwise hard-reject even though the requested
       // intent is valid. A garbage include VALUE on a real CLAS include path is still
       // rejected by the z.enum check downstream (issue #360).
+      // SFPF include=layout (XDP upload) is the one non-CLAS include.
       const includeApplies =
-        normType === 'CLAS' && (action === 'update' || action === 'edit_method' || action === 'edit_class_definition');
+        (normType === 'CLAS' &&
+          (action === 'update' || action === 'edit_method' || action === 'edit_class_definition')) ||
+        (normType === 'SFPF' && action === 'update' && String(cleaned.include ?? '').toLowerCase() === 'layout');
       if (!includeApplies) delete cleaned.include;
       dropInapplicableFunctionProcessing(cleaned, normType === 'FUNC' && action === 'create');
       return {
