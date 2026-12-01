@@ -154,6 +154,11 @@ export const KNOWN_BASE_TYPES = new Set([
   'ENHO',
 ]);
 
+const READ_TYPE_ALIASES = new Map<string, string>([
+  ['SRVC/SVM', 'SRVC'],
+  ['XSLT/VT', 'XSLT'],
+]);
+
 /** Normalize ADT type codes and aliases to ARC-1 canonical short types. */
 export function normalizeObjectType(type: string): string {
   const normalized = String(type).trim().toUpperCase();
@@ -288,7 +293,7 @@ export function normalizeTypeArgsForValidation(
       const type = normalizeObjectType(String(cleaned.type ?? ''));
       return {
         ...cleaned,
-        type: type === 'XSLT/VT' ? 'XSLT' : type,
+        type: READ_TYPE_ALIASES.get(type) ?? type,
         objectType:
           cleaned.objectType === undefined
             ? undefined

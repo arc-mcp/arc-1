@@ -14,7 +14,13 @@ import {
   readEnhancementIncludeRevision,
 } from '../adt/enhancement-include.js';
 import { enhancementSourceUnavailable } from '../adt/enhancements.js';
-import { AdtApiError, extractUnknownColumn, formatUnknownColumnHint, isNotFoundError } from '../adt/errors.js';
+import {
+  AdtApiError,
+  AdtResponseLimitError,
+  extractUnknownColumn,
+  formatUnknownColumnHint,
+  isNotFoundError,
+} from '../adt/errors.js';
 import { mapSapReleaseToAbaplintVersion } from '../adt/features.js';
 import { type FmParameter, type FmParameterKind, parseFmSignature } from '../adt/fm-signature.js';
 import { internalOperationDenial, internalOperationWarning } from '../adt/internal-data-operations.js';
@@ -28,6 +34,7 @@ import {
   isServerDrivenObjectType,
   serverDrivenUnavailableMessage,
 } from '../adt/server-driven.js';
+import { getServiceConsumptionModel } from '../adt/service-consumption-model.js';
 import { getServiceBindingInfo } from '../adt/service-info.js';
 import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
@@ -253,6 +260,16 @@ async function handleSAPReadBase(
   if (methodError) return errorResult(methodError);
 
   if (type === 'SHLP') return handleSearchHelp(client, args);
+
+  if (type === 'SRVC') {
+    const version = args.version === 'active' || args.version === 'inactive' ? args.version : undefined;
+    try {
+      return textResult(toolJson(await getServiceConsumptionModel(client.http, client.safety, name, version)));
+    } catch (error) {
+      if (error instanceof AdtResponseLimitError) return errorResult(error.message);
+      throw error;
+    }
+  }
 
   const hasLineRange = args.lineStart !== undefined || args.lineEnd !== undefined;
   if (hasLineRange) {
