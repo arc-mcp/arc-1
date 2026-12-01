@@ -76,6 +76,22 @@ it('reads ordered pages and explicitly checks the version on the canonical resou
   expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/source/main'))).toBe(false);
 });
 
+it('reads the canonical space resource with a warm parent-only discovery map', async () => {
+  const parent = '/sap/bc/adt/fiori';
+  const client = createClient();
+  client.http.setDiscoveryMap(new Map([[parent, [blues]]]));
+  backend({ href: parent });
+
+  const result = await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', args);
+
+  expect(result.isError).toBeUndefined();
+  expect(JSON.parse(result.content[0]?.text ?? '')).toMatchObject({ type, source });
+  expect(mockFetch.mock.calls.map(([url, request]) => [request.method, new URL(url).pathname])).toEqual([
+    ['GET', path],
+    ['GET', sourcePath],
+  ]);
+});
+
 it('creates the TOP subtype in the declared transport and saves JSON with exact page order under lock', async () => {
   const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
     ...args,
