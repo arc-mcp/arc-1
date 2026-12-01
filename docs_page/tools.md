@@ -315,7 +315,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `SAJT` | Application Job Template — server-driven object (blues v2). AFF JSON source: `generalInformation.catalogName` + `parameters.singleValueParameters[]` / `valueRangesParameters[]` (default values). Verified on 758 and 816. |
 | `RONT` | SAP Object Type — server-driven object (blues v2). AFF JSON source: `typeCategory` (`businessObject`, `technicalObject`, …), `name`, `objectTypeCode`, `interfaceBehaviorDefinition`. |
 | `NONT` | SAP Object Node Type — server-driven object (blues v2). AFF JSON source: `name`, `sapObjectType` (the owning RONT), `rootNode`. |
-| `TRAN` | Transaction metadata (structured JSON: code, description, program) |
+| `TRAN` | Classic transaction metadata on-premises. Use `include="transaction_definition"` for the active native definition when ADT advertises `trant`. BTP requires this include. |
 | `SOBJ` | BOR business object (list methods, or read specific method with `method` param) |
 | `BSP` | BSP/UI5 filestore. List apps without `name`; browse or read with `name="<app>"` and optional case-sensitive `include="<path>"`. `name="<app>/<path>"` is also accepted. |
 | `API_STATE` | API release state (clean core compliance — contract states C0-C4, successor info) |
@@ -437,7 +437,8 @@ SAPRead(type="VERSION_SOURCE", versionUri="/sap/bc/adt/programs/programs/ZARC1_T
 SAPRead(type="CLAS", name="ZCL_ORDER", action="diff")                       — diff active vs your inactive draft (pending changes)
 SAPRead(type="CLAS", name="ZCL_ORDER", action="diff", from="00001", to="active") — diff a revision against the active version
 SAPRead(type="CLAS", name="ZCL_ORDER", action="diff", from="00001", to="active", fromLabel="DNT-6-6 (DS7K900123)", toLabel="active") — readable diff headers
-SAPRead(type="TRAN", name="SE38")                — transaction metadata
+SAPRead(type="TRAN", name="SE38")                — classic transaction metadata (on-premises)
+SAPRead(type="TRAN", name="ZEXAMPLE_TRAN", include="transaction_definition") — active native definition
 SAPRead(type="SOBJ", name="BUS2032")             — list BOR object methods
 SAPRead(type="BSP")                              — list all BSP/UI5 apps
 SAPRead(type="BSP", name="ZAPP", include="WebContent") — browse a case-sensitive repository path
@@ -458,6 +459,22 @@ padding. `SAPQuery.executedQueryString` preserves SAP’s SQL echo; it is not a 
 For `TABLE_QUERY` on 758, use `op:"<>"` for inequality. Although the current input schema also accepts
 `!=`, ARC-1 sends it unchanged and that backend rejects it; normalization is tracked as a focused
 follow-up.
+
+### Native transaction definitions
+
+Use `SAPRead(type="TRAN", name="<TRAN_CODE>", include="transaction_definition")` with only these
+three arguments. The result gives the native name, `TRAN/T` type, description when supplied, package
+and confirmed `active` version. The `source` field contains SAP's original JSON as text. ARC-1 checks
+the format-version `"1"` envelope and transaction type. The live sample was a dialog transaction on
+BTP ABAP 2611 (SAP_BASIS 921 SP03).
+
+ARC-1 checks the caller's ADT discovery for category `trant` at `/sap/bc/adt/aps/iam/tran`.
+It reads blues v2 metadata and confirms that the object advertises its `/source/main` JSON link before
+reading the definition. A system whose discovery omits the category returns an unavailable-capability
+error. The reader accepts SAP's default view only when the metadata confirms the active version.
+
+On-premises, omitting `include` or passing `include="source"` returns classic VIT metadata, with the
+existing optional program lookup. On BTP, the explicit native selector is required.
 
 ### Function-group source search
 

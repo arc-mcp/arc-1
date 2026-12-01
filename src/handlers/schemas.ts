@@ -29,6 +29,7 @@ import { canonicalRevisionSourcePath, isCanonicalHostRelativeAdtPath } from '../
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import { SYNTAX_BATCH_TYPES } from '../adt/syntax-batch.js';
 import { TEXT_ELEMENT_PARTS as SAPREAD_TEXT_ELEMENT_INCLUDES } from '../adt/text-elements.js';
+import { isTransactionName, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
 import { MAX_GREP_PATTERN_LENGTH } from '../context/grep.js';
 import { type DataPreviewInput, validateDataPreviewInput } from './data-preview-input.js';
 import { CI_PACKAGES_SCHEMA, DIAGNOSE_ADT_ID_SCHEMA, DIAGNOSE_OBJECT_NAME_SCHEMA } from './diagnose-fields.js';
@@ -102,7 +103,33 @@ function validateSapReadInput(
     format?: string;
   },
   ctx: { addIssue: (issue: { code: 'custom'; path: string[]; message: string }) => void },
+  btp = false,
 ): void {
+  if (input.type === 'TRAN') {
+    if (input.include?.toLowerCase() === TRANSACTION_DEFINITION_INCLUDE) {
+      if (!isTransactionName(input.name ?? '')) {
+        ctx.addIssue({ code: 'custom', path: ['name'], message: 'A valid transaction code is required.' });
+      }
+      for (const [key, value] of Object.entries(input)) {
+        if (value !== undefined && !['type', 'name', 'include'].includes(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'A native transaction definition read takes only type, name, and include.',
+          });
+        }
+      }
+      return;
+    }
+    if (btp) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['include'],
+        message: 'On BTP, TRAN requires include=transaction_definition.',
+      });
+      return;
+    }
+  }
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
   if (input.type === 'SHLP') {
@@ -266,7 +293,7 @@ const TableQueryWhereItemSchema = z.object({
   value: z.string().optional(),
 });
 
-export const SAPReadSchema = z
+const sapReadBase = z
   .object({
     type: z.enum(SAPREAD_TYPES_ONPREM),
     name: z.string().optional(),
@@ -290,7 +317,6 @@ export const SAPReadSchema = z
     /** 1-based, inclusive end line for a raw line-range read. Clamped to the source's last line. */
     lineEnd: z.coerce.number().int().positive().optional(),
     ...extensionReadFields,
-    expand_includes: looseOptionalBoolean,
     format: z.enum(['text', 'structured', 'editable']).optional(),
     // Keep omission observable: source handlers still default it to active, while DTEL/ENQU
     // use SAP's version-less developer view for read-after-write consistency.
@@ -311,54 +337,15 @@ export const SAPReadSchema = z
     /** For TABLE_QUERY: structured WHERE conditions ANDed together. */
     where: z.array(TableQueryWhereItemSchema).optional(),
   })
-  .strict()
+  .strict();
+
+export const SAPReadSchema = sapReadBase
+  .extend({ expand_includes: looseOptionalBoolean })
   .superRefine((input, ctx) => validateSapReadInput(input, ctx));
 
-export const SAPReadSchemaBtp = z
-  .object({
-    type: z.enum(SAPREAD_TYPES_BTP),
-    name: z.string().optional(),
-    /** Set to "diff" for a unified source diff between two versions (uses from/to). */
-    action: z.enum(['diff']).optional(),
-    /** For action="diff": OLD side — "active" (default), "inactive", a revision id, or a /sap/bc/adt/ URI. */
-    from: z.string().optional(),
-    /** For action="diff": NEW side — defaults to "inactive". Same accepted values as from. */
-    to: z.string().optional(),
-    /** For action="diff": optional display label for the OLD side. */
-    fromLabel: z.string().optional(),
-    /** For action="diff": optional display label for the NEW side. */
-    toLabel: z.string().optional(),
-    include: z.string().optional(),
-    group: z.string().optional(),
-    method: z.string().optional(),
-    methodView: z.enum(['signature']).optional(),
-    grep: z.string().max(MAX_GREP_PATTERN_LENGTH).optional(),
-    /** 1-based, inclusive start line for a raw line-range read. Requires lineEnd; mutually exclusive with grep. */
-    lineStart: z.coerce.number().int().positive().optional(),
-    /** 1-based, inclusive end line for a raw line-range read. Clamped to the source's last line. */
-    lineEnd: z.coerce.number().int().positive().optional(),
-    ...extensionReadFields,
-    format: z.enum(['text', 'structured', 'editable']).optional(),
-    // Keep this aligned with the on-prem schema; the handler owns the per-type default.
-    version: z.enum(['active', 'inactive', 'auto']).optional(),
-    force_refresh: looseOptionalBoolean,
-    maxRows: z.coerce.number().optional(),
-    /** For type=DEVC: max number of objects to list. Default 200, clamped to [1, 1000]. */
-    maxResults: z.coerce.number().optional(),
-    packageScope: z.enum(['direct']).optional(),
-    sqlFilter: z.string().optional(),
-    objectType: z.string().optional(),
-    source: z.string().optional(),
-    versionUri: z.string().optional(),
-    /** For type=FUNC: when true, response is JSON {source, signature: {importing, exporting, ...}}. */
-    includeSignature: looseOptionalBoolean,
-    /** For TABLE_QUERY: columns to select (default: all). */
-    columns: z.array(z.string()).optional(),
-    /** For TABLE_QUERY: structured WHERE conditions ANDed together. */
-    where: z.array(TableQueryWhereItemSchema).optional(),
-  })
-  .strict()
-  .superRefine((input, ctx) => validateSapReadInput(input, ctx));
+export const SAPReadSchemaBtp = sapReadBase
+  .extend({ type: z.enum(SAPREAD_TYPES_BTP) })
+  .superRefine((input, ctx) => validateSapReadInput(input, ctx, true));
 
 // ─── SAPSearch ──────────────────────────────────────────────────────
 

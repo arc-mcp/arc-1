@@ -83,7 +83,7 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'DOMA', btp: true },
   { type: 'DTEL', btp: true },
   { type: 'SHLP', btp: false },
-  { type: 'TRAN', btp: false },
+  { type: 'TRAN', btp: true }, // BTP admits only the explicit native definition selector.
   { type: 'TTYP', btp: true },
   // DDIC lock objects: one XML metadata document, returned as JSON. Live-verified on-prem 8.16 + BTP trial.
   { type: 'ENQU', btp: true },

@@ -31,6 +31,7 @@ import {
 import { getServiceBindingInfo } from '../adt/service-info.js';
 import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
+import { getTransactionDefinition, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
 import type { FunctionModuleProperties, InactiveObject } from '../adt/types.js';
 import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
@@ -67,7 +68,7 @@ const BTP_HINTS: Record<string, string> = {
     'Text elements are not available on BTP ABAP Environment (no classic programs). Use message classes or constant classes instead.',
   VARIANTS: 'Variants are not available on BTP ABAP Environment (no classic programs).',
   SOBJ: 'BOR business objects (SOBJ) are not available on BTP ABAP Environment. Use RAP behavior definitions (BDEF) instead.',
-  TRAN: 'Transaction codes (TRAN) are not available on BTP ABAP Environment. Use SAPSearch to find apps and services instead.',
+  TRAN: 'On BTP, TRAN requires include=transaction_definition for a native definition read.',
 };
 
 export type SourceVersion = 'active' | 'inactive';
@@ -284,6 +285,10 @@ async function handleSAPReadBase(
 
   if (type === 'SYNTAX')
     return handleSyntaxCheck(client, { type: args.objectType, name, version: args.version, source: args.source });
+
+  if (type === 'TRAN' && String(args.include ?? '').toLowerCase() === TRANSACTION_DEFINITION_INCLUDE) {
+    return textResult(toolJson(await getTransactionDefinition(client.http, client.safety, name)));
+  }
 
   // BTP: return helpful error for unavailable types
   if (isBtpSystem() && BTP_HINTS[type]) {
