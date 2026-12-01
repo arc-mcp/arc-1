@@ -267,3 +267,29 @@ it.each([
   });
   expect(posts()).toHaveLength(0);
 });
+
+it('denies the last legacy UNION operand after negotiating element-info', async () => {
+  const c = client(['SFLIGHT']);
+  vi.spyOn(c, 'searchObject').mockResolvedValue([
+    {
+      objectName: 'ZARC1_SET_LEGACY_DEMO (Entity)',
+      objectType: 'STOB/DO',
+      uri: '/sap/bc/adt/ddic/ddl/sources/zarc1_set_legacy_demo/source/main#start=3,12',
+      packageName: '$TMP',
+      description: '',
+    },
+  ]);
+  const fallback = mockFetch.getMockImplementation()!;
+  mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
+    const path = String(url);
+    if (!path.includes('/graphdata')) return fallback(url, opts);
+    if (path.includes('addMetrics=false')) return mockResponse(406, '');
+    return mockResponse(200, fixture('cds-dependency-graph-750-classic-union'));
+  });
+  await expect(c.runTableQuery('ZARC1_SET_LEGACY_DEMO', { maxRows: 1 })).rejects.toMatchObject({
+    code: 'DATA_SOURCE_BLOCKED',
+    matchedSource: 'SFLIGHT',
+    sourcePath: ['ZARC1_SET_LEGACY_DEMO', 'SFLIGHT'],
+  });
+  expect(posts()).toHaveLength(0);
+});

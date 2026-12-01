@@ -22,6 +22,14 @@ describe('CDS set-operation lineage', () => {
     expect(graph.children.map((node) => [node.kind, node.name])).toEqual(sources.map((source) => ['TABLE', source]));
   });
 
+  it('accepts the four-property classic UNION operands only with the legacy media type', () => {
+    const xml = fixture('750-classic-union');
+    expect(() => parseCdsDependencyGraph(xml)).toThrow(/invalid set operand/);
+    const graph = parseCdsDependencyGraph(xml, undefined, 'application/vnd.sap.adt.elementinfo+xml');
+    expect(graph.aliases).toEqual(['ZARC1_SET_LEGACY_DEMO', 'ZARC1SETLEGACY']);
+    expect(graph.children.map(({ name }) => name)).toEqual(['SCARR', 'SFLIGHT', 'SPFLI']);
+  });
+
   it('keeps the classic SQL view alias and ignores operand labels when authorizing', async () => {
     const graph = parseCdsDependencyGraph(classic);
     const readTableReplacement = vi.fn(async () => undefined);
@@ -79,7 +87,7 @@ describe('CDS set-operation lineage', () => {
     expect(() => parseCdsDependencyGraph(xml)).toThrow(/operand|unsupported kind FUTURE_SOURCE/);
   });
 
-  it('counts source-less operand wrappers toward the graph node limit', () => {
+  it('counts anonymous operand wrappers toward the graph node limit', () => {
     const rootEnd = classic.lastIndexOf('</abapsource:elementInfo>');
     const lastOperand = classic.slice(classic.lastIndexOf('\n  <abapsource:elementInfo>\n'), rootEnd);
     // The capture has seven raw nodes. A repeated operand adds a wrapper and one table.

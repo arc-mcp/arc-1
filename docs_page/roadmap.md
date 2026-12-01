@@ -79,7 +79,6 @@ sequence.
 | [COMPAT-19](#compat-19) | Remaining BTP IDE navigation qualification | P1 | S | Needs environment | Compatibility |
 | [COMPAT-20](#compat-20) | Canonical ADT editor identity for AI edits | P2 | M | Needs research | Compatibility |
 | [COMPAT-21](#compat-21) | Eclipse Copilot links and exact project selection | P2 | M | Needs research | Compatibility |
-| [COMPAT-10](#compat-10) | CDS set-operation lineage on additional releases | P2 | M | Needs research | Compatibility |
 | [COMPAT-12](#compat-12) | Deletion with another user's text draft | P3 | S | Needs research | Compatibility |
 | [COMPAT-15](#compat-15) | Empty inactive text-pool recovery | P2 | M | Needs research | Compatibility |
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
@@ -318,21 +317,6 @@ a live table-to-view-entity replacement capture.
 
 **Resume with.** A live table using a CDS view-entity replacement, verified `VIEWREF`/`STOB` identities,
 and graph-alias/blocklist regressions before broadening the catalog join.
-
-<a id="compat-10"></a>
-### COMPAT-10 — CDS set-operation lineage on additional releases
-
-- **Priority / effort / status:** P2 / M / Needs research
-- **Category:** Compatibility
-
-**Remaining gap.** The verified 758 SP02 and ABAP Environment 921 SP03 graphs cover classic
-UNION and view-entity UNION, EXCEPT and INTERSECT. The legacy 750 element-info representation
-and 816 remain unverified. See the
-[captured evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cds-set-operation-lineage.md).
-
-**Resume with.** Capture an active classic UNION on 750 through the element-info route and a
-set-operation graph on 816. Compare each operand and nested source with the active DDLS before
-expanding accepted layouts. Keep unknown nodes fail-closed.
 
 <a id="compat-16"></a>
 ### COMPAT-16 — API-release directory cleanup

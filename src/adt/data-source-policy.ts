@@ -443,14 +443,14 @@ export class DataSourceBlocklistGuard {
     return { name, aliases: [name], kind: 'TABLE_ENTITY', databaseExists: true, accessControlled: false, children: [] };
   }
 
-  private async parseProvenGraph(xml: string): Promise<CdsDependencyNode> {
+  private async parseProvenGraph(xml: string, requestedMediaType: string): Promise<CdsDependencyNode> {
     const candidates = new Set<string>();
     let graph: CdsDependencyNode;
     for (;;) {
       try {
         // Classify the complete shape before doing proof reads. This tree is local only:
         // no caller can authorize it until every candidate has been proven below.
-        graph = parseCdsDependencyGraph(xml, candidates);
+        graph = parseCdsDependencyGraph(xml, candidates, requestedMediaType);
         break;
       } catch (error) {
         if (!(error instanceof TableEntityCandidate)) throw error;
@@ -493,6 +493,7 @@ export class DataSourceBlocklistGuard {
       try {
         graph = await this.parseProvenGraph(
           await this.backend.readDependencyGraph(`${collection}?${params.toString()}`, accept),
+          accept,
         );
       } catch (error) {
         if (
@@ -514,13 +515,14 @@ export class DataSourceBlocklistGuard {
       return await requestGraph('application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml');
     } catch (error) {
       if (!(error instanceof AdtApiError) || ![406, 415].includes(error.statusCode)) throw error;
-      return requestGraph('application/vnd.sap.adt.elementinfo+xml');
+      return requestGraph(LEGACY_CDS_GRAPH_MEDIA_TYPE);
     }
   }
 }
 
 /** Endpoint the SQL dependency graph is served from. */
 export const CDS_DEPENDENCY_GRAPH_PATH = '/sap/bc/adt/ddic/ddl/dependencies/graphdata';
+const LEGACY_CDS_GRAPH_MEDIA_TYPE = 'application/vnd.sap.adt.elementinfo+xml';
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -560,7 +562,11 @@ function parseProperties(node: Record<string, unknown>): Map<string, string> {
  * the sources inside validated set operands. The verified auxiliary access-control chain is validated
  * and dropped. Unrecognized kinds fail closed.
  */
-export function parseCdsDependencyGraph(xml: string, provenTableEntities?: ReadonlySet<string>): CdsDependencyNode {
+export function parseCdsDependencyGraph(
+  xml: string,
+  provenTableEntities?: ReadonlySet<string>,
+  requestedMediaType?: string,
+): CdsDependencyNode {
   if (xml.length > MAX_GRAPH_XML_CHARS) {
     throw new DataSourceLineageError(`CDS dependency graph exceeds input limit ${MAX_GRAPH_XML_CHARS} characters`);
   }
@@ -572,6 +578,7 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
   }
   const root = firstRecord(parsed.elementInfo);
   if (!root) throw new DataSourceLineageError('CDS dependency graph is missing its root elementInfo node');
+  const legacyElementInfo = requestedMediaType?.split(';', 1)[0]?.trim().toLowerCase() === LEGACY_CDS_GRAPH_MEDIA_TYPE;
 
   let nodeCount = 0;
 
@@ -634,6 +641,7 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
     // either operand can hold another pair. A partial or mixed group proves no lineage.
     if (
       !layout ||
+      (legacyElementInfo && layout !== 'flat') ||
       kinds[0] !== 'SELECT' ||
       kinds.length < 2 ||
       (layout === 'binary' && kinds.length !== 2) ||
@@ -650,11 +658,11 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
       if (
         Object.keys(raw).some((key) => key !== 'properties' && key !== 'elementInfo') ||
         !Array.isArray(entries) ||
-        entries.length !== 5 ||
+        entries.length !== (legacyElementInfo ? 4 : 5) ||
         properties.get('RELATION') !== kind ||
         properties.get('ENTITY_NAME') !== '' ||
         properties.get('NODE_NAME') !== SET_OPERAND_LABELS.get(kind) ||
-        properties.get('AC_STATE') !== 'NA'
+        properties.get('AC_STATE') !== (legacyElementInfo ? undefined : 'NA')
       ) {
         throw new DataSourceLineageError('CDS dependency graph has an invalid set operand');
       }
