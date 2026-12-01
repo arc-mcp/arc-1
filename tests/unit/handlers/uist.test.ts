@@ -126,6 +126,17 @@ it.each([undefined, '', '  ', 42, 'x'.repeat(101)])(
   },
 );
 
+it.each(['create', 'update'])('rejects duplicate assignments before %s can mutate SAP', async (action) => {
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+    ...args,
+    action,
+    source: JSON.stringify({ ...source, pages: [source.pages[0], source.pages[0]] }),
+  });
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('duplicate page assignment');
+  expect(mutations()).toHaveLength(0);
+});
+
 it.each(['update', 'delete', 'activate'])('checks the real package before %s', async (action) => {
   const client = createClient();
   const result = await handleToolCall(

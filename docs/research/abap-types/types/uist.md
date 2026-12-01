@@ -23,7 +23,9 @@ explicit activation, a fresh active read showed the new page order.
 On both targets, SAP saved a draft with a missing page but rejected activation.
 The prior active definition stayed unchanged. Candidate checks distinguished
 missing page (`/UI2/UIST_CHECK 108`), duplicate page (109) and a referenced
-page with an inactive version (115, warning).
+page with an inactive version (115, warning). A source PUT with an exact
+duplicate also produced a backend failure on both tested targets. ARC-1
+rejects exact duplicates before sending that write.
 
 On 816 the dedicated Workbench task contained the exact `R3TR UIST` entry.
 The BTP test used a disposable local `cloudDevelopment` package without

@@ -1017,7 +1017,20 @@ export async function handleServerDrivenObjectWrite(
   const parseSource = (): { json: unknown } | { error: ToolResult } => {
     if (serverDrivenSourceFormat(type) !== 'json') return { json: undefined };
     try {
-      return { json: JSON.parse(source) };
+      const json: unknown = JSON.parse(source);
+      const pages = type === 'UIST' ? (json as { pages?: unknown } | null)?.pages : undefined;
+      if (Array.isArray(pages)) {
+        // SAP reports duplicate assignments during checks but can fail inside the source PUT.
+        const names = new Set<string>();
+        for (const page of pages) {
+          const pageName: unknown = page?.name;
+          if (typeof pageName !== 'string') continue;
+          if (names.has(pageName))
+            return { error: errorResult('UIST source.pages contains a duplicate page assignment.') };
+          names.add(pageName);
+        }
+      }
+      return { json };
     } catch {
       return {
         error: errorResult(
