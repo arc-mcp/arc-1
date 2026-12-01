@@ -81,6 +81,22 @@ describe('TABL source routing with discovery', () => {
     ]);
   });
 
+  it('preserves the structure diagnostic when both legacy source routes return 404', async () => {
+    setCachedDiscovery(new Map([[structures, [legacyStructureMime]]]));
+    mockFetch
+      .mockResolvedValueOnce(mockResponse(404, 'The fixture structure is missing'))
+      .mockResolvedValueOnce(mockResponse(404, 'The fixture table service is missing'));
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', args);
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('The fixture structure is missing');
+    expect(result.content[0]?.text).not.toContain('The fixture table service is missing');
+    expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      `${structures}/%2FNS%2FLEGACY/source/main`,
+      `${tables}/%2FNS%2FLEGACY/source/main`,
+    ]);
+  });
+
   it('ignores a shared discovery cache for a request with an explicit target ID', async () => {
     const targetId = 'SYS:001';
     setCachedDiscovery(new Map([[structures, [legacyStructureMime]]]), targetId);
