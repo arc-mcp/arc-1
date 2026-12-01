@@ -268,28 +268,92 @@ it.each([
   expect(posts()).toHaveLength(0);
 });
 
-it('denies the last legacy UNION operand after negotiating element-info', async () => {
-  const c = client(['SFLIGHT']);
-  vi.spyOn(c, 'searchObject').mockResolvedValue([
-    {
-      objectName: 'ZARC1_SET_LEGACY_DEMO (Entity)',
-      objectType: 'STOB/DO',
-      uri: '/sap/bc/adt/ddic/ddl/sources/zarc1_set_legacy_demo/source/main#start=3,12',
-      packageName: '$TMP',
-      description: '',
-    },
-  ]);
-  const fallback = mockFetch.getMockImplementation()!;
-  mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
-    const path = String(url);
-    if (!path.includes('/graphdata')) return fallback(url, opts);
-    if (path.includes('addMetrics=false')) return mockResponse(406, '');
-    return mockResponse(200, fixture('cds-dependency-graph-750-classic-union'));
+describe('750 classic UNION graph negotiation', () => {
+  const name = 'ZARC1_SET_LEGACY_DEMO';
+  const graphPath = '/sap/bc/adt/ddic/ddl/dependencies/graphdata';
+  const v3 = 'application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml';
+  const legacy = 'application/vnd.sap.adt.elementinfo+xml';
+  const legacyGraph = fixture('cds-dependency-graph-750-classic-union');
+  const graphRequests = () =>
+    mockFetch.mock.calls
+      .filter(([url]) => String(url).includes(graphPath))
+      .map(([url, opts]) => ({ url: String(url), accept: new Headers(opts.headers).get('accept') }));
+
+  function legacyClient(
+    blocked: string[],
+    retryOnSameUrl = true,
+    responseHeaders: Record<string, string> = { 'content-type': `${legacy}; charset=utf-8` },
+  ) {
+    const c = client(blocked);
+    vi.spyOn(c, 'searchObject').mockResolvedValue([
+      {
+        objectName: `${name} (Entity)`,
+        objectType: 'STOB/DO',
+        uri: '/sap/bc/adt/ddic/ddl/sources/zarc1_set_legacy_demo/source/main#start=3,12',
+        packageName: '$TMP',
+        description: '',
+      },
+    ]);
+    const fallback = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
+      if (!String(url).includes(graphPath)) return fallback(url, opts);
+      const accept = new Headers(opts.headers).get('accept');
+      if (accept === legacy && (retryOnSameUrl || !new URL(url).searchParams.has('addMetrics'))) {
+        return mockResponse(200, legacyGraph, responseHeaders);
+      }
+      return mockResponse(406, `Supported media type: ${legacy}`);
+    });
+    return c;
+  }
+
+  it.each([
+    ['SAPQuery', (c: InstanceType<typeof AdtClient>) => c.runQuery(`SELECT * FROM ${name}`, 1)],
+    ['TABLE_QUERY', (c: InstanceType<typeof AdtClient>) => c.runTableQuery(name, { maxRows: 1 })],
+    ['TABLE_CONTENTS', (c: InstanceType<typeof AdtClient>) => c.getTableContents(name, 1)],
+  ] as const)('denies the last operand in %s after the HTTP retry on the same URL', async (_, call) => {
+    await expect(call(legacyClient(['SFLIGHT']))).rejects.toMatchObject({
+      code: 'DATA_SOURCE_BLOCKED',
+      matchedSource: 'SFLIGHT',
+      sourcePath: [name, 'SFLIGHT'],
+    });
+    const requests = graphRequests();
+    expect(requests.map(({ accept }) => accept)).toEqual([v3, legacy]);
+    expect(requests[0]?.url).toContain('addMetrics=false');
+    expect(requests[1]?.url).toBe(requests[0]?.url);
+    expect(posts()).toHaveLength(0);
   });
-  await expect(c.runTableQuery('ZARC1_SET_LEGACY_DEMO', { maxRows: 1 })).rejects.toMatchObject({
-    code: 'DATA_SOURCE_BLOCKED',
-    matchedSource: 'SFLIGHT',
-    sourcePath: ['ZARC1_SET_LEGACY_DEMO', 'SFLIGHT'],
+
+  it('reaches the catalog with an unrelated blocklist after the HTTP retry', async () => {
+    catalogStatus = 404;
+    await expect(legacyClient(['USR02']).runTableQuery(name, { maxRows: 1 })).rejects.toMatchObject({
+      code: 'DATA_POLICY_UNAVAILABLE',
+      sourcePath: [name, 'SCARR'],
+    });
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.[1].body).toContain("d~TABNAME = 'SCARR' AND d~AS4LOCAL = 'A'");
+    expect(appPosts()).toHaveLength(0);
   });
-  expect(posts()).toHaveLength(0);
+
+  it('denies the last operand after a separate element-info fallback request', async () => {
+    await expect(legacyClient(['SFLIGHT'], false).runTableQuery(name, { maxRows: 1 })).rejects.toMatchObject({
+      code: 'DATA_SOURCE_BLOCKED',
+      matchedSource: 'SFLIGHT',
+      sourcePath: [name, 'SFLIGHT'],
+    });
+    const requests = graphRequests();
+    expect(requests.map(({ accept }) => accept)).toEqual([v3, legacy, legacy]);
+    expect(requests[1]?.url).toBe(requests[0]?.url);
+    expect(requests[2]?.url).not.toContain('addMetrics');
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('requires a returned media type even when discovery requested element-info', async () => {
+    const c = legacyClient(['USR02'], true, {});
+    c.http.setDiscoveryMap(new Map([[graphPath, [legacy]]]));
+    await expect(c.runTableQuery(name, { maxRows: 1 })).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      reason: expect.stringContaining('invalid set operand'),
+    });
+    expect(posts()).toHaveLength(0);
+  });
 });

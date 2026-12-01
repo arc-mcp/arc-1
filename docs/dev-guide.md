@@ -1478,7 +1478,8 @@ Gotchas worth knowing before changing anything here:
 - **Set operands are anonymous.** Validate the classic flat UNION list or view-entity binary groups
   before passing all their sources into the normal checks. Count the wrappers against the raw
   graph limits. Only real sources supply names and aliases. The legacy element-info operands omit
-  `AC_STATE`. See the [native captures](research/2026-12-01-cds-set-operation-lineage.md).
+  `AC_STATE`. Confirm that format using the successful response's `Content-Type`, including
+  when the HTTP client retries on the same URL. See the [native captures](research/2026-12-01-cds-set-operation-lineage.md).
 - **Preserve empty properties.** `<entry key="DB_EXISTS"/>` means false (for example a transient
   analytical query); an omitted property on the legacy 750 graph remains unknown. Do not drop empty values.
 - **`addMetrics=false`.** Metrics add payload, not topology. The v3 media type 406s on 750, which is

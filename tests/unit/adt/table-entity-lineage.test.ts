@@ -7,6 +7,10 @@ import { createClient, mockFetch } from '../handlers/setup-undici-mock.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/xml/${name}.xml`, import.meta.url), 'utf8');
 const captured = fixture('cds-dependency-graph-btp-table-entity');
+const graphResponse = (body: string) => ({
+  body,
+  contentType: 'application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml',
+});
 const metadata =
   '<ddl:ddlSource xmlns:ddl="http://www.sap.com/adt/ddic/ddlsources" xmlns:adtcore="http://www.sap.com/adt/core" ddl:source_type="table entity" adtcore:name="ZTABLE_ENTITY" adtcore:type="DDLS/DF" adtcore:version="active"/>';
 const unsupported = () =>
@@ -30,7 +34,7 @@ function backend() {
     dependencyGraphAccept: () => undefined,
     readDependencyGraph: vi.fn(async (path: string) => {
       if (path.includes('ddlsourceName=ZTABLE_ENTITY')) throw unsupported();
-      return captured;
+      return graphResponse(captured);
     }),
     readActiveDdlMetadata: vi.fn(async (_name: string) => metadata),
   };
@@ -49,7 +53,7 @@ describe('active table-entity proof', () => {
   );
   it('proves both native FROM and INNER_JOIN terminal shapes', async () => {
     const b = backend();
-    b.readDependencyGraph.mockResolvedValue(fixture('cds-dependency-graph-btp-table-entity-join'));
+    b.readDependencyGraph.mockResolvedValue(graphResponse(fixture('cds-dependency-graph-btp-table-entity-join')));
     await new DataSourceBlocklistGuard(['USR02'], b).enforceSources(['ZVIEW_ENTITY']);
     expect(b.readActiveDdlMetadata).toHaveBeenCalledWith('ZTABLE_ENTITY');
   });
@@ -63,7 +67,7 @@ describe('active table-entity proof', () => {
       captured.slice(0, captured.indexOf('<abapsource:elementInfo>')) +
       Array.from({ length: 65 }, (_, i) => leaf.replaceAll('ZTABLE_ENTITY', `ZTABLE_${i}`)).join('') +
       '</abapsource:elementInfo>';
-    b.readDependencyGraph.mockResolvedValue(xml);
+    b.readDependencyGraph.mockResolvedValue(graphResponse(xml));
     b.readActiveDdlMetadata.mockImplementation(async (name) => metadata.replace('ZTABLE_ENTITY', name));
     await expect(new DataSourceBlocklistGuard(['USR02'], b).enforceSources(['ZVIEW_ENTITY'])).rejects.toMatchObject({
       code: 'DATA_LINEAGE_UNRESOLVED',
@@ -144,7 +148,7 @@ describe('active table-entity proof', () => {
     ),
   ])('refuses malformed/unverified graph shape', async (xml) => {
     const b = backend();
-    b.readDependencyGraph.mockResolvedValue(xml);
+    b.readDependencyGraph.mockResolvedValue(graphResponse(xml));
     await expect(new DataSourceBlocklistGuard(['USR02'], b).enforceSources(['ZVIEW_ENTITY'])).rejects.toMatchObject({
       code: 'DATA_LINEAGE_UNRESOLVED',
     });

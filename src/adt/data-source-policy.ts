@@ -201,7 +201,7 @@ export interface DataSourcePolicyBackend {
   ): Promise<Array<{ objectName: string; objectType: string; uri: string }>>;
   readTableReplacement(name: string): Promise<TableReplacement | PhysicalTableContainer | undefined>;
   dependencyGraphAccept(): string | undefined;
-  readDependencyGraph(path: string, accept: string): Promise<string>;
+  readDependencyGraph(path: string, accept: string): Promise<{ body: string; contentType: string | undefined }>;
   readActiveDdlMetadata?(name: string): Promise<string>;
 }
 
@@ -443,14 +443,14 @@ export class DataSourceBlocklistGuard {
     return { name, aliases: [name], kind: 'TABLE_ENTITY', databaseExists: true, accessControlled: false, children: [] };
   }
 
-  private async parseProvenGraph(xml: string, requestedMediaType: string): Promise<CdsDependencyNode> {
+  private async parseProvenGraph(xml: string, contentType: string | undefined): Promise<CdsDependencyNode> {
     const candidates = new Set<string>();
     let graph: CdsDependencyNode;
     for (;;) {
       try {
         // Classify the complete shape before doing proof reads. This tree is local only:
         // no caller can authorize it until every candidate has been proven below.
-        graph = parseCdsDependencyGraph(xml, candidates, requestedMediaType);
+        graph = parseCdsDependencyGraph(xml, candidates, contentType);
         break;
       } catch (error) {
         if (!(error instanceof TableEntityCandidate)) throw error;
@@ -491,10 +491,11 @@ export class DataSourceBlocklistGuard {
       this.metadataRequests += 1;
       let graph: CdsDependencyNode;
       try {
-        graph = await this.parseProvenGraph(
-          await this.backend.readDependencyGraph(`${collection}?${params.toString()}`, accept),
+        const { body, contentType } = await this.backend.readDependencyGraph(
+          `${collection}?${params.toString()}`,
           accept,
         );
+        graph = await this.parseProvenGraph(body, contentType);
       } catch (error) {
         if (
           !(error instanceof AdtApiError) ||
@@ -565,7 +566,7 @@ function parseProperties(node: Record<string, unknown>): Map<string, string> {
 export function parseCdsDependencyGraph(
   xml: string,
   provenTableEntities?: ReadonlySet<string>,
-  requestedMediaType?: string,
+  contentType?: string,
 ): CdsDependencyNode {
   if (xml.length > MAX_GRAPH_XML_CHARS) {
     throw new DataSourceLineageError(`CDS dependency graph exceeds input limit ${MAX_GRAPH_XML_CHARS} characters`);
@@ -578,7 +579,7 @@ export function parseCdsDependencyGraph(
   }
   const root = firstRecord(parsed.elementInfo);
   if (!root) throw new DataSourceLineageError('CDS dependency graph is missing its root elementInfo node');
-  const legacyElementInfo = requestedMediaType?.split(';', 1)[0]?.trim().toLowerCase() === LEGACY_CDS_GRAPH_MEDIA_TYPE;
+  const legacyElementInfo = contentType?.split(';', 1)[0]?.trim().toLowerCase() === LEGACY_CDS_GRAPH_MEDIA_TYPE;
 
   let nodeCount = 0;
 

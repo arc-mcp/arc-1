@@ -25,7 +25,10 @@ describe('CDS set-operation lineage', () => {
   it('accepts the four-property classic UNION operands only with the legacy media type', () => {
     const xml = fixture('750-classic-union');
     expect(() => parseCdsDependencyGraph(xml)).toThrow(/invalid set operand/);
-    const graph = parseCdsDependencyGraph(xml, undefined, 'application/vnd.sap.adt.elementinfo+xml');
+    expect(() =>
+      parseCdsDependencyGraph(xml, undefined, 'application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml; charset=utf-8'),
+    ).toThrow(/invalid set operand/);
+    const graph = parseCdsDependencyGraph(xml, undefined, 'application/vnd.sap.adt.elementinfo+xml; charset=utf-8');
     expect(graph.aliases).toEqual(['ZARC1_SET_LEGACY_DEMO', 'ZARC1SETLEGACY']);
     expect(graph.children.map(({ name }) => name)).toEqual(['SCARR', 'SFLIGHT', 'SPFLI']);
   });

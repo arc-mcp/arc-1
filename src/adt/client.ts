@@ -1297,7 +1297,6 @@ export class AdtClient {
 
   // ─── Table Data Operations ─────────────────────────────────────────
 
-  /** A fresh guard per logical request; instrumentation never leaks between decisions. */
   private dataSourceBlocklistGuard(budget: DataResponseBudget, signal?: AbortSignal): DataSourceBlocklistGuard {
     return new DataSourceBlocklistGuard(this.safety.blockedDataSources, {
       searchObject: (name, maxResults) => this.searchObject(name, maxResults),
@@ -1317,7 +1316,8 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
       dependencyGraphAccept: () => this.http.discoveryAcceptFor(CDS_DEPENDENCY_GRAPH_PATH),
       readDependencyGraph: async (path, accept) => {
         checkOperation(this.safety, OperationType.Read, 'GetCdsDependencyGraph');
-        return (await this.http.get(path, { Accept: accept })).body;
+        const { body, headers } = await this.http.get(path, { Accept: accept });
+        return { body, contentType: headers['content-type'] };
       },
     });
   }

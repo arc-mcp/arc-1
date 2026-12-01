@@ -41,6 +41,12 @@ uses the placeholders `ZARC1_SET_LEGACY_DEMO` and `ZARC1SETLEGACY`. The DDLS and
 were confirmed absent by exact repository lookup after deletion, and the active-source read returned
 HTTP 404.
 
+On the same 750 release, the independent review also checked SAP's shipped classic UNION ALL,
+`ACMTST_DDL_SO_UNION_BPA`. SAP advertised element-info in its 406 response to the v3 request.
+The HTTP client retried on the same URL with `addMetrics=false` and received a legacy graph
+with both source tables. The policy reads the successful response's `Content-Type` to validate
+those operands. The separate element-info fallback still covers a 406 or 415 that reaches the policy.
+
 The inspected 758 backend class `CL_DDLS_DEPENDENCY_VISITOR` corroborates both layouts. Its SELECT
 visitor builds the classic UNION list. The set-operation visitor and its left/right handlers
 build view-entity operand pairs, including grouped operands. The captured wrapper has no ADT
@@ -60,8 +66,9 @@ Local ARC-1 CLI reads on 758 and 816, with an active blocklist for an unrelated 
 requested columns for all five demo definitions via `SAPQuery`. Both `TABLE_QUERY` and
 `TABLE_CONTENTS` returned a demo row for `DEMO_CDS_INTERSECT` on 758. Fixture replay through all three
 entry points verifies denial before the application data POST when a nested source is blocked. The
-750 freestyle catalog endpoint is unavailable on the tested route. Its fallback negotiation and
-final operand denial are covered with the live XML and a mocked `TABLE_QUERY` transport.
+750 freestyle catalog endpoint is unavailable on the tested route. Replay with the live XML covers
+the same-URL retry through all three guarded reads, the separate fallback, and advancement to
+the catalog check when the configured rule matches none of the operands.
 
 On ABAP Environment, the built ARC-1 handler parsed the live UNION, EXCEPT and INTERSECT
 graphs. The required DDIC replacement-catalog request returned HTTP 400, so the guard denied
