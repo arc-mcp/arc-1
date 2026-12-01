@@ -141,6 +141,14 @@ describe('INCL syntax check in the main program named by the include metadata', 
 
   it.each([
     ['no main program', metadata(0)],
+    [
+      'a reference without a count',
+      metadata(1, contextRef('/sap/bc/adt/programs/programs/zmain')).replace(' include:contextRefCount="1"', ''),
+    ],
+    [
+      'two references',
+      metadata(1, contextRef('/sap/bc/adt/programs/programs/za') + contextRef('/sap/bc/adt/programs/programs/zb')),
+    ],
     ['an unusable main object', metadata(1, contextRef('https://evil.example/sap/bc/adt/programs/programs/zmain'))],
   ])('reports %s as not checked with advice to check the including object', async (_label, body) => {
     sap([200, body]);
