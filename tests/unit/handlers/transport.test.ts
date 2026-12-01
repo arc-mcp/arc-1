@@ -2050,12 +2050,10 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
 
   describe('SAPWrite delete dependency diagnostics', () => {
     it.each([
-      {
-        views: ['ZI_CHILD_ONE', 'ZI_CHILD_TWO', 'ZI_CHILD_THREE', 'ZI_CHILD_FOUR', 'ZI_CHILD_FIVE'],
-        description: 'five DDLS dependents and a behavior definition',
-      },
-      { views: [], description: 'a behavior definition only' },
-    ])('enriches DDLS delete [?/039] errors with $description', async ({ views }) => {
+      { viewCount: 5, visibleViewCount: 5, description: 'five DDLS dependents and a behavior definition' },
+      { viewCount: 9, visibleViewCount: 8, description: 'nine DDLS dependents and a behavior definition' },
+      { viewCount: 0, visibleViewCount: 0, description: 'a behavior definition only' },
+    ])('enriches DDLS delete [?/039] errors with $description', async ({ viewCount, visibleViewCount }) => {
       const lockBody =
         '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><LOCK_HANDLE>DLH1</LOCK_HANDLE><CORRNR></CORRNR><IS_LOCAL>X</IS_LOCAL></DATA></asx:values></asx:abap>';
       const deleteErrorXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -2066,6 +2064,7 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
     <entry key="T100KEY-V1">ZI_ROOT</entry>
   </exc:properties>
 </exc:exception>`;
+      const views = Array.from({ length: viewCount }, (_, index) => `ZI_CHILD_${index + 1}`);
       const viewReferences = views
         .map(
           (view) => `
@@ -2111,7 +2110,11 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
       expect(text).toContain('Blocking dependents for DDLS ZI_ROOT');
       expect(text).toContain('ZI_ROOT (BDEF)');
       if (views.length > 0) {
-        for (const view of views) expect(text).toContain(`${view} (DDLS)`);
+        const omittedViews = views.slice(visibleViewCount);
+        const listedViews = views.slice(0, visibleViewCount).map((view) => `${view} (DDLS)`);
+        const omittedCount = omittedViews.length > 0 ? ` (+${omittedViews.length} more)` : '';
+        expect(text.split('\n')).toContain(`- Projection views (DDLS): ${listedViews.join(', ')}${omittedCount}`);
+        for (const view of omittedViews) expect(text).not.toContain(view);
         expect(text).toContain('DDLS dependencies can be reciprocal');
         expect(text).toContain('select both in Eclipse ADT');
         expect(text).not.toContain('Suggested delete order');
