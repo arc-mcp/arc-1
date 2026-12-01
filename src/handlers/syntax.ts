@@ -4,8 +4,9 @@ import { AdtApiError } from '../adt/errors.js';
 import { syntaxCheckBatch } from '../adt/syntax-batch.js';
 import { searchTablSubtype } from '../adt/tabl-subtype.js';
 import type { SyntaxCheckResult } from '../adt/types.js';
-import { findDeepNodes, parseSearchResults, parseXml } from '../adt/xml-parser.js';
+import { parseSearchResults } from '../adt/xml-parser.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
+import { includeContext } from './include-group.js';
 import { functionModuleObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 
@@ -147,14 +148,14 @@ async function isConfirmedAbsent(client: AdtClient, objectUrl: string): Promise<
 }
 
 /** The include metadata names its main program (`contextRef`) only when SAP lists exactly one. */
-export async function includeMainProgram(
+async function includeMainProgram(
   client: AdtClient,
   includeUrl: string,
   name: string,
 ): Promise<string | { reason: string; advice?: string }> {
-  let include: Record<string, unknown> | undefined;
+  let count: string | number;
   try {
-    include = findDeepNodes(parseXml((await client.getObjectMetadata(includeUrl)).body), 'abapInclude')[0];
+    count = await includeContext(client, includeUrl);
   } catch (err) {
     if (err instanceof AdtApiError && err.isNotFound) {
       const reason = `INCL ${name} was not found at ${includeUrl}`;
@@ -163,11 +164,7 @@ export async function includeMainProgram(
     }
     throw err;
   }
-  // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
-  const count = Number(include?.['@_contextRefCount'] ?? 0);
-  const refs = findDeepNodes(include, 'contextRef');
-  const uri = String(refs[0]?.['@_uri'] ?? '');
-  if (count === 1 && refs.length === 1 && /^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
+  if (typeof count === 'string') return count;
   if (!(count > 1)) return { reason: `SAP names no single main program for include ${name}`, advice: INCLUDE_ADVICE };
   // The candidate list is only a hint: any failure falls back to generic advice.
   const mains = await client

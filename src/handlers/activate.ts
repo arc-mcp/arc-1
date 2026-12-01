@@ -25,11 +25,10 @@ import { activationDetailMatchesObject } from './activation-results.js';
 import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
 import { buildCdsActivationDependencyHint } from './cds-hints.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
-import { resolveIncludeGroupForMutation } from './include-group.js';
+import { includeActivationUrl, resolveIncludeGroupForMutation } from './include-group.js';
 import { functionGroupIncludeObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { inspectServiceBindingPublishFailure } from './publish-failure.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
-import { includeMainProgram } from './syntax.js';
 import { activationTextsForObject, tablActivationDiagnostic } from './tabl-activation-diagnostics.js';
 import {
   enforceAllowedPackageForObjectUrl,
@@ -634,12 +633,4 @@ async function verifyIndexActivation(
     result.success = false;
     result.details.push({ severity: 'error', text: message, uri: object.url });
   }
-}
-
-/** 7.50 activates a program include only with its main program as ?context= (as abap-adt-api does). */
-async function includeActivationUrl(client: AdtClient, url: string, name: string): Promise<string> {
-  if (!url.startsWith('/sap/bc/adt/programs/includes/')) return url;
-  const main = await includeMainProgram(client, url, name);
-  // ponytail: no single main program leaves the URL as is, so SAP's own refusal reaches the caller.
-  return typeof main === 'string' ? `${url}?context=${encodeURIComponent(main)}` : url;
 }
