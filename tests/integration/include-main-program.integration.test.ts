@@ -44,9 +44,13 @@ describe('INCL syntax check in its main program (#1305)', () => {
     it(`checks ${name} and unsaved text in its main program`, async (ctx) => {
       requireOrSkip(ctx, findDeepNodes(await metadata(ctx, name), 'contextRef')[0], SkipReason.NO_FIXTURE);
       const active = await check({ name });
+      // SAP standard code: a context-free or structural check would report false errors here.
       expect(active).toMatchObject({ checked: true });
+      expect(errors(active)).toEqual([]);
       // No draft exists: the inactive check must match the active one, not report the include as empty.
-      expect(errors(await check({ name, version: 'inactive' }))).toEqual(errors(active));
+      const inactive = await check({ name, version: 'inactive' });
+      expect(inactive).toMatchObject({ checked: true });
+      expect(errors(inactive)).toEqual([]);
       const { source } = await client.getInclude(name);
       const candidate = await check({
         name,

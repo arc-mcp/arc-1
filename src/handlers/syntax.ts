@@ -56,7 +56,7 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   }
   // SAP checks an include only within a main program, passed as ?context= (as Eclipse does).
   let artifactUri: string | undefined;
-  if (type === 'INCL' && objectUrl.startsWith('/sap/bc/adt/programs/includes/')) {
+  if (type === 'INCL') {
     const main = await includeMainProgram(client, objectUrl, name);
     if (typeof main !== 'string') {
       return notChecked({ hasErrors: false, messages: [], checked: false }, main.reason, main.advice);
@@ -156,8 +156,9 @@ export async function includeMainProgram(
   }
   // SAP validates ?context= against this list; 816 lists none for a main program it never generated.
   const count = Number(include?.['@_contextRefCount'] ?? 0);
-  const uri = String(findDeepNodes(include, 'contextRef')[0]?.['@_uri'] ?? '');
-  if (!(count > 1) && /^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
+  const refs = findDeepNodes(include, 'contextRef');
+  const uri = String(refs[0]?.['@_uri'] ?? '');
+  if (count === 1 && refs.length === 1 && /^\/sap\/bc\/adt\/[^?#]+$/.test(uri)) return uri;
   if (!(count > 1)) return { reason: `SAP names no main program for include ${name}`, advice: INCLUDE_ADVICE };
   // The candidate list is only a hint: any failure falls back to generic advice.
   const mains = await client
