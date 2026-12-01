@@ -1,6 +1,6 @@
 # ARC-1 Idea Roadmap
 
-**Last reviewed:** 2026-11-24
+**Last reviewed:** 2026-12-01
 
 This page is ARC-1's idea parking lot. It records worthwhile work that is **not implemented now** so
 it does not disappear, but it is not a delivery schedule and it does not answer "what should we do
@@ -193,12 +193,13 @@ document the limits of separate GETs. Qualify other types before enabling them. 
 **Idea.** Offer a supported library API for hosts that need to create isolated ARC-1 server
 instances with per-tenant configuration, lifecycle, and audit context.
 
-**Why it remains.** Experimental read-only multi-target HTTP routing is implemented, but it is not
-an embeddable API and does not generalize to writable tenant instances. Extracting internals now
-would create a public compatibility surface without a known consumer.
+**Why it remains.** Experimental multi-target HTTP routing includes scoped writes on pinned
+principal-propagation routes. Aggregate and shared-Basic routes remain read-only. This routing
+runs inside the managed server, while hosts still lack a supported API to embed isolated tenant
+instances. [Pinned write contract](multi-target-writes.md).
 
 **Resume when.** A concrete embedding customer can define lifecycle, isolation, writable-safety,
-and upgrade requirements. Do not widen the mutation-free multi-target contract as a shortcut.
+and upgrade requirements. Keep the existing multi-target route gates in place.
 
 <a id="feat-93"></a>
 ### FEAT-93 — Broader pinned PP mutation capabilities
@@ -705,10 +706,15 @@ values with an identity reported by the reached SAP backend.
 **Resume with.** ARC-1 already reads `userName` from `GET /sap/bc/adt/core/http/systeminformation`
 ([helper](https://github.com/arc-mcp/arc-1/blob/main/src/adt/system-information.ts)). The user read
 is [live-verified on BTP](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-btp-package-responsible.md).
-Older backends may lack the resource. Check per release whether it also returns SID and client
-on 7.50, 7.58, 8.16 and BTP, and look for another cheap, read-only source if needed. Define behavior for
-per-user PP (check SID/client only), cache the result per transport, and fail closed with an error
-that names the expected and reached values without exposing secrets.
+Older backends may lack the resource. The [abap-adt-api v10.0.0 implementation](https://github.com/marcellourbani/abap-adt-api/commit/f9ea76f)
+types `systemID` and `client` on this response. Verify that SAP returns both fields and that they
+identify the reached backend on 7.50, 7.58, 8.16 and BTP. Look for another cheap, read-only source
+where needed. [sapcli](https://github.com/jfilak/sapcli/blob/87e7701/sap/adt/system.py) also reads
+`systemID` and uses a separate Atom feed for system metadata. A configured logical-system name can
+retain the original SID after a system copy. Require identity from the reached system. [vibing-steampunk #382](https://github.com/oisee/vibing-steampunk/issues/382)
+documents the mismatch. Define behavior for per-user PP (check SID/client only), cache the result per
+transport, and fail closed with an error that names the expected and reached values without
+exposing secrets.
 
 <a id="sec-26"></a>
 ### SEC-26 — Fuzz SAP response parsers
@@ -720,9 +726,11 @@ that names the expected and reached values without exposing secrets.
 feed/dump parsers, error-text extraction and bounded-response handling. vibing-steampunk's fuzzing
 found three unbounded allocations in its decoders (v2.59.0).
 
-**Why it remains.** ARC-1's parser tests use fixtures from real systems. A malformed or hostile body
-from a compromised or misconfigured SAP system (or a proxy in front of it) is not exercised, apart
-from the data-preview byte limit.
+**Why it remains.** ARC-1 tests live-derived fixtures and targeted malformed, oversized and
+adversarial inputs. The CI suite lacks a bounded fuzzing or property-based parser job.
+[Error and text parser tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/errors.test.ts),
+[response budget tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/http.test.ts),
+[vibing-steampunk v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0).
 
 **Resume with.** Pick a small, maintained library (for example fast-check), bound each run so CI
 time stays flat, start with the XML error and feed parsers, and turn every finding into a fixed
@@ -795,6 +803,10 @@ for exact `SAPSearch` corroboration.
 values. `SAPRead type="ENHS"` reads active BAdI spots and their definitions. Hook, class and spot
 authoring have no proven create/update contract.
 
+**Evidence.** SAP publishes an AFF representation for ENHO v2 source-code plug-ins. It supplies
+the file format for source and metadata. The native ADT create and update contract still needs
+qualification. [SAP AFF change](https://github.com/SAP/abap-file-formats/commit/4ad378d8).
+
 **Resume with.** For hooks: capture live ADT traffic for one source-code plug-in, then follow the XHB
 pattern (discovery gate, package gate, read-back; evidence:
 `docs/research/2026-10-07-enho-xhb-write-contract.md`).
@@ -849,6 +861,11 @@ that never silently performs multi-object changes.
 found browser HTML on SAP_BASIS 7.50, 7.58 and 8.16. Keyword misses and positions without help
 also returned HTTP 200, with different page content by release. Native search hits exceeded 64 KiB
 on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
+
+**Evidence.** abap-adt-api v10.1.0 and fr0ster v25.0.0 discover the native keyword documentation
+resource and follow keyword queries and topic links. Their implementations use the HTML surface.
+[abap-adt-api implementation](https://github.com/marcellourbani/abap-adt-api/commit/09a34de),
+[fr0ster implementation](https://github.com/fr0ster/mcp-abap-adt/pull/404).
 
 **Resume with.** Verify a discovery-advertised, structured keyword result on two supported releases,
 including an explicit no-result signal and measured response bounds. Qualify contextual identifier
@@ -1006,6 +1023,10 @@ support the claim. Do not use a broad URL/prefix or wildcard FM exception to byp
 **Why it remains.** Read operations and conservative abapGit workflows exist; the original broad
 "gCTS/abapGit integration" item is therefore obsolete. gCTS mutations remain risky because
 backends and asynchronous postconditions vary.
+
+**Evidence.** sapcli verifies that named objects are present in a repository before committing them
+and exposes a preview of the selected set. Backend completion and recovery still need separate
+qualification. [sapcli implementation](https://github.com/jfilak/sapcli/commit/1f113ad).
 
 **Resume with.** Pick one customer-backed operation, capture live contracts on the target release,
 require the existing Git-write gates, and define verifiable postconditions and recovery behavior.
@@ -1471,7 +1492,9 @@ object and release.
 for DDIC names. Failed class reads consume `maxDeps` and may exclude later resolvable classes.
 Function-module signature parameter types are also omitted. The parser repair in
 [PR #911](https://github.com/arc-mcp/arc-1/pull/911) deliberately leaves these coverage limits explicit;
-`BAPI_USER_GET_DETAIL` demonstrates the lookup starvation on 750 and 758.
+`BAPI_USER_GET_DETAIL` demonstrates the lookup starvation on 750 and 758. An upstream reference
+uses explicit exact-match and usable-ADT-URI requirements during DDIC path resolution.
+[abap-adt-api change](https://github.com/marcellourbani/abap-adt-api/commit/dbcccf2).
 
 **Resume with.** Design bounded, permission-respecting object-kind resolution and useful DDIC
 contracts, then verify source/signature type references and lookup limits on both releases. Keep
