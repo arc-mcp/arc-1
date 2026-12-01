@@ -295,8 +295,9 @@ and
 and define the routing and trust policy for each.
 
 **Why it remains.** The direct SAP client uses the standard proxy variables for built-in ADT
-operations, extension `ctx.http` calls, and manifest requests. Identity provider requests, audit
-delivery, browser discovery, and HTTP clients created by extensions have their own routing.
+operations, extension `ctx.http` calls, and manifest requests. ADT requests that authenticate per
+user or with a BTP service key, identity provider requests, audit delivery, browser discovery, and
+HTTP clients created by extensions have their own routing.
 [Direct SAP client proxy configuration](configuration-reference.md#tls-proxy-notes)
 
 **Resume when.** A deployment can reproduce a failure on a specific outbound client. Qualify its
