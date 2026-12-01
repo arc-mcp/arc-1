@@ -7,6 +7,7 @@ const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 
 const collection = '/sap/bc/adt/xslt/transformations';
 const metadataMime = 'application/vnd.sap.adt.transformations+xml';
+const responseLimit = 8 * 1024 * 1024;
 const source = [
   '\uFEFF<?xml version="1.0" encoding="UTF-8"?>',
   '<tt:transform xmlns:tt="http://www.sap.com/transformation-templates">',
@@ -89,6 +90,71 @@ describe('SAPRead transformations', () => {
     ]);
   });
 
+  it('refuses a 200 HTML representation even when SAP accepted the source request', async () => {
+    const body = '<div>Service temporarily unavailable</div>';
+    mockFetch
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(mockResponse(200, body, { 'content-type': 'text/html; charset=utf-8' }));
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('expected text/plain');
+    expect(result.content[0]?.text).not.toContain(body);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks the returned media type after source negotiation', async () => {
+    const body = '<exception>Source temporarily unavailable</exception>';
+    mockFetch
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(mockResponse(406, 'Not Acceptable'))
+      .mockResolvedValueOnce(mockResponse(200, body, { 'content-type': 'application/xml' }));
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('expected text/plain');
+    expect(result.content[0]?.text).not.toContain(body);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(new Headers(mockFetch.mock.calls[2]![1].headers).get('accept')).toBe('application/xml');
+  });
+
+  it('preserves the BOM and CRLF in a successful negotiated source response', async () => {
+    mockFetch
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(mockResponse(406, 'Not Acceptable'))
+      .mockResolvedValueOnce(sourceResponse());
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text).source).toBe(source);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses transformation source when SAP omits its media type', async () => {
+    mockFetch
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(new Response(new TextEncoder().encode(source)));
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('expected text/plain');
+  });
+
+  it('rejects a partial source response with the right media type', async () => {
+    mockFetch
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(mockResponse(206, '<partial', { 'content-type': 'text/plain' }));
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('expected text/plain');
+  });
+
   it.each(['active', undefined])(
     'returns no source when inactive was requested and metadata reports %s',
     async (version) => {
@@ -112,6 +178,44 @@ describe('SAPRead transformations', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('404');
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses 200 metadata with a different media type before requesting source', async () => {
+    const response = metadata('Z_XML_MAP', 'active');
+    response.headers.set('content-type', 'application/xml');
+    mockFetch.mockResolvedValueOnce(response);
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(`expected ${metadataMime}`);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses oversized metadata before requesting source', async () => {
+    const response = metadata('Z_XML_MAP', 'active');
+    response.headers.set('content-length', String(responseLimit + 1));
+    mockFetch.mockResolvedValueOnce(response);
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('8388608');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts metadata and source against one response allowance', async () => {
+    mockFetch
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(responseLimit), { headers: { 'content-type': 'text/plain' } }),
+      );
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('8388608');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a name with an encoded path segment before ADT I/O', async () => {
@@ -145,6 +249,21 @@ describe('SAPRead transformations', () => {
   it('lets SAP authorize the direct read when discovery is forbidden', async () => {
     mockFetch
       .mockResolvedValueOnce(mockResponse(403, 'forbidden'))
+      .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
+      .mockResolvedValueOnce(sourceResponse());
+
+    const result = await read({}, false);
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text).source).toBe(source);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('bounds a cold discovery fetch without treating a discarded document as confirmed absence', async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        mockResponse(200, DISCOVERY_WITHOUT_SERVER_DRIVEN, { 'content-length': String(responseLimit + 1) }),
+      )
       .mockResolvedValueOnce(metadata('Z_XML_MAP', 'active'))
       .mockResolvedValueOnce(sourceResponse());
 

@@ -681,7 +681,7 @@ export class AdtHttpClient {
           }
 
           const retryResp = await this.doFetch(url, method, headers, wireBody, options);
-          const retryBody = await retryResp.text();
+          const retryBody = await readResponseText(retryResp, options);
           const retryResult = this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
 
           logger.emitAudit({
@@ -724,7 +724,7 @@ export class AdtHttpClient {
 
         this.refreshSessionHeaders(method, headers);
         const retryResp = await this.doFetch(url, method, headers, wireBody, options);
-        const retryBody = await retryResp.text();
+        const retryBody = await readResponseText(retryResp, options);
 
         logger.emitAudit({
           timestamp: new Date().toISOString(),
@@ -764,7 +764,7 @@ export class AdtHttpClient {
 
         this.refreshSessionHeaders(method, headers);
         const retryResp = await this.doFetch(url, method, headers, wireBody, options);
-        const retryBody = await retryResp.text();
+        const retryBody = await readResponseText(retryResp, options);
 
         logger.emitAudit({
           timestamp: new Date().toISOString(),
@@ -938,7 +938,7 @@ export class AdtHttpClient {
 
           this.refreshSessionHeaders(method, fallbackHeaders);
           const retryResp = await this.doFetch(url, method, fallbackHeaders, wireBody, options);
-          const retryBody = await retryResp.text();
+          const retryBody = await readResponseText(retryResp, options);
 
           const retryResult = this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
 
