@@ -119,6 +119,59 @@ Further observations:
   That is the first evidence for FEAT-78; secondary keys, aliases and reference or range rows are
   untested.
 
+## Native key reads — 2026-12-01
+
+SAP's installed Eclipse ADT 3.60.0 table type editor binds the primary key's definition, kind,
+alias and components. Its secondary key details bind the identifier, access, definition,
+description and components. The table type schema in SAP's VS Code ADT 1.2.1 language server
+(`com.sap.adt.ddic.tabletype` 3.62.1, `model/tabletype.xsd`) matches that model. See also
+[SAP's table type secondary key documentation](https://help.sap.com/saphelp_em92/helpdata/en/45/782c02aa7e6975e10000000a114a6b/content.htm?no_cache=true).
+
+The table type v1 ADT GET returned the same key definitions and order for the sampled SAP-delivered
+types on SAP_BASIS 758 SP02 and 816 SP01 using Basic authentication, and on BTP ABAP Environment
+(SAP_BASIS 921 SP03) using a developer bearer token. The samples covered the following definitions.
+
+| Shape | Observed metadata |
+|---|---|
+| Standard, default key | `primaryKey/definition=standard`, `kind=nonUnique`, zero components or secondary keys |
+| Sorted, explicit key | `definition=keyComponents`, `kind=nonUnique`, two ordered `component` elements and a primary alias |
+| Hashed, explicit key | `definition=keyComponents`, `kind=unique`, one `component` element |
+| Standard with one secondary key | `allowed=notAllowed` with one `uniqueSorted` key. A second example returned `allowed=notSpecified` with one `nonUniqueSorted` key and a maintained description |
+| Namespaced standard table type | Exact root object name, three ordered primary components, three secondary keys, and both singleton and repeated secondary components |
+| Reference or range rows | Both reference kinds and both range kinds retained the standard key. The range types also returned a range structure name |
+
+Primary and secondary component names arrive as the qualified `ttyp:name` attribute on repeated
+`ttyp:component` elements. The secondary key identifier, access, definition and description are
+attributes of `ttyp:secondaryKey`. The `allowed` element indicates whether additional secondary
+keys are permitted. A value of `notAllowed` or `notSpecified` can accompany existing keys.
+
+ARC-1 1.11.0 at `034184f39734` returned the access type and primary kind and preserved the
+namespaced identity. With the new projection, the same `SAPRead(type="TTYP")` calls returned the
+additional key fields from the wire. The namespaced read also passed through `arc1-cli` on 758
+and 816. The standard example's native GET returned HTTP 404 on SAP_BASIS 750 SP02. These reads
+did not create or modify objects.
+
+## Native description-only updates — 2026-12-01
+
+On 758 SP02 and 816 SP01, a separate spike used disposable `$TMP` table types and Basic
+authentication. It seeded each definition, activated it, and recorded the stored fields. Under
+the SAP lock it then read the editable envelope, changed only the root `adtcore:description`, and
+sent it back with the table type v1 media type. Draft and active reads after the update matched the
+stored row type, initial row count, access type, primary key, and secondary keys, including order
+and stored secondary key descriptions and languages.
+
+The nine successful shapes on each release were sorted with an aliased key, hashed, standard
+with multiple secondary keys, standard with one maintained secondary key description, two
+reference row kinds, two range row kinds, and a nonzero initial row count. When seeding the two
+secondary-key definitions, SAP aligned the copied key language to the disposable object's master
+language. The subsequent update preserved that stored language. The existing public `SAPWrite`
+description-only call still refused these definitions. Deletion of every disposable object from
+the spike was confirmed by HTTP 404 on read-back.
+
+This verifies the native envelope method for those description-only cases. Transported and
+translated objects, pre-existing pending drafts, and updates to keys or row types are untested
+for this method.
+
 
 ## Relation Explorer identity evidence — SAP_BASIS 758 (2026-09-10)
 

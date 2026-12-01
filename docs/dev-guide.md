@@ -1312,7 +1312,9 @@ Contract: `docs/research/2026-10-12-table-technical-settings.md`.
 `src/adt/ddic-xml.ts` (`buildTableTypeXml`/`parseTableType`), `src/handlers/write/create.ts` (POST creates a CHAR shell → follow-up PUT sets the real row type;
 `rowType`/`rowTypeKind` params), `src/adt/client.ts` (`getTableType`), `src/handlers/write-helpers.ts` (`mergeMetadataWriteProperties`
 update replaces the definition: refuse an omitted `rowType` unless `plainStandardTable`;
-details: docs/research/abap-types/types/ttyp.md). TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
+details: docs/research/abap-types/types/ttyp.md). Reads preserve the native key order. `secondaryKeysAllowed`
+describes whether more keys can be added, independently of any existing keys.
+TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
 
 ### Unit test that starts an HTTP server
 
