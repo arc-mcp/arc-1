@@ -70,6 +70,27 @@ describe('table load unit', () => {
     expect(parseTableSettings(after, 'ZTEST').source).toEqual(parseTableSettings(columnSettings, 'ZTEST').source);
   });
 
+  it('accepts a default settings namespace as well as a named prefix', () => {
+    const xml = columnSettings.replaceAll(/(<\/?|\s)ts:/g, '$1').replace('xmlns:ts=', 'xmlns=');
+    expect(patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toBe(
+      xml.replace('<loadUnit/>', '<loadUnit>P</loadUnit>'),
+    );
+  });
+
+  it.each([
+    columnSettings
+      .replace('xmlns:ts=', 'xmlns:other="urn:other" xmlns:ts=')
+      .replaceAll('ts:storageType', 'other:storageType'),
+    columnSettings.replace('<ts:loadUnit/>', '<ts:loadUnit xmlns:ts="urn:other"/>'),
+    columnSettings.replace('<ts:loadUnit/>', '<ts:loadUnit xmlns:ts="urn:other">P</ts:loadUnit>'),
+    columnSettings.replace('http://www.sap.com/dictionary/table/settings', 'urn:other'),
+  ])('refuses foreign or rebound settings fields without changing existing updates', (xml) => {
+    expect(() => patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toThrow(/settings namespace/);
+    expect(patchTableSettingsXml(xml, 'ZTEST', { sizeCategory: 3 })).toBe(
+      xml.replace('<ts:sizeCategory>2', '<ts:sizeCategory>3'),
+    );
+  });
+
   it.each(['', 'A', 'Q', 'p', null])('rejects unverified input %j', (loadUnit) => {
     expect(() => parseTableSettingsPatch(JSON.stringify({ loadUnit }))).toThrow(/Invalid TABL\/DTT source/);
   });
@@ -80,6 +101,19 @@ describe('table load unit', () => {
     expect(patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P', sizeCategory: 3 })).toBe(
       xml.replace('<ts:sizeCategory>2', '<ts:sizeCategory>3'),
     );
+  });
+
+  it('keeps already-matching siblings, including self-closing elements, on a page-loadable retry', () => {
+    const xml = columnSettings.replace(loadUnitField, '<ts:loadUnit>P</ts:loadUnit>');
+    expect(
+      patchTableSettingsXml(xml, 'ZTEST', {
+        loadUnit: 'P',
+        dataClass: 'APPL0',
+        sizeCategory: 2,
+        loggingEnabled: false,
+        buffering: { allowed: 'N', type: '', areaKeyFields: 0 },
+      }),
+    ).toBe(xml);
   });
 
   it.each([

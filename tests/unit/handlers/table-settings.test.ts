@@ -99,6 +99,16 @@ describe('TABL/DTT public routing and safety', () => {
     );
   });
 
+  it('skips the PUT when the load unit and supplied self-closing buffering type already match', async () => {
+    xml = fixture
+      .replace('<ts:storageType/>', '<ts:storageType>C</ts:storageType>')
+      .replace('<ts:loadUnit/>', '<ts:loadUnit>P</ts:loadUnit>');
+    const r = await write({ source: '{"loadUnit":"P","buffering":{"type":""}}' });
+    expect(r.isError).toBeUndefined();
+    expect(r.content[0]?.text).toContain('already match');
+    expect(mutations().map(([url]) => url.includes('_action=UNLOCK'))).toEqual([false, true]);
+  });
+
   it.each([true, false])(
     'saves loggingEnabled=%s through the existing locked update, without activation',
     async (loggingEnabled) => {

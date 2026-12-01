@@ -1,5 +1,5 @@
 /** Technical table settings (TABL/DTT): a separately locked XML document, not table source. */
-import { XMLValidator } from 'fast-xml-parser';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { z } from 'zod';
 import { lockObject, unlockObject } from './crud.js';
 import { fetchDiscoveryDocument, resolveAcceptType } from './discovery.js';
@@ -10,6 +10,13 @@ import { escapeXmlAttr, parseXml } from './xml-parser.js';
 
 export const TABLE_SETTINGS_COLLECTION = '/sap/bc/adt/ddic/db/settings';
 export const TABLE_SETTINGS_CONTENT_TYPE = 'application/vnd.sap.adt.table.settings.v2+xml';
+const TABLE_SETTINGS_NAMESPACE = 'http://www.sap.com/dictionary/table/settings';
+const qualifiedXmlParser = new XMLParser({
+  ignoreAttributes: false,
+  removeNSPrefix: false,
+  parseTagValue: false,
+  processEntities: false,
+});
 
 const bufferingPatch = z
   .object({
@@ -153,7 +160,13 @@ export async function getTableSettings(
 }
 
 /** Replace one scalar in its native scope; keep attributes, unknown elements and ordering intact. */
-function replaceField(xml: string, prefix: string, field: string, value: string | number): string {
+function replaceField(
+  xml: string,
+  prefix: string,
+  field: string,
+  value: string | number,
+  keepMatching = false,
+): string {
   const tag = `${prefix}${field}`;
   const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
@@ -162,9 +175,11 @@ function replaceField(xml: string, prefix: string, field: string, value: string 
   );
   const matches = [...xml.matchAll(pattern)];
   if (matches.length !== 1) throw new AdtError(`Cannot safely edit technical settings: expected one ${field} element.`);
+  const replacement = escapeXmlAttr(String(value));
+  if (keepMatching && (matches[0]?.[1] ?? '') === replacement) return xml;
   return xml.replace(pattern, (match) => {
     const opening = match.slice(0, match.indexOf('>') + 1).replace(/\s*\/>$/, '>');
-    return `${opening}${escapeXmlAttr(String(value))}</${tag}>`;
+    return `${opening}${replacement}</${tag}>`;
   });
 }
 
@@ -175,25 +190,33 @@ export function patchTableSettingsXml(xml: string, name: string, patch: TableSet
   if (/<!--|<!\[CDATA\[|<!DOCTYPE/i.test(xml))
     throw new AdtError('Cannot safely edit technical settings containing comments, CDATA or a document type.');
   const prefix = xml.match(/<([A-Za-z_][\w.-]*:)?tableSettings\b/)?.[1] ?? '';
-  if (patch.dataClass !== undefined) xml = replaceField(xml, prefix, 'dataClassCategory', patch.dataClass);
-  if (patch.sizeCategory !== undefined) xml = replaceField(xml, prefix, 'sizeCategory', patch.sizeCategory);
+  const keepMatching = patch.loadUnit !== undefined && settings.loadUnit === 'P';
+  if (patch.dataClass !== undefined)
+    xml = replaceField(xml, prefix, 'dataClassCategory', patch.dataClass, keepMatching);
+  if (patch.sizeCategory !== undefined)
+    xml = replaceField(xml, prefix, 'sizeCategory', patch.sizeCategory, keepMatching);
   if (patch.loggingEnabled !== undefined) {
     // Require the root field: a nested lookalike must not stand in for an absent setting.
     if (settings.source.loggingEnabled === undefined)
       throw new AdtError('SAP does not expose a supported loggingEnabled field for this table.');
-    xml = replaceField(xml, prefix, 'loggingEnabled', String(patch.loggingEnabled));
+    xml = replaceField(xml, prefix, 'loggingEnabled', String(patch.loggingEnabled), keepMatching);
   }
   if (patch.loadUnit !== undefined) {
     const current = settings.loadUnit;
     if (settings.version === 'new' || settings.storageType !== 'C' || (current !== '' && current !== 'P')) {
       throw new AdtError('Setting loadUnit to P requires an activated column-store table with an empty or P loadUnit.');
     }
-    // Validate the root target even on a retry, but preserve the exact native P element.
-    const probeValue = current === 'P' ? '' : patch.loadUnit;
-    const replaced = replaceField(xml, prefix, 'loadUnit', probeValue);
-    if (record(parseXml(replaced).tableSettings).loadUnit !== probeValue)
-      throw new AdtError('Cannot safely edit the native loadUnit field.');
-    if (current === '') xml = replaced;
+    // The local-name read view also sees foreign fields. Require plain scalars in the settings namespace on writes.
+    const root = record(qualifiedXmlParser.parse(xml)[`${prefix}tableSettings`]);
+    const namespace = prefix ? `@_xmlns:${prefix.slice(0, -1)}` : '@_xmlns';
+    if (
+      root[namespace] !== TABLE_SETTINGS_NAMESPACE ||
+      root[`${prefix}storageType`] !== settings.storageType ||
+      root[`${prefix}loadUnit`] !== current
+    ) {
+      throw new AdtError('Cannot confirm native storageType and loadUnit fields in the settings namespace.');
+    }
+    if (current === '') xml = replaceField(xml, prefix, 'loadUnit', patch.loadUnit);
   }
   if (patch.buffering) {
     const buffering = patch.buffering;
@@ -206,7 +229,7 @@ export function patchTableSettingsXml(xml: string, name: string, patch: TableSet
       throw new AdtError('Cannot safely edit technical settings: expected one buffering element.');
     xml = xml.replace(pattern, (block) => {
       for (const [field, value] of Object.entries(buffering)) {
-        if (value !== undefined) block = replaceField(block, prefix, field, value);
+        if (value !== undefined) block = replaceField(block, prefix, field, value, keepMatching);
       }
       return block;
     });
