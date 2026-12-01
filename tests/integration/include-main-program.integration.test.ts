@@ -96,6 +96,7 @@ describe('INCL activation in its main program', () => {
     expect(result.isError, String(result.content[0]?.text)).not.toBe(true);
   };
   const create = async (type: 'INCL' | 'PROG', name: string, source: string) => {
+    created.push(type); // unique names: the shell is ours even if writing its source fails
     await ok('SAPWrite', {
       action: 'create',
       type,
@@ -104,7 +105,6 @@ describe('INCL activation in its main program', () => {
       description: 'ARC-1 include activation',
       source,
     });
-    created.push(type);
   };
   beforeAll(() => requireSapCredentials());
   afterAll(async () => {

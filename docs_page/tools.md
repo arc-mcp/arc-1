@@ -1709,7 +1709,8 @@ Use batch activation for RAP stacks where objects depend on each other (DDLS, BD
 A program `INCL` is activated in its main program, passed as `?context=` when the include metadata names
 exactly one (SAP_BASIS 7.50 otherwise refuses with "Select a master program"; 7.58 and 8.16 pick it themselves).
 A new include and its new main program can be activated together in one batch (also with
-`SAPWrite action="batch_create"`, which applies the same context). An include with several
+`SAPWrite action="batch_create"` and `activateAtEnd: true`; without it the include is activated before its
+main program exists). An include with several
 main programs is sent unchanged, and SAP refuses it (7.58/8.16: "used in multiple master programs");
 activate one of the main programs instead.
 
