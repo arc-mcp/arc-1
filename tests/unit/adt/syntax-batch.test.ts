@@ -116,6 +116,26 @@ it('probes only programs for a draft in an inactive batch and sends each resolve
   expect(body).toContain(`${objects[1]!.uri}" chkrun:version="active"`);
   const [, , probeOptions] = vi.mocked(http.get).mock.calls[0]!;
   expect(probeOptions?.responseBudget).toBe(vi.mocked(http.post).mock.calls[0]?.[4]?.responseBudget);
+  expect(probeOptions?.responseBudget?.countAllResponses).toBe(true);
+});
+it('probes programs one at a time', async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const get = vi.fn(async () => {
+    peak = Math.max(peak, ++inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    inFlight--;
+    return { body: '<program:abapProgram adtcore:version="active"/>' };
+  });
+  const programs = ['ZA', 'ZB', 'ZC'].map((name) => ({
+    type: 'PROG',
+    name,
+    uri: `/sap/bc/adt/programs/programs/${name}`,
+  }));
+  const http = { get, post: vi.fn().mockResolvedValue({ body: '<checkRunReports/>' }) } as unknown as AdtHttpClient;
+  await syntaxCheckBatch(http, unrestrictedSafetyConfig(), programs, 'inactive');
+  expect(get).toHaveBeenCalledTimes(3);
+  expect(peak).toBe(1);
 });
 it('fails the batch when a draft probe exceeds the shared response budget', async () => {
   const http = {
