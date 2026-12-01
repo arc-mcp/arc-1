@@ -1,5 +1,11 @@
 # COMPAT-06 - Outbound HTTP_PROXY / NO_PROXY support for SAP ADT traffic
 
+This is the original implementation plan. The
+[configuration reference](../../docs_page/configuration-reference.md#tls-proxy-notes) describes the
+direct `SAP_URL` routing for the CLI and MCP server, including extensions that use the same SAP
+client. Qualification of separately routed clients remains in
+[COMPAT-06](../../docs_page/roadmap.md#compat-06).
+
 ## Overview
 
 ARC-1 should honor standard proxy environment variables for outbound SAP ADT requests:

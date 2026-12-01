@@ -71,7 +71,7 @@ sequence.
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
-| [COMPAT-06](#compat-06) | Standard outbound proxy support | P2 | M | Ready | Compatibility |
+| [COMPAT-06](#compat-06) | Outbound proxy policy beyond the direct SAP client | P2 | M | Needs research | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
 | [COMPAT-26](#compat-26) | CDS join-result wrapper lineage | P3 | S | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
@@ -288,21 +288,23 @@ and
 [PR #607](https://github.com/arc-mcp/arc-1/pull/607).
 
 <a id="compat-06"></a>
-### COMPAT-06 — Standard outbound proxy support
+### COMPAT-06 — Outbound proxy policy beyond the direct SAP client
 
-- **Priority / effort / status:** P2 / M / Ready
+- **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Compatibility
 
-**Idea.** Honor `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` consistently for direct SAP ADT and
-other outbound HTTP calls, without changing BTP Destination/Connectivity routing.
+**Idea.** Identify which separately constructed outbound clients need environment proxy support,
+and define the routing and trust policy for each.
 
-**Why it remains.** The current direct ADT client does not support the standard proxy environment
-variables. Enterprise installations often require them, and a partial implementation would be
-misleading.
+**Why it remains.** The direct SAP client uses the standard proxy variables for built-in ADT
+operations, extension `ctx.http` calls, and manifest requests. ADT requests that authenticate per
+user or with a BTP service key, identity provider requests, audit delivery, browser discovery, and
+HTTP clients created by extensions have their own routing.
+[Direct SAP client proxy configuration](configuration-reference.md#tls-proxy-notes)
 
-**Resume with.** Use the existing
-[implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/http-forward-proxy-env-support.md);
-test redirects, TLS verification, `NO_PROXY`, OAuth metadata, SAP cookies, and BTP isolation.
+**Resume when.** A deployment can reproduce a failure on a specific outbound client. Qualify its
+redirects, TLS, and `NO_PROXY` behavior, including OAuth metadata where relevant. Keep Destination
+Service and Cloud Connector routing isolated. [Original direct ADT plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/http-forward-proxy-env-support.md)
 
 <a id="compat-07"></a>
 ### COMPAT-07 — CDS view-entity replacement lineage
