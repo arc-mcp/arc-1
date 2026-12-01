@@ -11,7 +11,6 @@ export function createForwardProxyDispatcher(insecure: boolean | undefined): Env
     return new EnvHttpProxyAgent({
       httpProxy,
       httpsProxy,
-      proxyTunnel: false,
       connect: sapTls, // Direct requests selected by NO_PROXY.
       requestTls: sapTls, // SAP TLS inside CONNECT. Proxy TLS keeps the platform defaults.
       // Undici's absolute-form wrapper calls the factory with only its connector.
