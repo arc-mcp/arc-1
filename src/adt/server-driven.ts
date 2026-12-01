@@ -79,6 +79,8 @@ export interface SdoRegistryEntry {
   sourceFormat: SdoSourceFormat;
   /** Object URLs use the lower-case name (SAP's own clients address these types in lower case). */
   lowercaseName?: true;
+  /** Required wizard field copied from generalInformation in the AFF source. */
+  creationProperty?: { field: string; maxLength?: number };
   /**
    * Check source against the schema SAP serves (`<object>/schema`, before a create `<collection>/$new/schema`)
    * before saving, because SAP drops invalid values silently.
@@ -129,6 +131,10 @@ export function serverDrivenSchemaCheck(code: string): boolean {
 /** Declared source flavor for a registered type (drives the client-side JSON parse gate). */
 export function serverDrivenSourceFormat(code: string): SdoSourceFormat {
   return sdoEntry(code).sourceFormat;
+}
+
+export function serverDrivenCreationProperty(code: string): SdoRegistryEntry['creationProperty'] {
+  return sdoEntry(code).creationProperty;
 }
 
 /**
@@ -268,6 +274,7 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V2,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+    creationProperty: { field: 'className' },
   },
   SAJT: {
     href: '/sap/bc/adt/applicationjob/templates',
@@ -276,6 +283,7 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V2,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+    creationProperty: { field: 'catalogName' },
   },
   // SAP object type and its node types (RAP business object modeling): blues v2, AFF JSON source.
   RONT: {
