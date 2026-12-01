@@ -1056,16 +1056,20 @@ For XINX, obtain a readable seed object and capture its native identity and repr
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
-**Idea.** Extend the server-driven registry to DRAS and DSFI if their live contracts are stable
-enough for ARC-1.
+**Idea.** Add CDS aspect (DRAS) reads first and qualify scalar function implementation
+reference (DSFI) separately.
 
-**Why it remains.** DRAS and DSFI lack complete live create/update evidence. DRTY now uses the
-existing registry; its [verified contract](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-09-18-drty-cds-type-adt-contract.md)
-is a reference for researching the remaining candidates, not a guarantee they share its format.
+**Why it remains.** DRAS reads and the standalone native lifecycle are verified on SAP_BASIS
+816 SP01. BTP 921 SP03 also returned a readable aspect. The 758 collection was advertised but
+its search found no instances. DSFI returned AFF JSON on 758, 816 and BTP. Its advertised
+metadata media type differed between 758 and 816, and its distinct draft and activation
+lifecycle remains unverified.
+[ADT evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-dras-dsfi-adt-contract.md)
 
-**Resume with.** Discovery markers, metadata/source media types, create subtype, stateful CRUD,
-activation and read-back evidence for each remaining type. Measure schema cost and add candidates
-independently; do not infer their create subtype or source format from the family.
+**Resume with.** Agree a read-only DRAS scope and measure its schema cost. Require
+backend-confirmed versions and test mutation and activation admission separately. For any
+DRAS authoring change, qualify dependencies and transport recording. For DSFI, qualify a
+distinct draft and its relationship to the scalar function definition and implementation.
 
 <a id="feat-99"></a>
 ### FEAT-99 — Schema check for further JSON server-driven types
