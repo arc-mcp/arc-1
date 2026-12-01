@@ -8,6 +8,7 @@ import { resolveBspNameAndPath } from '../adt/bsp-path.js';
 import type { AdtClient, SourceReadResult, TextElementPart } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { decodeKtdText, formatKtdNodeIndex, formatKtdShortTexts, KTD_META_MARKER } from '../adt/ddic-xml.js';
+import { readDtix } from '../adt/dtix.js';
 import {
   describeEnhancementIncludeRevision,
   isEnhancementIncludeName,
@@ -292,6 +293,12 @@ async function handleSAPReadBase(
 
   if (type === 'SOD1') return readApiPackage(client, args);
   if (type === 'SOD2') return readApiPackageAssignment(client, args);
+  if (type === 'DTIX/DF') {
+    if (args.action === 'diff' || args.format === 'editable') {
+      return errorResult('DTIX/DF supports active source reads only.');
+    }
+    return textResult(toolJson(await readDtix(client.http, client.safety, name, requestedVersion)));
+  }
 
   if (args.format === 'editable') return readEditableSource(client, args, type, name);
 
