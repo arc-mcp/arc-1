@@ -262,6 +262,8 @@ Eclipse does: a function-group include is checked in its group, a program includ
 program. If SAP lists several main programs, the result is `checked:false` and names up to five; if
 it lists none (an unused include, or a main program SAP never generated), the result is
 `checked:false`. Then check the including program, function group or class instead.
+If the include has a saved draft, SAP checks that draft whatever `version` says (7.50, 7.58 and
+8.16), as it does when you check the main program itself.
 
 `FUNC` checks resolve the parent function group through search. If that bounded lookup cannot
 resolve it, the result is `checked:false`. Use `version="inactive"` after creating or editing a
