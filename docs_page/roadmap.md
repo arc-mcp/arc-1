@@ -400,16 +400,17 @@ catalog rows automatically. See the
 - **Priority / effort / status:** P2 / S / Needs research
 - **Category:** Compatibility
 
-**Remaining gap.** Explicit `packageScope=direct` now provides bounded native
-contents on verified 750 SP02 and 758 SP02 contracts. Native 740 SP04, BTP ABAP,
-and an existing empty package remain unverified; empty trees deliberately return
-an ambiguous-result error. Indexed search and write-package authorization remain
-separate.
+**Remaining gap.** Native 740 SP04 and package-specific denial remain unverified.
+Explicit `packageScope=direct` is live-qualified on 750 SP02, 758 SP02, 816 SP01
+and BTP ABAP Environment 921 SP03. An independently verified empty package and a
+missing name produced identical zero-byte roots on 758 and 921, so the existing
+ambiguous-result error applies to both. See the
+[qualification record](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-direct-package-browser-qualification.md).
 
-**Resume with.** Sanitized native root/expansion evidence on those releases, or
-independent proof distinguishing an empty package from a missing/inaccessible
-one. Preserve direct scope, client budgets and unknown completeness; no automatic
-search/RFC/helper fallback. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
+**Resume with.** Sanitized native root/expansion evidence on 740 SP04, or a
+same-identity native signal that establishes empty-package visibility under
+restricted permissions. Preserve direct scope, client budgets and unknown
+completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 [the initial research](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-22-legacy-package-browser.md)
 ([research PR #1071](https://github.com/arc-mcp/arc-1/pull/1071)) and
 [the implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-10-22-direct-package-browser.md).
