@@ -109,7 +109,7 @@ sequence.
 | [FEAT-77](#feat-77) | Verified read-only POST operations for extensions | P2 | M | Needs research | Integration |
 | [FEAT-22](#feat-22) | Safe gCTS mutation workflows | P3 | L | Needs research | Integration |
 | [FEAT-34](#feat-34) | Translation workflows beyond text symbols | P3 | L | Needs research | Localization |
-| [FEAT-62](#feat-62) | Transaction source and write support | P3 | M | Blocked | Object coverage |
+| [FEAT-62](#feat-62) | Transaction definition authoring | P3 | M | Blocked | Object coverage |
 | [FEAT-70](#feat-70) | Additional table technical settings | P3 | S | Needs research | Object coverage |
 | [FEAT-72](#feat-72) | CDS index drafts, lifecycle and XINX reads | P3 | M | Blocked | Object coverage |
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
@@ -994,18 +994,20 @@ fallback behavior, then validate the read/write APIs on two releases.
 ## Object coverage
 
 <a id="feat-62"></a>
-### FEAT-62 — Transaction source and write support
+### FEAT-62 — Transaction definition authoring
 
 - **Priority / effort / status:** P3 / M / Blocked
 - **Category:** Object coverage
 
-**Idea.** Read or write transaction definitions as structured ARC-1 objects.
+**Idea.** Author one transaction variant through its native ADT object lifecycle.
 
-**Why it remains.** The expected ADT transaction endpoint is absent on the tested 7.50, 7.58, and
-8.16 systems. Inventing a GUI-automation or RFC fallback would violate the product boundary.
+**Why it remains.** The [explicit definition read](tools.md#native-transaction-definitions) is
+verified for an existing dialog transaction on BTP ABAP 2611 (SAP_BASIS 921 SP03). The tested 7.50,
+7.58 and 8.16 systems retain classic metadata and do not advertise the native category. Creation
+and its lifecycle still need live qualification.
 
-**Unblock when.** A supported SAP release advertises a usable ADT endpoint and a live create/read
-contract can be captured.
+**Unblock when.** A maintainer agrees on one variant and an owned disposable fixture on a capable
+system, and the native create, transport, read-back and cleanup contract can be verified.
 
 <a id="feat-70"></a>
 ### FEAT-70 — Additional table technical settings

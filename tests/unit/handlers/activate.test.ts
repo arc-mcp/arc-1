@@ -778,14 +778,18 @@ describe('SAPActivate handler', () => {
       expect(lastCallOpts.body).toContain('/sap/bc/adt/ddic/dataelements/ZBUKRS_DTEL');
     });
 
-    it('activates TRAN with correct object URL in XML body', async () => {
-      await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', {
-        type: 'TRAN',
-        name: 'ZTRAN01',
-      });
-      const lastCallOpts = mockFetch.mock.calls[mockFetch.mock.calls.length - 1]?.[1] as RequestInit;
-      expect(lastCallOpts.body).toContain('/sap/bc/adt/vit/wb/object_type/trant/object_name/ZTRAN01');
-    });
+    it.each(['onprem', 'btp'] as const)(
+      'preserves %s VIT routing for single and batch TRAN activation',
+      async (systemType) => {
+        const object = { type: 'TRAN/T', name: 'ZTRAN01' };
+        for (const input of [object, { objects: [object] }]) {
+          const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, systemType }, 'SAPActivate', input);
+          expect(result.isError).toBeUndefined();
+          const lastCallOpts = mockFetch.mock.calls.at(-1)?.[1] as RequestInit;
+          expect(lastCallOpts.body).toContain('/sap/bc/adt/vit/wb/object_type/trant/object_name/ZTRAN01');
+        }
+      },
+    );
 
     it('publish_srvb action publishes and returns SRVB info', async () => {
       const publishOkXml =

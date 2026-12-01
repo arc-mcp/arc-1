@@ -83,7 +83,8 @@ function resolveTypesForPath(discoveryMap: DiscoveryMap, rawPath: string): strin
   return matchedPath ? discoveryMap.get(matchedPath) : undefined;
 }
 
-function normalizeRequestPath(rawPath: string): string {
+/** Compare an ADT URI by path without using its authority or URL parameters. */
+export function normalizeRequestPath(rawPath: string): string {
   if (!rawPath) return '';
 
   let path = rawPath.trim();
