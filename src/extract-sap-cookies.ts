@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -579,7 +580,19 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Run only as the program, not on import. Node sets `import.meta.main`; tsx does not, so fall back to
+// argv[1], resolved with realpath because the module URL is resolved through symlinks.
+function isRunAsProgram(): boolean {
+  if (typeof import.meta.main === 'boolean') return import.meta.main;
+  if (!process.argv[1]) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isRunAsProgram()) {
   // No top-level await: the single-executable bundle is CommonJS, which cannot contain one.
   run().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
