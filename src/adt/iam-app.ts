@@ -3,6 +3,7 @@ import { getCurrentContext } from '../server/context.js';
 import { DataResponseBudget } from './data-result-context.js';
 import { AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
+import { isIamAppName } from './iam-app-name.js';
 import { encodeObjectNameSegment } from './path-safety.js';
 import { RequestAttemptBudget } from './request-attempt-budget.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
@@ -21,10 +22,6 @@ type IamApp = {
   packageRef?: { '@_name'?: string };
   content?: { appType?: string };
 };
-
-export function isIamAppName(name: unknown): name is string {
-  return typeof name === 'string' && name.length <= 120 && /^(?:\/[a-z0-9_]+\/)?[a-z0-9_$-]+$/i.test(name);
-}
 
 function parseResponseXml(body: string, subject: string): Record<string, unknown> {
   if (/<!DOCTYPE|<!ENTITY/i.test(body) || XMLValidator.validate(body) !== true) {
