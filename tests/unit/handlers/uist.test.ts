@@ -126,15 +126,37 @@ it.each([undefined, '', '  ', 42, 'x'.repeat(101)])(
   },
 );
 
-it.each(['create', 'update'])('rejects duplicate assignments before %s can mutate SAP', async (action) => {
+it.each([
+  { action: 'create', trailing: '' },
+  { action: 'update', trailing: '' },
+  { action: 'create', trailing: ' ' },
+  { action: 'update', trailing: ' ' },
+])(
+  'rejects duplicate assignments with trailing "$trailing" before $action can mutate SAP',
+  async ({ action, trailing }) => {
+    const page = source.pages[0]!;
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      ...args,
+      action,
+      source: JSON.stringify({ ...source, pages: [page, { name: page.name + trailing }] }),
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('duplicate page assignment');
+    expect(mutations()).toHaveLength(0);
+  },
+);
+
+it('leaves letter-case differences for SAP to check', async () => {
+  const page = source.pages[0]!;
+  const candidate = { ...source, pages: [page, { name: page.name.toLowerCase() }] };
   const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
     ...args,
-    action,
-    source: JSON.stringify({ ...source, pages: [source.pages[0], source.pages[0]] }),
+    action: 'update',
+    source: JSON.stringify(candidate),
   });
-  expect(result.isError).toBe(true);
-  expect(result.content[0]?.text).toContain('duplicate page assignment');
-  expect(mutations()).toHaveLength(0);
+  expect(result.isError).toBeUndefined();
+  const put = mutations().find(([, request]) => request?.method === 'PUT');
+  expect(JSON.parse(String(put?.[1].body))).toEqual(candidate);
 });
 
 it.each(['update', 'delete', 'activate'])('checks the real package before %s', async (action) => {

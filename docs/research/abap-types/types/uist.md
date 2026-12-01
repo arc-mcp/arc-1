@@ -24,8 +24,11 @@ On both targets, SAP saved a draft with a missing page but rejected activation.
 The prior active definition stayed unchanged. Candidate checks distinguished
 missing page (`/UI2/UIST_CHECK 108`), duplicate page (109) and a referenced
 page with an inactive version (115, warning). A source PUT with an exact
-duplicate also produced a backend failure on both tested targets. ARC-1
-rejects exact duplicates before sending that write.
+duplicate also produced a backend failure on both tested targets. Read-only
+candidate checks on both systems classified a name with an extra trailing
+ASCII space as the same page (109) and a lowercase spelling as a different,
+missing page (108). ARC-1 compares names without trailing ASCII spaces before
+a write and passes the original source through unchanged.
 
 On 816 the dedicated Workbench task contained the exact `R3TR UIST` entry.
 The BTP test used a disposable local `cloudDevelopment` package without

@@ -67,6 +67,7 @@ import { getCachedFeatures } from './feature-cache.js';
 import { isFunctionProcessingType, isFunctionUpdateTaskKind } from './function-processing.js';
 import { canonicalTablType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
+import { hasDuplicateUistPages } from './write/uist.js';
 
 /**
  * Build LintConfigOptions from server config and cached features.
@@ -1018,17 +1019,8 @@ export async function handleServerDrivenObjectWrite(
     if (serverDrivenSourceFormat(type) !== 'json') return { json: undefined };
     try {
       const json: unknown = JSON.parse(source);
-      const pages = type === 'UIST' ? (json as { pages?: unknown } | null)?.pages : undefined;
-      if (Array.isArray(pages)) {
-        // SAP reports duplicate assignments during checks but can fail inside the source PUT.
-        const names = new Set<string>();
-        for (const page of pages) {
-          const pageName: unknown = page?.name;
-          if (typeof pageName !== 'string') continue;
-          if (names.has(pageName))
-            return { error: errorResult('UIST source.pages contains a duplicate page assignment.') };
-          names.add(pageName);
-        }
+      if (type === 'UIST' && hasDuplicateUistPages(json)) {
+        return { error: errorResult('UIST source.pages contains a duplicate page assignment.') };
       }
       return { json };
     } catch {
