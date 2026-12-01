@@ -83,7 +83,7 @@ sequence.
 | [COMPAT-12](#compat-12) | Deletion with another user's text draft | P3 | S | Needs research | Compatibility |
 | [COMPAT-15](#compat-15) | Empty inactive text-pool recovery | P2 | M | Needs research | Compatibility |
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
-| [SEC-17](#sec-17) | Match echoed abapGit credentials by value | P2 | M | Needs research | Security |
+| [SEC-17](#sec-17) | Qualify additional abapGit credential echo formats | P3 | M | Revisit on trigger | Security |
 | [SEC-18](#sec-18) | Implicit CDS conversion dependencies | P3 | M | Revisit on trigger | Security |
 | [SEC-20](#sec-20) | Require dependency and CodeQL security checks on `main` | P1 | XS | Ready | Security |
 | [SEC-21](#sec-21) | Socket policy calibration | P3 | S | Revisit on trigger | Security |
@@ -520,19 +520,21 @@ trusted proxy. Rebase the prior work and re-evaluate forwarded-header trust rath
 the old patch is still correct.
 
 <a id="sec-17"></a>
-### SEC-17 — Match echoed abapGit credentials by value
+### SEC-17 — Qualify additional abapGit credential echo formats
 
-- **Priority / effort / status:** P2 / M / Needs research
+- **Priority / effort / status:** P3 / M / Revisit on trigger
 - **Category:** Security
 
-**Remaining gap.** [#894](https://github.com/arc-mcp/arc-1/pull/894) conservatively omits diagnostics
-with recognizable credential labels, sensitive URLs or unresolved encodings. Local probes still
-show unlabeled and non-English-labeled sentinels verbatim; an actual SAP echo is unverified.
+**Already verified.** [#894](https://github.com/arc-mcp/arc-1/pull/894) covers recognizable credential
+labels, sensitive URLs and unresolved encodings. Synthetic dispatcher tests now cover request-local
+value matching in errors, repository checks and HTTP 200 clone/pull object diagnostics.
 
-**Resume with.** Benign fixtures representing echoed `SAPGit` credentials and a bounded design
-that compares responses with credentials supplied for that request before extraction or truncation.
-Keep values request-local, cover error and HTTP-200 result paths, and measure false positives
-without logging or persisting the credentials. This is research, not a universal-secret-detector promise.
+**Remaining gap.** An actual SAP echo is unverified. Short values embedded in words and arbitrary
+transformations are outside the matching rule. Matching a common word can omit ordinary detail.
+
+**Resume when.** A privately reported, redacted SAP diagnostic identifies an echo format outside
+the current coverage or an omission that interferes with normal use. Model that shape with inert
+fixtures and verify its effect on ordinary diagnostics.
 
 <a id="sec-18"></a>
 ### SEC-18 — Implicit CDS conversion dependencies
