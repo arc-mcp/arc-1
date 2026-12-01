@@ -655,6 +655,7 @@ describe('CLI subprocess entry', () => {
         {
           cwd: process.cwd(),
           encoding: 'utf8',
+          timeout: 14_000,
         },
       );
       expect(version.status, version.stderr).toBe(0);
@@ -666,6 +667,7 @@ describe('CLI subprocess entry', () => {
     const typo = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'versoin'], {
       cwd: process.cwd(),
       encoding: 'utf8',
+      timeout: 14_000,
     });
     expect(typo.status).toBe(2);
     expect(typo.stderr).toContain('too many arguments');
