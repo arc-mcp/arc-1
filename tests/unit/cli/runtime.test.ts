@@ -647,14 +647,18 @@ describe('configuration option registration invariant', () => {
 describe('CLI subprocess entry', () => {
   it('runs the source entry, also through a symlink, with strict exit codes', { timeout: 30_000 }, () => {
     const linkDir = mkdtempSync(join(tmpdir(), 'arc1-cli-entry-'));
-    symlinkSync(join(process.cwd(), 'src'), join(linkDir, 'src'), 'junction');
+    symlinkSync(process.cwd(), join(linkDir, 'repo'), 'junction');
     try {
-      const version = spawnSync(process.execPath, ['--import', 'tsx', join(linkDir, 'src', 'cli.ts'), 'version'], {
-        cwd: process.cwd(),
-        encoding: 'utf8',
-      });
-      expect(version.status).toBe(0);
-      expect(version.stdout).toMatch(/^ARC-1 v\d+\.\d+\.\d+/);
+      const version = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', join(linkDir, 'repo', 'src', 'cli.ts'), 'version'],
+        {
+          cwd: process.cwd(),
+          encoding: 'utf8',
+        },
+      );
+      expect(version.status, version.stderr).toBe(0);
+      expect(version.stdout, version.stderr).toMatch(/^ARC-1 v\d+\.\d+\.\d+/);
     } finally {
       rmSync(linkDir, { recursive: true, force: true });
     }

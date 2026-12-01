@@ -5,9 +5,8 @@
  * pipeline, startup authentication check, and target-local feature evidence.
  */
 
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import { config as loadDotEnv } from 'dotenv';
 import { appendAunitJunitDiagnostic, parseNativeJunitSummary } from './adt/aunit.js';
@@ -40,6 +39,7 @@ import { setCachedDiscovery, setCachedFeatures } from './handlers/feature-cache.
 import { normalizeObjectType } from './handlers/object-types.js';
 import { errorResult, type ToolResult } from './handlers/shared.js';
 import type { LintResult } from './lint/lint.js';
+import { isRunAsProgram } from './run-as-program.js';
 import { sanitizeArgs } from './server/audit.js';
 import { assertNoRemovedCliFlags, CLI_CONFIG_OPTION_SPECS, resolveConfig } from './server/config.js';
 import { generateRequestId } from './server/context.js';
@@ -986,20 +986,8 @@ export async function main(
   }
 }
 
-// Keep `npm run cli -- ...` working without making imports execute a command. Node sets
-// `import.meta.main`; tsx does not, so fall back to argv[1], realpath because the module URL is resolved
-// through symlinks.
-function isRunAsProgram(): boolean {
-  if (typeof import.meta.main === 'boolean') return import.meta.main;
-  if (!process.argv[1]) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
-  } catch {
-    return false;
-  }
-}
-
-if (isRunAsProgram()) {
+// Keep `npm run cli -- ...` working without making imports execute a command.
+if (isRunAsProgram(import.meta)) {
   // No top-level await: the single-executable bundle is CommonJS, which cannot contain one.
   void main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
