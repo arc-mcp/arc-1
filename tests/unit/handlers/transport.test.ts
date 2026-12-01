@@ -2050,9 +2050,12 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
 
   describe('SAPWrite delete dependency diagnostics', () => {
     it.each([
-      { ddlsDependents: true, description: 'DDLS dependents' },
-      { ddlsDependents: false, description: 'a behavior definition only' },
-    ])('enriches DDLS delete [?/039] errors with $description', async ({ ddlsDependents }) => {
+      {
+        views: ['ZI_CHILD_ONE', 'ZI_CHILD_TWO', 'ZI_CHILD_THREE', 'ZI_CHILD_FOUR', 'ZI_CHILD_FIVE'],
+        description: 'five DDLS dependents and a behavior definition',
+      },
+      { views: [], description: 'a behavior definition only' },
+    ])('enriches DDLS delete [?/039] errors with $description', async ({ views }) => {
       const lockBody =
         '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><LOCK_HANDLE>DLH1</LOCK_HANDLE><CORRNR></CORRNR><IS_LOCAL>X</IS_LOCAL></DATA></asx:values></asx:abap>';
       const deleteErrorXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -2063,15 +2066,17 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
     <entry key="T100KEY-V1">ZI_ROOT</entry>
   </exc:properties>
 </exc:exception>`;
-      const views = ddlsDependents
-        ? `
-    <usageReferences:referencedObject uri="/sap/bc/adt/ddic/ddl/sources/zi_child_one" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
-      <usageReferences:adtObject adtcore:name="ZI_CHILD_ONE" adtcore:type="DDLS/DF" xmlns:adtcore="http://www.sap.com/adt/core"/>
-    </usageReferences:referencedObject>`
-        : '';
+      const viewReferences = views
+        .map(
+          (view) => `
+    <usageReferences:referencedObject uri="/sap/bc/adt/ddic/ddl/sources/${view.toLowerCase()}" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
+      <usageReferences:adtObject adtcore:name="${view}" adtcore:type="DDLS/DF" xmlns:adtcore="http://www.sap.com/adt/core"/>
+    </usageReferences:referencedObject>`,
+        )
+        .join('');
       const whereUsedXml = `<?xml version="1.0" encoding="utf-8"?>
 <usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences">
-  <usageReferences:referencedObjects>${views}
+  <usageReferences:referencedObjects>${viewReferences}
     <usageReferences:referencedObject uri="/sap/bc/adt/bo/behaviordefinitions/ZI_ROOT" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
       <usageReferences:adtObject adtcore:name="ZI_ROOT" adtcore:type="BDEF/BO" xmlns:adtcore="http://www.sap.com/adt/core"/>
     </usageReferences:referencedObject>
@@ -2104,8 +2109,9 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
       const text = result.content[0]!.text;
       expect(text).toContain('could not be deleted');
       expect(text).toContain('Blocking dependents for DDLS ZI_ROOT');
-      if (ddlsDependents) {
-        expect(text).toContain('ZI_CHILD_ONE');
+      expect(text).toContain('ZI_ROOT (BDEF)');
+      if (views.length > 0) {
+        for (const view of views) expect(text).toContain(`${view} (DDLS)`);
         expect(text).toContain('DDLS dependencies can be reciprocal');
         expect(text).toContain('select both in Eclipse ADT');
         expect(text).not.toContain('Suggested delete order');
