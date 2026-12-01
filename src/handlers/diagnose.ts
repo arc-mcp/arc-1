@@ -1115,7 +1115,9 @@ export async function handleSAPDiagnose(
             if (hitlist.length > limit) {
               result.content.push({
                 type: 'text',
-                text: `Showing the first ${limit} of ${hitlist.length} hit list entries (SAP orders them by net time). Pass maxResults (up to ${TRACE_HITLIST_MAX}) for more.`,
+                text:
+                  `Showing the first ${limit} of ${hitlist.length} hit list entries (SAP orders them by net time).` +
+                  (limit < TRACE_HITLIST_MAX ? ` Pass maxResults (up to ${TRACE_HITLIST_MAX}) for more.` : ''),
               });
             }
             return result;

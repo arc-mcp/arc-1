@@ -46,6 +46,14 @@ describe('SAPDiagnose traces hitlist', () => {
     );
   });
 
+  it('offers no larger maxResults at the ceiling', async () => {
+    const result = await readHitlist(numbered(5001), { maxResults: 6000 });
+    expect(JSON.parse(result.content[0]!.text)).toHaveLength(5000);
+    expect(result.content[1]!.text).toBe(
+      'Showing the first 5000 of 5001 hit list entries (SAP orders them by net time).',
+    );
+  });
+
   it('returns more entries with maxResults', async () => {
     const result = await readHitlist(numbered(105), { maxResults: 105 });
     expect(result.content).toHaveLength(1);
