@@ -17,6 +17,7 @@ describe('storedCheckVersionAttr', () => {
       ' chkrun:version="inactive"',
       1,
     ],
+    ['program collection (no name)', '/sap/bc/adt/programs/programs/', meta('active'), ' chkrun:version="inactive"', 0],
     ['function group', '/sap/bc/adt/functions/groups/ZG', meta('active'), '', 0],
     ['function module', '/sap/bc/adt/functions/groups/ZG/fmodules/ZF', meta('active'), ' chkrun:version="inactive"', 0],
     ['DDIC object', '/sap/bc/adt/ddic/structures/zs', meta('active'), ' chkrun:version="inactive"', 0],
@@ -40,6 +41,7 @@ describe('storedCheckVersionAttr', () => {
       '<!-- adtcore:version="active" --><p:abapProgram><c adtcore:version="active"/></p:abapProgram>',
       ' chkrun:version="inactive"',
     ],
+    ['<feed adtcore:version="active"/>', ' chkrun:version="inactive"'],
   ])('reads only the root version attribute: %s', async (body, attr) => {
     expect(
       await storedCheckVersionAttr(

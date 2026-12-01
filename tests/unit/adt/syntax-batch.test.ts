@@ -115,8 +115,8 @@ it('probes only programs for a draft in an inactive batch and sends each resolve
   expect(body).toContain(`${objects[0]!.uri}" chkrun:version="inactive"`);
   expect(body).toContain(`${objects[1]!.uri}" chkrun:version="active"`);
   const [, , probeOptions] = vi.mocked(http.get).mock.calls[0]!;
-  expect(probeOptions?.responseBudget).toBe(vi.mocked(http.post).mock.calls[0]?.[4]?.responseBudget);
   expect(probeOptions?.responseBudget?.countAllResponses).toBe(true);
+  expect(vi.mocked(http.post).mock.calls[0]?.[4]?.responseBudget?.countAllResponses).toBe(false);
 });
 it('probes programs one at a time', async () => {
   let inFlight = 0;
@@ -137,7 +137,7 @@ it('probes programs one at a time', async () => {
   expect(get).toHaveBeenCalledTimes(3);
   expect(peak).toBe(1);
 });
-it('fails the batch when a draft probe exceeds the shared response budget', async () => {
+it('fails the batch when a draft probe exceeds its response budget', async () => {
   const http = {
     get: vi.fn().mockRejectedValue(new AdtResponseLimitError(512 * 1024, 600_000, 'syntax-batch')),
     post: vi.fn(),

@@ -50,11 +50,12 @@ export async function storedCheckVersionAttr(
   requestOptions?: AdtRequestOptions,
 ): Promise<string> {
   if (version === 'inactive' && /^\/sap\/bc\/adt\/functions\/groups\/[^/]+$/.test(uri)) return '';
-  if (version === 'inactive' && uri.startsWith('/sap/bc/adt/programs/')) {
+  if (version === 'inactive' && /^\/sap\/bc\/adt\/programs\/(programs|includes)\/[^/?]+/.test(uri)) {
     try {
       const { body } = await http.get(`${uri.split('?')[0]}?version=inactive`, undefined, requestOptions);
-      const root = Object.entries(parseXml(body)).find(([tag]) => !tag.startsWith('?'))?.[1];
-      if ((root as Record<string, unknown> | undefined)?.['@_version'] === 'active') version = 'active';
+      const doc = parseXml(body);
+      const root = (doc.abapProgram ?? doc.abapInclude) as Record<string, unknown> | undefined;
+      if (root?.['@_version'] === 'active') version = 'active';
     } catch (err) {
       if (err instanceof AdtResponseLimitError) throw err;
       // Fail closed: keep inactive, which reports an error rather than a false pass.
