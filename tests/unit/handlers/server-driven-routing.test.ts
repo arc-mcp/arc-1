@@ -99,6 +99,17 @@ describe('shared server-driven routing', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('refuses PCFN object_state without a SAP request', async () => {
+    const result = await handleToolCall(client(), DEFAULT_CONFIG, 'SAPDiagnose', {
+      action: 'object_state',
+      type: 'PCFN',
+      name: 'ZFIELD_ENABLING',
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('Use SAPRead with an explicit version instead.');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])('explains how to compare SDO versions with minimalErrors=%s', async (minimalErrors) => {
     const result = await handleToolCall(client(), { ...DEFAULT_CONFIG, minimalErrors }, 'SAPRead', {
       action: 'diff',
