@@ -245,6 +245,10 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError) {
     const mebibytes = err.limitBytes / (1024 * 1024);
     const displayLimit = Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${err.limitBytes}-byte`;
+    const schemaMessage =
+      err.endpointFamily === 'object-schema'
+        ? `The SAP object schema response exceeded the ${displayLimit} limit. Nothing was written.`
+        : undefined;
     const hint =
       err.endpointFamily === 'syntax-batch'
         ? 'Check fewer objects or use single-object SYNTAX.'
@@ -256,13 +260,17 @@ function buildBaseErrorMessage(
     return toolJson({
       error: err.code,
       message:
-        err.endpointFamily === 'transformation'
-          ? `The SAP transformation response exceeded the ${displayLimit} limit. Inspect the full transformation in SAP ADT.`
-          : hint
-            ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
-            : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
-              'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
-              'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.',
+        schemaMessage ??
+        (err.endpointFamily === 'trace-statements'
+          ? `The SAP trace statement read exceeded its ${displayLimit} decoded-byte budget across attempts, including retry responses. ` +
+            'Use analysis="hitlist" for hot spots or open the call sequence in SAP ADT.'
+          : err.endpointFamily === 'transformation'
+            ? `The SAP transformation response exceeded the ${displayLimit} limit. Inspect the full transformation in SAP ADT.`
+            : hint
+              ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
+              : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
+                'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
+                'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.'),
       limitBytes: err.limitBytes,
       retryable: false,
       requestId: err.requestId ?? getCurrentContext()?.requestId,

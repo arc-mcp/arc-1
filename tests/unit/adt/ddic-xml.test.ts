@@ -1668,8 +1668,76 @@ describe('buildTableTypeXml / parseTableType (FEAT-65)', () => {
       rowTypeDecimals: '000000',
       accessType: 'standard',
       keyKind: 'nonUnique',
+      keyDefinition: 'standard',
+      keyAlias: '',
+      keyComponents: [],
+      secondaryKeysAllowed: 'notSpecified',
+      secondaryKeys: [],
       plainStandardTable: true,
       package: 'SLDAPSYNC',
+    });
+  });
+
+  it('lists primary and secondary key components in stored order', () => {
+    // Synthetic names and text using the repeated and singleton elements observed in native GETs.
+    const xml = stringtab
+      .replace('adtcore:name="STRINGTAB"', 'adtcore:name="/NS/KEYED_ROWS"')
+      .replace('<ttyp:accessType>standard', '<ttyp:accessType>sorted')
+      .replace('<ttyp:definition>standard', '<ttyp:definition>keyComponents')
+      .replace(
+        '<ttyp:components ttyp:isVisible="false"/>',
+        `<ttyp:components ttyp:isVisible="true">
+        <ttyp:component ttyp:name="FIELD_B"/><ttyp:component ttyp:name="FIELD_A"/>
+      </ttyp:components>`,
+      )
+      .replace('<ttyp:alias/>', '<ttyp:alias>ORDER_KEY</ttyp:alias>')
+      .replace('<ttyp:allowed>notSpecified', '<ttyp:allowed>notAllowed')
+      .replace(
+        '</ttyp:secondaryKeys>',
+        `<ttyp:secondaryKey ttyp:identifier="KEY_B" ttyp:access="uniqueSorted"
+        ttyp:definition="keyComponents" ttyp:description="Sort &amp; group">
+        <ttyp:components><ttyp:component ttyp:name="FIELD_B"/></ttyp:components>
+      </ttyp:secondaryKey><ttyp:secondaryKey ttyp:identifier="KEY_A" ttyp:access="nonUniqueSorted"
+        ttyp:definition="keyComponents">
+        <ttyp:components><ttyp:component ttyp:name="FIELD_A"/><ttyp:component ttyp:name="FIELD_B"/></ttyp:components>
+      </ttyp:secondaryKey></ttyp:secondaryKeys>`,
+      );
+
+    expect(parseTableType(xml)).toMatchObject({
+      name: '/NS/KEYED_ROWS',
+      accessType: 'sorted',
+      keyKind: 'nonUnique',
+      keyDefinition: 'keyComponents',
+      keyAlias: 'ORDER_KEY',
+      keyComponents: ['FIELD_B', 'FIELD_A'],
+      secondaryKeysAllowed: 'notAllowed',
+      secondaryKeys: [
+        {
+          name: 'KEY_B',
+          access: 'uniqueSorted',
+          definition: 'keyComponents',
+          description: 'Sort & group',
+          components: ['FIELD_B'],
+        },
+        { name: 'KEY_A', access: 'nonUniqueSorted', definition: 'keyComponents', components: ['FIELD_A', 'FIELD_B'] },
+      ],
+      plainStandardTable: false,
+    });
+  });
+
+  it('keeps unlisted key values and reads a single secondary key under notSpecified', () => {
+    const xml = stringtab.replace('<ttyp:definition>standard', '<ttyp:definition>anotherDefinition').replace(
+      '</ttyp:secondaryKeys>',
+      `<ttyp:secondaryKey ttyp:identifier="KEY_B" ttyp:access="anotherAccess"
+        ttyp:definition="anotherDefinition"/></ttyp:secondaryKeys>`,
+    );
+
+    expect(parseTableType(xml)).toMatchObject({
+      keyDefinition: 'anotherDefinition',
+      keyComponents: [],
+      secondaryKeysAllowed: 'notSpecified',
+      secondaryKeys: [{ name: 'KEY_B', access: 'anotherAccess', definition: 'anotherDefinition', components: [] }],
+      plainStandardTable: false,
     });
   });
 

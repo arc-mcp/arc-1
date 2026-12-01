@@ -7,6 +7,7 @@
  */
 
 import type { AdtClient } from '../adt/client.js';
+import { DataResponseBudget } from '../adt/data-result-context.js';
 import {
   adtResponsibleAttr,
   buildDataElementXml,
@@ -121,6 +122,8 @@ const FUNCTION_MODULE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fmodules
 // FUGR structural include create. The unversioned type is refused by SAP with an explicit
 // "Supported Media Types: …fincludes.v2+xml" — verified on npl 7.50 and a4h 758.
 const FUNCTION_INCLUDE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fincludes.v2+xml';
+// Measured APLO v1 schemas were about 2.5 KiB. Leave room for schema growth and negotiation responses.
+const APLO_SCHEMA_LIMIT_BYTES = 64 * 1024;
 
 export function isMetadataWriteType(type: string): boolean {
   return (
@@ -1037,7 +1040,9 @@ export async function handleServerDrivenObjectWrite(
   // A string is a note to include after a successful write. A tool error stops the write.
   const checkSchema = async (schemaUrl: string, json: unknown): Promise<string | ToolResult> => {
     if (!schemaCheck) return '';
-    const schema = await getObjectSchema(client.http, client.safety, schemaUrl);
+    const responseBudget =
+      type === 'APLO' ? new DataResponseBudget(APLO_SCHEMA_LIMIT_BYTES, 'object-schema', true) : undefined;
+    const schema = await getObjectSchema(client.http, client.safety, schemaUrl, responseBudget);
     if (schema === undefined) {
       if (schemaCheck === 'full') {
         return errorResult(`SAP's source schema for ${type} is unavailable. Nothing was written.`);

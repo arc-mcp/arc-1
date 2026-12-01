@@ -391,6 +391,31 @@ describe('abapGit client helpers', () => {
     expect(body).toContain('<abapgitrepo:remotePassword>git-pass</abapgitrepo:remotePassword>');
   });
 
+  it('bounds HTTP 200 clone diagnostics when the only XML credential exceeds the search limit', async () => {
+    const password = 'z'.repeat(65_537);
+    const atLimit = 'é'.repeat(32_768);
+    const overLimit = `${atLimit}x`;
+    const params = { package: '$TMP', url: 'https://example.test/fixture.git' };
+    const response = (message: string) =>
+      '<abapObjects><abapObject><type>CLAS</type><name>ZCL_TEST</name><msgType>W</msgType>' +
+      `<msgText>${message}</msgText></abapObject></abapObjects>`;
+    const row = { type: 'CLAS', name: 'ZCL_TEST', msgType: 'W' };
+
+    await expect(createRepo(mockHttp(response(atLimit)), gitSafety, { ...params, password })).resolves.toMatchObject([
+      { ...row, msgText: atLimit },
+    ]);
+    const http = mockHttp(response(overLimit));
+    const [large] = await createRepo(http, gitSafety, { ...params, password });
+    expect(large).toMatchObject({ ...row, msgText: expect.stringContaining('details omitted') });
+    const [, body, , headers] = (http.post as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(body).toContain(`<abapgitrepo:remotePassword>${password}</abapgitrepo:remotePassword>`);
+    expect(headers).not.toHaveProperty('Password');
+
+    await expect(createRepo(mockHttp(response(overLimit)), gitSafety, params)).resolves.toMatchObject([
+      { ...row, msgText: overLimit },
+    ]);
+  });
+
   it('createRepo and pullRepo reject E/A/X bridge object messages', async () => {
     const http = mockHttp(loadFixture('abapgit-objects.xml'));
     await expect(

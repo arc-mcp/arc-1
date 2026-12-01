@@ -207,12 +207,14 @@ Same OData call (`contains(MessageText,'error')`) captured by both ST05 (SAP GUI
 
 - **ST05 (SQL trace)** — nailed it: one row `ZI_TRACE_DEMO  SELECT WHERE UPPER("MESSAGETEXT") LIKE UPPER('%error%') … LIMIT 200`, **DURATION 82,070 µs, HANA_PROCESSING_TIME 81,048 µs, HANA_MAX_MEMORY 414 MB, 200 rows** (+ a `<AGGREGATE>` count at 50,155 µs). Exact SQL + timing + memory.
 - **ARC-1 `dbAccesses` (aggregate=true, default)** — saw the same access as `ZI_TRACE_DEMO SELECT ×2` but **`accessTime=0`** (no timing), buried among ~30 framework tables (`/IWFND/*`, `/IWBEP/*`, `SRVD_RT_*`, `SRVB_*`, `T002`×20, auth). `hitlist` → `[]`. `statements` → SAP **400** `ExceptionInvalidData` "Data is invalid and could not be converted" (`T100KEY SADT_REST/006` — a SAP-side error, not our parser).
-- **aggregate=false** makes it WORSE: `dbAccesses` itself returns the same SAP **400**. So aggregate=true is the only working mode for HTTP traces (keep it the default), and even then there's no per-statement SQL timing.
+- **ARC-1 `dbAccesses` (`aggregate=false`)** — In the same June comparison, SAP also returned HTTP 400.
 
-> **Correction (2026-11, [#1299](https://github.com/arc-mcp/arc-1/issues/1299)):** the empty `hitlist`, `accessTime=0` and the
-> empty statement fields were ARC-1 parser bugs: SAP sends times and program references as child elements, and HTTP traces
-> carry full hit lists. The `aggregate=false` 400 came from the trace exceeding `trace_start`'s hardcoded
-> `maxSizeForTraceFile=100` (KB, state "Size violation"), not from aggregation; see roadmap FEAT-104. The 400 on
-> `statements` remains real for aggregated traces.
+> **Correction (2026-11, [#1299](https://github.com/arc-mcp/arc-1/issues/1299)).** The empty `hitlist`, `accessTime=0` and
+> empty statement fields were ARC-1 parser bugs. SAP sends times and program references as child elements, and HTTP traces
+> carry full hit lists. The `aggregate=false` trace exceeded the 100 KB capture limit in effect at the time, so SAP marked
+> it "Size violation" and `dbAccesses` returned HTTP 400. SAP also returns HTTP 400 for `statements` on aggregated traces.
+>
+> The follow-up raises the non-aggregated capture limit to 256 KB and gives each statement read a 4 MiB budget for
+> decoded response bytes across all attempts. [PR #1354](https://github.com/arc-mcp/arc-1/pull/1354)
 
 **Verdict:** for an HTTP/OData/CDS-pushdown request, the ADT abaptraces analysis sub-resources give "which tables were touched" but **not** the slow SQL + duration — that lives in ST05, which has no ADT REST surface. ARC-1's trace feature is a correct, GUI-free wrapper over the abaptraces endpoints; its analysis depth equals theirs. It earns its keep for (a) the arm/capture/read workflow without SAP GUI, (b) "what did this request touch", and (c) **dialog/report/RFC traces of ABAP-side code**, where SAT captures real hot-spot hitlists + DB timing. It is **not** a substitute for ST05 on CDS pushdown — exactly the FEAT-09 call.

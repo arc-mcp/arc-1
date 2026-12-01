@@ -66,7 +66,7 @@ sequence.
 | ID | Idea | Priority | Effort | Status | Category |
 |---|---|---:|---:|---|---|
 | [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Needs research | Architecture |
-| [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Needs research | Architecture |
+| [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
 | [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
@@ -83,7 +83,7 @@ sequence.
 | [COMPAT-12](#compat-12) | Deletion with another user's text draft | P3 | S | Needs research | Compatibility |
 | [COMPAT-15](#compat-15) | Empty inactive text-pool recovery | P2 | M | Needs research | Compatibility |
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
-| [SEC-17](#sec-17) | Match echoed abapGit credentials by value | P2 | M | Needs research | Security |
+| [SEC-17](#sec-17) | Qualify additional abapGit credential echo formats | P3 | M | Revisit on trigger | Security |
 | [SEC-18](#sec-18) | Implicit CDS conversion dependencies | P3 | M | Revisit on trigger | Security |
 | [SEC-20](#sec-20) | Require dependency and CodeQL security checks on `main` | P1 | XS | Ready | Security |
 | [SEC-21](#sec-21) | Socket policy calibration | P3 | S | Revisit on trigger | Security |
@@ -92,9 +92,7 @@ sequence.
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
 | [COMPAT-22](#compat-22) | Integration Suite remote MCP discovery and cross-user validation | P2 | M | Needs research | Compatibility |
-| [COMPAT-23](#compat-23) | Shared reader for function-group object URIs | P2 | M | Ready | Compatibility |
 | [COMPAT-24](#compat-24) | Uniform not-found for reads of deleted objects | P3 | S | Needs research | Compatibility |
-| [COMPAT-25](#compat-25) | Resolve the BTP package responsible from ADT system information | P2 | S | Ready | Compatibility |
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
 | [FEAT-85](#feat-85) | Set the ABAP language version of packages and objects | P1 | M | Needs research | ABAP authoring |
 | [FEAT-101](#feat-101) | Business configuration generator (`smbc`) | P2 | M | Needs research | ABAP authoring |
@@ -113,11 +111,10 @@ sequence.
 | [FEAT-70](#feat-70) | Additional table technical settings | P3 | S | Needs research | Object coverage |
 | [FEAT-72](#feat-72) | CDS index drafts, lifecycle and XINX reads | P3 | M | Blocked | Object coverage |
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
-| [FEAT-99](#feat-99) | Schema check for further JSON server-driven types | P3 | S | Needs research | Object coverage |
-| [FEAT-100](#feat-100) | Value helps and wider release coverage for API packages | P3 | S | Needs research | Object coverage |
-| [FEAT-78](#feat-78) | Table type access type and keys | P2 | M | Needs research | Object coverage |
+| [FEAT-99](#feat-99) | Schema check for remaining JSON server-driven types | P3 | S | Needs research | Object coverage |
+| [FEAT-100](#feat-100) | Value helps for API packages and assignments | P3 | S | Needs research | Object coverage |
+| [FEAT-78](#feat-78) | Preserve and edit table type definitions | P2 | M | Needs research | Object coverage |
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
-| [FEAT-104](#feat-104) | Readable non-aggregated `trace_start` traces | P2 | S | Ready | Diagnostics |
 | [FEAT-69](#feat-69) | Wider syntax-batch qualification | P3 | S | Needs research | Diagnostics |
 | [FEAT-105](#feat-105) | Caller-named main program for include syntax checks | P3 | S | Revisit on trigger | Diagnostics |
 | [FEAT-71](#feat-71) | Dictionary activation log | P3 | M | Needs research | Diagnostics |
@@ -169,17 +166,21 @@ See [the original routing plan](https://github.com/arc-mcp/arc-1/blob/main/docs/
 <a id="arch-02"></a>
 ### ARCH-02 — Server-driven source-state version verification
 
-- **Priority / effort / status:** P3 / S / Needs research
+- **Priority / effort / status:** P3 / S / Ready
 - **Category:** Architecture
 
-**Remaining gap.** Generic URLs now use SDO_REGISTRY, but `SAPDiagnose object_state` refuses
-server-driven types: live 758/816 source GETs substitute the active body for a missing inactive
-version, so status 200 and matching hashes cannot prove two version identities. Explicit
-`SAPRead version` provides a narrower alternative; it does not make the multi-read snapshot atomic.
+**Remaining gap.** `SAPDiagnose object_state` refuses DRTY. On SAP_BASIS 758 and 816, metadata
+identified active-only, inactive-only and divergent states. Equal hashes also occurred with two
+confirmed versions. Activating a draft between metadata and source caused source substitution.
+Replaying SAP's unquoted ETag in `If-Match` still returned the substituted source. Quoted tags
+were untested. See the
+[DRTY qualification](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-drty-object-state-qualification.md).
 
-**Resume with.** Reuse verified version metadata while preserving object_state's ETags/hashes and
-honest missing-version results. Reproduce active-only, inactive-only and divergent drafts on two
-releases before enabling it. See [routing evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-09-25-server-driven-generic-routing.md).
+**Resume with.** Start with DRTY. Reuse the explicit version metadata check and bracket source
+reads with metadata to detect a changed version or metadata ETag. Report missing versions only
+when metadata supports absence. Preserve source ETags, UTF-8 byte lengths and hashes, and
+document the limits of separate GETs. Qualify other types before enabling them. See the
+[routing evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-09-25-server-driven-generic-routing.md).
 
 <a id="feat-59"></a>
 ### FEAT-59 — Embeddable multi-tenant server API
@@ -312,9 +313,10 @@ SQL views through `DDLDEPENDENCY OBJECTTYPE=VIEW`. SAP also permits CDS view-ent
 these remain unmapped and fail closed.
 
 Direct CDS view entities and transactional projection views are handled by the graph traversal
-after [#912](https://github.com/arc-mcp/arc-1/issues/912); that does not resolve this catalog-mapping gap.
-The issue's 816 evidence reports `DDLDEPENDENCY OBJECTTYPE=STOB` without a `VIEW` row, but still lacks
-a live table-to-view-entity replacement capture.
+after [#912](https://github.com/arc-mcp/arc-1/issues/912). Read-only checks on 758 SP02 and 816 SP01
+found two active table replacements per system, both classic. Since both CDS forms have a `STOB`
+row, a view-entity mapping needs independent proof of the target kind. SAP activation code
+corroborates the entity-name form. See the [catalog evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-compat-07-replacement-catalog.md).
 
 **Resume with.** A live table using a CDS view-entity replacement, verified `VIEWREF`/`STOB` identities,
 and graph-alias/blocklist regressions before broadening the catalog join.
@@ -400,16 +402,17 @@ catalog rows automatically. See the
 - **Priority / effort / status:** P2 / S / Needs research
 - **Category:** Compatibility
 
-**Remaining gap.** Explicit `packageScope=direct` now provides bounded native
-contents on verified 750 SP02 and 758 SP02 contracts. Native 740 SP04, BTP ABAP,
-and an existing empty package remain unverified; empty trees deliberately return
-an ambiguous-result error. Indexed search and write-package authorization remain
-separate.
+**Remaining gap.** Native 740 SP04 and package-specific denial remain unverified.
+Explicit `packageScope=direct` is live-qualified on 750 SP02, 758 SP02, 816 SP01
+and BTP ABAP Environment 921 SP03. An independently verified empty package and a
+missing name produced identical zero-byte roots on 758 and 921, so the existing
+ambiguous-result error applies to both. See the
+[qualification record](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-direct-package-browser-qualification.md).
 
-**Resume with.** Sanitized native root/expansion evidence on those releases, or
-independent proof distinguishing an empty package from a missing/inaccessible
-one. Preserve direct scope, client budgets and unknown completeness; no automatic
-search/RFC/helper fallback. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
+**Resume with.** Sanitized native root/expansion evidence on 740 SP04, or a
+same-identity native signal that establishes empty-package visibility under
+restricted permissions. Preserve direct scope, client budgets and unknown
+completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 [the initial research](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-22-legacy-package-browser.md)
 ([research PR #1071](https://github.com/arc-mcp/arc-1/pull/1071)) and
 [the implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-10-22-direct-package-browser.md).
@@ -520,19 +523,21 @@ trusted proxy. Rebase the prior work and re-evaluate forwarded-header trust rath
 the old patch is still correct.
 
 <a id="sec-17"></a>
-### SEC-17 — Match echoed abapGit credentials by value
+### SEC-17 — Qualify additional abapGit credential echo formats
 
-- **Priority / effort / status:** P2 / M / Needs research
+- **Priority / effort / status:** P3 / M / Revisit on trigger
 - **Category:** Security
 
-**Remaining gap.** [#894](https://github.com/arc-mcp/arc-1/pull/894) conservatively omits diagnostics
-with recognizable credential labels, sensitive URLs or unresolved encodings. Local probes still
-show unlabeled and non-English-labeled sentinels verbatim; an actual SAP echo is unverified.
+**Already verified.** [#894](https://github.com/arc-mcp/arc-1/pull/894) covers recognizable credential
+labels, sensitive URLs and unresolved encodings. Synthetic dispatcher tests now cover request-local
+value matching in errors, repository checks and HTTP 200 clone/pull object diagnostics.
 
-**Resume with.** Benign fixtures representing echoed `SAPGit` credentials and a bounded design
-that compares responses with credentials supplied for that request before extraction or truncation.
-Keep values request-local, cover error and HTTP-200 result paths, and measure false positives
-without logging or persisting the credentials. This is research, not a universal-secret-detector promise.
+**Remaining gap.** An actual SAP echo is unverified. Short values embedded in words and arbitrary
+transformations are outside the matching rule. Matching a common word can omit ordinary detail.
+
+**Resume when.** A privately reported, redacted SAP diagnostic identifies an echo format outside
+the current coverage or an omission that interferes with normal use. Model that shape with inert
+fixtures and verify its effect on ordinary diagnostics.
 
 <a id="sec-18"></a>
 ### SEC-18 — Implicit CDS conversion dependencies
@@ -699,34 +704,6 @@ against the runbook before testing new features. Do not silently substitute a sh
 for PP or present transport success as ADT permission. The gateway is optional for custom MCP.
 Registered agent identity remains [SEC-19](#sec-19).
 
-<a id="compat-23"></a>
-### COMPAT-23 — Shared reader for function-group object URIs
-
-- **Priority / effort / status:** P2 / M / Ready
-- **Category:** Compatibility
-
-**Idea.** One small, pure function that reads a repository search-hit URI and returns what the
-object is (function-group include, function module or standalone include), its function group and
-its name, so callers stop re-deriving this from URIs one by one.
-
-**Why it remains.** SAP's search does not treat function modules and function-group includes as
-ordinary typed objects: on 7.57 the `objectType` filter returns nothing for `INCL`/`FUGR/I`, and the
-`U01`-style includes are typed `FUGR/I` but carry a function-module URI. ARC-1 therefore reads the
-URI in several places, for example `client.resolveFunctionGroup` and `resolveIncludeGroup` in
-`src/handlers/include-group.ts` (shared by transport, writes and activation). The type-filter symptom is fixed in the include-search change
-(`src/adt/include-search.ts`); the duplicated URI reading is not. Live on 2026-11-29 (#1305), search
-missed the namespaced include `/IWBEP/LEPM_RETAIL_SCENARIOTOP` on 7.58 and 8.16 (7.50 found it) and
-returned `LSPO1U01` with its `/fmodules/` URI, while the include metadata (`include:contextRef`) named
-the owning group of both; the syntax check now reads it from there.
-
-**Resume with.** Add the reader under `src/adt/`. Move `resolveIncludeGroup` onto it first and keep
-its refusal to guess on ambiguous results, then `resolveFunctionGroup` (it accepts a trailing
-`/`, `?` or `#` that `resolveIncludeGroup` rejects). One caller per commit; leave the XML node-type
-handling in `xml-parser.ts` and the create-XML types alone. Open question: `resolveIncludeGroup`
-still refuses U01-style function-module routes. Live 7.58/8.16 search returns an `FUGR/I` hit with
-a `/fmodules/` URI; 7.50 returned no hit. Decide the intended function-module editing scope
-before broadening that resolver; the structural-include change does not require it.
-
 <a id="compat-24"></a>
 ### COMPAT-24 — Uniform not-found for reads of deleted objects
 
@@ -736,26 +713,21 @@ before broadening that resolver; the structural-include change does not require 
 **Idea.** Report a deleted or missing object the same way for every `SAPRead` type, so a caller can
 verify a delete from the read alone.
 
-**Why it remains.** In the first live run of the pinned-write checklist (A4H SAP_BASIS 758,
-13 November 2026) the reads after delete differed: FUGR returned 422, FUNC a server error, DDLX and
-SKTD an informational absence, and ENHO reported no discoverable subtype. These are single-target
-read paths (`src/handlers/read.ts`, `src/adt/client.ts`) that the pinned-write change did not touch.
-The checklist therefore accepts any absence response corroborated by an exact `SAPSearch`.
+**Why it remains.** The [first pinned-write qualification](https://github.com/arc-mcp/arc-1/pull/1226)
+found different post-delete results on 758. Read-only controls qualified the FUNC source and
+metadata response on 758/816. On 750, FUNC metadata lacks the structured FL/110 key. The 750 FUGR
+fallback already reports not found. On 758/816, the FUGR structure 422 means the generated main
+program is missing, while the group can have its own entry in the Function Builder directory.
+Omitted-group FUNC reads and 758 ENHO depend on repository search, where no hit does not establish
+absence. DDLX/SKTD return informational text for 404, including on the tested 750 system where
+discovery does not advertise their collections.
+[Native observations](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-function-builder-read-absence.md).
 
-**Resume with.** Capture each type's native missing-object response on 7.50/7.58/8.16, then map
-only proven shapes to one not-found result. Keep authorization and server errors distinct from
-absence; never infer absence from an unclassified failure.
-
-<a id="compat-25"></a>
-### COMPAT-25 — Resolve the BTP package responsible from ADT system information
-
-**Priority:** P2 · **Effort:** S · **Status:** Ready · **Category:** Compatibility
-
-A first package create on BTP can require an explicit internal ABAP user. H01 returns that user in
-`userName` from `GET /sap/bc/adt/core/http/systeminformation` with Accept
-`application/vnd.sap.adt.core.http.systeminformation.v1+json`. When next changing BTP package
-creation, use it when no responsible was supplied and verify a fresh-session create under ZLOCAL.
-Preserve the existing fallback when the endpoint is unavailable.
+**Resume with.** Qualify an independent same-group existence result for the 758/816 FUGR 422.
+Find a language-independent 750 FUNC absence signal and an authorized native lookup for unresolved
+FUNC and ENHO subtype reads. For DDLX/SKTD, distinguish an unavailable route, a missing version
+and an absent object before changing the current result. The pinned-write checklist still calls
+for exact `SAPSearch` corroboration.
 
 ## Developer workflows
 
@@ -823,11 +795,14 @@ that never silently performs multi-object changes.
 
 **Idea.** Return concise SAP documentation for a symbol or keyword from the current code context.
 
-**Why it remains.** No supported implementation exists, and historic F1 endpoints have been
-release-sensitive. Generic web links would add little over existing model knowledge.
+**Why it remains.** The [live F1 probe](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-abap-f1-documentation.md)
+found browser HTML on SAP_BASIS 7.50, 7.58 and 8.16. Keyword misses and positions without help
+also returned HTTP 200, with different page content by release. Native search hits exceeded 64 KiB
+on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
 
-**Resume with.** Demonstrate one discovery-advertised, structured endpoint on multiple supported
-releases and define a useful fallback when documentation is unavailable.
+**Resume with.** Verify a discovery-advertised, structured keyword result on two supported releases,
+including an explicit no-result signal and measured response bounds. Qualify contextual identifier
+documentation separately if SAP exposes a distinct contract.
 
 <a id="feat-92"></a>
 ### FEAT-92 — Function-group include expansion on the program walker
@@ -892,14 +867,23 @@ implementation. Complete confirmation before acquiring an ADT lock.
 **Idea.** Let `SAPWrite` delete a bounded object set in one ADT mass-deletion request, so a RAP
 composition parent and its `association to parent` child can be removed without editing source.
 
-**Why it remains.** Deleting either side of such a pair returns 400 (DDIC 039) on 758 and 816, and
-the delete hint suggests a circular order ("delete the other first") for both. The only product path
-today is strip the composition, activate, then delete. `POST /sap/bc/adt/deletion/delete` removed a
-live pair in one call on both releases; the integration suite uses it for cleanup. 7.50 lacks it.
+**Why it remains.** Deleting either side through `SAPWrite` returns 400 (DDIC 039) on 758 and 816.
+Eclipse ADT can delete mutually referencing DDLS together. ARC-1 currently uses the native
+set request for integration cleanup. [#872](https://github.com/arc-mcp/arc-1/pull/872),
+[SAP ADT release notes](https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/version-3-2).
 
-**Resume with.** Reuse the verified request shape in `deleteObjectSet`
-(`tests/integration/crud-harness.ts`). Enforce the package gate for every object before sending,
-report SAP's per-object `isDeleted` result, gate on discovery, and stop suggesting circular orders.
+**Evidence.** On SAP_BASIS 758 SP02 and 816 SP01, ADT advertises v1 `/deletion/check` and
+`/deletion/delete`. For an active test composition in `$TMP`, checking the parent alone returned
+`isDeletable=false` with one external strong reference. Checking both in one request marked each
+deletable, with zero external references, no included objects, and transport recording off. The
+delete response returned both URIs in reverse request order with `isDeleted=true`. Metadata returned
+404 for both afterwards. 750 SP02 advertised neither endpoint. ABAP environment (921 SP03)
+advertised both in a read-only discovery probe.
+
+**Resume with.** Agree a bounded single-target `SAPWrite` action. Resolve and gate every actual
+package before the exact-set preflight, reject additional objects and transport recording, and
+match `isDeleted` results by URI. Keep a lost or ambiguous result unknown and avoid replaying the
+delete request. Reuse the request shape in `deleteObjectSet` (`tests/integration/crud-harness.ts`).
 
 <a id="feat-90"></a>
 ### FEAT-90 — Historical transport scope beyond source
@@ -1048,40 +1032,48 @@ For XINX, obtain a readable seed object and capture its native identity and repr
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
-**Idea.** Extend the server-driven registry to DRAS and DSFI if their live contracts are stable
-enough for ARC-1.
+**Idea.** Add CDS aspect (DRAS) reads first and qualify scalar function implementation
+reference (DSFI) separately.
 
-**Why it remains.** DRAS and DSFI lack complete live create/update evidence. DRTY now uses the
-existing registry; its [verified contract](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-09-18-drty-cds-type-adt-contract.md)
-is a reference for researching the remaining candidates, not a guarantee they share its format.
+**Why it remains.** DRAS reads and the standalone native lifecycle are verified on SAP_BASIS
+816 SP01. BTP 921 SP03 also returned a readable aspect. The 758 collection was advertised but
+its search found no instances. DSFI returned AFF JSON on 758, 816 and BTP. Its advertised
+metadata media type differed between 758 and 816, and its distinct draft and activation
+lifecycle remains unverified.
+[ADT evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-dras-dsfi-adt-contract.md)
 
-**Resume with.** Discovery markers, metadata/source media types, create subtype, stateful CRUD,
-activation and read-back evidence for each remaining type. Measure schema cost and add candidates
-independently; do not infer their create subtype or source format from the family.
+**Resume with.** Agree a read-only DRAS scope and measure its schema cost. Require
+backend-confirmed versions and test mutation and activation admission separately. For any
+DRAS authoring change, qualify dependencies and transport recording. For DSFI, qualify a
+distinct draft and its relationship to the scalar function definition and implementation.
 
 <a id="feat-99"></a>
-### FEAT-99 — Schema check for further JSON server-driven types
+### FEAT-99 — Schema check for remaining JSON server-driven types
 
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
-**Idea.** Check `update` sources of further AFF-JSON server-driven types (for example DESD, EVTB, COTA, APLO, SAJC) against the schema SAP serves under `<object>/schema`, as SMBC does.
+**Idea.** Check `update` sources of further AFF-JSON server-driven types (for example DESD, EVTB, COTA, SAJC) against the schema SAP serves under `<object>/schema`.
 
-**Why it remains.** On SAP_BASIS 816 SAP stored and activated an SMBC source with a value outside its schema and dropped the value without any message; ARC-1 now refuses such SMBC updates (`schemaCheck` in `SDO_REGISTRY`, `src/adt/object-schema.ts`). Whether the other JSON types serve the same schema resource and drop invalid values the same way has not been checked.
+**Why it remains.** SMBC, UIPG and APLO validate against SAP's source schema. SAP silently dropped
+an out-of-schema SMBC enum and an [unknown APLO subobject field](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md#aplo-source-schema).
+The remaining types still need individual qualification.
 
-**Resume with.** Per type: confirm the `objecttypeschema` link and media type in the metadata, capture one save with an invalid enum value and its read-back, then set `schemaCheck` on the registry entry with a test.
+**Resume with.** Per type, confirm the `objecttypeschema` link and media in the metadata, then test
+an invalid value and an unchanged active-source round trip. Qualify the create schema separately
+if enabling the check for create. Reuse the registry setting when the evidence warrants it.
 
 <a id="feat-100"></a>
-### FEAT-100 — Value helps and wider release coverage for API packages
+### FEAT-100 — Value helps for API packages and assignments
 
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
 **Idea.** Offer the value helps Eclipse uses when editing API packages (SOD1) and API package assignments (SOD2): the tag values per category (`/sap/bc/adt/aps/com/sod1/tagvaluehelp/values`), the package types, and the API object lookup of the assignment wizard (`apiobjecttype`, `tadir`, `odatav4groupservice`, `leadingbusinessobjecttype`, `$apidetails`).
 
-**Why it remains.** ARC-1 reports SAP’s findings after a refused save. The editor’s value helps would let callers choose supported values before saving. Reads, writes and KTDs have been verified on SAP_BASIS 7.58 and 8.16. BTP ABAP Environment remains unverified.
+**Why it remains.** ARC-1 reports SAP’s findings after a refused save. The editor’s value helps would let callers choose values before saving. Native package-type and tag-category lists and a bounded TADIR lookup were verified on 7.58, 8.16 and BTP ABAP Environment. The sampled tag-value lists and the OData V4 sub-object response for an absent group were empty. See the [SOD1 evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/sod1.md) and [SOD2 evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/sod2.md).
 
-**Resume with.** Capture the value-help responses from an Eclipse communication log, decide whether they belong in `SAPRead` (an `include`) or in the error hint, and check collection discovery and SOD2 documents on BTP ABAP Environment.
+**Resume with.** Capture a nonempty tag-value list and a populated OData V4 sub-object response from the Eclipse wizard. Decide which verified choices can be explained in an existing error hint and which need a selector.
 
 <a id="feat-101"></a>
 ### FEAT-101 — Business configuration generator (`smbc`)
@@ -1108,28 +1100,25 @@ independently; do not infer their create subtype or source format from the famil
 **Resume with.** A concrete use case for one more generator, a compact listing (id, title, applicable object types, whether ARC-1 can run it), captured responses for that generator on the releases it ships with, and an eval showing the listing helps a model more than a sentence in the tool description.
 
 <a id="feat-78"></a>
-### FEAT-78 — Table type access type and keys
+### FEAT-78 — Preserve and edit table type definitions
 
 - **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Object coverage
 
-**Idea.** Read and write a table type's complete definition: access type, primary-key definition
-and components, secondary keys, initial row count, and reference or range row types.
+**Remaining gap.** Preserve and edit access type, keys, initial row count, and reference or range
+rows on update. Expose the initial row count and range structure name on reads if needed.
 
-**Why it remains.** `SAPWrite` writes only a standard table with a non-unique standard key. An
-update with an explicit `rowType` therefore resets every other setting, and `SAPRead` reports
-`plainStandardTable: false` without listing the key components or secondary keys. ARC-1 refuses an
-update without `rowType` rather than lose them; see
-[table type updates](tools.md#table-type-updates). About one in six table types on the tested
-S/4HANA 2023 system has such a definition.
+**Why it remains.** `SAPRead` lists the stored access type, primary key and secondary keys.
+`SAPWrite` builds a standard table with a non-unique standard key. An explicit `rowType` still
+replaces the rest of the definition. The existing refusal for complex definitions without `rowType`
+is documented under [table type updates](tools.md#table-type-updates). About one in six table types
+on the tested S/4HANA 2023 system has such a definition.
 
-**Resume with.** Prefer sending back the stored `<ttyp:tableType>` envelope with only the requested
-change, as SKTD updates do, over one input per setting. SAP_BASIS 758 and 816 accepted a PUT with a
-sorted table and unique key components; secondary keys, aliases and reference or range rows are
-untested. Prove the PUT contract for each of the
-[recorded shapes](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/ttyp.md)
-on two releases, keep the refusal for anything ARC-1 still cannot reproduce, and add the key
-components and secondary keys to the read.
+**Resume with.** SAP_BASIS 758 and 816 preserved nine complex definitions in a native
+description-only PUT using the stored `<ttyp:tableType>` envelope. Use that approach for a scoped
+update after checking pending drafts, object identity, and transported and translated objects. Keep
+the refusal for unverified shapes and qualify row or key changes separately.
+[Native round-trip evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/ttyp.md#native-description-only-updates--2026-12-01).
 
 ## Diagnostics, data, and code intelligence
 
@@ -1141,28 +1130,14 @@ components and secondary keys to the read.
 
 **Idea.** Read and summarize completed Cross Trace records through ADT.
 
-**Why it remains.** ARC-1 can control ST05 SQL tracing, but it cannot retrieve Cross Trace result
-records. Discovery shows Cross Trace resources on newer systems, yet their result contract and data
-volume limits are not implemented.
+**Why it remains.** A disposable 758 trace confirmed that one native header can supply record counts
+and timestamps. A trace header can appear while recording is still in progress, and SAP display
+permissions can include traces owned by other users. Record metadata can carry messages, properties
+and call stacks even when content is disabled.
 
-**Resume with.** Capture a bounded real trace result, define redaction and response-size behavior,
-and keep trace activation separate from result reading.
-
-<a id="feat-104"></a>
-### FEAT-104 — Readable non-aggregated `trace_start` traces
-
-- **Priority / effort / status:** P2 / S / Ready
-- **Category:** Diagnostics
-
-**Remaining gap.** `trace_start` hardcodes `maxSizeForTraceFile=100` (KB). With `aggregate=false`, a
-0.4 s ADT request already produced a 107 KB trace on 7.58: SAP marks it "Size violation" and answers
-`hitlist`/`statements` with HTTP 416 and `dbAccesses` with HTTP 400 ([#1299](https://github.com/arc-mcp/arc-1/issues/1299)).
-Eclipse defaults to 30720 KB, but raising the limit alone is unsafe: the flat `statements` XML was
-about 12 times the trace file size, and that read has no response cap. Aggregated traces (the default)
-get the same limit; the tested ones stayed under it.
-
-**Resume with.** Raise the limit together with a byte cap or paging on the `statements` read, then
-verify a non-aggregated `trace_start` trace end to end on more than one release.
+**Resume with.** Prove the current ABAP session identity, local recording provenance and completion
+contract on the intended ARC-1 route. Start with a byte-capped, allowlisted summary of one trace ID.
+[Live qualification](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cross-trace-result-qualification.md).
 
 <a id="feat-74"></a>
 ### FEAT-74 — Qualify dump-filter matching
