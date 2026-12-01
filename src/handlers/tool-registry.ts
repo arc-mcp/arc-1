@@ -81,6 +81,7 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'KTD', btp: true },
   { type: 'TABL', btp: true },
   { type: 'TABL/DTT', btp: true },
+  { type: 'DTIX/DF', btp: true },
   { type: 'VIEW', btp: false },
   { type: 'DOMA', btp: true },
   { type: 'DTEL', btp: true },

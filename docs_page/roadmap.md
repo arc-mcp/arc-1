@@ -111,7 +111,7 @@ sequence.
 | [FEAT-34](#feat-34) | Translation workflows beyond text symbols | P3 | L | Needs research | Localization |
 | [FEAT-62](#feat-62) | Transaction source and write support | P3 | M | Blocked | Object coverage |
 | [FEAT-70](#feat-70) | Additional table technical settings | P3 | S | Needs research | Object coverage |
-| [FEAT-72](#feat-72) | CDS index objects | P3 | M | Blocked | Object coverage |
+| [FEAT-72](#feat-72) | CDS index drafts, lifecycle and XINX reads | P3 | M | Blocked | Object coverage |
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
 | [FEAT-99](#feat-99) | Schema check for further JSON server-driven types | P3 | S | Needs research | Object coverage |
 | [FEAT-100](#feat-100) | Value helps and wider release coverage for API packages | P3 | S | Needs research | Object coverage |
@@ -1025,21 +1025,20 @@ releases; qualify activation, recording transports and preservation of other pen
 See [the implemented contract](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-12-table-technical-settings.md).
 
 <a id="feat-72"></a>
-### FEAT-72 — CDS index objects
+### FEAT-72 — CDS index drafts, lifecycle and XINX reads
 
 - **Priority / effort / status:** P3 / M / Blocked
 - **Category:** Object coverage
 
-**Idea.** Add read/create/update coverage for CDS index objects advertised by ADT discovery.
+**Remaining scope.** Qualify distinct `DTIX/DF` inactive reads, the CDS entity-index mutation
+lifecycle and the separate XINX extension-index read contract. The active `DTIX/DF` read is
+covered on SAP_BASIS 921 SP03. An explicit inactive GET of the active-only fixture returned
+the active version. See [the read contract](https://github.com/arc-mcp/arc-1/issues/1327)
+and [classic-index evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-12-table-indexes.md).
 
-**Why it remains.** Classic transparent-table indexes (`TABL/DTI`) now have native listing,
-JSON CRUD and separate activation, verified on 758/816/BTP; they do not establish the
-contract for CDS table-entity index variants or XINX extension indexes. See the
-[classic-index evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-12-table-indexes.md).
-
-**Unblock when.** A test system has a CDS table-entity index or XINX seed object and a
-reproducible creation path. Record native identity, media types, package/transport ownership
-and database activation/conversion behavior before extending classic-index support.
+**Unblock when.** Obtain a CDS table entity with a visible, distinct inactive index draft and
+an owned fixture for qualifying package and transport recording, save and database activation.
+For XINX, obtain a readable seed object and capture its native identity and representation.
 
 <a id="feat-73"></a>
 ### FEAT-73 — Additional server-driven object types
