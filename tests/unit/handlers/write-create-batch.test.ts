@@ -58,9 +58,11 @@ describe('SAPWrite handler — create / batch_create', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     // Default: return ABAP source with CSRF token for any request
-    mockFetch.mockResolvedValue(
-      mockResponse(200, "REPORT zhello.\nWRITE: / 'Hello'.", { 'x-csrf-token': 'mock-csrf-token' }),
-    );
+    mockFetch.mockImplementation(async (url: string) => {
+      const path = new URL(url).pathname;
+      if (path.includes('/applicationlog/objects/') && path.endsWith('/schema')) return mockResponse(404, '');
+      return mockResponse(200, "REPORT zhello.\nWRITE: / 'Hello'.", { 'x-csrf-token': 'mock-csrf-token' });
+    });
   });
 
   describe('SAPWrite server-driven objects', () => {

@@ -111,7 +111,7 @@ sequence.
 | [FEAT-70](#feat-70) | Additional table technical settings | P3 | S | Needs research | Object coverage |
 | [FEAT-72](#feat-72) | CDS index drafts, lifecycle and XINX reads | P3 | M | Blocked | Object coverage |
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
-| [FEAT-99](#feat-99) | Schema check for further JSON server-driven types | P3 | S | Needs research | Object coverage |
+| [FEAT-99](#feat-99) | Schema check for remaining JSON server-driven types | P3 | S | Needs research | Object coverage |
 | [FEAT-100](#feat-100) | Value helps for API packages and assignments | P3 | S | Needs research | Object coverage |
 | [FEAT-78](#feat-78) | Preserve and edit table type definitions | P2 | M | Needs research | Object coverage |
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
@@ -1048,16 +1048,20 @@ DRAS authoring change, qualify dependencies and transport recording. For DSFI, q
 distinct draft and its relationship to the scalar function definition and implementation.
 
 <a id="feat-99"></a>
-### FEAT-99 — Schema check for further JSON server-driven types
+### FEAT-99 — Schema check for remaining JSON server-driven types
 
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
-**Idea.** Check `update` sources of further AFF-JSON server-driven types (for example DESD, EVTB, COTA, APLO, SAJC) against the schema SAP serves under `<object>/schema`, as SMBC does.
+**Idea.** Check `update` sources of further AFF-JSON server-driven types (for example DESD, EVTB, COTA, SAJC) against the schema SAP serves under `<object>/schema`.
 
-**Why it remains.** On SAP_BASIS 816 SAP stored and activated an SMBC source with a value outside its schema and dropped the value without any message; ARC-1 now refuses such SMBC updates (`schemaCheck` in `SDO_REGISTRY`, `src/adt/object-schema.ts`). Whether the other JSON types serve the same schema resource and drop invalid values the same way has not been checked.
+**Why it remains.** SMBC, UIPG and APLO validate against SAP's source schema. SAP silently dropped
+an out-of-schema SMBC enum and an [unknown APLO subobject field](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md#aplo-source-schema).
+The remaining types still need individual qualification.
 
-**Resume with.** Per type: confirm the `objecttypeschema` link and media type in the metadata, capture one save with an invalid enum value and its read-back, then set `schemaCheck` on the registry entry with a test.
+**Resume with.** Per type, confirm the `objecttypeschema` link and media in the metadata, then test
+an invalid value and an unchanged active-source round trip. Qualify the create schema separately
+if enabling the check for create. Reuse the registry setting when the evidence warrants it.
 
 <a id="feat-100"></a>
 ### FEAT-100 — Value helps for API packages and assignments

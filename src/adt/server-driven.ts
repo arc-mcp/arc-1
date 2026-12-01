@@ -290,6 +290,7 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V1,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+    schemaCheck: true,
   },
   // Application Job Catalog Entry / Template: blues v2, and SAP reports the bare code (no subtype)
   // as adtcore:type. Verified 816: docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md
