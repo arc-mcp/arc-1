@@ -772,6 +772,10 @@ Equality with worklist findings is deliberately not required.
 Evidence: [variant dossier](research/2026-08-19-atc-default-check-variant.md), [settlement dossier](research/2026-08-20-atc-completeness-polling.md), [issue #728 dossier](research/issues/728-atc-finding-stats-completeness.md).
 Live-verified on A4H/758 and NPL/750.
 
+### ATC exemption proposal (`SAPDiagnose action=atc_exemption_proposal`)
+
+`src/adt/atc-exemption-proposal.ts`, `src/handlers/atc-proposal-runs.ts` and the structured single-object ATC result. A bounded process-local index retains the completed run ID for the same caller and target. SAP checks the current authorization on every read. The GET chain confirms local configuration, terminal run status, exact canonical worklist link and unique finding marker before asking SAP to prepare the proposal. Set a diagnostic resource family on these reads so wire logs omit marker-bearing paths and response details. Positive native tests used 758 SP02 and 816 SP01. Scope and remaining workflows are in [#990](https://github.com/arc-mcp/arc-1/issues/990).
+
 ### ATC object batches (`SAPDiagnose atc objects[]`, #770)
 
 `src/adt/atc-batch.ts` + shared `src/adt/atc.ts` executor; `handlers/{schemas,tools,object-types,diagnose}.ts`.

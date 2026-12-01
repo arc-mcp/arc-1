@@ -564,7 +564,7 @@
         },
         "source": {
           "type": "string",
-          "description": "Current source code (required for quickfix/apply_quickfix)."
+          "description": "Source required for quickfix/apply_quickfix."
         },
         "sourceUri": {
           "type": "string",
@@ -588,11 +588,11 @@
         },
         "proposalUri": {
           "type": "string",
-          "description": "Quickfix proposal URI from quickfix action (required for apply_quickfix)."
+          "description": "apply_quickfix: proposal URI from quickfix (required)."
         },
         "proposalUserContent": {
           "type": "string",
-          "description": "Opaque userContent from quickfix action (required for apply_quickfix). May be an empty string; pass through exactly."
+          "description": "apply_quickfix: pass quickfix userContent unchanged, including an empty string (required)."
         },
         "proposalAffectedObjects": {
           "type": "array",

@@ -496,7 +496,7 @@
   },
   {
     "name": "SAPDiagnose",
-    "description": "ABAP diagnostics:\n- \"syntax\": check objects[] (CLAS/INTF/PROG/DDLS; version active/inactive). Single: prefer SAPRead SYNTAX.\n- \"unittest\": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n- \"unittest_ci\": harmless package tests with source reconciliation; empty/incomplete runs fail.\n- \"atc\": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. \"atc_variants\": read variants/default, optional variant name filter.\n- \"atc_ci\": BTP-only package ATC CI; on-prem: atc type DEVC.\n- \"cds_testcases\": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n- \"object_state\": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n- \"quickfix\": proposals: name+type+source+line; optional column/sourceUri.\n- \"apply_quickfix\": text deltas, no save; quickfix inputs + proposalUri/proposalUserContent.\n- \"dumps\": ST22, newest: user/from/to/maxResults/filters; id=detail.\n- \"feed_schema\": optional dump filters; action only.\n- \"traces\": list profiler traces; id+analysis analyzes one.\n- \"trace_start\": arm NEXT matching execution (write; defaults HTTP, SQL on); reproduce, then read \"traces\".\n- \"trace_requests\": list armed traces. \"trace_cancel\": cancel by id (write).\n- \"system_messages\": list SM02 messages. \"gateway_errors\": list /IWFND/ERROR_LOG (on-prem; detailUrl or id+errorType for detail).\n- \"odata_perf\": read OData timing (url: host-relative; DB/ABAP/framework/auth); needs allowDataPreview.\n- \"authorization_trace\": read STUSERTRACE/SUAUTHVALTRC (on-prem; needs SAP_ALLOW_DATA_PREVIEW).\n- \"cds_sql\": read CDS native SQL (name).\n- \"sql_trace_state\" / \"set_sql_trace_state\" (sqlOn; needs SAP_ALLOW_WRITES) / \"sql_trace_directory\": ST05 SQL-trace control.\nQuickfix: syntax/ATC → quickfix → apply_quickfix → SAPWrite.",
+    "description": "ABAP diagnostics:\n- \"syntax\": check objects[] (CLAS/INTF/PROG/DDLS; version active/inactive). Single: prefer SAPRead SYNTAX.\n- \"unittest\": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n- \"unittest_ci\": harmless package tests with source reconciliation; empty/incomplete runs fail.\n- \"atc\": name+type (DEVC tree) or objects[] (max 20). Variant defaults; unknown fails. \"atc_variants\": read/filter by name.\n- \"atc_exemption_proposal\": worklistId + quickfixInfo as markerId.\n- \"atc_ci\": BTP only.\n- \"cds_testcases\": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n- \"object_state\": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n- \"quickfix\": proposals: name+type+source+line; optional column/sourceUri.\n- \"apply_quickfix\": text deltas, no save; quickfix inputs + proposalUri/proposalUserContent.\n- \"dumps\": ST22, newest: user/from/to/maxResults/filters; id=detail.\n- \"feed_schema\": optional dump filters; action only.\n- \"traces\": list profiler traces; id+analysis analyzes one.\n- \"trace_start\": arm NEXT matching execution (write; defaults HTTP, SQL on); reproduce, then read \"traces\".\n- \"trace_requests\": list armed traces. \"trace_cancel\": cancel by id (write).\n- \"system_messages\": list SM02 messages. \"gateway_errors\": list /IWFND/ERROR_LOG (on-prem; detailUrl or id+errorType for detail).\n- \"odata_perf\": read OData timing (url: host-relative; DB/ABAP/framework/auth); needs allowDataPreview.\n- \"authorization_trace\": read STUSERTRACE/SUAUTHVALTRC (on-prem; needs SAP_ALLOW_DATA_PREVIEW).\n- \"cds_sql\": read CDS native SQL (name).\n- \"sql_trace_state\" / \"set_sql_trace_state\" (sqlOn; needs SAP_ALLOW_WRITES) / \"sql_trace_directory\": ST05 SQL-trace control.\nQuickfix: syntax/ATC → quickfix → apply_quickfix → SAPWrite.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -507,6 +507,7 @@
             "unittest",
             "unittest_ci",
             "atc",
+            "atc_exemption_proposal",
             "atc_ci",
             "atc_variants",
             "cds_testcases",
@@ -528,6 +529,14 @@
             "sql_trace_directory",
             "authorization_trace"
           ]
+        },
+        "worklistId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "markerId": {
+          "type": "string",
+          "pattern": "^[!-~]{1,512}$"
         },
         "name": {
           "type": "string",
@@ -583,7 +592,7 @@
         },
         "source": {
           "type": "string",
-          "description": "Current source code (required for quickfix/apply_quickfix)."
+          "description": "Source required for quickfix/apply_quickfix."
         },
         "sourceUri": {
           "type": "string",
@@ -607,11 +616,11 @@
         },
         "proposalUri": {
           "type": "string",
-          "description": "Quickfix proposal URI from quickfix action (required for apply_quickfix)."
+          "description": "apply_quickfix: proposal URI from quickfix (required)."
         },
         "proposalUserContent": {
           "type": "string",
-          "description": "Opaque userContent from quickfix action (required for apply_quickfix). May be an empty string; pass through exactly."
+          "description": "apply_quickfix: pass quickfix userContent unchanged, including an empty string (required)."
         },
         "proposalAffectedObjects": {
           "type": "array",

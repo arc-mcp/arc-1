@@ -3,7 +3,7 @@
 import { isOperationAllowed, OperationType, type OperationTypeCode } from '../adt/safety.js';
 import { getActionPolicy, invocationPolicyKey } from '../authz/policy.js';
 import { pruneQueryDefinition } from '../handlers/query-tool.js';
-import type { ToolDefinition } from '../handlers/tools.js';
+import { ATC_CHECK_GUIDANCE, ATC_PROPOSAL_GUIDANCE, type ToolDefinition } from '../handlers/tools.js';
 import type { TargetDescriptor } from './destination-registry.js';
 import { TARGET_CATALOG_MAX_OFFSET, TARGET_CATALOG_MAX_QUERY_LENGTH } from './multi-target-catalog.js';
 import { TARGET_ID_PATTERN } from './multi-target-identity.js';
@@ -77,7 +77,15 @@ const MULTI_TARGET_ACTION_RULES = new Map<
       ]),
       // Reviewed ATC objects[]: max 20 on this call's one selected target/identity,
       // at most two worklists sharing one deadline; repository mutations stay forbidden.
-      omittedProperties: new Set(['packages', 'packageTrees', 'configuration', 'failOnSeverity', 'includeReportXml']),
+      omittedProperties: new Set([
+        'packages',
+        'packageTrees',
+        'configuration',
+        'failOnSeverity',
+        'includeReportXml',
+        'worklistId',
+        'markerId',
+      ]),
     },
   ],
 ]);
@@ -192,6 +200,7 @@ function pruneDefinition(tool: ToolDefinition, config: ServerConfig): ToolDefini
   return pruneQueryDefinition(
     {
       ...tool,
+      description: tool.description.replace(ATC_PROPOSAL_GUIDANCE, ATC_CHECK_GUIDANCE),
       annotations: { ...tool.annotations, readOnlyHint: true, destructiveHint: false },
       inputSchema: {
         ...schema,

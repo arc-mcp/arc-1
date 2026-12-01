@@ -44,6 +44,7 @@ import { multiTargetInvocationDecision } from '../server/multi-target-tools.js';
 import { formatClientInfo } from '../server/trace-context.js';
 import type { ServerConfig } from '../server/types.js';
 import { handleSAPActivate } from './activate.js';
+import { atcProposalBinding } from './atc-proposal-runs.js';
 import { buildCacheSecurityContext, invalidateInactiveList } from './cache-security.js';
 import { handleSAPContext } from './context.js';
 import { handleSAPDiagnose } from './diagnose.js';
@@ -760,6 +761,7 @@ export function getToolRegistry(): ToolRegistry {
       configuredAbapRelease:
         ctx.config.multiTargetEndpoints || ctx.config.targetId ? undefined : ctx.config.abapRelease,
       configuredSystemType: ctx.config.systemType === 'auto' ? undefined : ctx.config.systemType,
+      atcProposalBinding: atcProposalBinding(ctx.config, ctx.authInfo),
     }),
   );
   reg('SAPTransport', (ctx) => handleSAPTransport(ctx.client, ctx.args, ctx.config));

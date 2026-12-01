@@ -4,6 +4,7 @@
  */
 
 import { type AtcBatchObject, atcDdicObjectUrl, runAtcBatch } from '../adt/atc-batch.js';
+import { ATC_PROPOSAL_ACTION, readAtcExemptionProposal } from '../adt/atc-exemption-proposal.js';
 import type { AunitAlert, AunitProgramSource, AunitRunResult } from '../adt/aunit.js';
 import {
   AunitIncompleteError,
@@ -71,6 +72,7 @@ import type {
   UnitTestResult,
 } from '../adt/types.js';
 import { getCurrentContext } from '../server/context.js';
+import { atcProposalRuns } from './atc-proposal-runs.js';
 import { handleCiQuality } from './diagnose-ci.js';
 import { cacheFeatureEvidence, getCachedFeatures, isBtpSystem } from './feature-cache.js';
 import { classIncludeUrl, normalizeObjectType, objectUrlForType, sourceUrlForType } from './object-types.js';
@@ -652,6 +654,7 @@ export async function handleSAPDiagnose(
     signal?: AbortSignal;
     configuredAbapRelease?: string;
     configuredSystemType?: SystemType;
+    atcProposalBinding?: string;
   } = {},
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
@@ -893,8 +896,10 @@ export async function handleSAPDiagnose(
         );
       const objectUrl = objectUrlForType(type, name);
       const variant = args.variant as string | undefined;
+      const binding = args.resultFormat === 'structured' && type !== 'DEVC' ? options.atcProposalBinding : undefined;
       const result = await runAtcCheck(client.http, client.safety, objectUrl, variant, {
         ...(args.timeoutSeconds === undefined ? {} : { timeoutMs: Number(args.timeoutSeconds) * 1000 }),
+        onCompletedRun: binding ? (runId, run) => atcProposalRuns.remember(binding, runId, run) : undefined,
       });
       const response =
         result.processedObjectCount === 0
@@ -912,6 +917,25 @@ export async function handleSAPDiagnose(
       return textResult(
         toolJson({ findings: result.findings, variant: result.variant, variantSource: result.variantSource }),
       );
+    }
+    case ATC_PROPOSAL_ACTION: {
+      const binding = options.atcProposalBinding;
+      if (!binding)
+        return errorResult('ATC exemption proposals require an authenticated single-target on-premise route.');
+      const worklistId = String(args.worklistId ?? '');
+      const runId = atcProposalRuns.get(binding, worklistId);
+      if (!runId) {
+        return errorResult('Run structured ATC on this ARC-1 server before preparing a proposal from its worklist.');
+      }
+      const result = await readAtcExemptionProposal(
+        client.http,
+        client.safety,
+        runId,
+        worklistId,
+        String(args.markerId ?? ''),
+        getCurrentContext()?.signal,
+      );
+      return result.available ? textResult(toolJson(result)) : errorResult(toolJson(result));
     }
     case 'atc_variants': {
       // Discover which check variant to pass to action="atc": the system default (which action="atc"
