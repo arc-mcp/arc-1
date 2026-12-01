@@ -378,7 +378,9 @@ export function isServerDrivenReadType(code: string): boolean {
   return code === 'PCFN' || isServerDrivenObjectType(code);
 }
 
-function findReadEntry(code: string) {
+function findReadEntry(
+  code: string,
+): Pick<SdoRegistryEntry, 'href' | 'metadataContentType' | 'discoveryMarker' | 'requireDiscovery'> | undefined {
   return code === 'PCFN' ? PCFN_READ : REGISTRY_BY_CODE[code];
 }
 
