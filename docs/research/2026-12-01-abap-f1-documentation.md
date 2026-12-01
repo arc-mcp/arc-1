@@ -13,10 +13,12 @@ keyword from an unmatched term or an empty source position is still needed befor
 - For an editor selection, Eclipse uses the `http://www.sap.com/adt/relations/docu/abap/langu/docu`
   relation. It sends a POST with the editor buffer as `text/plain` and carries the cursor inside
   `uri`, for example `#start=2,1` before query encoding. For a search field query, Eclipse uses GET
-  with the separate `http://www.sap.com/adt/relations/docu/abap/langu/docu/query` relation.
+  with the separate `http://www.sap.com/adt/relations/docu/abap/langu/docu/query` relation when
+  discovery advertises it.
   Both relations advertise the same path, `/sap/bc/adt/docu/abap/langu`, with different templates.
-  The `/docu` and `/docu/query` suffixes belong to relation names. On 7.50, the collection is present
-  while the search relation is absent.
+  The `/docu` and `/docu/query` suffixes belong to relation names. When the ADT search relation is
+  absent, as on 7.50, Eclipse falls back to the browser query template in the separate `languagehelp`
+  collection at `/sap/public/bc/abap/docu`.
 - Eclipse's content provider accepts `application/vnd.sap.adt.docu.v1+html` and `text/html`.
   On 7.58, SAP backend classes `CL_DOCU_ADT_ABAP_LANGU_RES_APP`, `CL_DOCU_ADT_RES_ABAP_LANGU`
   and `CL_DOCU_ADT_REST` confirm the registration and HTML content handlers. On 7.50,
@@ -36,7 +38,7 @@ using the URI of a readable SAP standard program as context. The buffer declared
 with `DATA`, assigned it on a separate line and included a blank line. The probe left zero SAP
 objects to clean up.
 
-The editor and search checks used `format=eclipse`, `language=EN` and the SAP HTML media type in
+The ADT editor and search checks used `format=eclipse`, `language=EN` and the SAP HTML media type in
 `Accept`. Discovery was fetched as `application/atomsvc+xml`. The byte counts below are complete
 response bodies from the focused repeat and describe the observed pages.
 
@@ -47,7 +49,7 @@ GET  /sap/bc/adt/docu/abap/langu?format=eclipse&language=EN&query=DATA
 
 | SAP backend | ADT discovery | Keyword in editor | Local identifier and blank line | Search field |
 | --- | --- | --- | --- | --- |
-| SAP_BASIS 7.50 SP02 | Editor relation only. The legacy browser collection also appears separately. | HTTP 200 `text/html`, 20,517 bytes | Both HTTP 200. Identifier yields the no-documentation page. Blank line yields the help index. | Direct GET control returned HTTP 405. |
+| SAP_BASIS 7.50 SP02 | ADT editor relation and separate legacy browser collection | HTTP 200 `text/html`, 20,517 bytes | Both HTTP 200. Identifier yields the no-documentation page. Blank line yields the ABAP Help search page. | The ADT GET returned HTTP 405. A `DATA` GET to the legacy browser path via the HTTPS lab proxy yielded an HTTP 200 HTML result list. |
 | SAP_BASIS 7.58 SP02 | Editor and search relations | HTTP 200 SAP vendor HTML, 127,644 bytes | Both HTTP 200. Identifier yields the zero-results page. Blank line yields the documentation home page. | Both HTTP 200. `DATA` yields an HTML result list at 137,694 bytes. An unmatched term yields an HTML zero-results page at 113,792 bytes. |
 | SAP_BASIS 8.16 SP01 | Editor and search relations, each also advertises optional `version` | HTTP 200 SAP vendor HTML, 177,192 bytes | Both HTTP 200. Identifier yields the not-found page. Blank line yields the documentation home page. | Both HTTP 200. `DATA` yields an HTML result list at 196,434 bytes. An unmatched term yields an HTML not-found page at 159,103 bytes. |
 

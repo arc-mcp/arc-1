@@ -823,7 +823,7 @@ that never silently performs multi-object changes.
 
 **Idea.** Return concise SAP documentation for a symbol or keyword from the current code context.
 
-**Why it remains.** The [live F1 probe](../docs/research/2026-12-01-abap-f1-documentation.md)
+**Why it remains.** The [live F1 probe](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-abap-f1-documentation.md)
 found browser HTML on SAP_BASIS 7.50, 7.58 and 8.16. Keyword misses and positions without help
 also returned HTTP 200, with different page content by release. Native search hits exceeded 64 KiB
 on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
