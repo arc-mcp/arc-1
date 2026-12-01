@@ -44,8 +44,8 @@ function run(command, args) {
 rmSync(workDir, { recursive: true, force: true });
 mkdirSync(workDir, { recursive: true });
 
-// 1. Bundle. `import.meta.url` becomes a URL with a "#bundle" fragment so the "run when executed
-//    directly" guards in cli.js / extract-sap-cookies.js never match inside the single file.
+// 1. Bundle. `import.meta.url` becomes a URL with a "#bundle" fragment, and a bare `import.meta` (as
+//    passed to isRunAsProgram) becomes {}, so the "run when executed directly" guards never match.
 const bundlePath = join(workDir, 'arc1.cjs');
 await build({
   entryPoints: [join(root, 'scripts', 'sea', 'entry.mjs')],
