@@ -278,17 +278,19 @@ export function normalizeTypeArgsForValidation(
 ): Record<string, unknown> {
   const cleaned = stripLlmEmptyValues(args);
   switch (toolName) {
-    case 'SAPRead':
+    case 'SAPRead': {
+      const readType = normalizeObjectType(String(cleaned.type ?? ''));
       return {
         ...cleaned,
-        type: normalizeObjectType(String(cleaned.type ?? '')),
+        type: readType === 'SRVC/SVM' ? 'SRVC' : readType,
         objectType:
           cleaned.objectType === undefined
             ? undefined
-            : normalizeObjectType(String(cleaned.type ?? '')) === 'DEVC' && cleaned.packageScope === 'direct'
+            : readType === 'DEVC' && cleaned.packageScope === 'direct'
               ? String(cleaned.objectType).trim().toUpperCase()
               : normalizeObjectType(String(cleaned.objectType)),
       };
+    }
     case 'SAPManage':
       // Strict-schema clients populate optional fields on unrelated actions and revoke.
       // Only a release consumes this selection; keep [] meaningful there.

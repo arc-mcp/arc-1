@@ -9,7 +9,6 @@ import { extensionReadFields, validateExtensionReadInput } from './extension-inp
  * see docs/research/2026-06-12-zod-to-jsonschema-spike.md. The two are kept in sync by schema-key-sync,
  * registry-sync, zod-jsonschema-parity, and tool-definitions-snapshot tests, not by generation.
  *
- * BTP variants exclude types not available on BTP ABAP Environment.
  * Numeric fields use z.coerce.number() for MCP client compatibility
  * (clients may send "100" as a string).
  */
@@ -41,6 +40,7 @@ import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
 import { searchHelpInputIssue } from './search-help-input.js';
+import { serviceConsumptionModelInputIssue } from './service-consumption-model-input.js';
 import {
   ATC_BATCH_TYPES_BTP,
   SAPCONTEXT_TYPES_BTP,
@@ -105,8 +105,8 @@ function validateSapReadInput(
 ): void {
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  if (input.type === 'SHLP') {
-    const issue = searchHelpInputIssue(input);
+  if (input.type === 'SHLP' || input.type === 'SRVC') {
+    const issue = input.type === 'SHLP' ? searchHelpInputIssue(input) : serviceConsumptionModelInputIssue(input);
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
   }
