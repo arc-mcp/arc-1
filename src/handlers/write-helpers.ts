@@ -67,6 +67,7 @@ import { getCachedFeatures } from './feature-cache.js';
 import { isFunctionProcessingType, isFunctionUpdateTaskKind } from './function-processing.js';
 import { canonicalTablType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
+import { hasDuplicateUistPages } from './write/uist.js';
 
 /**
  * Build LintConfigOptions from server config and cached features.
@@ -1018,7 +1019,11 @@ export async function handleServerDrivenObjectWrite(
   const parseSource = (): { json: unknown } | { error: ToolResult } => {
     if (serverDrivenSourceFormat(type) !== 'json') return { json: undefined };
     try {
-      return { json: JSON.parse(source) };
+      const json: unknown = JSON.parse(source);
+      if (type === 'UIST' && hasDuplicateUistPages(json)) {
+        return { error: errorResult('UIST source.pages contains a duplicate page assignment.') };
+      }
+      return { json };
     } catch {
       return {
         error: errorResult(

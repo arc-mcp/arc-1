@@ -252,6 +252,9 @@ export async function handleSAPActivate(
     if (batchSdoTypes.includes('UIPG')) {
       return errorResult('UIPG requires single-object SAPActivate. Pass "type" and "name" instead of "objects".');
     }
+    if (batchSdoTypes.includes('UIST')) {
+      return errorResult('Activate a launchpad space template with SAPActivate(type="UIST", name=...) on its own.');
+    }
     const metadataTypes = new Map<string, string>();
     for (const sdoType of batchSdoTypes) {
       const support = await ensureServerDrivenSupport(client.http, client.safety, sdoType);

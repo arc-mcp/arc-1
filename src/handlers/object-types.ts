@@ -6,7 +6,7 @@
  */
 
 import { encodeObjectNameSegment } from '../adt/path-safety.js';
-import { SDO_REGISTRY, serverDrivenObjectUrl } from '../adt/server-driven.js';
+import { isServerDrivenObjectType, SDO_REGISTRY, serverDrivenObjectUrl } from '../adt/server-driven.js';
 
 // ─── Object URL Mapping ──────────────────────────────────────────────
 
@@ -64,6 +64,7 @@ export const SLASH_TYPE_MAP: Record<string, string> = {
   'SKTD/TYP': 'SKTD', // docs/research/abap-types/types/sktd.md
   'SMBC/TYP': 'SMBC', // docs/research/abap-types/types/smbc.md
   'UIPG/TYP': 'UIPG', // docs/research/abap-types/types/uipg.md
+  'UIST/TOP': 'UIST', // docs/research/abap-types/types/uist.md
   'TTYP/DA': 'TTYP', // docs/research/abap-types/types/ttyp.md — live a4h 758 + 816 return adtcore:type="TTYP/DA"
   'ENQU/DL': 'ENQU', // docs/research/abap-types/types/enqu.md — live 758 + 816 return adtcore:type="ENQU/DL"
 };
@@ -101,6 +102,7 @@ export const SLASH_TYPE_EVIDENCE: Record<string, string> = {
   'SKTD/TYP': 'docs/research/abap-types/types/sktd.md',
   'SMBC/TYP': 'docs/research/abap-types/types/smbc.md',
   'UIPG/TYP': 'docs/research/abap-types/types/uipg.md',
+  'UIST/TOP': 'docs/research/abap-types/types/uist.md',
   'TTYP/DA': 'docs/research/abap-types/types/ttyp.md',
   'ENQU/DL': 'docs/research/abap-types/types/enqu.md',
 };
@@ -144,6 +146,7 @@ export const KNOWN_BASE_TYPES = new Set([
   'SKTD',
   'SMBC',
   'UIPG',
+  'UIST',
   'SOD1',
   'SOD2',
   'TTYP',
@@ -575,8 +578,8 @@ export function objectBasePath(type: string): string {
 
 /** Map object type + name to the ADT object URL used by CRUD/DevTools/etc. Name is URI-encoded. */
 export function objectUrlForType(type: string, name: string): string {
-  if (Object.hasOwn(SDO_REGISTRY, type)) return serverDrivenObjectUrl(type, name);
-  // KTD, SOD1 and SOD2 use lowercase names in their verified ADT paths.
+  if (isServerDrivenObjectType(type)) return serverDrivenObjectUrl(type, name);
+  // KTD and API catalog objects use lowercase names in their verified ADT paths.
   const effectiveName = ['SKTD', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
   return `${objectBasePath(type)}${encodeObjectNameSegment(effectiveName)}`;
 }

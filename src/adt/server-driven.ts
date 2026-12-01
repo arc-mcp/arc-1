@@ -155,6 +155,7 @@ export const SDO_TYPES = [
   'DSFD',
   'DTDC',
   'UIAD',
+  'UIST',
   'DRTY',
   'APLO',
   'SAJC',
@@ -248,6 +249,16 @@ export const SDO_REGISTRY = {
     metadataContentType: BLUES_V2,
     ...BLUE_METADATA,
     sourceFormat: 'json',
+  },
+  UIST: {
+    href: '/sap/bc/adt/fiori/uisttop',
+    label: 'Launchpad Space Template',
+    createType: 'UIST/TOP',
+    metadataContentType: BLUES_V2,
+    ...BLUE_METADATA,
+    sourceFormat: 'json',
+    lowercaseName: true,
+    creationProperty: { field: 'title', maxLength: 100 },
   },
   // Plain blue sibling of DSFD. DRTY/STY covers scalar types AND enums, so create needs no subtype
   // routing. DDL-text source (JSON PUT = 415). Verified 758/816: docs/research/2026-09-18-drty-cds-type-adt-contract.md
