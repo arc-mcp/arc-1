@@ -26,7 +26,8 @@ describe('inactive syntax check without a draft', () => {
     ['FUGR', 'SPO1'],
   ])('%s %s inactive falls back to the active source', async ([objectType, name], ctx) => {
     const active = await check(objectType, name, 'active');
-    requireOrSkip(ctx, active.checked === true && !active.hasErrors ? true : undefined, SkipReason.NO_FIXTURE);
+    expect(active.checked).toBe(true);
+    requireOrSkip(ctx, active.hasErrors ? undefined : true, SkipReason.NO_FIXTURE);
     expect(await check(objectType, name, 'inactive')).toMatchObject({ checked: true, hasErrors: false });
   });
 });

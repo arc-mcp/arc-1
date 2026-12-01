@@ -237,8 +237,8 @@ Prefer `SAPRead(type="SYNTAX", objectType="CLAS", name="ZCL_ORDER")` for a SAP s
 Use `version="inactive"` after saving a draft, or pass `source` to check proposed text without
 saving it. Omission checks the active version. For programs and includes, `version="inactive"`
 first reads the metadata and checks the active source when no user has a draft; for a function
-group it checks your own draft, else the active version (SAP's group check cannot see another
-user's function-module draft). The object must already exist; `checked:false`
+group it checks your own draft, else the active version. SAP's include and function-group checks
+do not see another user's include or function-module draft; a `FUNC` check does. The object must already exist; `checked:false`
 means SAP did not validate it, even if there are no native findings. With `source`, ARC-1 first
 reads the object's metadata and returns `checked:false` when SAP answers `404`: for an absent
 program SAP would otherwise check the text as a standalone include without program attributes
@@ -2812,7 +2812,8 @@ Use `SAPDiagnose` with an explicit list of stored objects:
   use the existing single-object `SAPRead(type="SYNTAX", objectType, name, source?)`.
 - Each object is `passed`, `failed` or `not-checked`. The overall result is `incomplete` when
   reports are missing, ambiguous or unowned; inspect the per-object findings, including known failures.
-- One native check request, with a 30-second deadline and 512-KiB response-body limit. No automatic
+- One native check request (with `inactive`, plus one metadata read per program), sharing a 30-second
+  deadline and 512-KiB response-body limit. No automatic
   single-object retries. Omit top-level `name`, `type`, `url` and `source` for batches.
 - This checks stored source at execution time. It does not prove a historical transport snapshot,
   activation success or a source hash. SAP may report warnings even when syntax passes.
