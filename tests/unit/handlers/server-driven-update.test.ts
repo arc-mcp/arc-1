@@ -14,7 +14,7 @@ const authInfo = { token: 'test', clientId: 'issuer', scopes: ['write'], extra: 
 
 beforeEach(() => vi.resetAllMocks());
 
-function backend(putStatus: 204 | 400, unlockStatus: 204 | 404) {
+function backend(putStatus: 200 | 202 | 204 | 304 | 400, unlockStatus: 204 | 404) {
   const steps: string[] = [];
   mockFetch.mockImplementation(async (input, init) => {
     const url = new URL(String(input));
@@ -60,24 +60,56 @@ async function setup() {
   return { cache, store, write };
 }
 
-it.each([false, true])('reports a confirmed save followed by failed unlock with minimalErrors=%s', async (minimal) => {
-  const steps = backend(204, 404);
-  const { cache, store, write } = await setup();
-  const result = await write(minimal);
-  const message = result.content[0]?.text;
-  expect(result.isError).toBe(true);
-  expect(message).toContain('SAP confirmed the source save for UIPG ZPAGE');
-  expect(message).toContain('Unlock failed (HTTP 404)');
-  expect(message).toContain('a SAP lock may remain');
-  expect(message).not.toContain('was not found');
-  expect(message).not.toMatch(/Original unlock failure|lockHandle=/);
-  expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
-  expect(store.getSource('UIPG', 'ZPAGE', 'active')).toBeNull();
-  expect(store.getSource('UIPG', 'ZPAGE', 'inactive')).toBeNull();
-  expect(store.getSource('UIPG', 'ZOTHER')?.source).toBe('unrelated source');
-  expect(cache.inactiveLists.getCached(userKey)).toBeNull();
-  expect(cache.inactiveLists.getCached(otherUserKey)).toEqual([]);
-});
+it.each([
+  { putStatus: 200, minimal: false },
+  { putStatus: 204, minimal: false },
+  { putStatus: 204, minimal: true },
+] as const)(
+  'reports a confirmed HTTP $putStatus save after unlock fails with minimalErrors=$minimal',
+  async ({ putStatus, minimal }) => {
+    const steps = backend(putStatus, 404);
+    const { cache, store, write } = await setup();
+    const result = await write(minimal);
+    const message = result.content[0]?.text;
+    expect(result.isError).toBe(true);
+    expect(message).toContain('SAP confirmed the source save for UIPG ZPAGE');
+    expect(message).toContain('Unlock failed (HTTP 404)');
+    expect(message).toContain('a SAP lock may remain');
+    expect(message).not.toContain('was not found');
+    expect(message).not.toMatch(/Original unlock failure|lockHandle=/);
+    expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
+    expect(store.getSource('UIPG', 'ZPAGE', 'active')).toBeNull();
+    expect(store.getSource('UIPG', 'ZPAGE', 'inactive')).toBeNull();
+    expect(store.getSource('UIPG', 'ZOTHER')?.source).toBe('unrelated source');
+    expect(cache.inactiveLists.getCached(userKey)).toBeNull();
+    expect(cache.inactiveLists.getCached(otherUserKey)).toEqual([]);
+  },
+);
+
+it.each([
+  { putStatus: 202, unlockStatus: 404 },
+  { putStatus: 304, unlockStatus: 404 },
+  { putStatus: 202, unlockStatus: 204 },
+] as const)(
+  'reports HTTP $putStatus as unconfirmed when unlock returns HTTP $unlockStatus',
+  async ({ putStatus, unlockStatus }) => {
+    const steps = backend(putStatus, unlockStatus);
+    const { cache, store, write } = await setup();
+    const result = await write(false);
+    const message = result.content[0]?.text;
+    expect(result.isError).toBe(true);
+    expect(message).toContain(putStatus === 202 ? 'SAP accepted the source update (HTTP 202)' : 'HTTP 304');
+    expect(message).toContain('The source save is unconfirmed');
+    expect(message).toContain('Read the object before editing again');
+    expect(message).not.toMatch(/confirmed the source save|was not found|Original unlock failure|lockHandle=/);
+    if (unlockStatus === 404) expect(message).toContain('Unlock failed (HTTP 404) and a SAP lock may remain');
+    else expect(message).not.toContain('Unlock failed');
+    expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
+    expect(store.getSource('UIPG', 'ZPAGE', 'active')?.source).toBe('previous active source');
+    expect(store.getSource('UIPG', 'ZPAGE', 'inactive')?.source).toBe('previous draft');
+    expect(cache.inactiveLists.getCached(userKey)).toEqual([]);
+  },
+);
 
 it('preserves the confirmed save and clears the draft list if source cache invalidation fails', async () => {
   backend(204, 404);

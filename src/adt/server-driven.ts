@@ -711,12 +711,13 @@ export async function updateServerDrivenObjectSource(
   await http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, safety, objUrl, 'MODIFY');
     const transport = opts.transport ?? (lock.corrNr || undefined);
+    let unconfirmedStatus: number | undefined;
     let unlockError: unknown;
     try {
       const params = [`lockHandle=${encodeURIComponent(lock.lockHandle)}`];
       if (transport) params.push(`corrNr=${encodeURIComponent(transport)}`);
       opts.onSourceWrite?.('attempted');
-      await session.put(
+      const { statusCode } = await session.put(
         `${objUrl}/source/main?${params.join('&')}`,
         source,
         serverDrivenSourceContentType(code),
@@ -724,7 +725,9 @@ export async function updateServerDrivenObjectSource(
         // Keep an uncertain index save as one attempt; report its state instead of replaying it.
         code === 'TABL/DTI' ? { retryTransientErrors: false } : undefined,
       );
-      opts.onSourceWrite?.('confirmed');
+      // HTTP 200 and 204 confirm an existing resource's PUT (RFC 9110 §9.3.4).
+      if (statusCode === 200 || statusCode === 204) opts.onSourceWrite?.('confirmed');
+      else unconfirmedStatus = statusCode;
     } finally {
       try {
         await unlockObject(session, objUrl, lock.lockHandle);
@@ -737,7 +740,16 @@ export async function updateServerDrivenObjectSource(
         opts.onUnlockFailure?.();
       }
     }
-    // Reached only when the PUT succeeded. A failed PUT keeps its original exception.
+    // A thrown PUT error still takes precedence over any unlock error.
+    if (unconfirmedStatus !== undefined) {
+      const response =
+        unconfirmedStatus === 202
+          ? 'SAP accepted the source update (HTTP 202).'
+          : `SAP returned unexpected HTTP ${unconfirmedStatus} for the source update.`;
+      const unlockStatus = unlockError instanceof AdtApiError ? ` (HTTP ${unlockError.statusCode})` : '';
+      const cleanup = unlockError === undefined ? '' : ` Unlock failed${unlockStatus} and a SAP lock may remain.`;
+      throw new AdtError(`${response} The source save is unconfirmed.${cleanup} Read the object before editing again.`);
+    }
     if (unlockError !== undefined) throw unlockError;
   });
 }
