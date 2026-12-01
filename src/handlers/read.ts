@@ -46,6 +46,7 @@ import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
 import { getTransactionDefinition, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
 import { getTransformation } from '../adt/transformation.js';
+import { readTypeGroupSource } from '../adt/type-group.js';
 import type { FunctionModuleProperties, InactiveObject } from '../adt/types.js';
 import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
@@ -58,6 +59,7 @@ import { extractMethod, formatMethodListing, listMethods } from '../context/meth
 import { isActionDenied } from '../server/deny-actions.js';
 import { logger } from '../server/logger.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
+import { boundedSourceResult } from './bounded-source-result.js';
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
 import { includeSearchHint, readExpandedSource } from './expanded-read.js';
@@ -344,7 +346,21 @@ async function handleSAPReadBase(
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
       return errorResult('lineStart and lineEnd must be positive integers with lineStart <= lineEnd.');
     if (
-      !['PROG', 'CLAS', 'INTF', 'FUNC', 'INCL', 'DDLS', 'DCLS', 'BDEF', 'SRVD', 'DDLX', 'TABL', 'SOD2'].includes(type)
+      ![
+        'PROG',
+        'CLAS',
+        'INTF',
+        'FUNC',
+        'INCL',
+        'DDLS',
+        'DCLS',
+        'BDEF',
+        'SRVD',
+        'DDLX',
+        'TABL',
+        'SOD2',
+        'TYPE',
+      ].includes(type)
     )
       return errorResult(`Line ranges are not supported for ${type}; read a single source object instead.`);
     for (const option of ['grep', 'method', 'action'] as const) {
@@ -376,6 +392,10 @@ async function handleSAPReadBase(
     return errorResult(BTP_HINTS[type]);
   }
 
+  if (type === 'TYPE') {
+    const source = await readTypeGroupSource(client.http, client.safety, name, requestedVersion);
+    return boundedSourceResult(args, `Type group ${name}`, source);
+  }
   if (type === 'SOD1') return readApiPackage(client, args);
   if (type === 'SOD2') return readApiPackageAssignment(client, args);
   if (type === 'DTIX/DF') {
@@ -1313,7 +1333,7 @@ async function handleSAPReadBase(
     }
     default:
       return errorResult(
-        `Unknown SAPRead type: "${type}". Supported types: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, DDLX, BDEF, SRVD, SRVB, SKTD, TABL, TTYP, ENQU, VIEW, DOMA, DTEL, MSAG, AUTH, FEATURE_TOGGLE, ENHO, VERSIONS, VERSION_SOURCE, TRAN, TABLE_CONTENTS, DEVC, SOBJ, SYSTEM, COMPONENTS, TEXT_ELEMENTS, VARIANTS, BSP, BSP_DEPLOY, API_STATE, INACTIVE_OBJECTS. Deprecated aliases: MESSAGES (use MSAG), FTG2 (use FEATURE_TOGGLE). ` +
+        `Unknown SAPRead type: "${type}". Supported types: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, DDLX, BDEF, SRVD, SRVB, SKTD, TABL, TYPE, TTYP, ENQU, VIEW, DOMA, DTEL, MSAG, AUTH, FEATURE_TOGGLE, ENHO, VERSIONS, VERSION_SOURCE, TRAN, TABLE_CONTENTS, DEVC, SOBJ, SYSTEM, COMPONENTS, TEXT_ELEMENTS, VARIANTS, BSP, BSP_DEPLOY, API_STATE, INACTIVE_OBJECTS. Deprecated aliases: MESSAGES (use MSAG), FTG2 (use FEATURE_TOGGLE). ` +
           'Tip: Type aliases are auto-normalized (e.g., DDLS/DF → DDLS, DCLS/DL → DCLS, CLAS/OC → CLAS, PROG/P → PROG). ' +
           'Do not pass a URI — use the "type" and "name" parameters instead.',
       );

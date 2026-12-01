@@ -17,12 +17,11 @@ import { apiCatalogAvailable, apiCatalogUnavailableMessage, getApiPackage } from
 import type { AdtClient } from '../adt/client.js';
 import { isNotFoundError } from '../adt/errors.js';
 import { breakJsonLines, breakXmlLines, needsLineBreaks } from '../context/document-lines.js';
-import { grepSource } from '../context/grep.js';
-import { readLineRange } from '../context/line-range.js';
-import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
+import { boundedSourceResult } from './bounded-source-result.js';
 
-/** About 25k tokens. A SEGW OData V2 EDMX reaches ~500 KB, a generated OData V4 OpenAPI ~200 KB. */
-export const SOD2_MAX_DOCUMENT_CHARS = 100_000;
+export { MAX_SOURCE_CHARS as SOD2_MAX_DOCUMENT_CHARS } from './bounded-source-result.js';
+
+import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 
 const GREP_EXAMPLES: Record<string, string> = {
   ord: '"ordId"',
@@ -51,27 +50,7 @@ function documentResult(
   mediaType: ResourceDefinition['mediaType'],
 ): ToolResult {
   const document = withLineBreaks(content, mediaType);
-  if (args.grep !== undefined) {
-    const g = grepSource(document, String(args.grep));
-    if (g.output.length > SOD2_MAX_DOCUMENT_CHARS)
-      return errorResult(
-        'The grep result exceeds the document output limit. Narrow the pattern or request a line range.',
-      );
-    return g.invalidPattern ? errorResult(g.output) : textResult(g.output);
-  }
-  if (args.lineStart !== undefined) {
-    const range = readLineRange(document, Number(args.lineStart), Number(args.lineEnd), SOD2_MAX_DOCUMENT_CHARS);
-    return range.invalidRange ? errorResult(range.output) : textResult(range.output);
-  }
-  if (document.length > SOD2_MAX_DOCUMENT_CHARS) {
-    const example = GREP_EXAMPLES[include];
-    return textResult(
-      `${label} has ${document.length} characters on ${document.split('\n').length} lines, above the ` +
-        `${SOD2_MAX_DOCUMENT_CHARS}-character limit for a full read. Read it in parts with grep` +
-        `${example ? ` (e.g. grep=${JSON.stringify(example)})` : ''} or lineStart/lineEnd.`,
-    );
-  }
-  return textResult(document);
+  return boundedSourceResult(args, label, document, GREP_EXAMPLES[include]);
 }
 
 export async function readApiPackageAssignment(client: AdtClient, args: Record<string, unknown>): Promise<ToolResult> {

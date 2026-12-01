@@ -18,3 +18,24 @@ This dated section concerns read-only relationship roots, not new SAPRead operat
 ```
 
 Qualification and limitations: [per-type research](../../2026-09-10-live-relations-types.md). CI binds every qualified native identity to this document and replays the independent recorded fixtures. This proves the observed 758 shapes, not support on other releases or relationship completeness.
+
+## Source of a classic type group (2026-12-01)
+
+A read of the delivered `ABAP` type group returned the following wire properties. The object request used the v3 and v2 type-group media types in that order. Both source links on the metadata shared the same relative path.
+
+```xml
+<!-- Selected attributes and links from the named resource -->
+<atypgr:abapTypeGroup adtcore:name="ABAP" adtcore:type="TYPE/DG" adtcore:version="active" abapsource:sourceUri="source/main">
+  <atom:link href="source/main" rel="http://www.sap.com/adt/relations/source" type="text/plain"/>
+  <atom:link href="source/main" rel="http://www.sap.com/adt/relations/source" type="text/html"/>
+</atypgr:abapTypeGroup>
+```
+
+| SAP_BASIS | Test route | Metadata media type suffix | Active plain-text source size |
+|---|---|---|---:|
+| 750 SP02 | On-premises, HTTPS Basic | `ddic.typegroups.v2+xml` | 12,968 bytes |
+| 758 SP02 | On-premises, HTTPS Basic | `ddic.typegroups.v3+xml` | 13,383 bytes |
+| 816 SP01 | On-premises, HTTPS Basic | `ddic.typegroups.v3+xml` | 13,228 bytes |
+| 921 SP03 | ABAP Environment, developer OAuth bearer | `ddic.typegroups.v3+xml` | 13,228 bytes |
+
+`GET /sap/bc/adt/ddic/typegroups/abap/source/main?version=active` with `Accept: text/plain` returned HTTP 200 and the ABAP type-pool declaration on each release. The text link’s `etag` matched the source response’s `ETag` on all four releases. The 750 repository search also returned a delivered group whose complete name was its namespace, including the trailing slash. Encoding both slashes in one URI segment returned matching metadata and 11,995 source bytes. On all three on-premises systems, `?version=inactive` for delivered `ABAP` returned active metadata and the active body. A missing test object returned 404 for both resources. These observations qualify the source read. Historical revision links and a real saved inactive draft were outside the live sample.
