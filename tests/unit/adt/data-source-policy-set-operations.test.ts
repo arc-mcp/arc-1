@@ -87,6 +87,24 @@ describe('CDS set-operation lineage', () => {
     expect(() => parseCdsDependencyGraph(xml)).toThrow(/operand|unsupported kind FUTURE_SOURCE/);
   });
 
+  it('accepts the access-control branch beside the operands, not inside one', () => {
+    // Sibling layout seen live on 758/816 (I_BPRELATIONSHIPUNION); the branch is the 758 capture.
+    const close = '</abapsource:elementInfo>';
+    const dcl = fixture('758-dcl').trimEnd();
+    const branch = dcl.slice(
+      dcl.lastIndexOf('<abapsource:elementInfo', dcl.indexOf('adtcore:name="RELATED_OBJECTS_TREE"')),
+      -close.length,
+    );
+    const rootEnd = classic.lastIndexOf(close);
+    const operandEnd = classic.lastIndexOf(close, rootEnd - 1);
+    const graph = parseCdsDependencyGraph(classic.slice(0, rootEnd) + branch + classic.slice(rootEnd));
+    expect(graph.accessControlled).toBe(true);
+    expect(graph.children.map(({ name }) => name)).toEqual(['DEMO_JOIN1', 'DEMO_JOIN2', 'DEMO_JOIN3']);
+    expect(() => parseCdsDependencyGraph(classic.slice(0, operandEnd) + branch + classic.slice(operandEnd))).toThrow(
+      /unsupported kind RELATED_OBJECTS_TREE/,
+    );
+  });
+
   it('counts anonymous operand wrappers toward the graph node limit', () => {
     const rootEnd = classic.lastIndexOf('</abapsource:elementInfo>');
     const lastOperand = classic.slice(classic.lastIndexOf('\n  <abapsource:elementInfo>\n'), rootEnd);
