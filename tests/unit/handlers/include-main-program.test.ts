@@ -182,13 +182,14 @@ describe('INCL syntax check in the main program named by the include metadata', 
 
   it('advises waiting, not creating, when 7.50 may repeat a cached 404', async () => {
     sap([404, NOT_FOUND]);
-    const result = json(await run({ name: 'ZNEW' }));
+    const result = json(await run({ name: 'ZNEW', source: 'WRITE 1.' }));
     expect(result).toMatchObject({
       checked: false,
       statusText: 'INCL ZNEW was not found at /sap/bc/adt/programs/includes/ZNEW',
     });
     expect(result.messages[0].text).toContain('wait 60 seconds and retry');
     expect(result.messages[0].text).not.toContain('SAPWrite');
+    expect(result.messages[0].text).not.toContain('stored code');
   });
 
   it('says a parent check does not cover supplied source', async () => {
@@ -200,12 +201,13 @@ describe('INCL syntax check in the main program named by the include metadata', 
 
   it('gives include advice, not create advice, when SAP rejects the named main program', async () => {
     sap([200, PROGRAM], { check: report('notProcessed', 'Master program SAPMS38M is invalid for include MS38MF00') });
-    const result = json(await run({ name: 'MS38MF00' }));
+    const result = json(await run({ name: 'MS38MF00', source: 'WRITE 1.' }));
     expect(result).toMatchObject({
       checked: false,
       statusText: 'Master program SAPMS38M is invalid for include MS38MF00',
     });
     expect(result.messages[0].text).toContain('Check the program, function group or class that includes it instead');
+    expect(result.messages[0].text).toContain('That checks stored code, not the supplied source.');
     expect(result.messages[0].text).not.toContain('SAPWrite');
   });
 

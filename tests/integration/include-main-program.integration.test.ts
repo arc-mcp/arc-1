@@ -34,7 +34,10 @@ describe('INCL syntax check in its main program (#1305)', () => {
         throw err;
       });
     requireOrSkip(ctx, body, SkipReason.NO_FIXTURE);
-    return findDeepNodes(parseXml(body), 'abapInclude')[0] ?? {};
+    // A readable include must parse: a broken parser fails here instead of skipping as NO_FIXTURE.
+    const include = findDeepNodes(parseXml(body), 'abapInclude')[0];
+    expect(include, `abapInclude envelope for ${name}`).toBeDefined();
+    return include ?? {};
   }
   const errors = (result: { messages: SyntaxMessage[] }) => result.messages.filter((m) => m.severity === 'error');
 
