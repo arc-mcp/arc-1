@@ -8,6 +8,7 @@ import { resolveBspNameAndPath } from '../adt/bsp-path.js';
 import type { AdtClient, SourceReadResult, TextElementPart } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { decodeKtdText, formatKtdNodeIndex, formatKtdShortTexts, KTD_META_MARKER } from '../adt/ddic-xml.js';
+import { prefersLegacyTablSource } from '../adt/discovery.js';
 import { readDtix } from '../adt/dtix.js';
 import {
   describeEnhancementIncludeRevision,
@@ -60,7 +61,7 @@ import { readApiPackage, readApiPackageAssignment } from './api-package-assignme
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
 import { includeSearchHint, readExpandedSource } from './expanded-read.js';
-import { getCachedFeatures, isBtpSystem } from './feature-cache.js';
+import { getCachedDiscovery, getCachedFeatures, isBtpSystem } from './feature-cache.js';
 import {
   detectLocalHandlerInclude,
   functionModuleObjectUrl,
@@ -262,6 +263,7 @@ export async function handleSAPRead(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   configuredRelease?: string,
+  useSingleIdentityDiscovery = false,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
   const base = await handleSAPReadBase(
@@ -271,6 +273,7 @@ export async function handleSAPRead(
     cacheSecurity,
     minimalErrors,
     captured,
+    useSingleIdentityDiscovery,
     configuredRelease,
   );
   const type = normalizeObjectType(String(args.type ?? ''));
@@ -297,6 +300,7 @@ async function handleSAPReadBase(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
+  useSingleIdentityDiscovery: boolean,
   configuredRelease?: string,
 ): Promise<ToolResult> {
   const type = normalizeObjectType(String(args.type ?? ''));
@@ -983,11 +987,10 @@ async function handleSAPReadBase(
       }
     }
     case 'TABL': {
-      // Unified TABL: covers transparent tables and DDIC structures (Model B).
-      // client.getTabl() handles the /tables/ → /structures/ fallback internally
-      // and caches the resolved URL for subsequent write/activate paths.
+      // The target-level cache can contain another caller's discovery under PP.
+      const structureFirst = useSingleIdentityDiscovery && prefersLegacyTablSource(getCachedDiscovery());
       const { source, cacheHit, revalidated } = await cachedGet('TABL', name, effectiveVersion, (ifNoneMatch) =>
-        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }),
+        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }, structureFirst),
       );
       extensionBase.source = source;
       if (args.grep) return grepText(source);

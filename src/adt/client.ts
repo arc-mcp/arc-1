@@ -267,9 +267,7 @@ export class AdtClient {
   private readonly maxDataPreviewResponseBytes: number;
   /** Shared process-wide data admission guard (private fallback outside server-managed clients). */
   private readonly dataResultSemaphore: Semaphore;
-  /** Per-client cache of resolved TABL URLs for **reads** (transparent table at
-   *  /tables/, structure at /structures/). Populated by getTabl() via the
-   *  /tables/→/structures/ 404 fallback. */
+  /** Per-client cache of resolved TABL URLs for reads only. */
   private readonly tablUrlCache = new Map<string, string>();
   /** Lazily-instantiated DEVCLASS hierarchy resolver — only built when a subtree
    *  allowedPackages rule is hit. Shared across `withSafety()` clones because the
@@ -759,25 +757,25 @@ export class AdtClient {
     return this.fetchSource(`/sap/bc/adt/ddic/structures/${encodeURIComponent(name)}/source/main`, opts);
   }
 
-  /** Read TABL source — covers both transparent tables and DDIC structures.
-   *  TADIR groups them under R3TR TABL, distinguished only by DD02L-TABCLASS
-   *  (TRANSP/CLUSTER/POOL → /tables/, INTTAB/APPEND → /structures/).
-   *  Tries /tables/ first, falls back to /structures/ on 404. Caches the resolved
-   *  URL for later read-path lookups (where-used, structure hierarchy) — never for mutations. */
-  async getTabl(name: string, opts?: SourceReadOptions): Promise<SourceReadResult> {
+  /** Read and remember the TABL source route, with the other collection as a 404 fallback. */
+  async getTabl(name: string, opts?: SourceReadOptions, structureFirst = false): Promise<SourceReadResult> {
     checkOperation(this.safety, OperationType.Read, 'GetTabl');
-    const upper = name.toUpperCase();
-    try {
-      const result = await this.getTable(name, opts);
-      this.tablUrlCache.set(upper, `/sap/bc/adt/ddic/tables/${encodeURIComponent(name)}`);
+    const read = async (structure: boolean) => {
+      const result = await (structure ? this.getStructure(name, opts) : this.getTable(name, opts));
+      const collection = structure ? 'structures' : 'tables';
+      this.tablUrlCache.set(name.toUpperCase(), `/sap/bc/adt/ddic/${collection}/${encodeURIComponent(name)}`);
       return result;
+    };
+    try {
+      return await read(structureFirst);
     } catch (err) {
-      if (err instanceof AdtApiError && err.statusCode === 404) {
-        const result = await this.getStructure(name, opts);
-        this.tablUrlCache.set(upper, `/sap/bc/adt/ddic/structures/${encodeURIComponent(name)}`);
-        return result;
+      if (!(err instanceof AdtApiError) || err.statusCode !== 404) throw err;
+      try {
+        return await read(!structureFirst);
+      } catch (fallbackError) {
+        if (structureFirst && fallbackError instanceof AdtApiError && fallbackError.statusCode === 404) throw err;
+        throw fallbackError;
       }
-      throw err;
     }
   }
 
