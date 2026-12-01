@@ -69,6 +69,11 @@ beforeEach(() => {
         `<rept:textElement xmlns:rept="http://www.sap.com/adt/textelements" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="${pool[2].toUpperCase()}" adtcore:type="${NATIVE[pool[1]]}" adtcore:version="${poolState}"><adtcore:packageRef adtcore:name="$TMP"/></rept:textElement>`,
       );
     if (/\/source\//.test(parsed.pathname)) return mockResponse(200, '');
+    if (parsed.pathname === '/sap/bc/adt/programs/includes/ZINC')
+      return mockResponse(
+        200,
+        '<include:abapInclude include:contextRefCount="1" xmlns:include="http://www.sap.com/adt/programs/includes" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="ZINC"><adtcore:packageRef adtcore:name="$TMP"/><include:contextRef adtcore:uri="/sap/bc/adt/programs/programs/zmain"/></include:abapInclude>',
+      );
     return mockResponse(
       200,
       `<adtcore:object xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="ZTEST"><adtcore:packageRef adtcore:name="$TMP"/></adtcore:object>`,
@@ -166,6 +171,22 @@ describe('repairing a stranded program text pool on a pinned route', () => {
       expect(encoded.content[0].text, tail).toContain('objects that were not requested');
       expect(activations()).toHaveLength(1);
     }
+  });
+});
+
+describe('a program include on a pinned route keeps its main-program context through preaudit', () => {
+  const include = '/sap/bc/adt/programs/includes/ZINC';
+  const withContext = `${include}?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzmain`;
+
+  it.each([
+    ['the plain include URI', include],
+    ['the URI ARC-1 sent', withContext],
+  ])('confirms when SAP lists %s', async (_label, listed) => {
+    activation = (_body, path) => (path.includes('preauditRequested=true') ? prompt([listed]) : OK);
+    const result = await handleToolCall(client(), config, 'SAPActivate', { type: 'INCL', name: 'ZINC' });
+    expect(result.isError, result.content[0].text).toBeUndefined();
+    expect(activations()).toHaveLength(2);
+    for (const call of activations()) expect(call.body).toContain(`adtcore:uri="${withContext}"`);
   });
 });
 
