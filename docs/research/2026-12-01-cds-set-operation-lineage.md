@@ -1,8 +1,7 @@
 # CDS set-operation lineage (COMPAT-10)
 
-The spike used ARC-1 baseline `034184f397347a192cf08d8ab8266020428ea3b6`. The guard rejected
-`TYPE=SELECT` in the SAP dependency graph before it could inspect any operand. This is separate
-from caller SQL parsing and from the replacement catalog.
+Before this change the guard rejected `TYPE=SELECT` in the SAP dependency graph before it could
+inspect any operand. This is separate from caller SQL parsing and from the replacement catalog.
 
 ## Live ADT evidence
 
@@ -71,14 +70,15 @@ SQL view names. Structural nodes still consume the normal graph depth and node b
 kinds, empty operands and unrecognized layouts fail closed. Existing source checks handle the
 resulting tree, including terminal-table replacement checks.
 
-Local ARC-1 CLI reads on 758 and 816, with an active blocklist for an unrelated demo table, returned the
-requested columns for all five demo definitions via `SAPQuery`. Both `TABLE_QUERY` and
-`TABLE_CONTENTS` returned a demo row for `DEMO_CDS_INTERSECT` on 758. Fixture replay through all three
-entry points verifies denial before the application data POST when a nested source is blocked. The
-750 freestyle catalog endpoint is unavailable on the tested route. Replay with the live XML covers
-the same-URL retry through all three guarded reads and advancement to the catalog check when
-the configured rule matches none of the operands.
+On 750 and on ABAP Environment 921 the replacement-catalog read is unavailable on the tested
+routes, so the guard parses these graphs and then denies before the application query. Principal
+propagation remains unverified.
 
-On ABAP Environment, the built ARC-1 handler parsed the live UNION, EXCEPT and INTERSECT
-graphs. The required DDIC replacement-catalog request returned HTTP 400, so the guard denied
-each read before sending the application query. Principal propagation remains unverified.
+## Remaining unsupported shape
+
+One other anonymous wrapper exists and stays denied ([COMPAT-26](../../docs_page/roadmap.md#compat-26)).
+On 758 SP02 and 816 SP01 the shipped classic view `/SSB/CORE_DD_TILE` left-outer-joins a view and
+reads through that view's associations. SAP's graph groups the joined view and the association
+targets under one node with `TYPE=RESULT`, `RELATION=LEFT_OUTER_JOIN`, `NODE_NAME=RESULT`, an empty
+`ENTITY_NAME` and `AC_STATE=NA`. The guard reports `unsupported kind RESULT`. It was the only such
+graph among 57 shipped 758 views whose source mentions a set operator.

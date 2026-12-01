@@ -73,6 +73,7 @@ sequence.
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
 | [COMPAT-06](#compat-06) | Standard outbound proxy support | P2 | M | Ready | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
+| [COMPAT-26](#compat-26) | CDS join-result wrapper lineage | P3 | S | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
 | [COMPAT-18](#compat-18) | Newly created program metadata on 7.50 | P2 | S | Needs research | Compatibility |
@@ -317,6 +318,22 @@ a live table-to-view-entity replacement capture.
 
 **Resume with.** A live table using a CDS view-entity replacement, verified `VIEWREF`/`STOB` identities,
 and graph-alias/blocklist regressions before broadening the catalog join.
+
+<a id="compat-26"></a>
+### COMPAT-26 — CDS join-result wrapper lineage
+
+- **Priority / effort / status:** P3 / S / Needs research
+- **Category:** Compatibility
+
+**Remaining gap.** With the experimental data-source blocklist active, a CDS dependency graph that
+contains a `TYPE=RESULT` node is denied as an unsupported kind. SAP emits this anonymous wrapper
+around a joined view and the association targets read through it; `/SSB/CORE_DD_TILE` has one on
+758 and 816. See the
+[capture notes](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cds-set-operation-lineage.md#remaining-unsupported-shape).
+
+**Resume with.** A user report, or captures showing which relations and contents the wrapper can
+have. Validate its exact shape as for set operands, pass its sources into the normal checks, and
+keep unknown kinds fail-closed.
 
 <a id="compat-16"></a>
 ### COMPAT-16 — API-release directory cleanup
