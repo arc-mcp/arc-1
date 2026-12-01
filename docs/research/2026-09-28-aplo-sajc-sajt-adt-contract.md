@@ -101,6 +101,34 @@ this evidence does not establish whether creation metadata, tenant state or auth
 it. Do not claim all original test objects were removed. ARC-1's post-delete check detected the
 incomplete deletion. The fresh 2026-09-30 on-premise and BTP runs did not reproduce that failure; they do not identify its original cause.
 
+## APLO source schema
+
+On 2026-12-01, the installed Eclipse ADT Blues Core 3.60.2 JSON editor was checked. It resolves
+`http://www.sap.com/adt/relations/objecttypeschema` from object metadata and recognizes the
+legacy and server-driven schema media types. The APLO metadata GET advertised that relation
+with href `/sap/bc/adt/applicationlog/objects/<name>/schema` on both on-premise releases.
+
+| SAP_BASIS | Advertised schema media | Schema GET |
+|---|---|---|
+| 758 SP02 | `application/vnd.sap.adt.objecttypeschema.v1+json` | Object and collection `$new/schema` both returned 200 and identical APLO v1 JSON. |
+| 816 SP01 | `application/vnd.sap.adt.serverdriven.schema.v1+json; framework=objectTypes.v1` | Object and collection `$new/schema` both returned 200 and identical APLO v1 JSON. |
+| BTP ABAP 921 SP03 | Read-only check with named-user OAuth | Discovery advertised APLO. The collection `$new/schema` returned 200 with the server-driven media type and the same schema body as on-premise. |
+| 750 SP02 | APLO collection absent from discovery | `SAPRead` returned the unsupported-type result. |
+
+On 758 and 816, a baseline ARC-1 save reported success with an unknown field on a subobject.
+An explicit active read preserved the original source and omitted that field. Both releases
+rejected an out-of-schema `header.abapLanguageVersion` enum and a subobject name longer than
+20 characters with HTTP 400 (`SWB_TOOL/036`). An unsupported `formatVersion` was normalized
+to the original version on 758 and refused with HTTP 400 on 816.
+
+With the registry check enabled, `SAPWrite` refused the unknown field before create and a fresh
+metadata GET returned 404. It also refused all four invalid update cases with the failing JSON
+path. `SAPRead(version="active")` returned the preceding source after each refusal. Both the
+unchanged source and a valid subobject description edit round-tripped. Each disposable `$TMP`
+object was deleted and confirmed absent with HTTP 404. The on-premise runs used direct HTTPS
+Basic auth via ARC-1's dispatcher. The BTP check covered schema retrieval only. Transport-assigned
+packages and principal propagation remain unverified for this check.
+
 ## Primary references
 
 - SAP AFF schemas: [APLO](https://github.com/SAP/abap-file-formats/blob/main/file-formats/aplo/aplo-v1.json),

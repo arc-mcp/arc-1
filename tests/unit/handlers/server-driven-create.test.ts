@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdtNetworkError } from '../../../src/adt/errors.js';
 import { CachingLayer } from '../../../src/cache/caching-layer.js';
 import { MemoryCache } from '../../../src/cache/memory.js';
@@ -9,10 +9,17 @@ import { createClient, mockFetch } from './setup-undici-mock.js';
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const source = '{"formatVersion":"1","generalInformation":{"className":"ZCL_JOB","catalogName":"ZARC1_CAT"}}';
 const posts = () => mockFetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+const aploCollection = '/sap/bc/adt/applicationlog/objects';
+const aploName = 'ZARC1_APP';
+const aploObject = `${aploCollection}/${aploName}`;
+const isAploSchema = (path: string) => path === `${aploCollection}/$new/schema` || path === `${aploObject}/schema`;
+const lockResponse = mockResponse(200, '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>', { 'x-csrf-token': 'T' });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mockFetch.mockResolvedValue(mockResponse(200, '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>', { 'x-csrf-token': 'T' }));
+  mockFetch.mockImplementation(async (url: string) =>
+    isAploSchema(new URL(url).pathname) ? mockResponse(404, '') : lockResponse,
+  );
 });
 
 // I1: a create targets the caller's package, so the allowlist must refuse it before the POST.
@@ -31,9 +38,10 @@ it.each(['APLO', 'SAJC', 'SAJT'])('refuses a %s create outside the package allow
 
 // The POST already created the object (APLO: active); a bare PUT error invites the same create again.
 it.each(['APLO', 'SAJT'])('names the created %s when the follow-up source write fails', async (type) => {
-  mockFetch.mockImplementation(async (_url: string | URL, init?: { method?: string }) =>
-    mockResponse(init?.method === 'PUT' ? 400 : 200, '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>', { 'x-csrf-token': 'T' }),
-  );
+  mockFetch.mockImplementation(async (url: string, init?: { method?: string }) => {
+    if (isAploSchema(new URL(url).pathname)) return mockResponse(404, '');
+    return init?.method === 'PUT' ? mockResponse(400, '') : lockResponse;
+  });
   const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, minimalErrors: true }, 'SAPWrite', {
     action: 'create',
     type,
@@ -89,6 +97,51 @@ it('keeps the created-object guidance on a network failure even when cache inval
   expect(result.content[0]?.text).toContain('APLO ZARC1_APP was created');
   expect(result.content[0]?.text).toContain('do not repeat create');
   expect(result.content[0]?.text).not.toContain('SQLITE_BUSY');
+});
+
+describe('APLO source schema checks', () => {
+  const validSource = '{ "formatVersion": "1", "subobjects": [{ "name": "SUBOBJECT" }] }';
+  const schema = JSON.stringify({
+    type: 'object',
+    properties: {
+      formatVersion: { type: 'string', const: '1' },
+      subobjects: {
+        type: 'array',
+        items: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
+      },
+    },
+  });
+  const writeAplo = (action: string, source: string) =>
+    handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', { action, type: 'APLO', name: aploName, source });
+
+  it.each([
+    ['create', `${aploCollection}/$new/schema`],
+    ['update', `${aploObject}/schema`],
+  ])('checks APLO %s against the native schema before mutation', async (action, schemaPath) => {
+    mockFetch.mockImplementation(async (url: string) =>
+      new URL(url).pathname === schemaPath ? mockResponse(200, schema) : lockResponse,
+    );
+    const result = await writeAplo(action, validSource.replace('"name":', '"nam":'));
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('/subobjects/0: unknown property "nam"');
+    expect(mockFetch.mock.calls.some(([url]) => new URL(url).pathname === schemaPath)).toBe(true);
+    expect(mockFetch.mock.calls.every(([, options]) => options?.method === 'GET')).toBe(true);
+  });
+
+  it.each([200, 404])('writes the original APLO JSON when schema GET returns %i', async (status) => {
+    mockFetch.mockImplementation(async (url: string) =>
+      new URL(url).pathname === `${aploObject}/schema`
+        ? mockResponse(status, status === 200 ? schema : '')
+        : lockResponse,
+    );
+    const result = await writeAplo('update', validSource);
+
+    expect(result.isError, result.content[0]?.text).toBeUndefined();
+    expect(result.content[0]?.text?.includes("SAP's schema for APLO could not be read")).toBe(status === 404);
+    const put = mockFetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(put?.[1].body).toBe(validSource);
+  });
 });
 
 it('creates a RONT without wizard properties and writes the AFF source under lock', async () => {
