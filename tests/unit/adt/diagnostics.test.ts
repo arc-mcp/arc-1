@@ -1346,6 +1346,10 @@ describe('Runtime Diagnostics', () => {
       expect(entries[4]).toMatchObject({ callingProgram: '', grossTime: 404935, netTime: 0 });
     });
 
+    it('reads entries only from a hitlist root', () => {
+      expect(parseTraceHitlist(readFileSync(join(FIXTURES_DIR, 'trace-list-758.xml'), 'utf-8'))).toEqual([]);
+    });
+
     it('falls back to the callee name when SAP sends no context (SAT program entry, #1299)', () => {
       const sat = `<trc:hitlist xmlns:trc="http://www.sap.com/adt/runtime/traces/abaptraces" xmlns:adtcore="http://www.sap.com/adt/core">
         <trc:entry hitCount="1" description="Program Z_TESTING2"><trc:calledProgram adtcore:uri="/sap/bc/adt/programs/programs/z_testing2/source/main" adtcore:type="PROG/P" adtcore:name="Z_TESTING2"/>

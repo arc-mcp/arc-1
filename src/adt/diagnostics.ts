@@ -1029,7 +1029,7 @@ export function parseTraceList(xml: string): TraceEntry[] {
 
 /** Parse trace hitlist XML. */
 export function parseTraceHitlist(xml: string): TraceHitlistEntry[] {
-  return findDeepNodes(parseXml(xml), 'entry').map((node) => ({
+  return findDeepNodes(parseXml(xml).hitlist, 'entry').map((node) => ({
     description: String(node['@_description'] ?? ''),
     callingProgram: childAttr(node, 'callingProgram', 'context'),
     // SAT program entries carry only adtcore:name (issue #1299 excerpt).
