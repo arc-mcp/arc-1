@@ -168,22 +168,6 @@ describe('SAPActivate handler', () => {
         expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZMAIN"');
       });
 
-      it('keeps the plain include URI when the metadata cannot be read', async () => {
-        mockFetch.mockImplementation((url: string | URL) =>
-          Promise.resolve(
-            /\/programs\/includes\/[^/]+$/.test(new URL(String(url)).pathname)
-              ? mockResponse(403, 'No authorization')
-              : mockResponse(200, '', { 'x-csrf-token': 'mock-csrf-token' }),
-          ),
-        );
-        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', {
-          type: 'INCL',
-          name: 'ZINC',
-        });
-        expect(result.isError).toBeUndefined();
-        expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/includes/ZINC"');
-      });
-
       it.each([
         ['several main programs', includeMetadata(2, MAIN_REF)],
         ['no main program', includeMetadata(0)],

@@ -326,7 +326,7 @@ export async function handleSAPActivate(
     const refs = await Promise.all(
       objects.map(async (o) => ({
         name: o.name,
-        url: o.type === 'INCL' ? await includeActivationUrl(client, o.url, o.name) : o.url,
+        url: o.type === 'INCL' ? await includeActivationUrl(client, o.url) : o.url,
       })),
     );
     const result = await activateBatch(client.http, client.safety, refs, activateOpts);
@@ -450,7 +450,7 @@ export async function handleSAPActivate(
   // Capture the inactive draft before activation flips it to active (see captureDraftForPromotion).
   const draft = cachingLayer && !multiIdentity ? await captureDraftForPromotion(client, type, objectUrl) : undefined;
 
-  const activationUrl = type === 'INCL' ? await includeActivationUrl(client, objectUrl, name) : objectUrl;
+  const activationUrl = type === 'INCL' ? await includeActivationUrl(client, objectUrl) : objectUrl;
   const result = await activate(client.http, client.safety, activationUrl, { ...activateOpts, name });
   await verifySettingsActivation(client, [{ type, name, url: objectUrl }], result);
   await verifyIndexActivation(client, [{ type, name, url: objectUrl }], result);

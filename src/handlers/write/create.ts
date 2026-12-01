@@ -1278,7 +1278,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   // Skipped under minimal errors, where batchFailureMessage hides SAP diagnostics anyway.
   // On 7.50 a program include activates only in its main program.
   async function activationUrl(plan: { type: string; name: string; objectUrl: string }): Promise<string> {
-    return plan.type === 'INCL' ? includeActivationUrl(client, plan.objectUrl, plan.name) : plan.objectUrl;
+    return plan.type === 'INCL' ? includeActivationUrl(client, plan.objectUrl) : plan.objectUrl;
   }
 
   async function tablDiagnostic(type: string, objectUrl: string, activationTexts: string[]): Promise<string> {

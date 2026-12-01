@@ -66,9 +66,9 @@ export async function includeContext(client: AdtClient, includeUrl: string): Pro
 }
 
 /** 7.50 activates a program include only with its main program as ?context= (as abap-adt-api does). */
-export async function includeActivationUrl(client: AdtClient, url: string, name: string): Promise<string> {
-  if (!name.trim() || !url.startsWith('/sap/bc/adt/programs/includes/')) return url;
-  // ponytail: no single main program, or no readable metadata, sends the URL as is; SAP's answer reaches the caller.
-  const main = await includeContext(client, url).catch(() => undefined);
+export async function includeActivationUrl(client: AdtClient, url: string): Promise<string> {
+  if (!url.startsWith('/sap/bc/adt/programs/includes/')) return url;
+  // ponytail: without a single main program the URL goes as is, so SAP's own refusal reaches the caller.
+  const main = await includeContext(client, url);
   return typeof main === 'string' ? `${url}?context=${encodeURIComponent(main)}` : url;
 }
