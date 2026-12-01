@@ -901,14 +901,23 @@ implementation. Complete confirmation before acquiring an ADT lock.
 **Idea.** Let `SAPWrite` delete a bounded object set in one ADT mass-deletion request, so a RAP
 composition parent and its `association to parent` child can be removed without editing source.
 
-**Why it remains.** Deleting either side of such a pair returns 400 (DDIC 039) on 758 and 816, and
-the delete hint suggests a circular order ("delete the other first") for both. The only product path
-today is strip the composition, activate, then delete. `POST /sap/bc/adt/deletion/delete` removed a
-live pair in one call on both releases; the integration suite uses it for cleanup. 7.50 lacks it.
+**Why it remains.** Deleting either side through `SAPWrite` returns 400 (DDIC 039) on 758 and 816.
+Eclipse ADT can delete mutually referencing DDLS together. ARC-1 currently uses the native
+set request for integration cleanup. [#872](https://github.com/arc-mcp/arc-1/pull/872),
+[SAP ADT release notes](https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/version-3-2).
 
-**Resume with.** Reuse the verified request shape in `deleteObjectSet`
-(`tests/integration/crud-harness.ts`). Enforce the package gate for every object before sending,
-report SAP's per-object `isDeleted` result, gate on discovery, and stop suggesting circular orders.
+**Evidence.** On SAP_BASIS 758 SP02 and 816 SP01, ADT advertises v1 `/deletion/check` and
+`/deletion/delete`. For an active test composition in `$TMP`, checking the parent alone returned
+`isDeletable=false` with one external strong reference. Checking both in one request marked each
+deletable, with zero external references, no included objects, and transport recording off. The
+delete response returned both URIs in reverse request order with `isDeleted=true`. Metadata returned
+404 for both afterwards. 750 SP02 advertised neither endpoint. ABAP environment (921 SP03)
+advertised both in a read-only discovery probe.
+
+**Resume with.** Agree a bounded single-target `SAPWrite` action. Resolve and gate every actual
+package before the exact-set preflight, reject additional objects and transport recording, and
+match `isDeleted` results by URI. Keep a lost or ambiguous result unknown and avoid replaying the
+delete request. Reuse the request shape in `deleteObjectSet` (`tests/integration/crud-harness.ts`).
 
 <a id="feat-90"></a>
 ### FEAT-90 — Historical transport scope beyond source
