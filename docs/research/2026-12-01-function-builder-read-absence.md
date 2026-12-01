@@ -15,19 +15,25 @@ five reserved absent names on each system. The checks created and deleted no obj
 | ENHO | An existing BAdI resolved to the advertised legacy XH route and read successfully. The XHB route returned a route-level 404 for the absent name. | The existing BAdI resolved to XHB and read successfully on both systems. On 758, absent-name subtype search found no hit, so the public read made no subtype request. On 816, the XHB route returned 404 with `SEU_MANAGER/092` (missing object-directory entry). |
 
 SAP's installed VS Code ADT extension 1.2.1 includes the Function Builder client plug-in
-`com.sap.adt.functions` 3.62.1. On 758 SP02, the backend's `CL_FB_ADT_RES_APP` registered the
-dedicated structure route against `CL_FB_ADT_RES_OBJ_STRUCTURE`. Its GET uses the missing-group
-text when its main program is absent from TRDIR. It uses the same exception type and T100 message
-for other errors, with different V1 text. The FUNC metadata resource uses
-`CL_FB_ADT_RES_FUNC_BASE` to resolve the module and serialize the Function Builder error.
-The installed system's long text for `FL/110` names a nonexistent function module.
-[SAP's ADT documentation describes the generated main program and includes](https://help.sap.com/saphelp_snc700_ehp01/helpdata/en/9f/db992335c111d1829f0000e829fbfe/content.htm?no_cache=true).
+`com.sap.adt.functions` 3.62.1. On 758 SP02 and 816 SP01, `CL_FB_ADT_RES_APP` registers the
+dedicated FUGR structure route with `CL_FB_ADT_RES_OBJ_STRUCTURE`. Its GET raises the observed
+422 when the generated main program is absent from `TRDIR`. The group root's
+`CL_FB_ADT_RES_FUGR->GET` checks Function Builder registration through `RS_FUNCTION_POOL_EXISTS`,
+which reads `TLIBG-AREA`. ARC-1 preserves the structure 422 because group registration can
+still exist. A synthetic fixture covers that disagreement. The native root 404 details differed
+across the two lab releases and require separate qualification.
+[SAP documents the generated main program and includes](https://help.sap.com/saphelp_snc700_ehp01/helpdata/en/9f/db992335c111d1829f0000e829fbfe/content.htm?no_cache=true).
 
-ARC-1 uses the ordinary SAPRead not-found error for the proven FUGR structure response and for
-FUNC when the original source exception is corroborated by the same module's metadata. A failed
-or inconclusive metadata read leaves the original source error in place. The successful source
-path makes no extra request. A matching error can trigger bounded release detection if the
-startup probe is still pending. The scope is ordinary FUGR and FUNC reads on the qualified releases.
-The separate editable snapshot and group resolution without an explicit group remain outside
-the qualification. Other release/language combinations, restricted SAP roles and principal
-propagation were not tested. No SAP state changed.
+`CL_FB_ADT_RES_APP` registers the module root with `CL_FB_ADT_RES_FUNC_PROPS`.
+On a metadata GET without an ETag, `DO_GET` calls `READ_FUNCTION_PROPERTIES`, which
+maps `CL_FUNCTION_BUILDER`'s `object_not_existing` to `CX_ADT_RES_NOT_FOUND`.
+The Function Builder's `CHECK_EXISTENCE` reads `TFDIR`, and `CHANGE` emits `FL/110`
+with the requested module name.
+
+ARC-1 uses the ordinary SAPRead not-found error for FUNC when the original source exception is
+corroborated by the same module's metadata. A failed or inconclusive metadata read leaves the
+original source error in place. The successful source path makes no extra request. A matching error
+can trigger bounded release detection if the startup probe is still pending. The scope is ordinary
+FUNC source reads on the qualified releases. The separate editable snapshot and unresolved group
+lookup remain outside the qualification. Other release/language combinations, restricted SAP
+roles and principal propagation were not tested. No SAP state changed.

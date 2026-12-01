@@ -737,18 +737,20 @@ before broadening that resolver; the structural-include change does not require 
 verify a delete from the read alone.
 
 **Why it remains.** The [first pinned-write qualification](https://github.com/arc-mcp/arc-1/pull/1226)
-found different post-delete results on 758. Read-only controls on 750, 758 and 816 qualified the
-specific FUGR structure response and FUNC source-plus-metadata response on 758/816. The 750 FUGR
-fallback already reports not found. On 750, FUNC metadata lacks the structured FL/110 key.
+found different post-delete results on 758. Read-only controls qualified the FUNC source and
+metadata response on 758/816. On 750, FUNC metadata lacks the structured FL/110 key. The 750 FUGR
+fallback already reports not found. On 758/816, the FUGR structure 422 means the generated main
+program is missing, while the group can have its own entry in the Function Builder directory.
 Omitted-group FUNC reads and 758 ENHO depend on repository search, where no hit does not establish
 absence. DDLX/SKTD return informational text for 404, including on the tested 750 system where
 discovery does not advertise their collections.
 [Native observations](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-function-builder-read-absence.md).
 
-**Resume with.** Find a language-independent 750 FUNC absence signal and an authorized native
-lookup for unresolved FUNC and ENHO subtype reads. For DDLX/SKTD, distinguish an unavailable
-route, a missing version and an absent object before changing the current result. The pinned-write
-checklist still calls for exact `SAPSearch` corroboration.
+**Resume with.** Qualify an independent same-group existence result for the 758/816 FUGR 422.
+Find a language-independent 750 FUNC absence signal and an authorized native lookup for unresolved
+FUNC and ENHO subtype reads. For DDLX/SKTD, distinguish an unavailable route, a missing version
+and an absent object before changing the current result. The pinned-write checklist still calls
+for exact `SAPSearch` corroboration.
 
 <a id="compat-25"></a>
 ### COMPAT-25 — Resolve the BTP package responsible from ADT system information

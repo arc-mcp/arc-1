@@ -200,33 +200,6 @@ function sourceVersionWarning(effectiveVersion: SourceVersion, draft?: InactiveO
   return undefined;
 }
 
-async function isQualifiedFunctionBuilderRelease(client: AdtClient, configuredRelease?: string): Promise<boolean> {
-  // The startup probe can still be running when the first SAPRead arrives.
-  const release =
-    getCachedFeatures()?.abapRelease ??
-    configuredRelease ??
-    (await detectAbapRelease(client.http, { deadline: Date.now() + 5000, retryTransientErrors: false }));
-  const number = parseReleaseNumber(release);
-  return number === 758 || number === 816;
-}
-
-function isMissingFunctionGroup(error: AdtApiError): boolean {
-  const body = error.responseBody ?? '';
-  if (
-    error.statusCode !== 422 ||
-    !/^\/sap\/bc\/adt\/functions\/groups\/[^/]+\/objectstructure$/.test(error.path) ||
-    extractExceptionType(body) !== 'ExceptionUnprocessableEntity'
-  )
-    return false;
-  const properties = AdtApiError.extractProperties(body);
-  // The structure handler also uses 00/001 for unsupported group types. Match its missing-TRDIR message.
-  return (
-    properties['T100KEY-ID'] === '00' &&
-    properties['T100KEY-NO'] === '001' &&
-    /^Function group\s+not found$/i.test(properties['T100KEY-V1'] ?? '')
-  );
-}
-
 async function throwFunctionSourceError(
   client: AdtClient,
   group: string,
@@ -238,12 +211,15 @@ async function throwFunctionSourceError(
   const body = error.responseBody ?? '';
   if (extractExceptionType(body) !== 'FUNCTION') throw error;
   const properties = AdtApiError.extractProperties(body);
-  if (
-    properties['T100KEY-ID'] !== 'SY' ||
-    properties['T100KEY-NO'] !== '530' ||
-    !(await isQualifiedFunctionBuilderRelease(client, configuredRelease))
-  )
-    throw error;
+  if (properties['T100KEY-ID'] !== 'SY' || properties['T100KEY-NO'] !== '530') throw error;
+
+  // The startup probe can still be running when the first SAPRead arrives.
+  const release = parseReleaseNumber(
+    getCachedFeatures()?.abapRelease ??
+      configuredRelease ??
+      (await detectAbapRelease(client.http, { deadline: Date.now() + 5000, retryTransientErrors: false })),
+  );
+  if (release !== 758 && release !== 816) throw error;
 
   // The source exception is generic. Only the exact module's metadata can confirm FL/110.
   try {
@@ -863,16 +839,11 @@ async function handleSAPReadBase(
         // A function module name passed as a group: SAP answers 404/422 and SAPSearch(FUGR) lists nothing.
         if (!(error instanceof AdtApiError) || (error.statusCode !== 404 && error.statusCode !== 422)) throw error;
         const group = await client.resolveFunctionGroup(name).catch(() => null);
-        if (group && group.toUpperCase() !== name.toUpperCase()) {
-          return errorResult(
-            `"${name}" is a function module in function group ${group}, not a function group. ` +
-              `Use SAPRead(type="FUNC", group="${group}", name="${name}") or SAPRead(type="FUGR", name="${group}").`,
-          );
-        }
-        if (isMissingFunctionGroup(error) && (await isQualifiedFunctionBuilderRelease(client, configuredRelease))) {
-          throw new AdtApiError(`Function group ${name} not found (SAP returned HTTP 422)`, 404, error.path);
-        }
-        throw error;
+        if (!group || group.toUpperCase() === name.toUpperCase()) throw error;
+        return errorResult(
+          `"${name}" is a function module in function group ${group}, not a function group. ` +
+            `Use SAPRead(type="FUNC", group="${group}", name="${name}") or SAPRead(type="FUGR", name="${group}").`,
+        );
       }
     }
     case 'INCL': {
