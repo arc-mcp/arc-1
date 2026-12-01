@@ -2614,9 +2614,9 @@ ENDCLASS.`;
       });
       expect(result.isError).toBeUndefined();
       expect(result.content[0]?.text).toContain('=== FUGR Z_TEST (main) ===');
-      expect(result.content[0]?.text).toContain('=== LZ_TESTTOP ===');
+      expect(result.content[0]?.text).toContain('=== LZ_TESTTOP (SAPLZ_TEST line 1) ===');
       expect(result.content[0]?.text).toContain('DATA: gv_test');
-      expect(result.content[0]?.text).toContain('=== LZ_TESTI01 ===');
+      expect(result.content[0]?.text).toContain('=== LZ_TESTI01 (SAPLZ_TEST line 2) ===');
     });
 
     it('handles failed includes gracefully', async () => {

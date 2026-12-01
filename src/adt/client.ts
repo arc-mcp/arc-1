@@ -27,11 +27,13 @@ import { readEnhancementImplementation } from './enhancements.js';
 import { AdtApiError, AdtError, AdtSafetyError, isNotFoundError } from './errors.js';
 import { AdtHttpClient, type AdtHttpConfig, type AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
+import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
+import { readObjectPackage } from './object-package.js';
 import { getDirectPackageContents } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
 import { AdtPackageHierarchyResolver, fetchSuperPackage, type PackageHierarchyResolver } from './package-hierarchy.js';
-import { assertCanonicalAdtObjectUri, canonicalRevisionSourcePath } from './path-safety.js';
+import { canonicalRevisionSourcePath } from './path-safety.js';
 import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
@@ -297,6 +299,7 @@ export class AdtClient {
       cookieFile: config.cookieFile,
       cookieString: config.cookieString,
       btpProxy: config.btpProxy,
+      forwardProxyFromEnv: config.forwardProxyFromEnv,
       sapConnectivityAuth: config.sapConnectivityAuth,
       ppProxyAuth: config.ppProxyAuth,
       bearerTokenProvider: config.bearerTokenProvider,
@@ -305,9 +308,8 @@ export class AdtClient {
       retryUnauthorized: config.retryUnauthorized,
       pinnedWrite: config.safety?.multiTargetWrite,
       onUnauthorized: config.onUnauthorized,
-      // Prefer the shared server-wide semaphore when provided so all per-user PP clients
-      // share one cap. Fall back to a private semaphore for stdio/tests when only maxConcurrent
-      // is set. When neither is set, no concurrency cap applies.
+      // Prefer the process-wide cap for per-user clients.
+      // Stdio/tests with only maxConcurrent get a private cap.
       semaphore: config.adtSemaphore ?? (config.maxConcurrent ? new Semaphore(config.maxConcurrent) : undefined),
     };
 
@@ -586,74 +588,17 @@ export class AdtClient {
     return this.fetchSource(`/sap/bc/adt/programs/includes/${encodeURIComponent(name)}/source/main`, opts);
   }
 
-  /**
-   * Expand a function group into its full source tree: the main include plus every
-   * nested INCLUDE, fetched **recursively**.
-   *
-   * The main FUGR source only references the TOP + UXX includes directly; the actual
-   * `FUNCTION … ENDFUNCTION` bodies live in nested `LZ<group>U01/U02…` includes pulled
-   * in from UXX, and PBO/PAI screen modules in `…O…/…I…` includes. A one-level expansion
-   * (the old SAPRead `expand_includes` behaviour) therefore misses the real code — this
-   * BFS follows the include graph to capture it.
-   *
-   * Bounded for safety: a `seen` set (cycle + dedup guard), a depth cap, and a total-block
-   * cap so a pathological include graph can't blow up the response. Comment-only INCLUDE
-   * lines (leading `*`) are skipped. A block that fails to read is a placeholder, `unreadable`.
-   * `truncated` is true if either cap leaves an unseen include unread.
-   *
-   * Note: dynpros (screens) and GUI status (CUA) are NOT included — ADT does not expose
-   * those over REST (they are SAPGUI/SE51/SE41-only; the endpoints return 404). This
-   * captures the function group's ABAP code/flow logic, not its screen flow.
-   */
+  /** Expand ABAP source in whole blocks (no display cut). Ownership exclusions are silent; `truncated` reports limits. */
   async getFunctionGroupExpanded(
     name: string,
     opts?: SourceReadOptions,
   ): Promise<{ blocks: Array<{ name: string; source: string; unreadable?: true }>; truncated: boolean }> {
     checkOperation(this.safety, OperationType.Read, 'GetFunctionGroupExpanded');
-    const MAX_BLOCKS = 80;
-    const MAX_DEPTH = 5;
-    const seen = new Set<string>();
-    const blocks: Array<{ name: string; source: string; unreadable?: true }> = [];
-    let truncated = false;
-
-    const { source: mainSource } = await this.getFunctionGroupSource(name, opts);
-    blocks.push({ name: `FUGR ${name} (main)`, source: mainSource });
-
-    // Match INCLUDE statements but skip ABAP comment lines (leading `*` after optional
-    // whitespace). Non-greedy name capture stops at the trailing `.`.
-    const findIncludes = (src: string): string[] => {
-      const re = /^[^*\n]*\bINCLUDE\s+(\S+?)\s*\./gim;
-      const out: string[] = [];
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(src)) !== null) out.push(m[1]!);
-      return out;
+    const { blocks, truncated } = await readFunctionGroupExpanded(this, name, opts, true);
+    return {
+      blocks: blocks.map(({ name, source, unreadable }) => ({ name, source, ...(unreadable ? { unreadable } : {}) })),
+      truncated,
     };
-
-    let frontier: Array<{ src: string; depth: number }> = [{ src: mainSource, depth: 0 }];
-    while (frontier.length > 0 && !truncated) {
-      const next: Array<{ src: string; depth: number }> = [];
-      for (const { src, depth } of frontier) {
-        for (const incRaw of findIncludes(src)) {
-          const key = incRaw.toLowerCase();
-          if (seen.has(key)) continue;
-          if (depth >= MAX_DEPTH || blocks.length >= MAX_BLOCKS) {
-            truncated = true;
-            break;
-          }
-          seen.add(key);
-          try {
-            const { source: incSource } = await this.getInclude(incRaw, opts);
-            blocks.push({ name: incRaw, source: incSource });
-            next.push({ src: incSource, depth: depth + 1 });
-          } catch {
-            blocks.push({ name: incRaw, source: `[Could not read include "${incRaw}"]`, unreadable: true });
-          }
-        }
-        if (truncated) break;
-      }
-      frontier = next;
-    }
-    return { blocks, truncated };
   }
 
   /** Get CDS view source code (DDLS) */
@@ -1654,34 +1599,9 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     return this.http.get(objectUrl);
   }
 
-  /**
-   * Resolve the ABAP package of an existing object by fetching its metadata.
-   * Returns the package name (e.g., "$TMP", "ZPACKAGE") or empty string if not found.
-   * Used by SAPWrite to enforce allowedPackages on update/delete/edit_method.
-   *
-   * Top-level objects (CLAS, INTF, PROG, TABL, DDLS, ...) expose
-   * `<adtcore:packageRef adtcore:name="…"/>` directly. Contained objects
-   * (notably FUNC, which lives inside a FUGR) instead expose the package via
-   * `<adtcore:containerRef … adtcore:packageName="…"/>` since their own
-   * `packageRef` would just point at the parent — the `containerRef` already
-   * surfaces the package as a denormalised attribute. Both shapes resolve
-   * to the same package; we accept either.
-   */
+  /** Resolve the package of an existing object for the write allowlist. */
   async resolveObjectPackage(objectUrl: string, accept?: string, options?: AdtRequestOptions): Promise<string> {
     checkOperation(this.safety, OperationType.Read, 'ResolveObjectPackage');
-    // Server-driven objects (8.16+) only render their <blue:blueSource> metadata (with the
-    // adtcore:packageRef) under the blues.vN+xml Accept — callers pass it so the allowedPackages
-    // ceiling can resolve the real package. Other callers rely on discovery-driven negotiation.
-    // Send the bare media type only: on-prem backends reject an Accept carrying parameters
-    // ("; charset=utf-8" → 406 SADT_RESOURCE 037, live-verified on 758 and 816 against the SRVB
-    // bindings resource), and that 406 body names no accepted type, so the generic negotiation
-    // retry cannot recover. Parameters select nothing on these metadata reads.
-    const bareAccept = accept?.split(';')[0]?.trim();
-    const canonicalUri = assertCanonicalAdtObjectUri(objectUrl);
-    const resp = await this.http.get(canonicalUri, bareAccept ? { Accept: bareAccept } : undefined, options);
-    const packageRefMatch = resp.body.match(/adtcore:packageRef[^>]*adtcore:name="([^"]*)"/);
-    if (packageRefMatch?.[1]) return packageRefMatch[1];
-    const containerRefMatch = resp.body.match(/adtcore:containerRef[^>]*adtcore:packageName="([^"]*)"/);
-    return containerRefMatch?.[1] ?? '';
+    return readObjectPackage(this, objectUrl, accept, options);
   }
 }

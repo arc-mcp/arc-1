@@ -241,6 +241,7 @@ export function buildAdtConfig(
     gzipDataPreviewBody: config.gzipDataPreviewBody,
     disableSaml: config.disableSaml2,
     btpProxy,
+    forwardProxyFromEnv: !!config.url && !opts?.perUser && !bearerTokenProvider && !process.env.SAP_BTP_DESTINATION,
     bearerTokenProvider,
     maxConcurrent: config.maxConcurrent,
     adtSemaphore,

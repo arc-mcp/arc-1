@@ -71,12 +71,12 @@ sequence.
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
-| [COMPAT-06](#compat-06) | Standard outbound proxy support | P2 | M | Ready | Compatibility |
+| [COMPAT-06](#compat-06) | Outbound proxy policy beyond the direct SAP client | P2 | M | Needs research | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
 | [COMPAT-26](#compat-26) | CDS join-result wrapper lineage | P3 | S | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
-| [COMPAT-18](#compat-18) | Newly created program metadata on 7.50 | P2 | S | Needs research | Compatibility |
+| [COMPAT-18](#compat-18) | ADT reads after a cached miss on 7.50 | P2 | S | Needs research | Compatibility |
 | [COMPAT-19](#compat-19) | Remaining BTP IDE navigation qualification | P1 | S | Needs environment | Compatibility |
 | [COMPAT-20](#compat-20) | Canonical ADT editor identity for AI edits | P2 | M | Needs research | Compatibility |
 | [COMPAT-21](#compat-21) | Eclipse Copilot links and exact project selection | P2 | M | Needs research | Compatibility |
@@ -99,7 +99,6 @@ sequence.
 | [FEAT-102](#feat-102) | Generator listing and further SAP generators | P3 | M | Needs research | ABAP authoring |
 | [FEAT-05](#feat-05) | Safe rename and extract refactorings | P3 | L | Needs research | Developer workflow |
 | [FEAT-21](#feat-21) | ABAP F1 documentation | P3 | S | Needs research | Developer workflow |
-| [FEAT-92](#feat-92) | Function-group include expansion on the program walker | P2 | S | Ready | Developer workflow |
 | [FEAT-30](#feat-30) | ABAP cleaner integration | P3 | L | Revisit on trigger | Developer workflow |
 | [FEAT-66](#feat-66) | Interactive confirmation for destructive actions | P3 | L | Blocked | Safety / UX |
 | [FEAT-75](#feat-75) | Delete mutually-referencing objects as one set | P2 | S | Ready | Developer workflow |
@@ -286,21 +285,23 @@ and
 [PR #607](https://github.com/arc-mcp/arc-1/pull/607).
 
 <a id="compat-06"></a>
-### COMPAT-06 — Standard outbound proxy support
+### COMPAT-06 — Outbound proxy policy beyond the direct SAP client
 
-- **Priority / effort / status:** P2 / M / Ready
+- **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Compatibility
 
-**Idea.** Honor `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` consistently for direct SAP ADT and
-other outbound HTTP calls, without changing BTP Destination/Connectivity routing.
+**Idea.** Identify which separately constructed outbound clients need environment proxy support,
+and define the routing and trust policy for each.
 
-**Why it remains.** The current direct ADT client does not support the standard proxy environment
-variables. Enterprise installations often require them, and a partial implementation would be
-misleading.
+**Why it remains.** The direct SAP client uses the standard proxy variables for built-in ADT
+operations, extension `ctx.http` calls, and manifest requests. ADT requests that authenticate per
+user or with a BTP service key, identity provider requests, audit delivery, browser discovery, and
+HTTP clients created by extensions have their own routing.
+[Direct SAP client proxy configuration](configuration-reference.md#tls-proxy-notes)
 
-**Resume with.** Use the existing
-[implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/http-forward-proxy-env-support.md);
-test redirects, TLS verification, `NO_PROXY`, OAuth metadata, SAP cookies, and BTP isolation.
+**Resume when.** A deployment can reproduce a failure on a specific outbound client. Qualify its
+redirects, TLS, and `NO_PROXY` behavior, including OAuth metadata where relevant. Keep Destination
+Service and Cloud Connector routing isolated. [Original direct ADT plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/http-forward-proxy-env-support.md)
 
 <a id="compat-07"></a>
 ### COMPAT-07 — CDS view-entity replacement lineage
@@ -418,31 +419,26 @@ completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 [the implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-10-22-direct-package-browser.md).
 
 <a id="compat-18"></a>
-### COMPAT-18 — Newly created program metadata on 7.50
+### COMPAT-18 — ADT reads after a cached miss on 7.50
 
 - **Priority / effort / status:** P2 / S / Needs research
 - **Category:** Compatibility
 
-**Evidence.** On 750 with ARC-1 1.6.0, attempt to delete an absent disposable PROG, then
-create it with source. Creation succeeds, but activation/update/delete can receive a 404
-from the default metadata URL while `?version=inactive` returns its metadata and package.
-A fresh client and `Cache-Control: no-cache` did not resolve this. Native activation after
-verifying the inactive object's package allowed cleanup. The no-pre-delete control activated.
-The pre-delete case's forced read returned the creation template; persistence of the supplied
-inactive source was not checked. The control's delete hit a text-pool LOCK 404 until a later
-source update and activation, so only its activation succeeded without recovery.
+**Evidence.** The 7.50 ICM caches a 404 that lacks `sap-cache-control` for the exact URL
+(60 seconds by default). A 7.58 or 8.16 system that sends `+0` does not cache these misses.
+[#1266](https://github.com/arc-mcp/arc-1/pull/1266) closed the reported
+[message-class case](https://github.com/arc-mcp/arc-1/issues/1261) with a retry hint.
+The [7.50 program retest](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-prog-inactive-package-lookup.md) verified
+that a `PROG` can have saved source while the default package metadata URL still returns 404.
+ARC-1 now uses native inactive metadata to verify the program package in this case.
 
-Cause ([#1261](https://github.com/arc-mcp/arc-1/issues/1261)): the 7.50 ICM caches every 404 for
-60 seconds by default (`icm/HTTP/server_cache_0/ufo_codelist = 404`, `ufo_expiration = 60`) and
-repeats it for the exact URL, query string included, before ABAP is reached. A 7.50 ADT 404 carries
-no `sap-cache-control` header; 7.58 and 8.16 send `+0` and show no delay. A URL SAP has not seen is
-answered at once, which is why `?version=inactive` worked. ARC-1 adds a retry hint to such a
-not-found error; its own follow-up requests after a miss are still exposed.
+**Remaining gap.** A prior miss on the source URL itself can still delay a program source read.
+Other object families, including message classes, can still receive repeated metadata 404s.
+If both program metadata URLs have a cached miss, the package check still refuses the operation.
 
-**Resume with.** Decide whether ARC-1 should repeat a 404 that lacks `sap-cache-control` once under
-a URL SAP has not seen (for example an extra query parameter), and verify that every affected ADT
-endpoint accepts it. Preserve fail-closed package checks. Unique E2E
-fixtures avoid the pre-delete, but do not fix this runtime gap; do not add a skip for it.
+**Resume with.** Qualify a native alternate read for a specific affected endpoint after a genuine
+miss. Verify the requested version and read back a saved object. Preserve fail-closed package
+checks wherever metadata authorizes a mutation.
 
 <a id="compat-19"></a>
 ### COMPAT-19 — Remaining BTP IDE navigation qualification
@@ -803,26 +799,6 @@ on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
 **Resume with.** Verify a discovery-advertised, structured keyword result on two supported releases,
 including an explicit no-result signal and measured response bounds. Qualify contextual identifier
 documentation separately if SAP exposes a distinct contract.
-
-<a id="feat-92"></a>
-### FEAT-92 — Function-group include expansion on the program walker
-
-- **Priority / effort / status:** P2 / S / Ready
-- **Category:** Developer workflow
-
-**Idea.** Read function groups with the bounded walker that `expand_includes` uses for PROG and INCL,
-so that one parameter has one traversal.
-
-**Why it remains.** `getFunctionGroupExpanded` finds includes with a regex: it misses
-`INCLUDE … IF FOUND` and chained `INCLUDE: a, b.`, follows INCLUDE text inside `"` comments and
-literals, reads the SAP includes of customer groups (a table-maintenance group on SAP_BASIS 7.50
-returned 80 sources, nearly all `LSVIM*`, where the program walker read 8 customer sources), and has
-neither a time nor a size limit. The program walker was kept separate so that function-group output
-did not change in the same pull request.
-
-**Resume with.** Move FUGR onto the program walker (root: the group's main program), keep the
-`getFunctionGroupExpanded` result shape for extensions, and document the changed output: ownership
-rule, 40,000-character text limit, deadline, and the closing note instead of `[truncated]`.
 
 <a id="feat-30"></a>
 ### FEAT-30 — ABAP cleaner integration

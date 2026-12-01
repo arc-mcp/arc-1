@@ -72,6 +72,8 @@ export interface AdtClientConfig {
   verbose: boolean;
   /** BTP Connectivity proxy (Cloud Connector) */
   btpProxy?: BTPProxyConfig;
+  /** Internal opt-in for the directly configured SAP transport. */
+  forwardProxyFromEnv?: boolean;
   /**
    * Per-user SAP-Connectivity-Authentication header (principal propagation).
    * Contains a SAML assertion from the BTP Destination Service.

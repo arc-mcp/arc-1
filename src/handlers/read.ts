@@ -51,11 +51,10 @@ import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsElements } from '../context/cds-deps.js';
-import { grepSource, grepSourceBlocks } from '../context/grep.js';
+import { grepSource } from '../context/grep.js';
 import { readLineRange } from '../context/line-range.js';
 import { extractOwnMethodSignature } from '../context/method-signature.js';
 import { extractMethod, formatMethodListing, listMethods } from '../context/method-surgery.js';
-import { isActionDenied } from '../server/deny-actions.js';
 import { logger } from '../server/logger.js';
 import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
@@ -597,7 +596,7 @@ async function handleSAPReadBase(
   switch (type) {
     case 'PROG': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       const { source, cacheHit, revalidated } = await cachedGet('PROG', name, effectiveVersion, (ifNoneMatch) =>
         client.getProgram(name, { ifNoneMatch, version: effectiveVersion }),
@@ -804,40 +803,13 @@ async function handleSAPReadBase(
     }
     case 'FUGR': {
       try {
-        // grep searches the include sources, so it implies the expansion; without the
-        // sources there is nothing to search and the metadata would ignore the pattern.
-        const expand = Boolean(args.expand_includes) || Boolean(args.grep);
-        if (expand) {
-          // Apply the same include-read ceiling as PROG/INCL expansion, including implicit grep expansion.
-          if (isActionDenied('SAPRead', 'INCL', client.safety.denyActions ?? [])) {
-            return errorResult(
-              'FUGR include expansion (including grep) reads includes like SAPRead(type="INCL"), which SAP_DENY_ACTIONS denies on this server.',
-            );
-          }
-          // Recursive expansion: the function module bodies (FUNCTION…ENDFUNCTION) and
-          // PBO/PAI modules live in nested includes (LZ<grp>U01, …O…, …I…) pulled in from
-          // the UXX include — a one-level walk misses them. getFunctionGroupExpanded BFS-es
-          // the include graph (depth/count-capped, cycle-guarded). Dynpros + GUI status are
-          // not included: ADT doesn't expose them over REST (SAPGUI-only).
-          const { blocks, truncated } = await client.getFunctionGroupExpanded(name, { version: effectiveVersion });
-          if (args.grep) {
-            // Each include on its own, so a line number counts within the include it names.
-            const g = grepSourceBlocks(blocks, String(args.grep));
-            const note = truncated
-              ? '\n\n=== [truncated] ===\nInclude expansion limit reached (80 source blocks or 5 levels); some nested includes were not searched. ' +
-                'Search a known include with SAPRead(type="INCL", name="...", grep="...") or a function module with type="FUNC", group="...", name="...", grep="...".'
-              : '';
-            const output = `${g.output}${note}`;
-            return g.invalidPattern ? errorResult(output) : textResult(output);
-          }
-          const parts = blocks.map((b) => `=== ${b.name} ===\n${b.source}`);
-          if (truncated) {
-            parts.push(
-              '=== [truncated] ===\nInclude expansion limit reached (80 source blocks or 5 levels); some nested includes were not expanded. ' +
-                'Read remaining includes individually with SAPRead(type="INCL", name="...").',
-            );
-          }
-          return textResult(parts.join('\n\n'));
+        // Grep implies expansion so it can search the nested function-module bodies.
+        if (args.expand_includes === true || grepArg) {
+          const btp = config?.systemType === 'btp' || isBtpSystem();
+          const grepFollowup = btp
+            ? `Search a known function module with SAPRead(type="FUNC", group=${JSON.stringify(name)}, name="...", grep="...").`
+            : undefined;
+          return await readExpandedSource(client, 'FUGR', name, grepArg, expandedVersions, { grepFollowup });
         }
         const fg = await client.getFunctionGroup(name);
         return textResult(toolJson(fg));
@@ -854,7 +826,7 @@ async function handleSAPReadBase(
     }
     case 'INCL': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       let read: Awaited<ReturnType<typeof cachedGet>>;
       try {
