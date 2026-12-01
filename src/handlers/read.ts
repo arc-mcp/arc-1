@@ -8,6 +8,7 @@ import { resolveBspNameAndPath } from '../adt/bsp-path.js';
 import type { AdtClient, SourceReadResult, TextElementPart } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { decodeKtdText, formatKtdNodeIndex, formatKtdShortTexts, KTD_META_MARKER } from '../adt/ddic-xml.js';
+import { prefersLegacyTablSource } from '../adt/discovery.js';
 import { readDtix } from '../adt/dtix.js';
 import {
   describeEnhancementIncludeRevision,
@@ -19,16 +20,18 @@ import { enhancementSourceUnavailable } from '../adt/enhancements.js';
 import {
   AdtApiError,
   AdtResponseLimitError,
+  extractExceptionType,
   extractUnknownColumn,
   formatUnknownColumnHint,
   isNotFoundError,
 } from '../adt/errors.js';
-import { mapSapReleaseToAbaplintVersion } from '../adt/features.js';
+import { detectAbapRelease, mapSapReleaseToAbaplintVersion } from '../adt/features.js';
 import { type FmParameter, type FmParameterKind, parseFmSignature } from '../adt/fm-signature.js';
 import { readIamAppDefinition } from '../adt/iam-app.js';
 import { internalOperationDenial, internalOperationWarning } from '../adt/internal-data-operations.js';
 import { getLockObject } from '../adt/lock-object.js';
 import { describePackageListing } from '../adt/package-contents.js';
+import { parseReleaseNumber } from '../adt/release.js';
 import { RevisionHistoryError } from '../adt/revision-feed.js';
 import { isOperationAllowed, OperationType } from '../adt/safety.js';
 import {
@@ -58,7 +61,7 @@ import { readApiPackage, readApiPackageAssignment } from './api-package-assignme
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
 import { includeSearchHint, readExpandedSource } from './expanded-read.js';
-import { getCachedFeatures, isBtpSystem } from './feature-cache.js';
+import { getCachedDiscovery, getCachedFeatures, isBtpSystem } from './feature-cache.js';
 import {
   detectLocalHandlerInclude,
   functionModuleObjectUrl,
@@ -198,6 +201,46 @@ function sourceVersionWarning(effectiveVersion: SourceVersion, draft?: InactiveO
   return undefined;
 }
 
+async function throwFunctionSourceError(
+  client: AdtClient,
+  group: string,
+  name: string,
+  error: unknown,
+  configuredRelease?: string,
+): Promise<never> {
+  if (!(error instanceof AdtApiError) || error.statusCode !== 500) throw error;
+  const body = error.responseBody ?? '';
+  if (extractExceptionType(body) !== 'FUNCTION') throw error;
+  const properties = AdtApiError.extractProperties(body);
+  if (properties['T100KEY-ID'] !== 'SY' || properties['T100KEY-NO'] !== '530') throw error;
+
+  // The startup probe can still be running when the first SAPRead arrives.
+  const release = parseReleaseNumber(
+    getCachedFeatures()?.abapRelease ??
+      configuredRelease ??
+      (await detectAbapRelease(client.http, { deadline: Date.now() + 5000, retryTransientErrors: false })),
+  );
+  if (release !== 758 && release !== 816) throw error;
+
+  // The source exception is generic. Only the exact module's metadata can confirm FL/110.
+  try {
+    await client.getFunctionModuleProperties(group, name);
+  } catch (metadataError) {
+    if (metadataError instanceof AdtApiError && metadataError.statusCode === 404) {
+      const metadataBody = metadataError.responseBody ?? '';
+      const metadata = AdtApiError.extractProperties(metadataBody);
+      if (
+        extractExceptionType(metadataBody) === 'ExceptionResourceNotFound' &&
+        metadata['T100KEY-ID'] === 'FL' &&
+        metadata['T100KEY-NO'] === '110' &&
+        metadata['T100KEY-V1']?.toUpperCase() === name.toUpperCase()
+      )
+        throw metadataError;
+    }
+  }
+  throw error;
+}
+
 /**
  * SWOTLV is a declared internal source and BOR method resolution has no alternative in ARC-1, so a
  * policy denial must name the affected feature rather than surfacing a bare policy error.
@@ -220,6 +263,7 @@ export async function handleSAPRead(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   configuredRelease?: string,
+  useSingleIdentityDiscovery = false,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
   const base = await handleSAPReadBase(
@@ -229,6 +273,7 @@ export async function handleSAPRead(
     cacheSecurity,
     minimalErrors,
     captured,
+    useSingleIdentityDiscovery,
     configuredRelease,
   );
   const type = normalizeObjectType(String(args.type ?? ''));
@@ -255,6 +300,7 @@ async function handleSAPReadBase(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
+  useSingleIdentityDiscovery: boolean,
   configuredRelease?: string,
 ): Promise<ToolResult> {
   const type = normalizeObjectType(String(args.type ?? ''));
@@ -715,7 +761,9 @@ async function handleSAPReadBase(
       }
       extensionBase.group = group;
       const { source, cacheHit, revalidated } = await cachedGet('FUNC', name, effectiveVersion, (ifNoneMatch) =>
-        client.getFunction(group, name, { ifNoneMatch, version: effectiveVersion }),
+        client
+          .getFunction(group, name, { ifNoneMatch, version: effectiveVersion })
+          .catch((error: unknown) => throwFunctionSourceError(client, group, name, error, configuredRelease)),
       );
       // Issue #252: when caller asks for includeSignature, return JSON with the
       // source body and the parsed structured signature.
@@ -939,11 +987,10 @@ async function handleSAPReadBase(
       }
     }
     case 'TABL': {
-      // Unified TABL: covers transparent tables and DDIC structures (Model B).
-      // client.getTabl() handles the /tables/ → /structures/ fallback internally
-      // and caches the resolved URL for subsequent write/activate paths.
+      // The target-level cache can contain another caller's discovery under PP.
+      const structureFirst = useSingleIdentityDiscovery && prefersLegacyTablSource(getCachedDiscovery());
       const { source, cacheHit, revalidated } = await cachedGet('TABL', name, effectiveVersion, (ifNoneMatch) =>
-        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }),
+        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }, structureFirst),
       );
       extensionBase.source = source;
       if (args.grep) return grepText(source);

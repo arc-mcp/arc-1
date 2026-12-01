@@ -1468,9 +1468,17 @@ describe('Runtime Diagnostics', () => {
     it('calls correct endpoint', async () => {
       const http = mockHttp('<statements/>');
       await getTraceStatements(http, unrestrictedSafetyConfig(), 'TRACE_002');
-      expect(http.get).toHaveBeenCalledWith('/sap/bc/adt/runtime/traces/abaptraces/TRACE_002/statements', {
-        Accept: 'application/xml',
-      });
+      expect(http.get).toHaveBeenCalledWith(
+        '/sap/bc/adt/runtime/traces/abaptraces/TRACE_002/statements',
+        { Accept: 'application/xml' },
+        {
+          responseBudget: expect.objectContaining({
+            endpointFamily: 'trace-statements',
+            limitBytes: 4 * 1024 * 1024,
+            countAllResponses: true,
+          }),
+        },
+      );
     });
 
     it('encodes raw trace IDs as one path segment', async () => {
@@ -1480,6 +1488,7 @@ describe('Runtime Diagnostics', () => {
       expect(http.get).toHaveBeenCalledWith(
         `/sap/bc/adt/runtime/traces/abaptraces/${encodeURIComponent(rawId)}/statements`,
         { Accept: 'application/xml' },
+        expect.anything(),
       );
     });
   });
@@ -1640,6 +1649,7 @@ describe('Runtime Diagnostics', () => {
       expect(posts[0]?.url).toContain('/parameters');
       expect(posts[0]?.body).toContain('<trc:sqlTrace value="true"');
       expect(posts[0]?.body).toContain('<trc:aggregate value="true"');
+      expect(posts[0]?.body).toContain('<trc:maxSizeForTraceFile value="100"/>');
       // allDbEvents must follow sqlTrace — without it dbAccesses comes back empty (live-verified).
       expect(posts[0]?.body).toContain('<trc:allDbEvents value="true"');
       // 2) then the request with the uppercased user + bounded executions + the parametersId
@@ -1647,6 +1657,13 @@ describe('Runtime Diagnostics', () => {
       expect(posts[1]?.url).toContain('traceUser=MARIAN');
       expect(posts[1]?.url).toContain('maximalExecutions=1');
       expect(posts[1]?.url).toContain('parametersId=');
+    });
+
+    it('sets a larger capture limit only for non-aggregated traces', async () => {
+      const { http, posts } = mockTraceHttp();
+      await createTraceRequest(http, unrestrictedSafetyConfig(), 'marian', '001', { aggregate: false });
+      expect(posts[0]?.body).toContain('<trc:aggregate value="false"/>');
+      expect(posts[0]?.body).toContain('<trc:maxSizeForTraceFile value="256"/>');
     });
 
     it('respects sqlTrace=false (and disables DB events with it)', async () => {

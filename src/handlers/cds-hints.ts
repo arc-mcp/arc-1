@@ -69,6 +69,7 @@ interface CdsOrderedObject {
 }
 
 const CDS_ORDERABLE_TYPES = new Set(['DDLS', 'DCLS', 'DDLX', 'BDEF', 'SRVD', 'SRVB']);
+const CDS_OBJECT_PREVIEW_LIMIT = 8;
 
 function formatCdsImpactBuckets(downstream: CdsImpactDownstream, maxNames = 4): string[] {
   const lines: string[] = [];
@@ -136,7 +137,7 @@ function dedupeCdsObjects(objects: readonly CdsOrderedObject[]): CdsOrderedObjec
   return deduped;
 }
 
-function formatCdsObjectList(objects: readonly CdsOrderedObject[], max = 8): string {
+function formatCdsObjectList(objects: readonly CdsOrderedObject[], max = CDS_OBJECT_PREVIEW_LIMIT): string {
   if (objects.length === 0) return '';
   const listed = objects
     .slice(0, max)
@@ -248,16 +249,28 @@ export async function buildCdsDeleteDependencyHint(
     return lines.join('\n');
   }
 
+  const canHaveReciprocalDependencies = type === 'DDLS' && downstream.projectionViews.length > 0;
   const lines: string[] = [];
   lines.push(`Blocking dependents for ${type} ${name} (ADT where-used):`);
-  lines.push(...formatCdsImpactBuckets(downstream));
-  const orderedDelete = collectOrderedCdsObjects(downstream, CDS_DELETE_BUCKET_ORDER);
-  if (orderedDelete.length > 0) {
-    lines.push(`Suggested delete order: ${formatCdsObjectList(orderedDelete)}, then ${type} ${name}.`);
-  }
   lines.push(
-    `Delete/refactor these dependents first, then retry SAPWrite(action="delete", type="${type}", name="${name}").`,
+    ...formatCdsImpactBuckets(downstream, canHaveReciprocalDependencies ? CDS_OBJECT_PREVIEW_LIMIT : undefined),
   );
+  if (canHaveReciprocalDependencies) {
+    lines.push(
+      '- Check the active CDS dependencies before choosing a delete order. DDLS dependencies can be reciprocal.',
+    );
+    lines.push(
+      '- For mutually referencing DDLS, select both in Eclipse ADT and delete them together if SAP supports set deletion.',
+    );
+  } else {
+    const orderedDelete = collectOrderedCdsObjects(downstream, CDS_DELETE_BUCKET_ORDER);
+    if (orderedDelete.length > 0) {
+      lines.push(`Suggested delete order: ${formatCdsObjectList(orderedDelete)}, then ${type} ${name}.`);
+    }
+    lines.push(
+      `Delete/refactor these dependents first, then retry SAPWrite(action="delete", type="${type}", name="${name}").`,
+    );
+  }
   lines.push(
     'If the listed dependents were just deleted, wait briefly and retry; SAP active dependency/index state can lag in the same cleanup session.',
   );

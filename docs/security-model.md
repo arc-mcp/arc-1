@@ -160,8 +160,16 @@ terminology, sensitive URLs, ambiguous duplicate properties, unresolved encoding
 64 KiB are replaced by an omission notice, including additional messages, T100 values, check results
 and HTTP-200 rejected-object results. Even benign authorization/session/token messages or related
 object names trigger omission. Inspect the full message in SAP; retrying cannot recover omitted detail.
-This heuristic does not recognize arbitrary unlabeled secrets or every non-English credential label;
-request-local credential matching remains a research item ([SEC-17](../docs_page/roadmap.md#sec-17)).
+The same inspection compares the values sent on the current ADT request, including the bridge's
+base64 password header, before extracting or truncating error and repository-check diagnostics.
+For clone and pull responses without rejections, object messages share one 64 KiB inspection budget
+when the request forwarded credentials. If a message exceeds the remaining budget, ARC-1 omits that
+message and the remaining message text. Matching is case-sensitive. Values shorter than eight UTF-16
+code units need a delimiter or the edge of the diagnostic on each side. Values of eight code units
+or more can match inside words. Four supplementary-plane letters reach that cutoff, so a coincidental
+match can hide an ordinary diagnostic. Coincidences with bridge metadata can also cause omissions.
+Arbitrary transformations and values below the cutoff embedded in words remain outside the matching
+rule. Coverage of echo formats is synthetic ([SEC-17](../docs_page/roadmap.md#sec-17)).
 HTTP audit suppression and `ARC1_MINIMAL_ERRORS` remain separate protections.
 
 ### I5 — No unbounded work from untrusted input

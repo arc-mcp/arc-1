@@ -238,3 +238,93 @@ describe.each([
     expect(posts()).toHaveLength(0);
   });
 });
+
+it.each([
+  ['SAPQuery', (c: InstanceType<typeof AdtClient>) => c.runQuery('SELECT * FROM ZARC1_SET_DEMO', 1)],
+  ['TABLE_QUERY', (c: InstanceType<typeof AdtClient>) => c.runTableQuery('ZARC1_SET_DEMO', { maxRows: 1 })],
+  ['TABLE_CONTENTS', (c: InstanceType<typeof AdtClient>) => c.getTableContents('ZARC1_SET_DEMO', 1)],
+] as const)('denies a source in the nested right operand before any %s data POST', async (_, call) => {
+  const c = client(['SFLIGHT']);
+  vi.spyOn(c, 'searchObject').mockResolvedValue([
+    {
+      objectName: 'ZARC1_SET_DEMO',
+      objectType: 'STOB/DO',
+      uri: '/sap/bc/adt/ddic/ddl/sources/zarc1_set_demo/source/main#name=ZARC1_SET_DEMO',
+      packageName: '$TMP',
+      description: '',
+    },
+  ]);
+  const fallback = mockFetch.getMockImplementation()!;
+  mockFetch.mockImplementation(async (url: string, opts: RequestInit) =>
+    String(url).includes('/graphdata')
+      ? mockResponse(200, fixture('cds-dependency-graph-758-union-nested-view'))
+      : fallback(url, opts),
+  );
+  await expect(call(c)).rejects.toMatchObject({
+    code: 'DATA_SOURCE_BLOCKED',
+    matchedSource: 'SFLIGHT',
+    sourcePath: ['ZARC1_SET_DEMO', 'DEMO_CDS_INTERSECT', 'SFLIGHT'],
+  });
+  expect(posts()).toHaveLength(0);
+});
+
+describe('750 classic UNION graph negotiation', () => {
+  const name = 'ZARC1_SET_LEGACY_DEMO';
+  const graphPath = '/sap/bc/adt/ddic/ddl/dependencies/graphdata';
+  const v3 = 'application/vnd.sap.adt.ddl.SQLDependencyModel.v3+xml';
+  const legacy = 'application/vnd.sap.adt.elementinfo+xml';
+  const legacyGraph = fixture('cds-dependency-graph-750-classic-union');
+  const graphRequests = () =>
+    mockFetch.mock.calls
+      .filter(([url]) => String(url).includes(graphPath))
+      .map(([url, opts]) => ({ url: String(url), accept: new Headers(opts.headers).get('accept') }));
+
+  function legacyClient(blocked: string[]) {
+    const c = client(blocked);
+    vi.spyOn(c, 'searchObject').mockResolvedValue([
+      {
+        objectName: `${name} (Entity)`,
+        objectType: 'STOB/DO',
+        uri: '/sap/bc/adt/ddic/ddl/sources/zarc1_set_legacy_demo/source/main#start=3,12',
+        packageName: '$TMP',
+        description: '',
+      },
+    ]);
+    const fallback = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, opts: RequestInit) => {
+      if (!String(url).includes(graphPath)) return fallback(url, opts);
+      return new Headers(opts.headers).get('accept') === legacy
+        ? mockResponse(200, legacyGraph)
+        : mockResponse(406, `Supported media type: ${legacy}`);
+    });
+    return c;
+  }
+
+  it.each([
+    ['SAPQuery', (c: InstanceType<typeof AdtClient>) => c.runQuery(`SELECT * FROM ${name}`, 1)],
+    ['TABLE_QUERY', (c: InstanceType<typeof AdtClient>) => c.runTableQuery(name, { maxRows: 1 })],
+    ['TABLE_CONTENTS', (c: InstanceType<typeof AdtClient>) => c.getTableContents(name, 1)],
+  ] as const)('denies the last operand in %s after the HTTP retry on the same URL', async (_, call) => {
+    await expect(call(legacyClient(['SFLIGHT']))).rejects.toMatchObject({
+      code: 'DATA_SOURCE_BLOCKED',
+      matchedSource: 'SFLIGHT',
+      sourcePath: [name, 'SFLIGHT'],
+    });
+    const requests = graphRequests();
+    expect(requests.map(({ accept }) => accept)).toEqual([v3, legacy]);
+    expect(requests[0]?.url).toContain('addMetrics=false');
+    expect(requests[1]?.url).toBe(requests[0]?.url);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('reaches the catalog with an unrelated blocklist after the HTTP retry', async () => {
+    catalogStatus = 404;
+    await expect(legacyClient(['USR02']).runTableQuery(name, { maxRows: 1 })).rejects.toMatchObject({
+      code: 'DATA_POLICY_UNAVAILABLE',
+      sourcePath: [name, 'SCARR'],
+    });
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.[1].body).toContain("d~TABNAME = 'SCARR' AND d~AS4LOCAL = 'A'");
+    expect(appPosts()).toHaveLength(0);
+  });
+});
