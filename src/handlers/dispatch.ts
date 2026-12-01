@@ -236,10 +236,10 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
     return `${message} Inspect the predefined field enabling in SAP ADT.`;
   }
-  if (
-    err instanceof AdtResponseLimitError &&
-    ['iam-app-discovery', 'iam-app-definition'].includes(err.endpointFamily)
-  ) {
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-discovery') {
+    return `${message} No IAM app definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
+  }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-definition') {
     return `${message} Inspect the IAM app in SAP ADT. No partial definition was returned.`;
   }
   if (err instanceof AdtResponseLimitError) {
