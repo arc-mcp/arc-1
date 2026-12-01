@@ -733,7 +733,7 @@ export function getToolDefinitions(
           },
           package: {
             type: 'string',
-            description: 'Package for new objects (default $TMP). Non-$TMP packages require a transport number.',
+            description: 'Package for new objects (default $TMP).',
           },
           transport: {
             type: 'string',
@@ -1309,7 +1309,7 @@ export function getToolDefinitions(
           maxResults: {
             type: 'number',
             description:
-              'Result limit (default 50; authorization_trace 100). Caps: dumps 500, system_messages/gateway_errors 200, authorization_trace 10000.',
+              'Result limit (default 50; authorization_trace and traces hitlist 100). Caps: dumps 500, system_messages/gateway_errors 200, hitlist 5000, authorization_trace 10000.',
           },
           sections: {
             type: 'array',

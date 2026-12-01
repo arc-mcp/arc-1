@@ -106,6 +106,89 @@ describe('SAPActivate handler', () => {
       expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/informationsystem/search'))).toBe(false);
     });
 
+    describe('program include in its main program (?context=, required on 7.50)', () => {
+      const includeMetadata = (count: number, ref = '') =>
+        `<include:abapInclude include:contextRefCount="${count}" xmlns:include="http://www.sap.com/adt/programs/includes" xmlns:adtcore="http://www.sap.com/adt/core">${ref}</include:abapInclude>`;
+      const MAIN_REF = '<include:contextRef adtcore:uri="/sap/bc/adt/programs/programs/zmain" adtcore:type="PROG/P"/>';
+      const mockInclude = (metadata: string) =>
+        mockFetch.mockImplementation((url: string | URL) => {
+          const pathname = new URL(String(url)).pathname;
+          const body = /^\/sap\/bc\/adt\/programs\/includes\/[^/]+$/.test(pathname) ? metadata : '';
+          return Promise.resolve(mockResponse(200, body, { 'x-csrf-token': 'mock-csrf-token' }));
+        });
+      const activationBody = () =>
+        String(mockFetch.mock.calls.find((call) => String(call[0]).includes('/activation?'))?.[1]?.body);
+      const CONTEXT = '/sap/bc/adt/programs/includes/ZINC?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzmain"';
+
+      it('passes the only main program as ?context= on single activation', async () => {
+        mockInclude(includeMetadata(1, MAIN_REF));
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', {
+          type: 'INCL',
+          name: 'ZINC',
+        });
+        expect(result.isError).toBeUndefined();
+        expect(activationBody()).toContain(`adtcore:uri="${CONTEXT}`);
+      });
+
+      it('passes it in a batch and leaves the main program reference unchanged', async () => {
+        mockInclude(includeMetadata(1, MAIN_REF));
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', {
+          objects: [
+            { type: 'INCL', name: 'ZINC' },
+            { type: 'PROG', name: 'ZMAIN' },
+          ],
+        });
+        expect(result.isError).toBeUndefined();
+        expect(activationBody()).toContain(`adtcore:uri="${CONTEXT}`);
+        expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZMAIN"');
+      });
+
+      it('passes it when batch_create activates at the end', async () => {
+        // SAP names the main program only once its source (with the INCLUDE) is written.
+        let mainWritten = false;
+        mockFetch.mockImplementation((url: string | URL, init?: { method?: string }) => {
+          const pathname = new URL(String(url)).pathname;
+          if (init?.method === 'PUT' && pathname.startsWith('/sap/bc/adt/programs/programs/ZMAIN/source'))
+            mainWritten = true;
+          const include = /^\/sap\/bc\/adt\/programs\/includes\/[^/]+$/.test(pathname);
+          const body = include ? (mainWritten ? includeMetadata(1, MAIN_REF) : includeMetadata(0)) : '';
+          return Promise.resolve(mockResponse(200, body, { 'x-csrf-token': 'mock-csrf-token' }));
+        });
+        const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, lintBeforeWrite: false }, 'SAPWrite', {
+          action: 'batch_create',
+          package: '$TMP',
+          activateAtEnd: true,
+          objects: [
+            { type: 'INCL', name: 'ZINC', source: 'DATA gv TYPE i.' },
+            { type: 'PROG', name: 'ZMAIN', source: 'REPORT zmain.\nINCLUDE zinc.' },
+          ],
+        });
+        expect(result.isError).toBeUndefined();
+        expect(activationBody()).toContain(`adtcore:uri="${CONTEXT}`);
+        expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZMAIN"');
+      });
+
+      it('passes it when batch_create activates each entry inline', async () => {
+        mockInclude(includeMetadata(1, MAIN_REF));
+        const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, lintBeforeWrite: false }, 'SAPWrite', {
+          action: 'batch_create',
+          package: '$TMP',
+          objects: [{ type: 'INCL', name: 'ZINC', source: 'DATA gv TYPE i.' }],
+        });
+        expect(result.isError).toBeUndefined();
+        expect(activationBody()).toContain(`adtcore:uri="${CONTEXT}`);
+      });
+
+      it.each([
+        ['several main programs', includeMetadata(2, MAIN_REF)],
+        ['no main program', includeMetadata(0)],
+      ])('keeps the plain include URI with %s', async (_label, metadata) => {
+        mockInclude(metadata);
+        await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', { type: 'INCL', name: 'ZINC' });
+        expect(activationBody()).toContain('adtcore:uri="/sap/bc/adt/programs/includes/ZINC"');
+      });
+    });
+
     it('auto-resolves the function group for INCL entries in batch activation without group', async () => {
       mockFetch.mockImplementation((url: string | URL) => {
         const pathname = new URL(String(url)).pathname;
@@ -1165,4 +1248,11 @@ it('matches encoded activation identities without matching another index or malf
   expect(activationDetailMatchesObject('/sap/bc/adt/ddic/db/indexes/ZTABLE%7E001#start=1,1', object)).toBe(true);
   expect(activationDetailMatchesObject('/sap/bc/adt/ddic/db/indexes/ztable%7e0010', object)).toBe(false);
   expect(activationDetailMatchesObject('/sap/bc/adt/ddic/db/indexes/ztable%xx001', object)).toBe(false);
+  // An include activated with ?context= may get its messages on the submitted reference.
+  expect(
+    activationDetailMatchesObject(
+      '/sap/bc/adt/programs/includes/zinc?context=%2fsap%2fbc%2fadt%2fprograms%2fprograms%2fzmain#start=2,0',
+      '/sap/bc/adt/programs/includes/ZINC',
+    ),
+  ).toBe(true);
 });

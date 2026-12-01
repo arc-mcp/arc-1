@@ -7,7 +7,6 @@
 
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import { config as loadDotEnv } from 'dotenv';
 import { appendAunitJunitDiagnostic, parseNativeJunitSummary } from './adt/aunit.js';
@@ -40,6 +39,7 @@ import { setCachedDiscovery, setCachedFeatures } from './handlers/feature-cache.
 import { normalizeObjectType } from './handlers/object-types.js';
 import { errorResult, type ToolResult } from './handlers/shared.js';
 import type { LintResult } from './lint/lint.js';
+import { isRunAsProgram } from './run-as-program.js';
 import { sanitizeArgs } from './server/audit.js';
 import { assertNoRemovedCliFlags, CLI_CONFIG_OPTION_SPECS, resolveConfig } from './server/config.js';
 import { generateRequestId } from './server/context.js';
@@ -987,7 +987,7 @@ export async function main(
 }
 
 // Keep `npm run cli -- ...` working without making imports execute a command.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isRunAsProgram(import.meta)) {
   // No top-level await: the single-executable bundle is CommonJS, which cannot contain one.
   void main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;

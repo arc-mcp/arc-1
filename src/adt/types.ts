@@ -712,19 +712,23 @@ export interface TraceEntry {
   title: string;
   /** ISO 8601 timestamp */
   timestamp: string;
-  /** Trace state (e.g., completed) */
+  /** Trace state text (e.g., Finished, Size violation) */
   state?: string;
   /** Object name being traced */
   objectName?: string;
   /** Total runtime in microseconds */
   runtime?: number;
+  /** Aggregated traces have no statements analysis; undefined when SAP does not say */
+  isAggregated?: boolean;
 }
 
 /** Hot spot entry from trace hitlist analysis */
 export interface TraceHitlistEntry {
-  /** Calling program / procedure */
+  /** SAP's event text, e.g. "Call M.  ZCL_X->RUN" or "DB: Open  TADIR" */
+  description: string;
+  /** Main program of the caller */
   callingProgram: string;
-  /** Called program / procedure */
+  /** Main program of the callee (empty for DB and kernel events) */
   calledProgram: string;
   /** Number of times called */
   hitCount: number;
@@ -738,13 +742,11 @@ export interface TraceHitlistEntry {
 export interface TraceStatement {
   /** Nesting level in the call tree */
   callLevel: number;
-  /** Number of executions */
-  hitCount: number;
   /** Whether this is a procedural unit (method/form/function) */
   isProceduralUnit: boolean;
   /** Gross execution time (microseconds) */
   grossTime: number;
-  /** Description / program name */
+  /** Event and target, e.g. "Call M. ZCL_X->RUN" */
   description: string;
 }
 
@@ -762,6 +764,8 @@ export interface TraceDbAccess {
   bufferedCount: number;
   /** Total access time (microseconds) */
   accessTime: number;
+  /** Main program that issued the access (empty for kernel summary rows) */
+  callingProgram: string;
 }
 
 // ─── ABAP trace requests (arm a profiler trace, then read it back) ───
