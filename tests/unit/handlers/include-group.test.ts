@@ -15,7 +15,19 @@ describe('resolveIncludeGroup', () => {
   it('treats a flat PROG/I match and no match (when allowed) as standalone', async () => {
     const flat = ref('PROG/I', '/sap/bc/adt/programs/includes/LZARC1TOP');
     expect(await resolveIncludeGroup(clientWith([flat]), 'LZARC1TOP', true)).toBeUndefined();
+    const namespaced = ref('PROG/I', '/sap/bc/adt/programs/includes/%2fns%2flgrouptop');
+    expect(await resolveIncludeGroup(clientWith([namespaced]), '/NS/LGROUPTOP', false)).toBeUndefined();
     expect(await resolveIncludeGroup(clientWith([]), 'LZARC1TOP', true)).toBeUndefined();
+  });
+
+  it('accepts duplicate ownership evidence and refuses a grouped and standalone collision', async () => {
+    const flat = ref('PROG/I', '/sap/bc/adt/programs/includes/LZARC1TOP');
+    expect(await resolveIncludeGroup(clientWith([grouped('zarc1'), grouped('ZARC1')]), 'LZARC1TOP', true)).toBe(
+      'ZARC1',
+    );
+    await expect(resolveIncludeGroup(clientWith([grouped('zarc1'), flat]), 'LZARC1TOP', true)).rejects.toThrow(
+      'Provide "group" explicitly',
+    );
   });
 
   it('fails closed on two different owners, an unexpected URI, or no match when not allowed', async () => {
@@ -45,9 +57,13 @@ describe('resolveIncludeGroupForMutation', () => {
     expect(await resolveIncludeGroupForMutation(clientWith([hit]), '/NS/LGROUPTOP', undefined)).toBe('/NS/GROUP');
   });
   it.each([
-    '/sap/bc/adt/functions/groups/zarc1/fmodules/zfunction',
+    '/sap/bc/adt/functions/groups/zarc1/fmodules/lzarc1top',
+    '/sap/bc/adt/functions/groups/zarc1/source/main',
     'https://foreign.example/sap/bc/adt/functions/groups/zarc1/includes/lzarc1top',
     '/sap/bc/adt/functions/groups/zarc1/includes/lzarc1top?x=1',
+    '/sap/bc/adt/functions/groups/zarc1/includes/lzarc1top#start=1,0',
+    '/sap/bc/adt/functions/groups/zarc1/includes/lzarc1top/source/main',
+    '/sap/bc/adt/functions/groups/zarc1/includes/lzarc1top/',
   ])('refuses unverified owner evidence %s', async (uri) => {
     await expect(
       resolveIncludeGroupForMutation(clientWith([ref('FUGR/I', uri)]), 'LZARC1TOP', undefined),
