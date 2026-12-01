@@ -2,76 +2,103 @@
 
 **Status (2026-12-01):** The read-only proposal step shipped in
 [#1341](https://github.com/arc-mcp/arc-1/pull/1341) (`SAPDiagnose action=atc_exemption_proposal`).
-Submission is not built. This note records what was observed on the wire for the submit request and
-what still blocks it. Issue: [#990](https://github.com/arc-mcp/arc-1/issues/990).
+Submission is not built. This note records the submit contract observed on the wire and what still
+blocks a build. Issue: [#990](https://github.com/arc-mcp/arc-1/issues/990).
 
-**Tested:** raw ADT calls (Basic auth, one developer user with full authorizations) against
-SAP_BASIS 758 SP02 (S/4HANA 2023) and 816 SP01 (ABAP Platform 2025), both on-premise with local ATC
-(`isCCSTunnelEnabled=false`, `isTransportableExemptionTypeUsed=false`). No ARC-1 code was involved.
+**Tested:** raw ADT calls (Basic auth, one developer user with full authorizations), no ARC-1 code.
 
-**Result in one line:** every submit variant was refused by SAP because neither system has an ATC
-approver maintained. No exemption request was created (`countTotal` stayed 0 on both systems). The
-success response is therefore still unobserved.
+| System | Local ATC customizing | Covered |
+|---|---|---|
+| SAP_BASIS 758 SP02 (S/4HANA 2023, on-premise) | `isCCSTunnelEnabled=false`, `isTransportableExemptionTypeUsed=false` | Proposal, refusals, one successful request, duplicate handling |
+| SAP_BASIS 816 SP01 (ABAP Platform 2025, on-premise) | same | Proposal and refusals only (no approver maintained) |
+
+Setup on 758: two approvers maintained in transaction `ATC` (Exemptions > Maintain Approvers), the
+requesting user and a second user. One request now exists there for the disposable class
+`ZCL_ARC1_XMPT_PROBE` (`$TMP`), finding `READ_IDX_1`, state open. A second finding on that class
+(BREAK-POINT) is still unrequested.
 
 ## Observed contract
 
 | Step | Request | Observed |
 |---|---|---|
-| Approver list | `GET /sap/bc/adt/atc/approvers`, `Accept: application/vnd.sap.adt.nameditems.v1+xml` (or `application/xml`) | 200, `nameditem:namedItemList` with `totalItemCount`. Empty on both systems |
-| Proposal | `GET /sap/bc/adt/atc/exemptions/apply?markerId=<quickfixInfo>`, `Accept: application/atc.xmptapp.v1+xml` | 200, `atcexmpt:exemptionApply` > `exemptionProposal`. `application/atc.xmptprop.v1+xml` also works; `application/atc.xmpt.v1+xml` and `application/xml` give 406 naming only `xmptapp` |
-| Submit | `POST` same URL, body root `atcexmpt:exemptionProposal` (the proposal element, not the `exemptionApply` envelope) | 200, `application/atc.xmpt.v1+xml`, body `atcexmpt:status` with `message` and `type` |
-| Stored requests | `GET /sap/bc/adt/atc/checkexemptionsview{?aggregatesOnly,requestedBy,assessedBy,assessableBy,exemptionState}` | 200, `application/vnd.sap.atc.checkexemptionsview.v1+xml`: `exemptionList` plus ten counters (`countTotal`, `numOpenRequestedBy`, …) |
-| Reasons | `GET /sap/bc/adt/atc/customizing` | `FPOS` and `OTHR`, both `justificationMandatory="true"`; validities `U` (no restriction) and `D` (date) |
+| Approver list | `GET /sap/bc/adt/atc/approvers?name=<pattern>&maxItemCount=<n>`, `Accept: application/vnd.sap.adt.nameditems.v1+xml` | `nameditem:namedItemList`. **Empty unless both `name` and `maxItemCount` are sent.** Never lists the calling user |
+| Proposal | `GET /sap/bc/adt/atc/exemptions/apply?markerId=<quickfixInfo>`, `Accept: application/atc.xmptapp.v1+xml` | 200, `atcexmpt:exemptionApply` > `exemptionProposal`, or > `status` |
+| Submit | `POST` same URL, body = the `atcexmpt:exemptionProposal` element with `approver`, `reason`, `justification` filled | 200, `application/atc.xmpt.v1+xml`, `atcexmpt:status` with `message` and `type` |
+| Reasons | `GET /sap/bc/adt/atc/customizing` | `FPOS` and `OTHR`, both `justificationMandatory="true"`; validities `U` and `D` |
 
-Submit behavior:
+### Submit
 
-- **A refused request is HTTP 200.** The only failure signal is `<atcexmpt:type>E</atcexmpt:type>`.
-  A handler must parse the status and must not treat 200 as success.
-- **The approver is validated first.** Empty approver: "Specify an approver for the exemption". Any
-  user not on the approver list, including the requester and a nonexistent user: "Invalid approver.
-  Selected approver has not sufficient authority". Reason and justification checks were never reached.
-- **SAP does not validate the request `Content-Type`** (`application/atc.xmptprop.v1+xml`,
-  `application/atc.xmptapp.v1+xml` and `application/xml` behaved the same) and ignores `Accept`.
-- Sending the `exemptionApply` envelope or a junk body gives 400 `ExceptionInvalidData`
-  ("System expected the element '{http://www.sap.com/adt/atc/exemption}exemptionProposal'").
+Every business answer is **HTTP 200**; only `<atcexmpt:type>` tells success from refusal.
 
-Marker behavior:
+| Case | `type` | `message` |
+|---|---|---|
+| Valid request | `S` | Exemption requested successfully |
+| No approver | `E` | Specify an approver for the exemption |
+| Approver not on the list, or unknown user | `E` | Invalid approver. Selected approver has not sufficient authority |
+| Approver is the requester | `E` | Four-eye principle violated: Requester and approver of an exemption must not be identical |
+| No reason | `E` | Specify a reason for the exemption |
+| Reason not in customizing | `E` | The specified reason is outdated and is no longer accepted |
+| Empty justification | `E` | The specified reason requires a justification |
+| Same finding requested again | `E` | Exemption already requested |
 
-- An unknown or malformed marker is HTTP 200 with status `E` "Check is not found in the system".
-  A missing `markerId` is 400 `ExceptionParameterValueInvalid`.
-- The marker is `atc:<item id>,<index>`. The index grows with every run of the same object. **An older
-  index of the same item still returns a proposal after newer runs**, so SAP does not limit the marker
-  to the latest run. ARC-1's own run binding is the only such limit.
+- Validation order: approver, then reason, then justification.
+- The body must be the complete proposal. The `exemptionApply` envelope, a junk body, or a body
+  without the echoed elements gives 400 `ExceptionInvalidData` ("System expected the element …").
+- SAP does not validate the request `Content-Type` and ignores `Accept`.
+- The four-eyes refusal happened at request time on 758 with no Global User ID maintenance.
 
-Release differences (816 vs 758): the marker has a trailing comma (`atc:<id>,<index>,`); an
-unexempted finding carries `exemptionApproval="-"` instead of `""`; the proposal adds
-`restrictByValidity`, a filled `release`/`softwareComponent`/`supportPackage`, and the finding adds
-`remarkText`/`remarkLink`. `includeExemptedFindings=true` changed nothing while no exemption exists.
+### After a successful request
 
-Proposal element order as returned (758): `finding`, `package`, `subObject`, `subObjectType`,
-`subObjectTypeDescr`, `objectTypeDescr`, `restriction` (`thisFinding`, `rangeOfFindings` with
-`restrictByObject` and `restrictByCheck`), `approver`, `apprIsArea`, `reason`, `validity`, `release`,
-`softwareComponent`, `softwareComponentDescription`, `justification`, `notify`, `checkClass`,
-`validUntil`.
+- The finding stays in the worklist with `exemptionApproval="U"` and `exemptionKind="A"`, and
+  **loses its `quickfixInfo`**. A fresh run therefore offers no marker for it.
+- A proposal GET with any earlier marker of that finding returns status `I` "Exemption already
+  requested" and no proposal.
+- `includeExemptedFindings=true` made no difference for an open request.
+- `GET /sap/bc/adt/atc/checkexemptionsview` still reports zero for every counter and filter. It does
+  not cover classic requests, so it cannot serve as read-back. The worklist attributes can.
+
+### Markers
+
+- Unknown or malformed marker: HTTP 200, status `E` "Check is not found in the system". Missing
+  `markerId`: 400 `ExceptionParameterValueInvalid`.
+- The marker is `atc:<item id>,<index>`; the index grows with every run. An older index of the same
+  item still returns a proposal after newer runs, so SAP does not limit a marker to the latest run.
+
+### Proposal media types and release differences
+
+- GET accepts `application/atc.xmptapp.v1+xml` and `application/atc.xmptprop.v1+xml`;
+  `application/atc.xmpt.v1+xml` and `application/xml` give 406.
+- 816 vs 758: the marker has a trailing comma; an unexempted finding carries
+  `exemptionApproval="-"` instead of `""`; the proposal adds `restrictByValidity` and filled
+  `release`/`softwareComponent`/`supportPackage`; the finding adds `remarkText`/`remarkLink`.
+- Element order on 758: `finding`, `package`, `subObject`, `subObjectType`, `subObjectTypeDescr`,
+  `objectTypeDescr`, `restriction`, `approver`, `apprIsArea`, `reason`, `validity`, `release`,
+  `softwareComponent`, `softwareComponentDescription`, `justification`, `notify`, `checkClass`,
+  `validUntil`.
 
 ## Still not verified
 
-- The success response of a submit, and whether a duplicate request is refused.
-- Whether SAP checks the body's finding against `markerId`, and whether it enforces reason and
-  justification.
-- How a finding and its proposal look once a request is open, approved or rejected.
-- Whether SAP lets a user on the approver list approve their own request on these releases.
-- Which authorization SAP checks for the requester (needs a second, restricted user).
+- A successful request on 816, and any request under principal propagation.
+- Finding attributes after approval and after rejection (needs the second user to act in SAP GUI).
+- Whether SAP checks the body's finding against `markerId`.
+- Which authorization SAP checks for the requester (needs a restricted user).
+- `rangeOfFindings` requests and the `apprIsArea` element.
 - The reporter's landscape: on-premise checked system with a BTP central check system. The shipped
   proposal action refuses any system that does not report local ATC customizing, so it most likely
   refuses there.
 
-## What unblocks the positive test
+## Consequences for an implementation
 
-Maintain an approver on the 758 test system (transaction `ATC`, exemption approver maintenance;
-[SAP Help: approver list](https://help.sap.com/docs/ABAP_PLATFORM_NEW/ba879a6e2ea04d9bb94c7ccd7cdac446/974d4e35ca7c46629636d713cae45c17.html)).
-Use a second user as approver, then also the requesting user to test self-approval. The disposable
-class `ZCL_ARC1_XMPT_PROBE` (`$TMP`, two findings under variant `DEFAULT`) exists on 758 for this.
+- Parse `atcexmpt:status`; report success only for `type="S"`, and confirm it by re-reading the
+  worklist (`exemptionApproval="U"`, marker gone).
+- Build the body from the proposal SAP returned for that marker in the same call, forcing
+  `thisFinding`; do not accept a caller-supplied body.
+- Offer approvers from `/atc/approvers?name=*&maxItemCount=<n>`. A system without a second approver
+  cannot accept any request.
+- SAP already refuses duplicates and self-approval on 758, so those need no ARC-1 state.
+- #1341's validation cites "ten zero native exemption counters" before and after the proposal. If
+  those are the ten `checkexemptionsview` counters, they stay zero after a real request too, so they
+  prove nothing for classic exemptions.
 
 ## Open decision: authorization
 
@@ -84,19 +111,18 @@ writes also need `SAP_ALLOW_WRITES=true` plus the `write` scope. Two options:
 | Under `write` + `SAP_ALLOW_WRITES`, like `trace_start` | One `ACTION_POLICY` row | No |
 | Own default-off flag and a scope `write` does not imply | New flag, scope, operation class, `xs-security.json` change for every BTP deployment, ADR and security review | Yes |
 
-Independent of the choice: request only (no approve, reject, withdraw), one finding per call
-(`thisFinding`), refuse shared SAP identities over HTTP, package allowlist against the object's real
-package, the approver must come from `/atc/approvers`, reason from `/atc/customizing`, a non-empty
-justification, an audit event per request, and read-back through `checkexemptionsview` before
-reporting success. Pinned and aggregate multi-target routes stay excluded (ADR-0011).
+Independent of the choice: request only (no approve, reject, withdraw), one finding per call, refuse
+shared SAP identities over HTTP, package allowlist against the object's real package, a non-empty
+justification, an audit event per request. Pinned and aggregate multi-target routes stay excluded
+(ADR-0011).
 
 ## SAP-side facts (documentation, not tested here)
 
 - Requesting needs `S_DEVELOP` 02/03 or role `SAP_SATC_XMPT_APPLICANT`; approving needs `SAP_SATC_QE`
   and an approver-list entry
   ([SAP Help](https://help.sap.com/docs/ABAP_PLATFORM_NEW/ba879a6e2ea04d9bb94c7ccd7cdac446/a64f255dc72c4f719ed0098b9975a563.html)).
-- SAP blocks an approval when requester and approver have the same Global User ID; with BTP as
-  central check system this needs BTP release 2602 and SAP Note 3605916 on premise
+- SAP documents the four-eyes check as a Global User ID comparison; with BTP as central check system
+  it needs BTP release 2602 and SAP Note 3605916 on premise
   ([SAP blog](https://community.sap.com/t5/technology-blog-posts-by-sap/how-to-work-with-exemptions-using-abap-test-cockpit-atc-in-the-cloud-during/ba-p/13574027)).
 - In the hybrid scenario approval happens only in the *Approve ATC Exemptions* app, which does not
   handle `CHKE` exemptions
