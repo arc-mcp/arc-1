@@ -68,7 +68,7 @@ const BTP_HINTS: Record<string, string> = {
     'Text elements are not available on BTP ABAP Environment (no classic programs). Use message classes or constant classes instead.',
   VARIANTS: 'Variants are not available on BTP ABAP Environment (no classic programs).',
   SOBJ: 'BOR business objects (SOBJ) are not available on BTP ABAP Environment. Use RAP behavior definitions (BDEF) instead.',
-  TRAN: 'On BTP, TRAN requires include=transaction_definition for a native definition read.',
+  TRAN: 'Classic transaction metadata is not available on BTP. Use include=transaction_definition for a native definition read.',
 };
 
 export type SourceVersion = 'active' | 'inactive';

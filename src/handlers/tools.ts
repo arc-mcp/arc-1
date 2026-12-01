@@ -100,7 +100,7 @@ const SAPREAD_DESC_ONPREM =
   'SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers.';
 
 const SAPREAD_DESC_BTP =
-  'Read SAP ABAP source, metadata and syntax results on BTP. Use SAPContext for explanations or reviews. Omit format for DDIC metadata. Ordinary structured reads: CLAS only. ' +
+  'Read ABAP source, metadata and syntax on BTP. For specs, reviews or pre-change context, prefer SAPContext first. DDIC metadata: omit format. Structured reads: CLAS only. ' +
   'Types: CLAS, INTF, FUNC (released/custom only), FUGR (released/custom only), DDLS (primary data model on BTP), DCLS, DDLX, BDEF, SRVD, SRVB, SKTD/KTD (KTD aliases SKTD), TABL (custom tables AND structures — no separate STRU type), TABL/DTT (technical settings), TTYP, DOMA, DTEL, TABLE_CONTENTS (custom tables + released CDS only; standard tables blocked), TABLE_QUERY (multi-column WHERE on custom tables + released CDS; needs SAP_BASIS 752+), DEVC, SYSTEM, COMPONENTS, MSAG (custom only), BSP, BSP_DEPLOY, API_STATE (contract states C0-C4; objectType for non-class), INACTIVE_OBJECTS (no name; pending-activation list), ENHO, TRAN (native definition only). PROG/INCL/VIEW/TEXT_ELEMENTS/VARIANTS and VERSIONS/VERSION_SOURCE are unavailable on BTP. Use CLAS/IF_OO_ADT_CLASSRUN for console apps. ' +
   'SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers. ' +
   'grep: case-insensitive regex; returns matching lines, context and line numbers, with owning class/method for CLAS.';
