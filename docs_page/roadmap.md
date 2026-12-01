@@ -741,15 +741,21 @@ before broadening that resolver; the structural-include change does not require 
 **Idea.** Report a deleted or missing object the same way for every `SAPRead` type, so a caller can
 verify a delete from the read alone.
 
-**Why it remains.** In the first live run of the pinned-write checklist (A4H SAP_BASIS 758,
-13 November 2026) the reads after delete differed: FUGR returned 422, FUNC a server error, DDLX and
-SKTD an informational absence, and ENHO reported no discoverable subtype. These are single-target
-read paths (`src/handlers/read.ts`, `src/adt/client.ts`) that the pinned-write change did not touch.
-The checklist therefore accepts any absence response corroborated by an exact `SAPSearch`.
+**Why it remains.** The [first pinned-write qualification](https://github.com/arc-mcp/arc-1/pull/1226)
+found different post-delete results on 758. Read-only controls qualified the FUNC source and
+metadata response on 758/816. On 750, FUNC metadata lacks the structured FL/110 key. The 750 FUGR
+fallback already reports not found. On 758/816, the FUGR structure 422 means the generated main
+program is missing, while the group can have its own entry in the Function Builder directory.
+Omitted-group FUNC reads and 758 ENHO depend on repository search, where no hit does not establish
+absence. DDLX/SKTD return informational text for 404, including on the tested 750 system where
+discovery does not advertise their collections.
+[Native observations](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-function-builder-read-absence.md).
 
-**Resume with.** Capture each type's native missing-object response on 7.50/7.58/8.16, then map
-only proven shapes to one not-found result. Keep authorization and server errors distinct from
-absence; never infer absence from an unclassified failure.
+**Resume with.** Qualify an independent same-group existence result for the 758/816 FUGR 422.
+Find a language-independent 750 FUNC absence signal and an authorized native lookup for unresolved
+FUNC and ENHO subtype reads. For DDLX/SKTD, distinguish an unavailable route, a missing version
+and an absent object before changing the current result. The pinned-write checklist still calls
+for exact `SAPSearch` corroboration.
 
 <a id="compat-25"></a>
 ### COMPAT-25 — Resolve the BTP package responsible from ADT system information
