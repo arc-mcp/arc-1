@@ -113,6 +113,9 @@ Read-only probes, direct HTTPS Basic, client 001. All three releases answer alik
 - `version="inactive"` without a draft: the structural URI `/functions/groups/spo1/includes/lspo1f01`
   reports false errors (34 on 7.58 and 8.16, 1 on 7.50: "FORM APPEND_ICON_TO_BUTTON does not exist" in
   `POPUP_TO_CONFIRM`); the `?context=` form returns the active result.
+- With a stored inactive draft (2026-12-01, all three releases, `$TMP` include in a one-include report),
+  the `?context=` check reports the draft's error for `version="active"`, `"inactive"` and omitted; the
+  main program's own `active` check reports it too, so SAP checks the user's working state either way.
 - Repository quick search finds `/IWBEP/LEPM_RETAIL_SCENARIOTOP` on 7.50 but not on 7.58 and 8.16, and
   returns `LSPO1U01` as `FUGR/I` with its `/fmodules/` URI; the metadata names the group for both.
 
