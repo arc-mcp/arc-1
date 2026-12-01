@@ -9,6 +9,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError } from './errors.js';
 import { type FeedFilter, prepareDumpFilterQuery } from './feed-schema.js';
 import type { AdtHttpClient } from './http.js';
@@ -420,11 +421,12 @@ export async function getTraceHitlist(
   return parseTraceHitlist(resp.body);
 }
 
-/**
- * Get trace call tree (statements).
- *
- * Returns the hierarchical call tree with timing data.
- */
+// The flat statements XML can be more than an order of magnitude larger than the trace file. Keep this
+// download cap alongside the capture size so short traces stay readable.
+const NON_AGGREGATED_TRACE_FILE_KB = 256;
+const TRACE_STATEMENTS_MAX_BYTES = 4 * 1024 * 1024;
+
+/** Get the flat call sequence and timing data from a non-aggregated trace. */
 export async function getTraceStatements(
   http: AdtHttpClient,
   safety: SafetyConfig,
@@ -433,9 +435,11 @@ export async function getTraceStatements(
   checkOperation(safety, OperationType.Read, 'GetTraceStatements');
 
   const safeTraceId = encodeAdtIdSegment(traceId);
-  const resp = await http.get(`/sap/bc/adt/runtime/traces/abaptraces/${safeTraceId}/statements`, {
-    Accept: 'application/xml',
-  });
+  const resp = await http.get(
+    `/sap/bc/adt/runtime/traces/abaptraces/${safeTraceId}/statements`,
+    { Accept: 'application/xml' },
+    { responseBudget: new DataResponseBudget(TRACE_STATEMENTS_MAX_BYTES, 'trace-statements', true) },
+  );
 
   return parseTraceStatements(resp.body);
 }
@@ -508,7 +512,7 @@ function buildTraceParametersXml(p: { description: string; aggregate: boolean; s
   <trc:allSystemKernelEvents value="false"/>
   <trc:sqlTrace value="${p.sqlTrace}"/>
   <trc:allDbEvents value="${p.sqlTrace}"/>
-  <trc:maxSizeForTraceFile value="100"/>
+  <trc:maxSizeForTraceFile value="${p.aggregate ? 100 : NON_AGGREGATED_TRACE_FILE_KB}"/>
   <trc:maxTimeForTracing value="600"/>
 </trc:parameters>`;
 }

@@ -79,3 +79,26 @@ leading business object type produced `SWB_TOOL/036`. The check run identified t
 requirement and the unknown business object respectively. ARC-1 runs this diagnostic for that
 message when detailed errors are enabled. Transportable-package recording and a live
 principal-propagation route were outside this run.
+
+## BTP ABAP Environment and value helps, 2026-12-01
+
+Named-user service-key OAuth on BTP ABAP Environment (SAP_BASIS 921 SP03) listed
+both API catalog collections with the blues.v1 media type. SOD1 metadata returned
+blues.v1 XML, and `$packageassignments` returned a valid empty listing for the
+sampled packages. SAP_BASIS 758 SP02 and 816 SP01 also returned SOD1 metadata and
+valid listings via Basic authentication. A 750 control had neither collection in
+discovery.
+
+Eclipse ADT's SOD1 UI plug-in 3.60.1 resolves the package-type and tag-category
+lists through the `packagetypevalues` and `tagcategoryvalues` discovery IDs. The
+corresponding GETs under `/sap/bc/adt/aps/com/sod1` are `/packagetype/values` and
+`/tagcategory/values`. Both returned `application/vnd.sap.adt.nameditems.v1+xml`
+on 758, 816 and 921. The `namedItem` rows contain `name`, `description` and
+`data` child elements. Each lab returned three package types and five tag
+categories. The existing per-package `adtConfigurationItems` govern whether
+its type field is editable.
+
+Both Eclipse tag editors resolve the SOD1 `tagvaluehelpvalues` discovery ID.
+GET `/tagvaluehelp/values?name=*&data=<category>&maxItemCount=10` returned a
+valid empty named-item list for the first four returned categories on each lab.
+The relationship between listed proposals and validation of values remains open.
