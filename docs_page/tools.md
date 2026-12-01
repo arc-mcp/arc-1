@@ -1694,6 +1694,9 @@ finished. ARC-1 does not replay activation after availability or database-sessio
 | `preaudit` | boolean | No | Request pre-activation audit from SAP (default: `true`). Set `false` to skip pre-audit for faster activation. |
 | `objects` | array | No | For batch: array of `{type, name, group?}` objects to activate together |
 
+An unsupported object type stops single or batch activation before ARC-1 contacts SAP. Omitting
+the type for a single object uses the program route.
+
 Use batch activation for RAP stacks where objects depend on each other (DDLS, BDEF, SRVD, DDLX, SRVB must be activated together). Batch responses include per-object status (`active`, `requested`, `warning`, `error`, `unknown`). After an overall failure, objects without their own error stay `unknown`; SAP may have cancelled their activation too. Messages match the object URI or its source/include path, and global messages appear separately. Read active/inactive source before selecting objects to retry.
 
 Use `type="REPT"` (or the native alias `PROG/PX`) to activate an existing program text-pool
