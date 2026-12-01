@@ -291,88 +291,9 @@ The best-effort CycloneDX asset covers the npm production lockfile. [SEC-22](../
 
 ---
 
-## Roadmap
+## Adoption priorities
 
-The [idea roadmap](../../docs_page/roadmap.md) tracks deferred ideas and when to revisit them.
-
----
-
-## Corrections from Previous Matrix (2026-03-30)
-
-The following items were incorrectly marked in the previous version and have since been updated:
-
-| Item | 2026-03-30 | 2026-04-01 | 2026-04-02 | Reason |
-|------|-----------|-----------|-----------|--------|
-| ARC-1 Short dumps (ST22) | ✅ (wrong) | ❌ | ✅ | Implemented in PR #24 (SAPDiagnose dumps action) |
-| ARC-1 ABAP profiler | ✅ (wrong) | ❌ | ✅ | Implemented in PR #24 (SAPDiagnose traces action) |
-| ARC-1 SQL traces | ✅ (wrong) | ❌ | ❌ | Still not implemented |
-| ARC-1 DDLX read | — | ❌ | ✅ | Implemented in PR #22 |
-| ARC-1 SRVB read | — | ❌ | ✅ | Implemented in PR #22 |
-| ARC-1 Batch activation | — | ⚠️ | ✅ | Implemented in PR #22 |
-| ARC-1 RAP CRUD | — | ❌ | ✅ | DDLS/DDLX/BDEF/SRVD write in PR #22 |
-
-### Later corrections and updates
-
-| Item | Previous entry | Updated entry | Reason |
-|------|----------------|---------------|--------|
-| VSP tool count | 1-122 | 1-99 (54 focused, 99 expert per README_TOOLS.md) | Updated from actual tool documentation |
-| fr0ster version | v4.5.2 | v4.7.1 → v4.8.1 | Updated to current release (85+ releases) |
-| fr0ster TLS support | not listed | ✅ (v4.6.0) | New feature added Mar 31 |
-| fr0ster sap-rfc-lite | not listed | ✅ (v4.7.0) | Replaced archived node-rfc |
-| dassian column name | dassian-adt | dassian-adt / abap-mcpb | Successor repo albanleong/abap-mcpb created Mar 31 |
-| VSP abaplint | ❌ (Go lexer) | ✅ (native Go port, 8 rules) | v2.32.0 added native linter |
-| VSP HTTP Streamable | ❌ | ✅ (v2.38.0, mcp-go v0.47.0) | ARC-1 no longer unique on HTTP transport |
-| VSP version | v2.32.0 | v2.39.0+ | Massive feature sprint Apr 2-8 (40+ commits) |
-| fr0ster version | v4.8.1 | v4.8.7 | Continued iteration |
-| fr0ster version | v4.8.7 | v5.0.8 (303 tools) | v5.0.7: 14 activation tools (+14), post-merge naming fix in v5.0.8 |
-| fr0ster version | v5.0.8 (303 tools) | v5.1.1 (316 tools) | v5.1.0: 13 Check handlers, Node 22 minimum, stdio log fix, CSRF fix |
-| fr0ster version | v5.1.1 (316 tools) | v6.1.0 (~320 tools) | v5.2.0: SRVD/SRVB activate + ServiceBindingVariant. v6.0.0 BREAKING: RuntimeListDumps removed, dump reads via RuntimeListFeeds; UpdateInterface BTP corrNr fix. v6.1.0: RFC decoupled from legacy. |
-| fr0ster version | v6.1.0 | v6.4.1 (2026-04-21) | 4 releases in one week. v6.2.0: per-object-type tool descriptions across 13 types (PR #66). v6.4.0: per-instance `systemType` option for EmbeddableMcpServer (PR #69/#70, multi-tenant use case). v6.4.1: Dockerfile HTTP/header fix. Stars 35→43. |
-| ARC-1 System messages (SM02) | ❌ | ✅ (PR #174 2026-04-21) | `SAPDiagnose action=system_messages` via ADT feed with user/from/to/maxResults filters. Closes the last fr0ster-v5-unique diagnostics gap. |
-| ARC-1 Gateway error log (IWFND) | ❌ | ✅ (PR #174 2026-04-21) | `SAPDiagnose action=gateway_errors` (on-prem /IWFND/ERROR_LOG). Supports list mode and detail mode via `detailUrl` (preferred) or `id+errorType`. |
-| ARC-1 ADT type-availability probe | not tracked | ✅ (PR #163 2026-04-20) | FEAT-50 base feature shipped as standalone diagnostic (`npm run probe`). Multi-signal classifier (discovery + collection GET + known-object GET + release floor). Fixture-driven replay tests. Synthetic 7.52 corpus + real NW 7.58 capture. No runtime gating — explicit design choice after PR #93/#96 regression. |
-| ARC-1 DTEL v2→v1 content-type fallback | not tracked | ✅ (PR #169 2026-04-20) | Narrow static allowlist in `CONTENT_TYPE_FALLBACKS`; 415-only retry for DTEL create on older releases where `vnd.sap.adt.dataelements.v2+xml` is unsupported. |
-| ARC-1 SICF-aware error hints | not tracked | ✅ (PR #169 2026-04-20) | New `icf-handler-not-bound` classification for DTEL create failures caused by missing SICF node (actionable hint points to SICF activation). |
-| ARC-1 CDS sibling DDLS/DDLX consistency | not tracked | ✅ (PR #177 2026-04-22) | `SAPContext action=impact` additive sibling-consistency pass detecting asymmetric metadata-extension coverage across variants (common RAP bug: one DDLS has DDLX, sibling doesn't → missing UI fields on one routing path). Bounded (`siblingCheck`, `siblingMaxCandidates`), degrades to warnings on failure. |
-| ARC-1 SAPManage scope split | not tracked | ✅ (PR #171) | Read sub-actions (features/probe/cache_stats) vs write sub-actions (package/FLP lifecycle) enforced via `SAPMANAGE_ACTION_SCOPES` in both standard and hyperfocused mode. Read-only clients keep diagnostic manage actions. |
-| ARC-1 first-party skills | 4 (RAP + workflow) | 7 (added `sap-clean-core-atc`, `sap-unused-code`, `sap-object-documenter`) | Productization layer expanded beyond RAP into clean-core ATC review, dead-code detection, and object-level documentation capture. |
-| dassian-adt | 33 stars | 37 stars | Still quiet — no commits since Apr 14. |
-| abap-adt-api (mario) | 109 stars | 125 stars | Repo remains dormant (last commit Feb 2025). Star growth is retrospective, not activity-driven. |
-| VSP stars | 279 | 295 | Quiet since 2026-04-15. Latest release v2.38.1 (2026-04-07). |
-| dassian-adt | 0 stars, 25 tools, no OAuth | 33 stars, 53 tools, OAuth/XSUAA, multi-system | Explosive growth: 28 new tools, OAuth, multi-system in 2 weeks. No new commits since Apr 14. |
-| dassian-adt transport tool count | 6 | 9 | Deep analysis: +transport_set_owner, +transport_add_user, +transport_delete in TransportHandlers.ts |
-| dassian-adt trace tools | (unlisted) | 8 (TraceHandlers.ts) | Full profiler workflow: list/params/config/hit-list/statements/db-access/delete/delete-config |
-| dassian-adt test include | ❌ | ✅ abap_create_test_include | TestHandlers.ts confirmed in deep analysis 2026-04-16 |
-| VSP stars | 273 | 279 | New issues: 103 (SAProuter support), 104 (CSRF HEAD 403 on S/4HANA public cloud) |
-| fr0ster stars | 29 | 35 | v6.1.0 |
-| sapcli stars | 77 | 79 | PR #149 merged (domain support), PR #147 (auth fields), HTTP refactor |
-| VSP lock-handle bug | ⚠️ (ongoing 423 errors) | ✅ (22517d4 — modificationSupport guard) | Root cause fixed in VSP; ARC-1 aligned with COMPAT-01 fix on 2026-04-16 (`lockObject` now checks `MODIFICATION_SUPPORT`/`modificationSupport`). |
-| VSP version | v2.39.0+ | v2.40.0+ (Apr 13-15 sprint) | cr-config-audit CLI tools, RecoverFailedCreate primitive, lock-handle fix |
-| S/4HANA Public Cloud CSRF | not tracked | ✅ fixed 2026-04-16 | VSP issue #104 confirmed the HEAD incompatibility. ARC-1 now retries CSRF fetch with GET when HEAD returns 403. |
-| ARC-1 V4 SRVB publish endpoint | not tracked | ✅ fixed 2026-04-15 (PR #130) | `publishServiceBinding()`/`unpublishServiceBinding()` now use resolved binding type (`odatav2`/`odatav4`) instead of hardcoded v2. |
-| ARC-1 SKTD (Knowledge Transfer Documents) | ❌ | ✅ (merged PR #134 2026-04-16) | PR #134 by lemaiwo — full SKTD read/write: `GET/PUT/POST /sap/bc/adt/documentation/ktd/documents/`, base64-decoded Markdown, create requires refObjectType, update preserves server-side metadata. |
-| GetProgFullCode (include traversal) availability | ✅ fr0ster | ✅ fr0ster (on-prem only) | fr0ster v6.1.0 deep analysis: uses `GET /sap/bc/adt/repository/nodestructure?objecttype=PROG/P&objectname={name}` + recursive include fetch. NOT available on BTP Cloud (missing node API). |
-| fr0ster Enhancements endpoint | noted | documented | fr0ster deep analysis: `GET /sap/bc/adt/programs/programs/{name}/source/main/enhancements/elements` (base64-encoded source, on-prem only); enhancement spot: `GET /sap/bc/adt/enhancements/enhsxsb/{spotName}`; on-prem only. |
-| dassian-adt deep analysis | partial | complete | 2026-04-16 deep dive: 9 transport tools (was 6), 8 trace tools, abap_run endpoint `POST /sap/bc/adt/oo/classrun/{name}`, multi-system `sap_system_id` injection, OAuth self-hosted AS with PKCE. New folder: docs/compare/dassian-adt/ |
-| **— 2026-06-24 deep scan (fr0ster + sapcli focus) —** | | | |
-| fr0ster version | v6.5.1 (2026-04-27, 29★) | **v7.2.1** (2026-06-22, 63★) | 22 releases, 97 commits. v6.6–6.8 SearchSource (package source grep) + RuntimeRunClass profiling; v6.9 certificate/Kerberos auth + NTLM reject; v7.0.0 BREAKING Read/Get dedup; v7.1 function-group include CRUD; **v7.2.0 DNS-rebinding (Host/Origin allowlist)**. Details: [05-fr0ster](05-fr0ster-mcp-abap-adt.md). |
-| sapcli activity | last scan 2026-04-12 (79★) | **2026-06-22 (91★)** | ~100 commits. BTP OAuth + auth_plugin protocol; abapCheckRun-before-save; **AUnit branch/procedure coverage**; MSAG CRUD; Transaction (TRAN) write; BDEF listinterfaces/extensions/adtTemplate; DDL API-release write; package `--package-type`/recordChanges. Details: [09-sapcli](09-sapcli.md). |
-| ARC-1 DNS-rebinding / Host-header validation | not tracked | ❌ **GAP → SEC-14 (P2)** | fr0ster v7.2.0 + MCP spec recommend a Host-header allowlist for HTTP/SSE. ARC-1 validates `Origin`/CORS + OAuth hosts but not `Host` (`src/server/http.ts`); matters for localhost / stdio-HTTP-bridge deploys. Fix = Express middleware + `ARC1_ALLOWED_HOSTS`. |
-| ARC-1 CDS API-release **write** (set C1 / apistate) | read-only (FEAT-02) | gap confirmed — **dual-signal** | Both sapcli (`874c3b3` apistate set) AND vibing-steampunk now *set* the release contract; ARC-1 only *reads* via `getApiReleaseState`. Rising clean-core relevance → extend FEAT-02. |
-| ARC-1 AUnit coverage (FEAT-31/41) | tracked, no ref impl | **✅ PR #503** | `SAPDiagnose action=unittest` accepts `coverage:true` and returns statement/branch/procedure coverage; no longer a gap. |
-| ARC-1 TRAN write (FEAT-62) | tracked (research only) | sapcli reference impl merged | sapcli `d7a6f2d`/`df954a3` shipped the TRAN ADT mapper + create envelope — concrete reference for FEAT-62. |
-| vibing-steampunk | 295★ | **392★** | Quiet in-window (1 doc commit since v2.40.0); +97★. Boundary/dynamic-call analyzer already captured (doc 01); deliberate defer (roadmap 29n). |
-| dassian-adt | "no commits since Apr 14", 37★ | **active again** — 11 commits May–Jun, 5★ | **Was wrongly logged as dormant.** The private→public repo toggle (2026-06) reset GitHub's star count (33★→5★) — not a loss of interest. New gaps from the deep scan: **pre-release inactive-objects check** (High, S — primitive exists), **unknown-column self-correcting hint** (High), **TTYP create** (Med), **ToC bundling** (verify — advertise-vs-impl mismatch). Already-have: class-local include reads, transport/lock/write resilience, output cap+compress. Details: [07-dassian-adt](07-dassian-adt.md). |
-| **— 2026-06-25 SHIPPED (the 2026-06-24 deep-scan gaps, closed) —** | | | All implemented + tested live on a4h 758 (S/4HANA 2023) AND a4h-2025 816 (ABAP Platform 2025); per-PR detail below. |
-| ARC-1 pre-release inactive-objects check (FEAT-63, #1) | GAP (High, S) | **✅ PR #501** | `inactiveObjectsForTransport` matcher + `precheckInactiveForRelease` block-before-release for SAPTransport `release`/`release_recursive`; safety ceiling enforced before the diagnostic read; also fixed the misleading K/W/T create-claim text (COMPAT-05, #3). |
-| ARC-1 unknown-column self-correcting hint (FEAT-64, #4) | GAP (High) | **✅ PR #502** | `extractUnknownColumn`/`formatUnknownColumnHint` anchored on the language-stable T100 id `ADT_DATAPREVIEW_MSG/004`; wired into SAPQuery + SAPRead TABLE_QUERY; ReDoS- and injection-guarded. |
-| ARC-1 AUnit coverage (FEAT-41, #5) | GAP (sapcli ref impl) | **✅ PR #503** | `SAPDiagnose action=unittest` `coverage:true` → statement/branch/procedure %; 2-step ADT flow (run → measurement query); cross-release `CLAS/OM[/vis]` handled; degrades to `{tests}` on absence. |
-| ARC-1 TTYP read + create (FEAT-65, #8) | GAP (Med) | **✅ PR #504** | `SAPRead`/`SAPWrite type=TTYP`; built-in + structure row types; create is POST shell → follow-up PUT that sets the REAL row type (SAP's POST ignores it); discovery-gated off NW 7.50. |
-| ARC-1 FUGR structural-include write (FEAT-18 sibling, #9) | GAP | **✅ PR #505 + create/delete 2026-07-29** | `SAPWrite create/update/delete type=INCL`+`group` manages `LZ<grp>TOP`/F01/O01/T99 includes; create POSTs the group's `/includes` collection with CT `…fincludes.v2+xml`; lock-the-include (not the group); fail-closed package gate via the include's containerRef; bare INCL stays standalone. Verified 7.50 + 758. |
-| ARC-1 CDS API-release **write** (FEAT-02 follow-up, #7) | dual-signal GAP | **✅ PR #506** | `SAPManage action=set_api_state` releases/revokes an object's C1 contract; narrow v10 GET→PUT transform (drops response-only nodes; ≥1 visibility); fail-closed package gate; idempotent no-op handling. |
-| ARC-1 RAP behavior **extension** create (`extend behavior for`, #10) | GAP (sapcli BDEF extend) | **✅ PR #507** | `SAPWrite create type=BDEF` with `extend behavior for X` source; the create POST carries `adtcore:adtTemplate(base_bdef)` **before** packageRef (schema-ordered); base must be `extensible`; comment/string-stripped source detection + non-blocking read-back verify. |
-| ARC-1 DNS-rebinding / Host-header validation (SEC-14, #2) | GAP → P2 | **⏸ PR #500 — implemented then DEFERRED** | Mandatory HTTP auth is the primary rebind control; Host validation only matters in the no-auth mode a real deploy shouldn't use. Parked to avoid `ARC1_ALLOWED_HOSTS` setup surface. Decision + resume guide: [docs/plans/2026-06-25-sec-14-dns-rebinding-host-validation.md](../plans/2026-06-25-sec-14-dns-rebinding-host-validation.md). |
-| ARC-1 TRAN write (FEAT-62, #6) | tracked (sapcli ref impl) | **⛔ HARD BLOCKER — deferred** | `/sap/bc/adt/aps/iam/tran` returns 404 on 758 + 816 and is absent from discovery on all three systems — no backend to implement or verify against. Stays tracked; see [docs/research/2026-04-28-adt-transaction-source-write.md](../research/2026-04-28-adt-transaction-source-write.md). |
+The [feature assessment](10-adoption-priorities.md) explains the two workflows selected for implementation. The [idea roadmap](../../docs_page/roadmap.md) records the remaining candidates and the evidence each needs.
 
 ---
 
@@ -404,6 +325,6 @@ OData V2 and V4 services. [Project index](README.md)
 |------|--------|
 | 2026-12-01 | Feature and infrastructure refresh across the comparison index. Updated upstream trackers and the ARC-1 column, verified current release counts, and documented SAP ADT 1.2, fr0ster v26, the AWS successor, and sapcli's rolling wheel. |
 | 2026-11-24 | Infra-focused scan of all seven tracked projects: added standalone-executable, Kerberos/SNC, expected-target-pin, secret-scan and parser-fuzzing rows; marked AWS Accelerator deprecated; refreshed activity; ARC-1 SAML ⚠️ (experimental bearer issuer) and MCPB ✅. New roadmap items SEC-25, SEC-26. |
-| 2026-06-26 | ARC-1 column re-audited against the repo: added `SAPContext(action="structure", type="TABL")` include/append context, corrected UI5/Fiori BSP to partial read-only support, refreshed MCP OAuth/DCR, RAP preflight, dry-run scope, and test-count facts. |
-| 2026-06-24 | Deep fr0ster v7.2.1 + sapcli scan found the SEC-14 DNS-rebinding gap and a dual-signal CDS API-release-write gap. See the 2026-06-24 tracker rows above. |
+| 2026-06-26 | Covered table include and append context, BSP reads, MCP OAuth, RAP preflight and dry-run support. |
+| 2026-06-24 | Reviewed fr0ster v7.2.1 and sapcli, including HTTP host validation and CDS API release workflows. |
 | 2026-06-05 | Added the "SAP ABAP MCP" column for SAP's official `SAPSE.adt-vscode` bundled ABAP MCP server: headless Eclipse/Equinox + Anthropic MCP Java SDK 1.0.1, localhost Streamable HTTP on port 2236, static bearer token, 14 built-in tools plus dynamic backend IDE Actions, ABAP Cloud/RAP-generation scope, disabled by default, part of Joule for Developers, GA Q2 2026. Detailed teardown: [J4D/02-sap-abap-mcp-server-vscode.md](J4D/02-sap-abap-mcp-server-vscode.md). |

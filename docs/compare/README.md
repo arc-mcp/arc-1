@@ -9,7 +9,7 @@ This folder contains detailed analysis documents for each SAP ADT / MCP project 
 ## Projects Analyzed
 
 The [feature matrix](00-feature-matrix.md) records the 2026-12-01 scan, including dated star and
-release counts. Each project document gives its own scan window and upstream sources.
+release counts. The [adoption assessment](10-adoption-priorities.md) identifies which gaps are worth implementing and what evidence would change that decision. Each project document gives its own scan window and upstream sources.
 
 | # | Project | Type | Language | Status |
 |---|---------|------|----------|--------|
