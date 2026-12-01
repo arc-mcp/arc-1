@@ -1427,7 +1427,7 @@
       "labels": [],
       "status": "evaluated",
       "priority": "low",
-      "relevance": "Proxy support. ARC-1 uses axios which respects HTTP_PROXY by default."
+      "relevance": "ALREADY-HAVE: ARC-1 honors standard proxy variables for the direct SAP client (src/adt/forward-proxy.ts, PR #1355). COMPAT-06 covers separately routed clients."
     },
     {
       "number": 12,
