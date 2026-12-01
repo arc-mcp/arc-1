@@ -142,7 +142,7 @@ async function isConfirmedAbsent(client: AdtClient, objectUrl: string): Promise<
 }
 
 /** The include metadata names its main program (`contextRef`) only when SAP lists exactly one. */
-async function includeMainProgram(
+export async function includeMainProgram(
   client: AdtClient,
   includeUrl: string,
   name: string,

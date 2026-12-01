@@ -1,11 +1,13 @@
-import { beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import type { AdtClient } from '../../src/adt/client.js';
 import { AdtApiError } from '../../src/adt/errors.js';
 import type { SyntaxMessage } from '../../src/adt/types.js';
 import { findDeepNodes, parseXml } from '../../src/adt/xml-parser.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
+import { deleteProgramFixture } from '../helpers/program-cleanup.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
+import { generateUniqueName } from './crud-harness.js';
 import { getTestClient, requireSapCredentials } from './helpers.js';
 
 // Read-only, SAP-standard includes: MSSY2MON (main program SAPMSSY2), LSPO1F01 (function group SPO1),
@@ -76,4 +78,55 @@ describe('INCL syntax check in its main program (#1305)', () => {
     expect(result).toMatchObject({ checked: false, hasErrors: true });
     expect(result.statusText).toContain('was not found');
   }, 60_000);
+});
+
+// 7.50 refused both activations with "Select a master program" until ARC-1 passed ?context=.
+describe('INCL activation in its main program', () => {
+  const client = getTestClient();
+  const main = generateUniqueName('ZARC1_ACTM');
+  const include = generateUniqueName('ZARC1_ACTI');
+  const call = (tool: string, args: Record<string, unknown>) => handleToolCall(client, DEFAULT_CONFIG, tool, args);
+  const ok = async (tool: string, args: Record<string, unknown>) => {
+    const result = await call(tool, args);
+    expect(result.isError, String(result.content[0]?.text)).not.toBe(true);
+  };
+  beforeAll(() => requireSapCredentials());
+  afterAll(async () => {
+    const failures = [
+      await deleteProgramFixture(call, main),
+      await call('SAPWrite', { action: 'delete', type: 'INCL', name: include }),
+    ]
+      .filter((result) => result.isError)
+      .map((result) => String(result.content[0]?.text));
+    expect(failures, 'temporary include fixtures must be deleted').toEqual([]);
+  });
+
+  it('activates a new include with its main program, then the include alone', async () => {
+    const source = (n: number) => `DATA gv_arc1_${n} TYPE i.`;
+    await ok('SAPWrite', {
+      action: 'create',
+      type: 'INCL',
+      name: include,
+      package: '$TMP',
+      description: 'ARC-1 include activation',
+      source: source(1),
+    });
+    await ok('SAPWrite', {
+      action: 'create',
+      type: 'PROG',
+      name: main,
+      package: '$TMP',
+      description: 'ARC-1 include activation',
+      source: `REPORT ${main.toLowerCase()}.\nINCLUDE ${include.toLowerCase()}.\nWRITE gv_arc1_1.`,
+    });
+    await ok('SAPActivate', {
+      objects: [
+        { type: 'INCL', name: include },
+        { type: 'PROG', name: main },
+      ],
+    });
+    await ok('SAPWrite', { action: 'update', type: 'INCL', name: include, source: `${source(1)}\n${source(2)}` });
+    await ok('SAPActivate', { type: 'INCL', name: include });
+    expect((await client.getInclude(include)).source).toContain('gv_arc1_2');
+  }, 180_000);
 });

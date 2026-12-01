@@ -29,6 +29,7 @@ import { resolveIncludeGroupForMutation } from './include-group.js';
 import { functionGroupIncludeObjectUrl, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { inspectServiceBindingPublishFailure } from './publish-failure.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
+import { includeMainProgram } from './syntax.js';
 import { activationTextsForObject, tablActivationDiagnostic } from './tabl-activation-diagnostics.js';
 import {
   enforceAllowedPackageForObjectUrl,
@@ -323,7 +324,13 @@ export async function handleSAPActivate(
         ? await Promise.all(objects.map((o) => captureDraftForPromotion(client, o.type, o.url)))
         : [];
 
-    const result = await activateBatch(client.http, client.safety, objects, activateOpts);
+    const refs = await Promise.all(
+      objects.map(async (o) => ({
+        name: o.name,
+        url: o.type === 'INCL' ? await includeActivationUrl(client, o.url, o.name) : o.url,
+      })),
+    );
+    const result = await activateBatch(client.http, client.safety, refs, activateOpts);
     await verifySettingsActivation(client, objects, result);
     await verifyIndexActivation(client, objects, result);
     const names = objects.map((o) => o.name).join(', ');
@@ -444,7 +451,8 @@ export async function handleSAPActivate(
   // Capture the inactive draft before activation flips it to active (see captureDraftForPromotion).
   const draft = cachingLayer && !multiIdentity ? await captureDraftForPromotion(client, type, objectUrl) : undefined;
 
-  const result = await activate(client.http, client.safety, objectUrl, { ...activateOpts, name });
+  const activationUrl = type === 'INCL' ? await includeActivationUrl(client, objectUrl, name) : objectUrl;
+  const result = await activate(client.http, client.safety, activationUrl, { ...activateOpts, name });
   await verifySettingsActivation(client, [{ type, name, url: objectUrl }], result);
   await verifyIndexActivation(client, [{ type, name, url: objectUrl }], result);
 
@@ -626,4 +634,12 @@ async function verifyIndexActivation(
     result.success = false;
     result.details.push({ severity: 'error', text: message, uri: object.url });
   }
+}
+
+/** 7.50 activates a program include only with its main program as ?context= (as abap-adt-api does). */
+async function includeActivationUrl(client: AdtClient, url: string, name: string): Promise<string> {
+  if (!url.startsWith('/sap/bc/adt/programs/includes/')) return url;
+  const main = await includeMainProgram(client, url, name);
+  // ponytail: no single main program leaves the URL as is, so SAP's own refusal reaches the caller.
+  return typeof main === 'string' ? `${url}?context=${encodeURIComponent(main)}` : url;
 }
