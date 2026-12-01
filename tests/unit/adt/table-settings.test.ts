@@ -103,19 +103,6 @@ describe('table load unit', () => {
     );
   });
 
-  it('keeps already-matching siblings, including self-closing elements, on a page-loadable retry', () => {
-    const xml = columnSettings.replace(loadUnitField, '<ts:loadUnit>P</ts:loadUnit>');
-    expect(
-      patchTableSettingsXml(xml, 'ZTEST', {
-        loadUnit: 'P',
-        dataClass: 'APPL0',
-        sizeCategory: 2,
-        loggingEnabled: false,
-        buffering: { allowed: 'N', type: '', areaKeyFields: 0 },
-      }),
-    ).toBe(xml);
-  });
-
   it.each([
     '',
     loadUnitField + loadUnitField,

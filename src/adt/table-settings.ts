@@ -160,13 +160,7 @@ export async function getTableSettings(
 }
 
 /** Replace one scalar in its native scope; keep attributes, unknown elements and ordering intact. */
-function replaceField(
-  xml: string,
-  prefix: string,
-  field: string,
-  value: string | number,
-  keepMatching = false,
-): string {
+function replaceField(xml: string, prefix: string, field: string, value: string | number): string {
   const tag = `${prefix}${field}`;
   const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
@@ -175,11 +169,9 @@ function replaceField(
   );
   const matches = [...xml.matchAll(pattern)];
   if (matches.length !== 1) throw new AdtError(`Cannot safely edit technical settings: expected one ${field} element.`);
-  const replacement = escapeXmlAttr(String(value));
-  if (keepMatching && (matches[0]?.[1] ?? '') === replacement) return xml;
   return xml.replace(pattern, (match) => {
     const opening = match.slice(0, match.indexOf('>') + 1).replace(/\s*\/>$/, '>');
-    return `${opening}${replacement}</${tag}>`;
+    return `${opening}${escapeXmlAttr(String(value))}</${tag}>`;
   });
 }
 
@@ -190,16 +182,13 @@ export function patchTableSettingsXml(xml: string, name: string, patch: TableSet
   if (/<!--|<!\[CDATA\[|<!DOCTYPE/i.test(xml))
     throw new AdtError('Cannot safely edit technical settings containing comments, CDATA or a document type.');
   const prefix = xml.match(/<([A-Za-z_][\w.-]*:)?tableSettings\b/)?.[1] ?? '';
-  const keepMatching = patch.loadUnit !== undefined && settings.loadUnit === 'P';
-  if (patch.dataClass !== undefined)
-    xml = replaceField(xml, prefix, 'dataClassCategory', patch.dataClass, keepMatching);
-  if (patch.sizeCategory !== undefined)
-    xml = replaceField(xml, prefix, 'sizeCategory', patch.sizeCategory, keepMatching);
+  if (patch.dataClass !== undefined) xml = replaceField(xml, prefix, 'dataClassCategory', patch.dataClass);
+  if (patch.sizeCategory !== undefined) xml = replaceField(xml, prefix, 'sizeCategory', patch.sizeCategory);
   if (patch.loggingEnabled !== undefined) {
     // Require the root field: a nested lookalike must not stand in for an absent setting.
     if (settings.source.loggingEnabled === undefined)
       throw new AdtError('SAP does not expose a supported loggingEnabled field for this table.');
-    xml = replaceField(xml, prefix, 'loggingEnabled', String(patch.loggingEnabled), keepMatching);
+    xml = replaceField(xml, prefix, 'loggingEnabled', String(patch.loggingEnabled));
   }
   if (patch.loadUnit !== undefined) {
     const current = settings.loadUnit;
@@ -229,7 +218,7 @@ export function patchTableSettingsXml(xml: string, name: string, patch: TableSet
       throw new AdtError('Cannot safely edit technical settings: expected one buffering element.');
     xml = xml.replace(pattern, (block) => {
       for (const [field, value] of Object.entries(buffering)) {
-        if (value !== undefined) block = replaceField(block, prefix, field, value, keepMatching);
+        if (value !== undefined) block = replaceField(block, prefix, field, value);
       }
       return block;
     });
