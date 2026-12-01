@@ -209,4 +209,10 @@ Same OData call (`contains(MessageText,'error')`) captured by both ST05 (SAP GUI
 - **ARC-1 `dbAccesses` (aggregate=true, default)** — saw the same access as `ZI_TRACE_DEMO SELECT ×2` but **`accessTime=0`** (no timing), buried among ~30 framework tables (`/IWFND/*`, `/IWBEP/*`, `SRVD_RT_*`, `SRVB_*`, `T002`×20, auth). `hitlist` → `[]`. `statements` → SAP **400** `ExceptionInvalidData` "Data is invalid and could not be converted" (`T100KEY SADT_REST/006` — a SAP-side error, not our parser).
 - **aggregate=false** makes it WORSE: `dbAccesses` itself returns the same SAP **400**. So aggregate=true is the only working mode for HTTP traces (keep it the default), and even then there's no per-statement SQL timing.
 
+> **Correction (2026-11, [#1299](https://github.com/arc-mcp/arc-1/issues/1299)):** the empty `hitlist`, `accessTime=0` and the
+> empty statement fields were ARC-1 parser bugs: SAP sends times and program references as child elements, and HTTP traces
+> carry full hit lists. The `aggregate=false` 400 came from the trace exceeding `trace_start`'s hardcoded
+> `maxSizeForTraceFile=100` (KB, state "Size violation"), not from aggregation; see roadmap FEAT-104. The 400 on
+> `statements` remains real for aggregated traces.
+
 **Verdict:** for an HTTP/OData/CDS-pushdown request, the ADT abaptraces analysis sub-resources give "which tables were touched" but **not** the slow SQL + duration — that lives in ST05, which has no ADT REST surface. ARC-1's trace feature is a correct, GUI-free wrapper over the abaptraces endpoints; its analysis depth equals theirs. It earns its keep for (a) the arm/capture/read workflow without SAP GUI, (b) "what did this request touch", and (c) **dialog/report/RFC traces of ABAP-side code**, where SAT captures real hot-spot hitlists + DB timing. It is **not** a substitute for ST05 on CDS pushdown — exactly the FEAT-09 call.

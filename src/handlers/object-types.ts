@@ -6,7 +6,7 @@
  */
 
 import { encodeObjectNameSegment } from '../adt/path-safety.js';
-import { SDO_REGISTRY, serverDrivenObjectUrl } from '../adt/server-driven.js';
+import { isServerDrivenObjectType, SDO_REGISTRY, serverDrivenObjectUrl } from '../adt/server-driven.js';
 
 // ─── Object URL Mapping ──────────────────────────────────────────────
 
@@ -63,6 +63,8 @@ export const SLASH_TYPE_MAP: Record<string, string> = {
   'VIEW/DV': 'VIEW', // docs/research/abap-types/types/view.md
   'SKTD/TYP': 'SKTD', // docs/research/abap-types/types/sktd.md
   'SMBC/TYP': 'SMBC', // docs/research/abap-types/types/smbc.md
+  'UIPG/TYP': 'UIPG', // docs/research/abap-types/types/uipg.md
+  'UIST/TOP': 'UIST', // docs/research/abap-types/types/uist.md
   'TTYP/DA': 'TTYP', // docs/research/abap-types/types/ttyp.md — live a4h 758 + 816 return adtcore:type="TTYP/DA"
   'ENQU/DL': 'ENQU', // docs/research/abap-types/types/enqu.md — live 758 + 816 return adtcore:type="ENQU/DL"
 };
@@ -99,6 +101,8 @@ export const SLASH_TYPE_EVIDENCE: Record<string, string> = {
   'VIEW/DV': 'docs/research/abap-types/types/view.md',
   'SKTD/TYP': 'docs/research/abap-types/types/sktd.md',
   'SMBC/TYP': 'docs/research/abap-types/types/smbc.md',
+  'UIPG/TYP': 'docs/research/abap-types/types/uipg.md',
+  'UIST/TOP': 'docs/research/abap-types/types/uist.md',
   'TTYP/DA': 'docs/research/abap-types/types/ttyp.md',
   'ENQU/DL': 'docs/research/abap-types/types/enqu.md',
 };
@@ -141,11 +145,18 @@ export const KNOWN_BASE_TYPES = new Set([
   'VIEW',
   'SKTD',
   'SMBC',
+  'UIPG',
+  'UIST',
   'SOD1',
   'SOD2',
   'TTYP',
   'ENQU',
   'ENHO',
+]);
+
+const READ_TYPE_ALIASES = new Map<string, string>([
+  ['SRVC/SVM', 'SRVC'],
+  ['XSLT/VT', 'XSLT'],
 ]);
 
 /** Normalize ADT type codes and aliases to ARC-1 canonical short types. */
@@ -278,17 +289,19 @@ export function normalizeTypeArgsForValidation(
 ): Record<string, unknown> {
   const cleaned = stripLlmEmptyValues(args);
   switch (toolName) {
-    case 'SAPRead':
+    case 'SAPRead': {
+      const type = normalizeObjectType(String(cleaned.type ?? ''));
       return {
         ...cleaned,
-        type: normalizeObjectType(String(cleaned.type ?? '')),
+        type: READ_TYPE_ALIASES.get(type) ?? type,
         objectType:
           cleaned.objectType === undefined
             ? undefined
-            : normalizeObjectType(String(cleaned.type ?? '')) === 'DEVC' && cleaned.packageScope === 'direct'
+            : type === 'DEVC' && cleaned.packageScope === 'direct'
               ? String(cleaned.objectType).trim().toUpperCase()
               : normalizeObjectType(String(cleaned.objectType)),
       };
+    }
     case 'SAPManage':
       // Strict-schema clients populate optional fields on unrelated actions and revoke.
       // Only a release consumes this selection; keep [] meaningful there.
@@ -572,9 +585,9 @@ export function objectBasePath(type: string): string {
 
 /** Map object type + name to the ADT object URL used by CRUD/DevTools/etc. Name is URI-encoded. */
 export function objectUrlForType(type: string, name: string): string {
-  if (type === 'TABL/DTI') return serverDrivenObjectUrl(type, name);
-  // KTD, SMBC, SOD1 and SOD2 use lowercase names in their verified ADT paths.
-  const effectiveName = ['SKTD', 'SMBC', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
+  if (isServerDrivenObjectType(type)) return serverDrivenObjectUrl(type, name);
+  // KTD and API catalog objects use lowercase names in their verified ADT paths.
+  const effectiveName = ['SKTD', 'SOD1', 'SOD2'].includes(type) ? name.toLowerCase() : name;
   return `${objectBasePath(type)}${encodeObjectNameSegment(effectiveName)}`;
 }
 

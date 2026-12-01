@@ -94,7 +94,7 @@ the complete inherited API.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `type` | string | Yes | Object type (see below; includes `AUTH`, `FEATURE_TOGGLE`, `VERSIONS`, `VERSION_SOURCE` on on-prem systems, `ENHO` on both, and the server-driven objects `DSFD`/`DESD`/`EVTB`/`EVTO`/`DTSC`/`CSNM`/`COTA`/`DTDC`/`UIAD`/`DRTY`/`APLO`/`SAJC`/`SAJT`/`RONT`/`NONT`/`TABL/DTI` where the system advertises them — release-dependent). `DTIX/DF` reads active CDS entity index DDL. |
+| `type` | string | Yes | Object type (see below; includes `AUTH`, `FEATURE_TOGGLE`, `VERSIONS`, `VERSION_SOURCE` on on-prem systems, `ENHO` and `ENHS` on both, and the server-driven objects `DSFD`/`DESD`/`EVTB`/`EVTO`/`DTSC`/`CSNM`/`COTA`/`DTDC`/`UIAD`/`UIST`/`DRTY`/`APLO`/`SAJC`/`SAJT`/`RONT`/`NONT`/`TABL/DTI`/`UIPG` where the system advertises them — release-dependent). `DTIX/DF` reads active CDS entity index DDL. |
 | `name` | string | No | Object name (e.g., `ZTEST_PROGRAM`, `ZCL_ORDER`, `MARA`) |
 | `action` | string | No | `"diff"` — return a unified diff between two source versions on this system (only the hunks, not two full sources), using `from`/`to`. Source types only: `PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL` (CDS views are `DDLS`; classic DDIC `VIEW` is unsupported — it has no plain-text source). Note: SAP only snapshots a version on transport *release*, so `from`/`to` revision ids are sparse — `active` vs `inactive` (pending unactivated changes) is the most reliable use. |
 | `from` | string | No | For `action="diff"`: OLD side — `"active"` (default), `"inactive"`, a revision id (from a VERSIONS response), or its canonical source/revision URI. URI inputs use the same endpoint, authority, traversal, query, fragment, and control-character checks as `versionUri`. |
@@ -243,7 +243,10 @@ source expansion stops.
 
 Prefer `SAPRead(type="SYNTAX", objectType="CLAS", name="ZCL_ORDER")` for a SAP syntax check.
 Use `version="inactive"` after saving a draft, or pass `source` to check proposed text without
-saving it. Omission checks the active version. The object must already exist; `checked:false`
+saving it. Omission checks the active version. For programs and includes, `version="inactive"`
+first reads the metadata and checks the active source when no user has a draft; for a function
+group it checks your own draft, else the active version. SAP's include and function-group checks
+do not see another user's include or function-module draft; a `FUNC` check does. The object must already exist; `checked:false`
 means SAP did not validate it, even if there are no native findings. With `source`, ARC-1 first
 reads the object's metadata and returns `checked:false` when SAP answers `404`: for an absent
 program SAP would otherwise check the text as a standalone include without program attributes
@@ -263,6 +266,16 @@ Harmless strict-client filler (false flags, empty arrays, `format="text"`, `maxR
 Empty or whitespace-only `source` is normalized as omitted, matching the legacy route; use
 non-empty text for an unsaved-source check. Inline JSON server-driven objects may return
 not-processed instead of findings.
+
+`INCL` checks run in the include's main program, which SAP requires ("Select a master program").
+ARC-1 reads the include's metadata and passes the main program named there as `?context=`, as
+Eclipse does: a function-group include is checked in its group, a program include in its only main
+program. If SAP lists several main programs, the result is `checked:false` and names up to five; if
+it lists none (an unused include, or a main program SAP never generated), the result is
+`checked:false`. Then check the including program, function group or class instead; that checks
+stored code, not unsaved `source`.
+If the include has a saved draft, SAP checks that draft whatever `version` says (7.50, 7.58 and
+8.16), as it does when you check the main program itself.
 
 `FUNC` checks resolve the parent function group through search. If that bounded lookup cannot
 resolve it, the result is `checked:false`. Use `version="inactive"` after creating or editing a
@@ -291,6 +304,8 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `BDEF` | Behavior definition |
 | `SRVD` | Service definition |
 | `SRVB` | Service binding (structured JSON: OData version, binding type, publish status) |
+| `SRVC` | Service consumption model properties (`SRVC/SVM` accepted). Returns JSON with identity, package, actual repository version, and available consumer and source descriptors. Omitted version or `auto` uses SAP's developer view. Explicit `active` or `inactive` must match the returned version. Requires the SRVC discovery collection and a v6 properties response. When SAP lists the collection without POST media types, the v6 GET determines availability. |
+| `XSLT` / `XSLT/VT` | XSLT programs and Simple Transformations where SAP exposes the ADT transformation collection. Returns JSON with `name`, native `type`, `version`, `package`, `description` and `transformationType`. A complete ADT `text/plain` response supplies the verbatim XML in `source`. An explicit version must match SAP's metadata. Omitted `version` or `auto` uses SAP's developer view. This read-only operation allows up to 8 MiB of combined ADT metadata and source. |
 | `SMBC` | Business Configuration Maintenance Object: native JSON, available on 758/816 and BTP. `SMBC/TYP` is accepted. Omitted/`auto` uses SAP’s developer view; explicit versions are verified. Transport `check` and `history` are supported. For create, update and delete, see [Server-driven object writes](#server-driven-object-writes). |
 | `SOD1` | API package (on-prem, discovery-gated): `{name, description, package, abbreviation, alias, namespace, type, isScopeDependent, tags, urls, assignments}`, where `assignments` lists the API package assignments (SOD2) that point to it. Written via `SAPWrite(type="SOD1")` — see [API package writes](#api-package-writes-sod1-sod2). |
 | `SOD2` | API package assignment (on-prem, discovery-gated). Without `include`: metadata JSON (API object, API kind, filled API details, tags). `include="ord"`: the ORD document; `include="specs"`: available resource definitions by content (`openapi`, `edmx`, `wsdl`, `asyncapi`, `sqlapi`, `rfc`); `include="<kind>"`: that document. Long XML lines get breaks between whole tags in element-only content. Mixed content stays together. JSON breaks between tokens. Use `grep` or `lineStart`/`lineEnd` above 100,000 characters. Each read allows up to 8 MiB for SAP’s decompressed wrapper. These are the Eclipse buttons "ORD Document" and "Resource Definition". |
@@ -306,6 +321,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `AUTH` | Authorization field metadata (structured JSON: role name, check table, domain, conversion exit, org-level info) |
 | `FEATURE_TOGGLE` | Feature toggle states (structured JSON: toggle state per system from SAP switch framework). Renamed from `FTG2` in audit Plan B (docs/research/abap-types/types/ftg2.md) — `FTG2` remains a deprecated alias with a stderr warning; use `FEATURE_TOGGLE`. |
 | `ENHO` | Enhancement metadata; BAdI implementation classes or hook locations plus ABAP source. See [enhancement reads](#enhancement-reads). |
+| `ENHS` | Active BAdI enhancement spot and its definitions (`ENHS/XSB`). Returns each definition's interface and filters as structured metadata on systems with the ADT spot service. See [enhancement reads](#enhancement-reads). |
 | `VERSIONS` | Revision history for an ABAP object. Returns JSON: `{ object: { name, type }, revisions: [{ id, author, timestamp, transport?, uri }] }`. Optional `include` for CLAS and `group` for FUNC. On-prem only. |
 | `VERSION_SOURCE` | Source code at a specific revision. Pass `versionUri` from a VERSIONS response. Returns raw source text. On-prem only. |
 | `DESD` | CDS Logical External Schema — **server-driven object** (generic AFF read). Returns JSON: parsed `blue:blueSource` metadata (name, type, description, package, language, version, …) + the AFF JSON source. SAP_BASIS 8.16+ (ABAP Platform 2025), discovery-gated. |
@@ -316,6 +332,8 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `COTA` | Communication Target — server-driven object. 8.16+. |
 | `DSFD` | CDS Scalar Function Definition — server-driven object. JSON metadata + **DDL text** source (`define scalar function …`). Available on S/4HANA 2023 (758) and 8.16+. |
 | `UIAD` | Launchpad App Descriptor Item (LADI) — server-driven object. Discovery-gated; available on 8.16 and supported 758 backports. The successor to the deprecated tile/target-mapping model and the unit SAP Build Work Zone content exposure v2 federates. AFF JSON source carries `generalInformation` (appType, catalogId, transaction), `navigation` (targetMappingId, semanticObject, action, form factors) and `tiles[]`. Find names via `SAPRead type=DEVC` on the owning package (listed as `UIAD/TYP` — pass the bare `UIAD`). |
+| `UIPG` | Launchpad Page Template — blues v2 metadata and AFF JSON with the title and ordered sections and visualizations. The native subtype `UIPG/TYP` is accepted. Reads require the advertised collection. Verified on SAP_BASIS 816 SP01 and BTP ABAP 2611. |
+| `UIST` | Launchpad Space Template (`UIST/TOP`). Returns the AFF JSON with ordered `source.pages`. Use `version="active"` for the published definition and `version="inactive"` for the saved draft. Available where SAP advertises `uisttop`. |
 | `DTDC` | CDS Dynamic Cache — server-driven object with its OWN metadata format (`<dtdc:dtdcSource>`, not `blue:blueSource`). JSON metadata + **DDL text** source (`define dynamic cache …`). Available on S/4HANA 2023 (758) and 8.16+. |
 | `DRTY` | CDS Type — server-driven object. JSON metadata + **DDL text** source (`define type …`). Covers scalar types and enumerated types alike; both report `DRTY/STY`. |
 | `APLO` | Application Log Object — server-driven object. AFF JSON source: `header` + `subobjects[]` (required by the AFF schema; may be empty) (`name`, `description`). Names are limited to 20 characters. Saves are active immediately. Verified on SAP_BASIS 758 and 816. |
@@ -426,7 +444,9 @@ SAPRead(type="PROG", name="ZTEST_REPORT", lineStart=40, lineEnd=55) — raw line
 SAPRead(type="DDLS", name="ZI_TRAVEL", include="elements")   — extract CDS view elements
 SAPRead(type="DCLS", name="ZI_TRAVEL_DCL")       — CDS access control source
 SAPRead(type="DDLX", name="ZC_TRAVEL")          — metadata extension with UI annotations
+SAPRead(type="XSLT", name="Z_XML_MAP", version="active") — transformation metadata and verbatim XML source
 SAPRead(type="SRVB", name="ZUI_TRAVEL_O4")       — service binding metadata as JSON
+SAPRead(type="SRVC", name="ZAPI_MODEL", version="active")  — service consumption model properties as JSON
 SAPRead(type="SRVB", name="ZUI_TRAVEL_O4", include="service_info")  — service versions, publish state, URL path relative to the SAP host, entity sets and navigations (OData V2/V4). Unpublished services report no URL or entity sets, with a note; not cached
 SAPRead(type="KTD", name="ZCL_ORDER")            — read the object's Knowledge Transfer Document as Markdown
 SAPRead(type="FUGR", name="ZUTILS", expand_includes=true)    — function group with bounded include expansion
@@ -533,6 +553,16 @@ exists. A block read from one of your drafts is marked `(inactive draft)` in its
 expansion is refused where `SAP_DENY_ACTIONS` denies `SAPRead.INCL`.
 
 ### Enhancement reads
+
+`SAPRead(type="ENHS", name="/NS/ES_SPOT")` returns the active BAdI enhancement spot, its
+package and `badiDefinitions`. Each definition contains its own interface, available usage fields
+and filter declarations. A filter carries its native type code and available check metadata,
+including the checked repository object when SAP supplies one. References include the name and
+available type and ADT URI. Omitted `version`, `active` and `auto` all select the active spot.
+Explicit `inactive`, source diffs and editable source are unsupported. The ADT spot service was
+verified on SAP_BASIS 758 SP02, 816 SP01 and BTP ABAP 2611 (921 SP03). SAPWrite and SAPActivate
+do not accept enhancement spots. For interface relationships, use `SAPNavigate(action="relations")`
+where Relation Explorer is available.
 
 `SAPRead(type="ENHO", name="...")` reads BAdI metadata and source-code plug-ins on
 on-prem systems. Hook implementations additionally return `source`, `enhancedObject`
@@ -694,7 +724,7 @@ keep their separate behavior.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `action` | string | Yes | `create`, `update`, `delete`, `edit_method`, `edit_unit`, `add_unit`, `edit_content` (on-prem), `edit_class_definition`, `add_method`, `edit_method_signature`, `delete_method`, `change_method_visibility`, `batch_create`, `scaffold_rap_handlers`, `generate_behavior_implementation`, `edit_text_symbols`, or `generate` (see [RAP service generator](#rap-service-generator)). `edit_unit` replaces one FORM or MODULE in a PROG/INCL; `add_unit` inserts a new one; see [Procedural unit surgery](#procedural-unit-surgery). The class-section surgery actions (`edit_class_definition`, `add_method`, `edit_method_signature`, `delete_method`, `change_method_visibility`) are token-efficient edits to a global class without re-sending `/source/main`. See [Class-section surgery](#class-section-surgery) below. `edit_text_symbols` writes one part of a CLAS/PROG/FUGR text pool — see [Text elements](#text-elements). |
-| `type` | string | No | `PROG`, `CLAS`, `INTF`, `FUNC`, `FUGR`, `INCL`, `DDLS`, `DCLS`, `DDLX`, `BDEF`, `SRVD`, `SRVB`, `SKTD`/`KTD`, `TABL`, `TTYP`, `TABL/DT`, `TABL/DS`, `TABL/DTT` (update only), `DOMA`, `DTEL`, `ENQU`, `ENHO` (BAdI implementations), `SOD1`/`SOD2` (API packages and assignments, on-prem), `MSAG` (for single object actions; availability is adapted for BTP vs. on-prem), plus the server-driven objects `DESD`/`EVTB`/`DTSC`/`CSNM`/`EVTO`/`COTA`/`DSFD`/`DTDC`/`UIAD`/`DRTY`/`APLO`/`SAJC`/`SAJT`/`RONT`/`NONT`/`TABL/DTI`/`SMBC` (see [Server-driven object writes](#server-driven-object-writes)). Slash/case aliases are auto-normalized (e.g., `CLAS/OC` or `clas` → `CLAS`; `KTD` → `SKTD`). |
+| `type` | string | No | `PROG`, `CLAS`, `INTF`, `FUNC`, `FUGR`, `INCL`, `DDLS`, `DCLS`, `DDLX`, `BDEF`, `SRVD`, `SRVB`, `SKTD`/`KTD`, `TABL`, `TTYP`, `TABL/DT`, `TABL/DS`, `TABL/DTT` (update only), `DOMA`, `DTEL`, `ENQU`, `ENHO` (BAdI implementations), `SOD1`/`SOD2` (API packages and assignments, on-prem), `MSAG` (for single object actions; availability is adapted for BTP vs. on-prem), plus the server-driven objects `DESD`/`EVTB`/`DTSC`/`CSNM`/`EVTO`/`COTA`/`DSFD`/`DTDC`/`UIAD`/`UIST`/`DRTY`/`APLO`/`SAJC`/`SAJT`/`RONT`/`NONT`/`TABL/DTI`/`SMBC`/`UIPG` (see [Server-driven object writes](#server-driven-object-writes)). Slash/case aliases are auto-normalized (e.g., `CLAS/OC` or `clas` → `CLAS`; `KTD` → `SKTD`). |
 | `group` | string | No | For `FUNC`: parent function-group name. **Required for FUNC create** (the FUGR must already exist — create it first via `SAPWrite type=FUGR`). Auto-resolved via search for FUNC update/delete if omitted. For `INCL`: addresses a structural include inside this function group; supported by `create`, `update`, `delete`, `edit_unit`, `add_unit`, and `edit_content`. For edits and activation, ARC-1 finds the group when SAP returns one unambiguous structural-include match. Ignored for other types. |
 | `rowType` | string | No | `TTYP` create/update: the row type — a built-in ABAP type (`STRING`, `I`, …) or a DDIC type name such as `BAPIRET2`. Required for create. An update without it keeps the stored row type where ARC-1 can; see [table type updates](#table-type-updates). |
 | `rowTypeKind` | string | No | `TTYP` only: `builtin` or `structure`. Omit it and ARC-1 infers from `rowType`; pass it explicitly when SAP knows a built-in type ARC-1 has not enumerated. An update keeps the stored kind while the row type is unchanged. |
@@ -861,7 +891,7 @@ index variants and XINX extension indexes are not covered.
 
 #### Server-driven object writes
 
-`DESD`, `EVTB`, `DTSC`, `CSNM`, `EVTO`, `COTA`, `DSFD`, `DTDC`, `UIAD`, `DRTY`, `APLO`, `SAJC`, `SAJT`, `RONT`, `NONT`, and `SMBC` are **server-driven objects**. Availability depends on which collections SAP advertises. `SAPWrite` supports `create`, `update`, and `delete` for them; use `SAPActivate` when SAP requires activation:
+`DESD`, `EVTB`, `DTSC`, `CSNM`, `EVTO`, `COTA`, `DSFD`, `DTDC`, `UIAD`, `UIST`, `DRTY`, `APLO`, `SAJC`, `SAJT`, `RONT`, `NONT`, `SMBC`, and `UIPG` are **server-driven objects**. Availability depends on which collections SAP advertises. `SAPWrite` supports `create`, `update`, and `delete` for them; use `SAPActivate` when SAP requires activation:
 
 - **`create`** posts the type's metadata body to the type's collection (e.g. `/sap/bc/adt/ddic/desd`), then — if `source` is supplied — writes it. Most types are left **inactive**; follow with `SAPActivate(type=..., name=...)`. Saves may contain invalid DDL until SAP activation checks them. APLO and UIAD source saves are active immediately on the verified systems; see its validation contract below.
 - **`source` format is per-type.** Most types take **AFF JSON** — e.g. `{"formatVersion":"1","header":{"description":"…","originalLanguage":"en","abapLanguageVersion":"cloudDevelopment"}}` — parse-validated (clean error on malformed JSON) and written to `…/source/main` as `application/json`. `DTSC`, `DSFD`, `DTDC` and `DRTY` instead take **DDL text** (`define static cache …`, `define scalar function …`, `define dynamic cache …`, `define type …`), written as `text/plain`; sending the wrong content type is a hard `415` from SAP, so the flavor is pinned per type in `SDO_REGISTRY`. ABAP-specific pre-write steps (lint, RAP preflight, CDS guard) do not apply.
@@ -880,6 +910,8 @@ index variants and XINX extension indexes are not covered.
 | `DSFD` | CDS Scalar Function Definition | Source is **DDL text**, not JSON. Also on 758. |
 | `DRTY` | CDS Type (scalar type / enum) | Source is **DDL text**, not JSON. One subtype `DRTY/STY` covers scalar types and enums, so create needs no subtype routing. |
 | `UIAD` | Launchpad App Descriptor Item (LADI) | Manual Cloud-language items support create/update, including on-prem 816. Full-source validation and read-only configuration checks run before mutation. Generated items follow their application deployment lifecycle. See below. |
+| `UIPG` | Launchpad Page Template | Supply complete AFF JSON with a nonblank `generalInformation.title` of up to 100 characters. ARC-1 sends this title in the create metadata and checks the full source schema before create or update. The save leaves a draft. Use single-object `SAPActivate(type="UIPG", name=...)` to publish it. SAP reports invalid visualization references at activation. Use `SAPRead(version="active")` to fetch the published page after a failed activation. Live authoring verified visualization reordering on 816 SP01 and section reordering on BTP ABAP 2611. |
+| `UIST` | Launchpad Space Template | Create requires a nonblank `source.generalInformation.title` of at most 100 characters. Update takes the complete AFF source. Read the current definition, change only `pages` and preserve sibling fields. Create and update refuse duplicate page names and save a draft. Activate the space on its own with `SAPActivate(type="UIST", name=...)`, then read `version="active"` to verify the order. SAP can save a draft with an invalid page reference and reject it on activation, leaving the previous active definition in place. |
 | `DTDC` | CDS Dynamic Cache | **Non-blue** metadata format (`<dtdc:dtdcSource>`). Source is **DDL text** (`define dynamic cache …`). Also on 758. |
 | `APLO` | Application Log Object | AFF JSON with `subobjects[]` (required by the AFF schema; may be empty). Maximum name length: **20**. Create/update takes effect **immediately**, without `SAPActivate` or an inactive draft. In the contributor's test, the package set the language version. |
 | `SAJC` | Application Job Catalog Entry | Blues **v2**; `adtcore:type` is the bare `SAJC` (no subtype). Create requires `source.generalInformation.className` naming an existing active class. SAP calls its `GET_PARAMETERS` method to derive parameters; 758 omits `parameters[]` in AFF readback. Activate the catalog before creating templates. A deleted catalog left a deletion-flagged `SUSH` entry in one BTP `ZLOCAL` package and blocked package removal; see the [cleanup evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md). |
@@ -1706,6 +1738,14 @@ An unsupported object type stops single or batch activation before ARC-1 contact
 the type for a single object uses the program route.
 
 Use batch activation for RAP stacks where objects depend on each other (DDLS, BDEF, SRVD, DDLX, SRVB must be activated together). Batch responses include per-object status (`active`, `requested`, `warning`, `error`, `unknown`). After an overall failure, objects without their own error stay `unknown`; SAP may have cancelled their activation too. Messages match the object URI or its source/include path, and global messages appear separately. Read active/inactive source before selecting objects to retry.
+
+A program `INCL` is activated in its main program, passed as `?context=` when the include metadata names
+exactly one (SAP_BASIS 7.50 otherwise refuses with "Select a master program"; 7.58 and 8.16 pick it themselves).
+A new include and its new main program can be activated together in one batch (also with
+`SAPWrite action="batch_create"` and `activateAtEnd: true`; without it each entry is activated right after
+it is written, so the first activation fails and the batch stops before the second object is created). An include with several
+main programs is sent unchanged, and SAP refuses it (7.58/8.16: "used in multiple master programs");
+activate one of the main programs instead.
 
 Use `type="REPT"` (or the native alias `PROG/PX`) to activate an existing program text-pool
 draft, including one listed by `SAPRead(type="INACTIVE_OBJECTS")`. It targets the text pool
@@ -2704,7 +2744,7 @@ administrators can disable them with `SAP_DENY_ACTIONS`.
 | `from` | string | No | Lower time boundary for `dumps`/`system_messages`/`gateway_errors`. |
 | `to` | string | No | Upper time boundary for `dumps`/`system_messages`/`gateway_errors`. |
 | `onlyFailures` | boolean | No | For `authorization_trace`: return only denied checks (`RC <> 0`) |
-| `maxResults` | number | No | Maximum results (default 50 for dumps/feeds, 100 for `authorization_trace`; safely capped) |
+| `maxResults` | number | No | Maximum results (default 50 for dumps/feeds, 100 for `authorization_trace` and the `traces` hit list; safely capped) |
 | `sections` | array | No | Dump chapter IDs for detail mode, e.g. `["kap0","kap3","kap8"]`; omit for focused defaults. |
 | `includeFullText` | boolean | No | Dump detail only: include the full formatted text blob. Default false to limit tokens. |
 | `variant` | string | No | ATC check variant name (`atc` / `atc_ci`; name filter for `atc_variants`) |
@@ -2726,7 +2766,7 @@ administrators can disable them with `SAP_DENY_ACTIONS`.
 
 **Actions:**
 
-- **`syntax`** — Check an explicit `objects` list in one request (see [syntax batches](#check-several-objects-for-syntax-errors)). For a single object, prefer [SAPRead syntax checks](#read-only-syntax-checks). `version` defaults to active; inactive checks a saved draft. For single objects, optional `source` checks unsaved text without writing. Returns errors/warnings with line, column, and message; `checked:false` means no validation occurred.
+- **`syntax`** — Check an explicit `objects` list in one check request (inactive adds one metadata read per program; see [syntax batches](#check-several-objects-for-syntax-errors)). For a single object, prefer [SAPRead syntax checks](#read-only-syntax-checks). `version` defaults to active; inactive checks a saved draft. For single objects, optional `source` checks unsaved text without writing. Returns errors/warnings with line, column, and message; `checked:false` means no validation occurred.
 - **`unittest`** — Run ABAP unit tests for one `CLAS`, `PROG`, or `FUGR`, or for a whole `DEVC` package, with the maximum risk fixed to **harmless** (`dangerous=false`, `critical=false`) and all three duration categories enabled. Package scope is exact by default; `includeSubpackages=true` explicitly includes the subtree. Native JUnit uses SAP's package object set; legacy, coverage, and corroboration runs use the resolved executable roots. ARC-1 reads package membership and active source before and after the run. Changed membership/source, unreadable source, invalid object URIs, and the 1,000-row package-search bound are incomplete evidence, never a pass. Returns results per test class/method with status, alert messages, and execution time. Risk-level refusals are skipped/incomplete evidence, not passing tests. Pass `coverage=true` to also return **statement / branch / procedure** coverage (`{executed, total, percent}` each) plus **`methodsBelowFull`** — the methods under 100% statement coverage, worst first — via a second ADT round-trip to the coverage-measurement endpoint; the output becomes `{tests, coverage}`. Best-effort — if the coverage endpoint is unavailable the tests still return with a `coverageNote`. Use `resultFormat="structured"` for explicit outcome/completeness evidence or `resultFormat="junit"` for native/generated JUnit; the latter still reconciles public-endpoint results with a harmless legacy run so missing risk alerts cannot turn the result green.
 - **`unittest_ci`** — Single-target CI adapter for explicit packages/package trees. Runs the existing harmless-only native AUnit API plus legacy and active-source reconciliation for each package under one deadline. Empty, all-skipped, omitted-test or otherwise incomplete evidence sets `fail:true` and `status:"incomplete"`; failures also set `fail:true`. Returns totals and per-package outcomes. No risky test or failure-bypass controls. Requires API availability and normal ADT source access. Uses the configured SAP identity; BTP API authorization may require `SAP_COM_0735`.
 
@@ -2749,7 +2789,7 @@ Both CI actions are excluded from multi-target mode. Software-component selectio
 - **`apply_quickfix`** — Apply one proposal (`proposalUri` + `proposalUserContent`) and return text deltas (range + replacement content). The class/interface must still exist. Preserve the returned whitespace, review affected objects, and syntax-check the edited buffer: SAP can suggest incomplete types. This does not write source; use `SAPWrite` to persist.
 - **`dumps`** — List short dumps (ST22), newest first, with `user`, `from`, `to`, `maxResults` and optional typed `filters`. With `id`: read full detail including error type, exception, program, stack trace and formatted output; filters are refused in detail mode. SAP_BASIS 7.50 has no ADT dump-detail resource: there the detail is the summary from SAP's dump feed (header, what happened, error analysis, termination point, source extract, active calls), marked `origin: "feed-summary"` and returned whole by default. That feed only covers the last 24 hours on 7.50; variable values and older dumps stay in ST22. Below 7.53 the older handler may apply that limit (its window was verified on 7.50). A request reaching beyond it carries a second text block after the unchanged JSON array, giving the estimated effective start from SAP's clock. An empty list there can also mean missing ST22 authorization.
 - **`feed_schema`** — Optional discovery of supported dump attributes/operators; accepts only `action`. Known filters can be called directly.
-- **`traces`** — List ABAP profiler traces. Without `id`: returns trace list. With `id` + `analysis`: returns trace analysis (`hitlist` = call hierarchy with hit counts and timings, `statements` = executed statements, `dbAccesses` = database access details).
+- **`traces`** — List ABAP profiler traces. Without `id`: returns the trace list with state, runtime (µs) and `isAggregated`. With `id` + `analysis`: `hitlist` = hot spots with hit counts and gross/net time (µs), the first 100 in SAP's net-time order (`maxResults` up to 5000 returns more); `statements` = the call sequence, only for non-aggregated traces (observed on 7.50–8.16: SAP leaves out calls that took 0 µs, and rows carry no `hitCount`, so take call counts from `hitlist`); `dbAccesses` = tables with access counts, buffered counts, access time (µs) and calling program.
 - **`trace_start`** — Arm an ABAP profiler request for the next matching execution. Defaults to the next HTTP request by the connected user, with SQL capture on. This changes SAP trace-request state and needs `write` scope plus `SAP_ALLOW_WRITES=true`; reproduce the workload, then read it through `traces`.
 - **`trace_requests`** — List armed profiler requests, optionally filtered by `traceUser`. Read-only.
 - **`trace_cancel`** — Cancel one armed profiler request by `id`. Mutating; needs `write` scope plus `SAP_ALLOW_WRITES=true`.
@@ -2820,7 +2860,8 @@ Use `SAPDiagnose` with an explicit list of stored objects:
   use the existing single-object `SAPRead(type="SYNTAX", objectType, name, source?)`.
 - Each object is `passed`, `failed` or `not-checked`. The overall result is `incomplete` when
   reports are missing, ambiguous or unowned; inspect the per-object findings, including known failures.
-- One native check request, with a 30-second deadline and 512-KiB response-body limit. No automatic
+- One native check request (with `inactive`, plus one metadata read per program), sharing a 30-second
+  deadline; the check and the metadata reads each have a 512-KiB response-body limit. No automatic
   single-object retries. Omit top-level `name`, `type`, `url` and `source` for batches.
 - This checks stored source at execution time. It does not prove a historical transport snapshot,
   activation success or a source hash. SAP may report warnings even when syntax passes.

@@ -5,6 +5,13 @@ import type { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError } from './errors.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 
+export async function readResponseText(response: Response, options?: AdtRequestOptions): Promise<string> {
+  if (options?.preserveUtf8Bom && response.ok) {
+    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
+  }
+  return response.text();
+}
+
 /** Optional scoped controls; existing unscoped reads retain their response behavior. */
 export async function prepareBoundedResponse(
   response: Response,
