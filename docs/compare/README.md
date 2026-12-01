@@ -8,35 +8,39 @@ This folder contains detailed analysis documents for each SAP ADT / MCP project 
 
 ## Projects Analyzed
 
+The [feature matrix](00-feature-matrix.md) records the 2026-12-01 scan, including dated star and
+release counts. Each project document gives its own scan window and upstream sources.
+
 | # | Project | Type | Language | Status |
 |---|---------|------|----------|--------|
-| 1 | [oisee/vibing-steampunk](01-vibing-steampunk.md) (392★) | ADT MCP Server (upstream) | Go | Active (v2.40.0+) |
-| 2 | [mario-andreschak/mcp-abap-abap-adt-api](02-mcp-abap-abap-adt-api.md) (109★) | ADT MCP Server (abap-adt-api wrapper) | TypeScript | Dormant |
-| 3 | [mario-andreschak/mcp-abap-adt](03-mcp-abap-adt.md) (103★) | ADT MCP Server (read-only) | TypeScript | Dormant |
-| 4 | [AWS ABAP Accelerator](04-aws-abap-accelerator.md) (33★) | ADT MCP Server (Amazon Q) | Python | Stale (Mar 2026) |
-| 5 | [fr0ster/mcp-abap-adt](05-fr0ster-mcp-abap-adt.md) (63★) | ADT MCP Server (monorepo, ~330 tools) | TypeScript | Very Active (v7.2.1) |
-| 6 | [lemaiwo/btp-sap-odata-to-mcp-server](06-btp-odata-mcp.md) (120★) | OData-to-MCP Bridge | TypeScript | Dormant (Jan 2026) |
-| 7 | [DassianInc/dassian-adt](07-dassian-adt.md) (32★) | ADT MCP Server (53 tools, OAuth, multi-system) | TypeScript | **Very Active** (fastest-growing) |
-| 8 | [Dassian ADT Gap Analysis](08-dassian-adt-feature-gap.md) | Feature gap deep-dive — extensively updated 2026-04-14 | — | Updated 2026-04-14 |
-| 9 | [jfilak/sapcli](09-sapcli.md) (91★) | Python CLI for ADT (CI/CD automation, oldest OSS ADT client) | Python | Very Active |
-| 10 | [SAP Joule for Developers (J4D)](J4D/01-joule-for-developers.md) | SAP's native AI copilot for ABAP — **Q2 2026 GA announced** for VS Code extension | — | Updated 2026-04-14 |
-| 11 | [SAP ABAP MCP Server & ADT for VS Code](J4D/02-sap-abap-mcp-server-vscode.md) | SAP's official ABAP MCP server (`SAPSE.adt-vscode` v1.0.0) — now a tracked **"SAP ABAP MCP" column** in the [feature matrix](00-feature-matrix.md); 14 built-in tools, localhost Streamable-HTTP, RAP-generation scope | — | **Shipping** (GA Q2 2026), updated 2026-06-02 |
-| 12 | [ABAP File Formats (AFF) Opportunity](J4D/03-abap-file-formats-opportunity.md) | How SAP's open-source file format spec could enhance ARC-1 — 7 opportunities analyzed | — | Updated 2026-04-04 |
+| 1 | [oisee/vibing-steampunk](01-vibing-steampunk.md) | Upstream ADT MCP server and CLI | Go | Active, v2.62.1 |
+| 2 | [mario-andreschak/mcp-abap-abap-adt-api](02-mcp-abap-abap-adt-api.md) | ADT MCP wrapper, with the underlying abap-adt-api tracked separately | TypeScript | Wrapper main refreshed in September 2026 |
+| 3 | [mario-andreschak/mcp-abap-adt](03-mcp-abap-adt.md) | Read-only ADT MCP server | TypeScript | TLS, pagination and MCP SDK changes in 2026 |
+| 4 | [AWS ABAP Accelerator](04-aws-abap-accelerator.md) | ADT MCP server for Amazon Q Developer | Python | Deprecated 2026-10-13. See the successor assessment |
+| 5 | [fr0ster/mcp-abap-adt](05-fr0ster-mcp-abap-adt.md) | ADT MCP server with core and compact variants | TypeScript | Active, v26.0.0 |
+| 6 | [lemaiwo/btp-sap-odata-to-mcp-server](06-btp-odata-mcp.md) | OData-to-MCP bridge | TypeScript | OData V4 discovery merged in May 2026 |
+| 7 | [DassianInc/dassian-adt and albanleong/abap-mcpb](07-dassian-adt.md) | ADT MCP server and desktop bundle | TypeScript | Dassian changed its Entra, health and OAuth routes in October 2026 |
+| 8 | [Dassian ADT Gap Analysis](08-dassian-adt-feature-gap.md) | Comparison of specific developer workflows | — | Rechecked 2026-12-01 |
+| 9 | [jfilak/sapcli](09-sapcli.md) | ADT CLI for developer and CI workflows | Python | Active, rolling `latest` |
+| 10 | [SAP Joule for Developers](J4D/01-joule-for-developers.md) | SAP ABAP AI capabilities for developers | — | Public SAP documentation |
+| 11 | [SAP ABAP MCP Server and ADT for VS Code](J4D/02-sap-abap-mcp-server-vscode.md) | SAP's ADT MCP server bundled with Eclipse and VS Code | Java / TypeScript | VS Code extension v1.2.1 on Marketplace |
+| 12 | [ABAP File Formats (AFF) Opportunity](J4D/03-abap-file-formats-opportunity.md) | AFF support and related opportunities for ARC-1 | — | See current evidence and the remaining comparisons |
 
 ## How to Update
 
-Run the `/docs/compare-projects` skill from Claude Code to trigger a fresh evaluation across all projects. This will:
-- Check each project's recent commits and releases
-- Identify new features or bug fixes relevant to ARC-1
-- Update the `## Changelog & Relevance Tracker` section in each document
-- Flag items requiring action
+Use the repository's [compare-projects command](../../.claude/commands/compare-projects.md) for a
+fresh pass. Read the upstream releases, commits and issues since each project's last scan, apply the
+[tracker update procedure](../../.claude/commands/update-competitor-tracker.md) to tracked repos, and
+verify ARC-1 claims against current `main`. Record deferred ideas in the
+[idea roadmap](../../docs_page/roadmap.md) when there is evidence to support them.
 
 ## Feature Placement Guide
 
 | If the feature is about... | It belongs in... |
 |----------------------------|-----------------|
 | ABAP source code read/write/activate | ARC-1 |
-| ADT API operations (transport, debug, lint) | ARC-1 |
+| ADT operations such as transport and lint | ARC-1 |
+| Generic ABAP execution, direct RFC and interactive debugging | Outside ARC-1 core. See [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
 | SAP documentation search | mcp-sap-docs |
 | SAP community content | mcp-sap-docs |
 | OData service discovery/execution | Separate project (not ADT) |
