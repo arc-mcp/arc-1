@@ -73,6 +73,15 @@ it.each([
   expect(paths()).toEqual([discoveryPath]);
 });
 
+it('refuses discovery that splits the TRAN path and category across collections', async () => {
+  respond(fixture('discovery-split-collections.xml'), discoveryMedia);
+  const result = await handleToolCall(createClient(), btp(), 'SAPRead', args);
+
+  expect(paths()).toEqual([discoveryPath]);
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('SAP ADT discovery does not advertise trant');
+});
+
 it.each([
   metadata.replace('type="TRAN/T"', 'type="PROG/P"'),
   metadata.replace('name="ZEXAMPLE_TRAN"', 'name="ZOTHER_TRAN"'),

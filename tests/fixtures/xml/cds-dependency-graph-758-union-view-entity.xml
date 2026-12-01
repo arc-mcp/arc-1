@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/ddl/sources/demo_cds_union_ve" adtcore:type="DDLS/DF" adtcore:name="DEMO_CDS_UNION_VE" xmlns:abapsource="http://www.sap.com/adt/abapsource" xmlns:adtcore="http://www.sap.com/adt/core">
+  <abapsource:properties><abapsource:entry abapsource:key="TYPE">CDS_VIEW_ENTITY</abapsource:entry><abapsource:entry abapsource:key="RELATION"/><abapsource:entry abapsource:key="ENTITY_NAME">DEMO_CDS_UNION_VE</abapsource:entry><abapsource:entry abapsource:key="NODE_NAME">DEMO_CDS_UNION_VE</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NONE</abapsource:entry></abapsource:properties>
+  <abapsource:elementInfo>
+    <abapsource:properties><abapsource:entry abapsource:key="TYPE">SELECT</abapsource:entry><abapsource:entry abapsource:key="RELATION">SELECT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SELECT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    <abapsource:elementInfo>
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">SELECT</abapsource:entry><abapsource:entry abapsource:key="RELATION">SELECT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SELECT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+      <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/demo_join1" adtcore:type="TABL/DT" adtcore:name="DEMO_JOIN1">
+        <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">DEMO_JOIN1</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+      </abapsource:elementInfo>
+    </abapsource:elementInfo>
+    <abapsource:elementInfo>
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">UNION</abapsource:entry><abapsource:entry abapsource:key="RELATION">UNION</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">UNION</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+      <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/demo_join2" adtcore:type="TABL/DT" adtcore:name="DEMO_JOIN2">
+        <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">DEMO_JOIN2</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+      </abapsource:elementInfo>
+    </abapsource:elementInfo>
+  </abapsource:elementInfo>
+  <abapsource:elementInfo>
+    <abapsource:properties><abapsource:entry abapsource:key="TYPE">UNION_ALL</abapsource:entry><abapsource:entry abapsource:key="RELATION">UNION_ALL</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">UNION ALL</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/demo_join3" adtcore:type="TABL/DT" adtcore:name="DEMO_JOIN3">
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">DEMO_JOIN3</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    </abapsource:elementInfo>
+  </abapsource:elementInfo>
+</abapsource:elementInfo>

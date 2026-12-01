@@ -138,6 +138,8 @@ Classic CDS views, CDS view entities (including root entities), and transactiona
 share the same lineage checks. Their graph must identify the requested source and expand to proven
 terminal tables. A childless view, or one SAP reports without a database object (such as a transient
 analytical query), is denied. SAP's SQL restrictions still apply after the policy permits a query.
+For recognized CDS `UNION`, `UNION ALL`, `EXCEPT` and `INTERSECT` graphs, the checks cover every
+operand, including grouped operands and their nested sources. Unrecognized layouts are denied.
 On 816 and ABAP Environment, direct CDS table entities and view dependencies with
 unnamed `FROM`/`INNER_JOIN` leaves additionally require fresh active DDLS metadata
 proving the exact table-entity name and kind. Entity/DDLS aliases, unavailable
@@ -174,10 +176,8 @@ While the list is active, these are refused rather than guessed at:
 - classic/generated DDIC views, where complete lineage cannot be proven;
 - `TABLE_CONTENTS` with a `sqlFilter` — use the structured `TABLE_QUERY` `where`/`columns` instead.
 
-Joins, unions, nested subqueries, CTEs, parameterized CDS roots, hierarchy sources and aggregates
-**are** supported.
-This describes caller SQL parsing, not every CDS graph shape: CDS definitions using set operations
-can contain structural `SELECT` nodes and currently fail closed ([COMPAT-10](roadmap.md#compat-10)).
+Caller SQL supports joins, unions, nested subqueries, CTEs, parameterized CDS roots, hierarchy
+sources and aggregates.
 
 ### Impact on ARC-1's own features
 

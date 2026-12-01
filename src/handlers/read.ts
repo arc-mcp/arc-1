@@ -8,6 +8,7 @@ import { resolveBspNameAndPath } from '../adt/bsp-path.js';
 import type { AdtClient, SourceReadResult, TextElementPart } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { decodeKtdText, formatKtdNodeIndex, formatKtdShortTexts, KTD_META_MARKER } from '../adt/ddic-xml.js';
+import { prefersLegacyTablSource } from '../adt/discovery.js';
 import { readDtix } from '../adt/dtix.js';
 import {
   describeEnhancementIncludeRevision,
@@ -60,7 +61,7 @@ import { readApiPackage, readApiPackageAssignment } from './api-package-assignme
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
 import { includeSearchHint, readExpandedSource } from './expanded-read.js';
-import { getCachedFeatures, isBtpSystem } from './feature-cache.js';
+import { getCachedDiscovery, getCachedFeatures, isBtpSystem } from './feature-cache.js';
 import {
   detectLocalHandlerInclude,
   functionModuleObjectUrl,
@@ -255,18 +256,26 @@ async function swotlv<T>(minimalErrors: boolean, run: () => Promise<T>): Promise
   }
 }
 
-type ReadEnvironment = Pick<ServerConfig, 'abapRelease' | 'systemType'>;
-
 export async function handleSAPRead(
   client: AdtClient,
   args: Record<string, unknown>,
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
-  environment?: ReadEnvironment,
+  config?: ServerConfig,
+  useSingleIdentityDiscovery = false,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
-  const base = await handleSAPReadBase(client, args, cachingLayer, cacheSecurity, minimalErrors, captured, environment);
+  const base = await handleSAPReadBase(
+    client,
+    args,
+    cachingLayer,
+    cacheSecurity,
+    minimalErrors,
+    captured,
+    useSingleIdentityDiscovery,
+    config,
+  );
   const type = normalizeObjectType(String(args.type ?? ''));
   if (
     !EXTENSION_READ_TYPES.has(type) ||
@@ -280,7 +289,7 @@ export async function handleSAPRead(
     base,
     captured.version,
     captured.source,
-    environment?.abapRelease,
+    config?.abapRelease,
   );
 }
 
@@ -291,8 +300,10 @@ async function handleSAPReadBase(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
-  environment?: ReadEnvironment,
+  useSingleIdentityDiscovery: boolean,
+  config?: ServerConfig,
 ): Promise<ToolResult> {
+  const configuredRelease = config?.abapRelease;
   const type = normalizeObjectType(String(args.type ?? ''));
   const name = String(args.name ?? '');
   const requestedVersion = (args.version ?? 'active') as RequestedSourceVersion;
@@ -753,7 +764,7 @@ async function handleSAPReadBase(
       const { source, cacheHit, revalidated } = await cachedGet('FUNC', name, effectiveVersion, (ifNoneMatch) =>
         client
           .getFunction(group, name, { ifNoneMatch, version: effectiveVersion })
-          .catch((error: unknown) => throwFunctionSourceError(client, group, name, error, environment?.abapRelease)),
+          .catch((error: unknown) => throwFunctionSourceError(client, group, name, error, configuredRelease)),
       );
       // Issue #252: when caller asks for includeSignature, return JSON with the
       // source body and the parsed structured signature.
@@ -794,7 +805,7 @@ async function handleSAPReadBase(
       try {
         // Grep implies expansion so it can search the nested function-module bodies.
         if (args.expand_includes === true || grepArg) {
-          const btp = environment?.systemType === 'btp' || isBtpSystem();
+          const btp = config?.systemType === 'btp' || isBtpSystem();
           const grepFollowup = btp
             ? `Search a known function module with SAPRead(type="FUNC", group=${JSON.stringify(name)}, name="...", grep="...").`
             : undefined;
@@ -950,11 +961,10 @@ async function handleSAPReadBase(
       }
     }
     case 'TABL': {
-      // Unified TABL: covers transparent tables and DDIC structures (Model B).
-      // client.getTabl() handles the /tables/ → /structures/ fallback internally
-      // and caches the resolved URL for subsequent write/activate paths.
+      // The target-level cache can contain another caller's discovery under PP.
+      const structureFirst = useSingleIdentityDiscovery && prefersLegacyTablSource(getCachedDiscovery());
       const { source, cacheHit, revalidated } = await cachedGet('TABL', name, effectiveVersion, (ifNoneMatch) =>
-        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }),
+        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }, structureFirst),
       );
       extensionBase.source = source;
       if (args.grep) return grepText(source);
@@ -1013,7 +1023,7 @@ async function handleSAPReadBase(
       }
       const enhancement = await client.getEnhancementImplementation(
         name,
-        getCachedFeatures()?.abapRelease ?? environment?.abapRelease,
+        getCachedFeatures()?.abapRelease ?? configuredRelease,
       );
       return textResult(toolJson(enhancement));
     }

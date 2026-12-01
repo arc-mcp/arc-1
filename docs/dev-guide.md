@@ -1496,6 +1496,11 @@ Gotchas worth knowing before changing anything here:
   validated then dropped. Match exact `TYPE` values and exact nesting — never a name *containing*
   "RELATED"/"DCLS", or an auxiliary-looking subtree could hide a real source. A released view like
   `I_BUSINESSPARTNER` has this branch, and `HAS_DCL=X` means `AC_STATE` is not the only DCL signal.
+- **Set operands are anonymous.** Validate the classic flat UNION list or view-entity binary groups
+  before passing all their sources into the normal checks. Count the wrappers against the raw
+  graph limits. Only real sources supply names and aliases. An operand has five properties with
+  `AC_STATE=NA`, or four without `AC_STATE` on the legacy element-info graph; check that shape, not
+  the media type. See the [native captures](research/2026-12-01-cds-set-operation-lineage.md).
 - **Preserve empty properties.** `<entry key="DB_EXISTS"/>` means false (for example a transient
   analytical query); an omitted property on the legacy 750 graph remains unknown. Do not drop empty values.
 - **`addMetrics=false`.** Metrics add payload, not topology. The v3 media type 406s on 750, which is
