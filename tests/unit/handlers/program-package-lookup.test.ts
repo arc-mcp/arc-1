@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdtApiError, AdtNetworkError, AdtResponseLimitError } from '../../../src/adt/errors.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
@@ -94,6 +95,31 @@ describe('PROG package lookup after a potentially repeated 404', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('not found');
     expect(requests()).toEqual([defaultRead, searchRead]);
+  });
+
+  it('keeps the original program 404 and retry advice when repository search is forbidden', async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockResponse(404, 'Program not found'))
+      .mockResolvedValueOnce(mockResponse(403, 'Search forbidden'));
+
+    const result = await activate();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(`status 404 at ${programUri}`);
+    expect(result.content[0]?.text).toContain('wait 60 seconds and retry');
+    expect(requests()).toEqual([defaultRead, searchRead]);
+  });
+
+  it.each([
+    ['a cancelled request', new AdtNetworkError('Cancelled', new DOMException('Cancelled', 'AbortError'))],
+    ['a response limit', new AdtResponseLimitError(100, 101, 'repository-search')],
+    ['a different SAP error', new AdtApiError('Bad request', 400, searchUri)],
+  ])('propagates %s from repository search', async (_label, error) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(404, 'Program not found'));
+    const client = new AdtClient({ baseUrl: 'http://sap:8000', safety: unrestrictedSafetyConfig() });
+    vi.spyOn(client, 'searchObject').mockRejectedValueOnce(error);
+
+    await expect(client.resolveObjectPackage(programUri)).rejects.toBe(error);
+    expect(requests()).toEqual([defaultRead]);
   });
 
   it.each([

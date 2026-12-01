@@ -28,7 +28,12 @@ export async function readObjectPackage(
     // A genuinely absent program would leave a cached 404 at both URLs. Only try the
     // inactive view once repository search confirms the program exists.
     const expectedName = decodeURIComponent(encodedName).toUpperCase();
-    const matches = await client.searchObject(expectedName, 2, 'PROG/P', options);
+    const matches = await client.searchObject(expectedName, 2, 'PROG/P', options).catch((searchError: unknown) => {
+      // Some SAP roles can maintain a program but cannot search the repository.
+      // Keep the original metadata error so those callers get the cache-expiry hint.
+      if (searchError instanceof AdtApiError && searchError.isForbidden) throw error;
+      throw searchError;
+    });
     if (!matches.some((match) => match.objectType === 'PROG/P' && match.objectName.toUpperCase() === expectedName)) {
       throw error;
     }
