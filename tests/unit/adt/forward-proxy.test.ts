@@ -308,6 +308,14 @@ it('uses the dedicated Connectivity path and preserves direct Internet destinati
   });
 });
 
+it('limits the environment proxy to the shared client of a direct SAP_URL', () => {
+  const { config } = resolveConfig(['--url', 'http://sap.invalid']);
+  expect(buildAdtConfig(config).forwardProxyFromEnv).toBe(true);
+  expect(buildAdtConfig(config, undefined, undefined, { perUser: true }).forwardProxyFromEnv).toBe(false);
+  expect(buildAdtConfig(config, undefined, async () => 'token-fixture').forwardProxyFromEnv).toBe(false);
+  expect(buildAdtConfig({ ...config, url: '' }).forwardProxyFromEnv).toBe(false);
+});
+
 it('reports malformed proxy settings without leaking their contents or connecting directly', async () => {
   let connections = 0;
   const origin = await listen(
