@@ -1304,6 +1304,16 @@ describe('Runtime Diagnostics', () => {
         },
       ]);
     });
+
+    it('reads a populated objectName and leaves missing runtime and aggregation unknown', () => {
+      const xml = `<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"><atom:entry><atom:link href="/sap/bc/adt/runtime/traces/abaptraces/T1" rel="self"/>
+        <atom:title>t</atom:title><trc:extendedData xmlns:trc="http://www.sap.com/adt/runtime/traces/abaptraces"><trc:runtime/>
+        <trc:objectName>/NS/REPORT</trc:objectName></trc:extendedData></atom:entry></atom:feed>`;
+      const [entry] = parseTraceList(xml);
+      expect(entry).toMatchObject({ id: 'T1', objectName: '/NS/REPORT' });
+      expect(entry!.runtime).toBeUndefined();
+      expect(entry!.isAggregated).toBeUndefined();
+    });
   });
 
   // ─── Trace analysis parsers (real XML captured from 7.50 and 7.58, #1299) ──

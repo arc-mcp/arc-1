@@ -1020,8 +1020,8 @@ export function parseTraceList(xml: string): TraceEntry[] {
         timestamp,
         state: childAttr(ext, 'state', 'text') || undefined,
         objectName: String(ext.objectName ?? '') || undefined,
-        runtime: ext.runtime != null ? Number(ext.runtime) : undefined,
-        isAggregated: ext.isAggregated === 'true',
+        runtime: ext.runtime ? Number(ext.runtime) : undefined,
+        isAggregated: ext.isAggregated ? ext.isAggregated === 'true' : undefined,
       };
     })
     .filter((e) => e.id || e.title);

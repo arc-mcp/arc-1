@@ -718,8 +718,8 @@ export interface TraceEntry {
   objectName?: string;
   /** Total runtime in microseconds */
   runtime?: number;
-  /** Aggregated traces have no statements analysis */
-  isAggregated: boolean;
+  /** Aggregated traces have no statements analysis; undefined when SAP does not say */
+  isAggregated?: boolean;
 }
 
 /** Hot spot entry from trace hitlist analysis */
