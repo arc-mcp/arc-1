@@ -33,6 +33,9 @@ The checked-in BTP suite covers both the explicit ADT wire control and an omitte
 stored creator, responsible user, and parent, then deletes each fixture and checks for
 HTTP 404 by exact metadata URL. Both lifecycle tests passed on 921 SP03 with named-user
 OAuth and only the package-write opt-in enabled. The tests default to `ZLOCAL`.
+When the identity endpoint returns HTTP 404, the test that omits `responsible` records a
+missing backend prerequisite. The explicit control still runs with `TEST_BTP_INTERNAL_USER`
+set. Other endpoint failures and invalid identity responses fail the test.
 
 With the BTP service key and named-user OAuth configured, run the two disposable
 package lifecycles with:

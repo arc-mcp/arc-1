@@ -740,15 +740,22 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
       process.env.TEST_BTP_PACKAGE_WRITE_TESTS === 'true' ||
       Boolean(process.env.TEST_BTP_INTERNAL_USER || process.env.TEST_BTP_PACKAGE);
 
-    async function readSessionUser(): Promise<string> {
-      const { body } = await client.http.get('/sap/bc/adt/core/http/systeminformation', {
-        Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json',
-      });
-      const { userName } = JSON.parse(body);
-      if (typeof userName !== 'string' || !userName.trim() || userName.includes('@')) {
-        throw new Error('ADT system information did not return an internal ABAP user.');
+    async function readSessionUser(): Promise<string | undefined> {
+      try {
+        const { body } = await client.http.get(
+          '/sap/bc/adt/core/http/systeminformation',
+          { Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json' },
+          { suppressNotFoundLog: true },
+        );
+        const { userName } = JSON.parse(body);
+        if (typeof userName !== 'string' || !userName.trim() || userName.includes('@')) {
+          throw new Error('ADT system information did not return an internal ABAP user.');
+        }
+        return userName.trim();
+      } catch (error) {
+        if (error instanceof AdtApiError && error.statusCode === 404) return undefined;
+        throw error;
       }
-      return userName.trim();
     }
 
     it('the IAS email as responsible is rejected by the package deserialize ST (SPAK_ST_PACKAGES) — root cause', async () => {
@@ -784,13 +791,18 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
           packageWritesEnabled ? true : undefined,
           'Set TEST_BTP_PACKAGE_WRITE_TESTS=true to enable the disposable BTP package lifecycle.',
         );
+        const internalUser =
+          (creation === 'explicit ADT wire control' && process.env.TEST_BTP_INTERNAL_USER) || (await readSessionUser());
+        requireOrSkip(
+          ctx,
+          internalUser,
+          `${SkipReason.BACKEND_UNSUPPORTED}: ADT system information returned HTTP 404. The explicit control can use TEST_BTP_INTERNAL_USER.`,
+        );
         const fresh = newClient();
         const name = generateUniqueName('ZARC1_C25_PKG');
         const fixture = { name, description: 'ARC-1 BTP package lifecycle', superPackage: structurePkg };
         const url = `/sap/bc/adt/packages/${name}`;
         const btpConfig = { ...DEFAULT_CONFIG, systemType: 'btp' as const, allowWrites: true };
-        const internalUser =
-          (creation === 'explicit ADT wire control' && process.env.TEST_BTP_INTERNAL_USER) || (await readSessionUser());
 
         async function readPackage(): Promise<unknown> {
           try {
