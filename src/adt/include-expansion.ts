@@ -1,6 +1,5 @@
 /**
- * Bounded include expansion for `SAPRead expand_includes` on programs and includes (PROG, INCL).
- * Function groups keep their own walk in `AdtClient.getFunctionGroupExpanded`.
+ * Bounded include expansion for `SAPRead expand_includes` on programs, includes and function groups.
  *
  * INCLUDE statements are recognized by abaplint (`Statements.Include`): chains, `IF FOUND`,
  * comments and literals are handled by the parser, and `INCLUDE TYPE`/`INCLUDE STRUCTURE` are
@@ -507,6 +506,31 @@ export async function readProgramExpanded(
     return draft ? { ...block, draft: true } : block;
   });
   return { ...result, blocks };
+}
+
+/** Read the function pool and its includes using the existing FUGR and INCL source endpoints. */
+export async function readFunctionGroupExpanded(
+  client: AdtClient,
+  name: string,
+  opts?: SourceReadOptions,
+  search = false,
+): Promise<IncludeExpansionResult> {
+  const limits = search ? EXPANSION_SEARCH_LIMITS : EXPANSION_TEXT_LIMITS;
+  const deadline = Math.min(opts?.deadline ?? Infinity, Date.now() + limits.maxMs);
+  const signal = opts?.signal ?? getCurrentContext()?.signal;
+  const { source } = await client.getFunctionGroupSource(name, { ...opts, deadline, signal });
+  const read: IncludeReader = async (include, optional, request) =>
+    (
+      await client.getInclude(include, {
+        ...opts,
+        ...request,
+        suppressNotFoundLog: optional || opts?.suppressNotFoundLog,
+      })
+    ).source;
+  // The pool name is the ABAP source's identity; the group name remains the block label.
+  const ref = name.toUpperCase().replace(/^(\/[^/]+\/)?/, '$1SAPL');
+  const root = { label: `FUGR ${name} (main)`, ref, owner: ref, source };
+  return expandIncludes(root, read, { limits, deadline, signal, shorten: !search });
 }
 
 /** Customer includes first, then other namespaces, SAP and system includes. */

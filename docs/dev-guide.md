@@ -359,16 +359,19 @@ each block names where it is included
 `src/adt/include-expansion.ts` (`findIncludeStatements` — abaplint `Statements.Include` on a copy that keeps only statements mentioning INCLUDE, at their rows, parsed in blocks of 2,000, because abaplint's structure pass is super-linear: 10k lines ≈ 0.8 s, 100k ≈ 108 s, 40k INCLUDE statements ≈ 3.4 s in one parse (2.120.71);
 `expandIncludes` — customer includes first, then the rest breadth-first in the order found (deterministic), cycle/dedup guard, ownership rule, 5 levels / 80 sources / 20 s / 40k chars for text (a client with a 25k-token result limit refused an 81k-char SAPMV45A expansion and saved a 62 KB one to a file), 4M for grep;
 `readProgramExpanded` — one deadline + the request's cancel signal for the program and include reads (the inactive-object lookup before it is outside)), `src/handlers/expanded-read.ts` (`=== name ===` blocks + `[include expansion]` note, customer code first;
-refuses when `SAPRead.INCL` is denied), tests. Function groups keep `getFunctionGroupExpanded`.
+refuses when `SAPRead.INCL` is denied), tests.
 
 ### FUGR expanded read (`expand_includes`)
 
-`src/adt/client.ts` (`getFunctionGroupExpanded`), `src/handlers/read.ts`
+`src/adt/include-expansion.ts` (`readFunctionGroupExpanded`), `src/handlers/expanded-read.ts`
 bodies live in nested LZ…U01 includes; dynpros NOT reachable via ADT;
 `grep` implies it and greps per include (`grepSourceBlocks`)
 
 **Background** (Read FUGR full code tree (`SAPRead type=FUGR expand_includes=true`)):
-`src/adt/client.ts` (`getFunctionGroupExpanded` — BFS over the include graph, depth cap 5 / block cap 80, cycle+dedup guard), `src/handlers/read.ts` (`case 'FUGR'` expand branch, emits `=== name ===` blocks + `[truncated]` note), tests.
+`readFunctionGroupExpanded` uses the PROG/INCL walker with the generated function-pool name as the
+root for ownership, source locations and cycle detection. It reads `/functions/groups/<group>/source/main`
+and then `/programs/includes/<include>/source/main`. The requested version applies to every source.
+`AdtClient.getFunctionGroupExpanded` keeps the block and truncation fields used by extensions.
 Recursion is required — `FUNCTION…ENDFUNCTION` bodies live in nested `LZ<grp>U01/U02` includes.
 Dynpros + GUI status are NOT reachable via ADT (SE51/SE41 only;
 404 on a4h).

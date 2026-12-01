@@ -271,15 +271,15 @@ describe('AdtClient', () => {
         });
         const client = createClient();
         const { blocks } = await client.getFunctionGroupExpanded('ZDEMO');
-        const u01 = blocks.find((b) => b.name === 'lzdemou01');
-        expect(u01?.source).toContain('[Could not read include "lzdemou01"]');
-        expect(u01?.unreadable).toBe(true);
+        expect(blocks.find((b) => b.name === 'lzdemou01')).toEqual({
+          name: 'lzdemou01',
+          source: '[Could not read include "lzdemou01"]',
+          unreadable: true,
+        });
       });
 
       it('caps blocks and sets truncated=true on a huge include graph', async () => {
-        // Main source lists 100 distinct includes; each include is empty. The walk must
-        // stop at the MAX_BLOCKS cap (80) rather than fetch all 100, and flag truncated.
-        const manyIncludes = Array.from({ length: 100 }, (_, i) => `INCLUDE linc${String(i).padStart(3, '0')}.`).join(
+        const manyIncludes = Array.from({ length: 100 }, (_, i) => `INCLUDE lzinc${String(i).padStart(3, '0')}.`).join(
           '\n',
         );
         mockFetch.mockImplementation((url: string) => {

@@ -110,7 +110,7 @@ the complete inherited API.
 | `enhancementContext` | object | No | Standalone INCL only: `{type: "PROG"\|"FUGR"\|"CLAS", name: "..."}` identifies the owning main object. Required for standalone include plug-in discovery; actual child includes inherit their root context. |
 | `lineStart` | integer | No | First source line (1-based, inclusive); requires `lineEnd`. Supports PROG, CLAS, INTF, FUNC, INCL, DDLS, DCLS, BDEF, SRVD, DDLX and TABL. CLAS `include` selects one source section. Plain text only: do not combine with grep, method, diff, structured/editable output, signature or element extraction. Draft/version notices precede the numbered source. |
 | `lineEnd` | integer | No | Last source line (inclusive); requires `lineStart`. Clamped to the source end; a start beyond the source is an error. |
-| `expand_includes` | boolean | No | For FUGR: expand include source inline, up to 80 source blocks (including main) and five include levels. `grep` implies this expansion; see [Function-group source search](#function-group-source-search). For PROG and INCL: read the program with every include it names, recursively, in one bounded call, or search them all with `grep`; see [Program include expansion](#program-include-expansion). |
+| `expand_includes` | boolean | No | For PROG, INCL and FUGR, walk the INCLUDE statements recursively in one bounded call. Combine with `grep` to search the expanded sources. For FUGR, `grep` implies expansion. See [Program include expansion](#program-include-expansion) and [Function-group source search](#function-group-source-search). |
 | `group` | string | No | For FUNC, and for VERSIONS or API_STATE with `objectType="FUNC"`: function group name; resolved through search when omitted, including namespaced functions and SAP_BASIS 750's decorated search names. |
 | `versionUri` | string | No | For VERSION_SOURCE: canonical source/revision URI from a VERSIONS response (`revisions[].uri`). Only known source endpoint shapes are accepted; unrelated ADT endpoints, absolute URLs, authority changes, dot segments, queries, fragments, controls, encoded backslashes, and ambiguous nested encodings are rejected. Encoded slashes remain valid inside namespaced ABAP object names. |
 | `maxRows` | number | No | For TABLE_CONTENTS/TABLE_QUERY: requested row cap (default 100, clamped to 10,000). Wide results can hit the server's cumulative byte ceiling at fewer rows. ARC-1 caps returned rows even when SAP includes a lookahead row. |
@@ -510,19 +510,19 @@ existing optional program lookup. On BTP, the explicit native selector is requir
 
 `SAPRead(type="FUGR", name="ZUTILS", grep="ENQUEUE_|AUTHORITY-CHECK")` reads the group
 and its nested includes, then returns matching lines with context. `expand_includes=true`
-is optional when using `grep`. Each source has its own heading and local line numbers;
-the response shows up to 100 matching lines across all sources and counts all matches
-in the sources searched.
+without `grep` displays the expanded source. Both use the [shared walker](#program-include-expansion)
+with the function pool as the root, for example `SAPLZUTILS`. Customer includes come first. A
+customer function pool lists SAP includes such as `LSVIMTDT` in the closing `[include expansion]`
+note. Each include heading names the parent and line of its INCLUDE statement. Grep match lines
+are numbered within the matching source, with up to 100 displayed across sources.
 
-If `SAP_DENY_ACTIONS` denies `SAPRead.INCL`, both explicit include expansion and FUGR `grep`
-are refused before reading sources. Plain FUGR metadata reads remain available.
-
-Expansion stops at 80 source blocks (main included) or five include levels. The response
-warns when either limit leaves includes unsearched and names includes that could not be
-read. A partial search cannot establish that the whole group has no matches: large groups
-can hit the limit before reaching function-module bodies. Follow up with a known include,
+The shared limits apply, including 20 seconds for the source reads and 40,000 source characters
+for expanded text. A partial search can omit function-module bodies. Follow up with a known include,
 `SAPRead(type="INCL", name="LZUTILSU01", grep="...")`, or a function module,
 `SAPRead(type="FUNC", group="ZUTILS", name="Z_UTIL", grep="...")`.
+The group's effective version applies to every source. If `SAP_DENY_ACTIONS` denies
+`SAPRead.INCL`, both explicit expansion and FUGR `grep` are refused before reading sources.
+Plain FUGR metadata reads remain available.
 
 ### Program include expansion
 
