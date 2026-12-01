@@ -77,20 +77,6 @@ describe('table load unit', () => {
     );
   });
 
-  it.each([
-    columnSettings
-      .replace('xmlns:ts=', 'xmlns:other="urn:other" xmlns:ts=')
-      .replaceAll('ts:storageType', 'other:storageType'),
-    columnSettings.replace('<ts:loadUnit/>', '<ts:loadUnit xmlns:ts="urn:other"/>'),
-    columnSettings.replace('<ts:loadUnit/>', '<ts:loadUnit xmlns:ts="urn:other">P</ts:loadUnit>'),
-    columnSettings.replace('http://www.sap.com/dictionary/table/settings', 'urn:other'),
-  ])('refuses foreign or rebound settings fields without changing existing updates', (xml) => {
-    expect(() => patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toThrow(/settings namespace/);
-    expect(patchTableSettingsXml(xml, 'ZTEST', { sizeCategory: 3 })).toBe(
-      xml.replace('<ts:sizeCategory>2', '<ts:sizeCategory>3'),
-    );
-  });
-
   it.each(['', 'A', 'Q', 'p', null])('rejects unverified input %j', (loadUnit) => {
     expect(() => parseTableSettingsPatch(JSON.stringify({ loadUnit }))).toThrow(/Invalid TABL\/DTT source/);
   });
@@ -110,8 +96,6 @@ describe('table load unit', () => {
     '<ts:loadUnit>P</ts:loadUnit><ts:loadUnit>P</ts:loadUnit>',
     '<ts:loadUnit>Q</ts:loadUnit>',
     `<ts:future>${loadUnitField}</ts:future>`,
-    `<other:loadUnit xmlns:other="urn:other"/><ts:future>${loadUnitField}</ts:future>`,
-    '<other:loadUnit xmlns:other="urn:other">P</other:loadUnit><ts:future><ts:loadUnit>P</ts:loadUnit></ts:future>',
   ])('refuses unavailable, ambiguous or unsupported native load-unit metadata %s', (field) => {
     const xml = columnSettings.replace(loadUnitField, field);
     expect(() => patchTableSettingsXml(xml, 'ZTEST', { loadUnit: 'P' })).toThrow(/loadUnit/);

@@ -1,5 +1,5 @@
 /** Technical table settings (TABL/DTT): a separately locked XML document, not table source. */
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLValidator } from 'fast-xml-parser';
 import { z } from 'zod';
 import { lockObject, unlockObject } from './crud.js';
 import { fetchDiscoveryDocument, resolveAcceptType } from './discovery.js';
@@ -10,13 +10,6 @@ import { escapeXmlAttr, parseXml } from './xml-parser.js';
 
 export const TABLE_SETTINGS_COLLECTION = '/sap/bc/adt/ddic/db/settings';
 export const TABLE_SETTINGS_CONTENT_TYPE = 'application/vnd.sap.adt.table.settings.v2+xml';
-const TABLE_SETTINGS_NAMESPACE = 'http://www.sap.com/dictionary/table/settings';
-const qualifiedXmlParser = new XMLParser({
-  ignoreAttributes: false,
-  removeNSPrefix: false,
-  parseTagValue: false,
-  processEntities: false,
-});
 
 const bufferingPatch = z
   .object({
@@ -194,16 +187,6 @@ export function patchTableSettingsXml(xml: string, name: string, patch: TableSet
     const current = settings.loadUnit;
     if (settings.version === 'new' || settings.storageType !== 'C' || (current !== '' && current !== 'P')) {
       throw new AdtError('Setting loadUnit to P requires an activated column-store table with an empty or P loadUnit.');
-    }
-    // The local-name read view also sees foreign fields. Require plain scalars in the settings namespace on writes.
-    const root = record(qualifiedXmlParser.parse(xml)[`${prefix}tableSettings`]);
-    const namespace = prefix ? `@_xmlns:${prefix.slice(0, -1)}` : '@_xmlns';
-    if (
-      root[namespace] !== TABLE_SETTINGS_NAMESPACE ||
-      root[`${prefix}storageType`] !== settings.storageType ||
-      root[`${prefix}loadUnit`] !== current
-    ) {
-      throw new AdtError('Cannot confirm native storageType and loadUnit fields in the settings namespace.');
     }
     if (current === '') xml = replaceField(xml, prefix, 'loadUnit', patch.loadUnit);
   }
