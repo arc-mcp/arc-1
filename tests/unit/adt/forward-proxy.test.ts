@@ -76,7 +76,7 @@ it('forwards HTTP in absolute form with proxy auth, session cleanup and a bodyle
       if (req.method === 'HEAD')
         res.writeHead(200, {
           'X-CSRF-Token': 'fixture-token',
-          'Set-Cookie': 'SAP_SESSIONID_TEST=fixture-cookie; Path=/',
+          'Set-Cookie': 'SAP_SESSIONID_TEST=fixture-cookie; Path=/; Secure; HttpOnly',
         });
       if (req.method === 'POST') res.setHeader('Set-Cookie', 'sap-contextid=fixture-context; Path=/');
       if (req.headers['sap-adt-purpose'] === 'close-session') res.writeHead(204);
