@@ -1,4 +1,4 @@
-import { EnvHttpProxyAgent, Pool } from 'undici';
+import { type Dispatcher, EnvHttpProxyAgent, errors, Pool } from 'undici';
 import { AdtNetworkError } from './errors.js';
 
 export function createForwardProxyDispatcher(insecure: boolean | undefined): EnvHttpProxyAgent | undefined {
@@ -22,4 +22,14 @@ export function createForwardProxyDispatcher(insecure: boolean | undefined): Env
     // URL/URI parsing errors can retain the original value, including proxy credentials.
     throw new AdtNetworkError('Invalid SAP outbound proxy environment configuration.');
   }
+}
+
+export function rethrowProxyConnectError(error: unknown, dispatcher: Dispatcher | undefined): never {
+  const cause = error instanceof TypeError && error.cause instanceof Error ? error.cause.cause : undefined;
+  if (cause && dispatcher instanceof EnvHttpProxyAgent && cause instanceof errors.RequestAbortedError) {
+    // Undici wraps CONNECT rejections in a generic cancellation and keeps the status in the inner error text.
+    const status = /^Proxy response \(([1-5][0-9]{2})\) !== 200 when HTTP Tunneling$/.exec(cause.message)?.[1];
+    if (status) throw new Error(`The outbound proxy rejected HTTPS CONNECT (HTTP ${status}).`);
+  }
+  throw error;
 }

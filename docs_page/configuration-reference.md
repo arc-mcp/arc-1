@@ -85,6 +85,9 @@ Destination Service, Cloud Connector, BTP service-key and local SAML logins, and
 token requests use their existing paths.
 Inbound MCP and OAuth URLs are configured through the server's reverse-proxy settings.
 
+If a proxy rejects HTTPS CONNECT, the network error includes the proxy's HTTP status when Undici
+exposes it. HTTP 407 means the proxy requires authentication.
+
 #### Self-signed certificate or access by IP address without `SAP_INSECURE`
 
 1. Trust the certificate, or the CA that issued it: set `NODE_EXTRA_CA_CERTS` to its PEM file and

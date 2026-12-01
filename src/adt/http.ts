@@ -22,7 +22,7 @@ import {
   AdtResponseLimitError,
   AdtSafetyError,
 } from './errors.js';
-import { createForwardProxyDispatcher } from './forward-proxy.js';
+import { createForwardProxyDispatcher, rethrowProxyConnectError } from './forward-proxy.js';
 import {
   type AdtRequestOptions,
   awaitWithinRequestBudget,
@@ -1527,7 +1527,7 @@ export class AdtHttpClient {
           ...(dispatcher ? { dispatcher } : {}),
         },
         options?.attemptBudget,
-      )) as Response;
+      ).catch((error: unknown) => rethrowProxyConnectError(error, dispatcher))) as Response;
     }
     return response;
   }

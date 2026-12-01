@@ -262,6 +262,27 @@ it('tunnels HTTPS and applies SAP_INSECURE to the SAP certificate only', async (
   }
 });
 
+it.each([407, 502])('preserves HTTP %i from a rejected HTTPS CONNECT tunnel', async (status) => {
+  const requests: string[] = [];
+  const proxy = await listen(
+    createServer().on('connect', (req, downstream) => {
+      requests.push(req.url ?? '');
+      downstream.end(`HTTP/1.1 ${status} Proxy fixture\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    }),
+  );
+  vi.stubEnv('HTTPS_PROXY', `http://${proxy}`);
+  const client = sapClient('https://sap.invalid');
+  const attemptBudget = new RequestAttemptBudget(1);
+
+  await expect(client.get('/sap/bc/adt/test', undefined, { attemptBudget })).rejects.toMatchObject({
+    name: 'AdtNetworkError',
+    message: `ADT network error: The outbound proxy rejected HTTPS CONNECT (HTTP ${status}).`,
+    isCancelled: false,
+  });
+  expect(requests).toEqual(['sap.invalid:443']);
+  expect(attemptBudget.used).toBe(1);
+});
+
 it('uses the dedicated Connectivity path and preserves direct Internet destination routing', async () => {
   vi.stubEnv('HTTP_PROXY', 'http://127.0.0.1:1');
   const connectivity = await listen(
