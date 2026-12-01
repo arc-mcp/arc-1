@@ -251,13 +251,22 @@ export async function buildCdsDeleteDependencyHint(
   const lines: string[] = [];
   lines.push(`Blocking dependents for ${type} ${name} (ADT where-used):`);
   lines.push(...formatCdsImpactBuckets(downstream));
-  const orderedDelete = collectOrderedCdsObjects(downstream, CDS_DELETE_BUCKET_ORDER);
-  if (orderedDelete.length > 0) {
-    lines.push(`Suggested delete order: ${formatCdsObjectList(orderedDelete)}, then ${type} ${name}.`);
+  if (type === 'DDLS' && downstream.projectionViews.length > 0) {
+    lines.push(
+      '- Check the active CDS dependencies before choosing a delete order. DDLS dependencies can be reciprocal.',
+    );
+    lines.push(
+      '- For mutually referencing DDLS, select both in Eclipse ADT and delete them together if SAP supports set deletion.',
+    );
+  } else {
+    const orderedDelete = collectOrderedCdsObjects(downstream, CDS_DELETE_BUCKET_ORDER);
+    if (orderedDelete.length > 0) {
+      lines.push(`Suggested delete order: ${formatCdsObjectList(orderedDelete)}, then ${type} ${name}.`);
+    }
+    lines.push(
+      `Delete/refactor these dependents first, then retry SAPWrite(action="delete", type="${type}", name="${name}").`,
+    );
   }
-  lines.push(
-    `Delete/refactor these dependents first, then retry SAPWrite(action="delete", type="${type}", name="${name}").`,
-  );
   lines.push(
     'If the listed dependents were just deleted, wait briefly and retry; SAP active dependency/index state can lag in the same cleanup session.',
   );
