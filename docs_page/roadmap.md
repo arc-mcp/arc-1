@@ -66,7 +66,7 @@ sequence.
 | ID | Idea | Priority | Effort | Status | Category |
 |---|---|---:|---:|---|---|
 | [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Ready | Architecture |
-| [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Needs research | Architecture |
+| [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
 | [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
@@ -169,17 +169,20 @@ releases.
 <a id="arch-02"></a>
 ### ARCH-02 — Server-driven source-state version verification
 
-- **Priority / effort / status:** P3 / S / Needs research
+- **Priority / effort / status:** P3 / S / Ready
 - **Category:** Architecture
 
-**Remaining gap.** Generic URLs now use SDO_REGISTRY, but `SAPDiagnose object_state` refuses
-server-driven types: live 758/816 source GETs substitute the active body for a missing inactive
-version, so status 200 and matching hashes cannot prove two version identities. Explicit
-`SAPRead version` provides a narrower alternative; it does not make the multi-read snapshot atomic.
+**Remaining gap.** `SAPDiagnose object_state` refuses server-driven types. On DRTY, metadata
+identified active-only, inactive-only and divergent states on SAP_BASIS 758 and 816. Equal hashes
+also occurred with two real versions. Activating a draft between metadata and source caused source
+substitution even with `If-Match`. See the
+[DRTY qualification](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-drty-object-state-qualification.md).
 
-**Resume with.** Reuse verified version metadata while preserving object_state's ETags/hashes and
-honest missing-version results. Reproduce active-only, inactive-only and divergent drafts on two
-releases before enabling it. See [routing evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-09-25-server-driven-generic-routing.md).
+**Resume with.** Start with DRTY. Reuse the explicit version metadata check and bracket source
+reads with metadata to detect a changed version or metadata ETag. Report missing versions only
+when metadata supports absence. Preserve source ETags, UTF-8 byte lengths and hashes, and
+document the limits of separate GETs. Qualify other types before enabling them. See the
+[routing evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-09-25-server-driven-generic-routing.md).
 
 <a id="feat-59"></a>
 ### FEAT-59 — Embeddable multi-tenant server API
