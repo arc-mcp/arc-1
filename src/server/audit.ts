@@ -384,6 +384,7 @@ const SENSITIVE_KEY_FRAGMENTS = [
   'privatekey',
   'sshkey',
   'signature',
+  'markerid',
 ];
 const KNOWN_SENSITIVE_FIELD_KEYS = new Set([
   'password',
@@ -442,6 +443,7 @@ const CONTENT_KEYS = new Set([
   'oldcontent',
   'newcontent',
   'proposalusercontent',
+  'justification',
   'fixedvalues',
   'messages',
   'shorttexts',

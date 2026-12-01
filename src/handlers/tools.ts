@@ -1,4 +1,5 @@
 import { extensionReadProperties } from './extension-input.js';
+
 /** Intent-based tool schemas; BTP omits classic object types and adjusts descriptions. */
 
 import {
@@ -7,6 +8,7 @@ import {
   ATC_BATCH_NAME_PATTERN,
   ATC_BATCH_TYPES,
 } from '../adt/atc-batch.js';
+import { ATC_MARKER_PATTERN, ATC_PROPOSAL_ACTION, ATC_WORKLIST_ID_PATTERN } from '../adt/atc-exemption-proposal.js';
 import { KTD_SHORT_TEXT_MAX_LENGTH } from '../adt/ddic-xml.js';
 import { TEXT_ELEMENT_PARTS } from '../adt/text-elements.js';
 import type { ResolvedFeatures } from '../adt/types.js';
@@ -376,6 +378,14 @@ function withStrictSchemas(tools: ToolDefinition[]): ToolDefinition[] {
   for (const tool of tools) (tool.inputSchema as Record<string, unknown>).additionalProperties = false;
   return tools;
 }
+
+export const ATC_CHECK_GUIDANCE =
+  '- "atc": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. "atc_variants": read variants/default, optional variant name filter.\n' +
+  '- "atc_ci": BTP-only package ATC CI; on-prem: atc type DEVC.\n';
+export const ATC_PROPOSAL_GUIDANCE =
+  '- "atc": check name+type or objects[] (max 20). "atc_variants": read variants/default.\n' +
+  '- "atc_exemption_proposal": prepare from worklistId + finding quickfixInfo (markerId).\n' +
+  '- "atc_ci": BTP package ATC CI.\n';
 
 export function getToolDefinitions(
   config: ServerConfig,
@@ -1150,8 +1160,7 @@ export function getToolDefinitions(
         '- "syntax": check objects[] (CLAS/INTF/PROG/DDLS; version active/inactive). Single: prefer SAPRead SYNTAX.\n' +
         '- "unittest": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n' +
         '- "unittest_ci": harmless package tests with source reconciliation; empty/incomplete runs fail.\n' +
-        '- "atc": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. "atc_variants": read variants/default, optional variant name filter.\n' +
-        '- "atc_ci": BTP-only package ATC CI; on-prem: atc type DEVC.\n' +
+        (btp ? ATC_CHECK_GUIDANCE : ATC_PROPOSAL_GUIDANCE) +
         '- "cds_testcases": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n' +
         '- "object_state": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n' +
         '- "quickfix": proposals: name+type+source+line; optional column/sourceUri.\n' +
@@ -1177,6 +1186,7 @@ export function getToolDefinitions(
               'unittest',
               'unittest_ci',
               'atc',
+              ...(btp ? [] : [ATC_PROPOSAL_ACTION]),
               'atc_ci',
               'atc_variants',
               'cds_testcases',
@@ -1199,6 +1209,12 @@ export function getToolDefinitions(
               'authorization_trace',
             ],
           },
+          ...(btp
+            ? {}
+            : {
+                worklistId: { type: 'string', pattern: ATC_WORKLIST_ID_PATTERN },
+                markerId: { type: 'string', pattern: ATC_MARKER_PATTERN },
+              }),
           name: {
             type: 'string',
             description: 'syntax/unittest/atc/object_state object name; cds_testcases/cds_sql CDS entity or DDLS name.',

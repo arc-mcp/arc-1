@@ -516,6 +516,7 @@ export class AdtHttpClient {
     options?: AdtRequestOptions,
   ): Promise<AdtResponse> {
     throwIfRequestCancelled(options);
+    const auditPath = options?.auditPath ?? path;
     const expectBody = method !== 'HEAD';
     // Auto-fetch CSRF token for modifying requests
     if (isModifyingMethod(method) && !this.csrfToken) {
@@ -654,7 +655,7 @@ export class AdtHttpClient {
             level: 'warn',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: response.status,
             durationMs: Date.now() - httpStart,
             errorBody: 'DB connection broken — resetting session and retrying',
@@ -682,14 +683,20 @@ export class AdtHttpClient {
 
           const retryResp = await this.doFetch(url, method, headers, wireBody, options);
           const retryBody = await retryResp.text();
-          const retryResult = this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+          const retryResult = this.handleResponse(
+            retryResp.status,
+            retryResp.headers,
+            retryBody,
+            auditPath,
+            expectBody,
+          );
 
           logger.emitAudit({
             timestamp: new Date().toISOString(),
             level: 'info',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: retryResp.status,
             durationMs: Date.now() - httpStart,
             errorBody: 'DB connection retry succeeded',
@@ -714,7 +721,7 @@ export class AdtHttpClient {
           level: 'warn',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: 503,
           durationMs: Date.now() - httpStart,
           errorBody: `503 Service Unavailable — retrying in ${Math.round(jitterMs)}ms (${source})`,
@@ -731,13 +738,13 @@ export class AdtHttpClient {
           level: retryResp.status === 503 ? 'warn' : 'info',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: retryResp.status,
           durationMs: Date.now() - httpStart,
           errorBody: `503 retry completed (${retryResp.status})`,
         });
 
-        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, auditPath, expectBody);
       }
 
       // Handle 429 Too Many Requests — emitted by SAP Web Dispatcher, BTP API
@@ -754,7 +761,7 @@ export class AdtHttpClient {
           level: 'warn',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: 429,
           durationMs: Date.now() - httpStart,
           errorBody: `429 Too Many Requests — retrying in ${Math.round(jitterMs)}ms (${source})`,
@@ -771,13 +778,13 @@ export class AdtHttpClient {
           level: retryResp.status === 429 ? 'warn' : 'info',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: retryResp.status,
           durationMs: Date.now() - httpStart,
           errorBody: `429 retry completed (${retryResp.status})`,
         });
 
-        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, auditPath, expectBody);
       }
 
       // Handle 401 session timeout — reset session and retry once.
@@ -797,7 +804,7 @@ export class AdtHttpClient {
           level: 'warn',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: 401,
           durationMs: Date.now() - httpStart,
           errorBody: '401 session expired — resetting session and retrying',
@@ -840,7 +847,7 @@ export class AdtHttpClient {
           level: 'info',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: response.status,
           durationMs: Date.now() - httpStart,
           errorBody: '401 session retry completed',
@@ -930,7 +937,7 @@ export class AdtHttpClient {
             level: 'warn',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: response.status,
             durationMs: Date.now() - httpStart,
             errorBody: `Content negotiation ${response.status} — retrying with fallback headers`,
@@ -940,7 +947,13 @@ export class AdtHttpClient {
           const retryResp = await this.doFetch(url, method, fallbackHeaders, wireBody, options);
           const retryBody = await retryResp.text();
 
-          const retryResult = this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+          const retryResult = this.handleResponse(
+            retryResp.status,
+            retryResp.headers,
+            retryBody,
+            auditPath,
+            expectBody,
+          );
 
           const currentContentType = contentType ?? headers['Content-Type'];
           const negotiated: { accept?: string; contentType?: string } = {};
@@ -960,7 +973,7 @@ export class AdtHttpClient {
             level: 'info',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: retryResp.status,
             durationMs: Date.now() - httpStart,
             errorBody: `Content negotiation retry succeeded (${response.status} → ${retryResp.status})`,
@@ -971,17 +984,17 @@ export class AdtHttpClient {
         // No meaningful header change — fall through to normal error handling
       }
 
-      const result = this.handleResponse(response.status, response.headers, responseBody, path, expectBody);
+      const result = this.handleResponse(response.status, response.headers, responseBody, auditPath, expectBody);
 
       logger.emitAudit({
         timestamp: new Date().toISOString(),
         level: 'debug',
         event: 'http_request',
         method,
-        path,
+        path: auditPath,
         statusCode: response.status,
         durationMs: Date.now() - httpStart,
-        ...buildHttpDebugFields(headers, body, response.headers, responseBody),
+        ...(options?.auditPath ? {} : buildHttpDebugFields(headers, body, response.headers, responseBody)),
       });
 
       return result;
@@ -1004,11 +1017,11 @@ export class AdtHttpClient {
           level,
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: err.statusCode,
           durationMs,
           errorBody: suppressAuthBody ? undefined : err.responseBody?.slice(0, 200),
-          ...(process.env.ARC1_LOG_HTTP_DEBUG === 'true'
+          ...(!options?.auditPath && process.env.ARC1_LOG_HTTP_DEBUG === 'true'
             ? {
                 requestHeaders: redactDebugHeaders(headers),
                 requestBody: truncateBody(body),

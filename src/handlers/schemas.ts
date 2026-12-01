@@ -1,4 +1,5 @@
 import { extensionReadFields, validateExtensionReadInput } from './extension-input.js';
+
 /**
  * Zod v4 input schemas for all 12 MCP tools.
  *
@@ -22,6 +23,7 @@ import {
   ATC_BATCH_NAME_PATTERN,
   ATC_BATCH_TYPES,
 } from '../adt/atc-batch.js';
+import { ATC_MARKER_PATTERN, ATC_PROPOSAL_ACTION, ATC_WORKLIST_ID_PATTERN } from '../adt/atc-exemption-proposal.js';
 import { DTEL_MAX_LABEL_LENGTHS, TABLE_TYPE_DIMENSION_MAX } from '../adt/ddic-xml.js';
 import { isValidFmParameterDescription } from '../adt/fm-parameter-docs.js';
 import { DIRECT_PACKAGE_NAME, DIRECT_PACKAGE_TYPE } from '../adt/package-contents.js';
@@ -1129,13 +1131,14 @@ const atcBatchObjectsSchema = (types: readonly string[]) =>
     .max(ATC_BATCH_MAX_OBJECTS)
     .optional();
 
-export const SAPDiagnoseSchema = z
+const sapDiagnoseInput = z
   .object({
     action: z.enum([
       'syntax',
       'unittest',
       'unittest_ci',
       'atc',
+      'atc_exemption_proposal',
       'atc_ci',
       'atc_variants',
       'cds_testcases',
@@ -1170,6 +1173,8 @@ export const SAPDiagnoseSchema = z
     proposalUserContent: z.string().optional(),
     proposalAffectedObjects: z.array(QuickfixAffectedObjectSchema).optional(),
     variant: z.string().optional(),
+    worklistId: z.string().regex(new RegExp(ATC_WORKLIST_ID_PATTERN)).optional(),
+    markerId: z.string().regex(new RegExp(ATC_MARKER_PATTERN)).optional(),
     id: DIAGNOSE_ADT_ID_SCHEMA.optional(),
     detailUrl: z.string().optional(),
     errorType: z.string().optional(),
@@ -1203,138 +1208,174 @@ export const SAPDiagnoseSchema = z
     failOnSeverity: z.enum(['error', 'warning', 'info']).optional(),
     includeReportXml: looseOptionalBoolean,
   })
-  .strict()
-  .superRefine((input, ctx) => {
-    validateDumpFilterInputs(input, ctx);
-    if (input.action === 'syntax' && input.objects !== undefined) {
-      if (input.objects.some((object) => !(SYNTAX_BATCH_TYPES as readonly string[]).includes(object.type)))
+  .strict();
+
+function validateSapDiagnoseInput(input: z.output<typeof sapDiagnoseInput>, ctx: z.RefinementCtx): void {
+  const proposalKeys = ['worklistId', 'markerId'] as const;
+  if (input.action === ATC_PROPOSAL_ACTION) {
+    for (const key of proposalKeys) {
+      if (input[key] === undefined) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required.` });
+    }
+    for (const [key, value] of Object.entries(input)) {
+      if (
+        value !== undefined &&
+        key !== 'action' &&
+        !proposalKeys.some((field) => field === key) &&
+        !(key === 'includeSubpackages' && value === false)
+      ) {
         ctx.addIssue({
           code: 'custom',
-          path: ['objects'],
-          message: 'Syntax batches support CLAS, INTF, PROG and DDLS.',
+          path: [key],
+          message: `${key} is not supported for ATC proposal preparation.`,
         });
-      for (const [key, value] of Object.entries(input)) {
-        const filler =
-          value === false || (Array.isArray(value) && value.length === 0) || (key === 'maxResults' && value === 0);
-        if (value !== undefined && !['action', 'objects', 'version'].includes(key) && !filler)
-          ctx.addIssue({ code: 'custom', path: [key], message: `${key} is not supported for syntax batches.` });
       }
-      return;
     }
-
-    // These actions have a complete allowlist above, including harmless strict-client defaults.
-    if (input.action === 'feed_schema' || (input.action === 'dumps' && input.filters !== undefined)) return;
-    const ci = input.action === 'atc_ci' || input.action === 'unittest_ci';
-    if (ci) {
-      const count = (input.packages?.length ?? 0) + (input.packageTrees?.length ?? 0);
-      if (count < 1 || count > 50)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['packages'],
-          message: 'CI actions require 1..50 packages or packageTrees in total.',
-        });
-      const allowed = new Set([
-        'action',
-        'packages',
-        'packageTrees',
-        'timeoutSeconds',
-        'includeReportXml',
-        ...(input.action === 'atc_ci' ? ['variant', 'configuration', 'failOnSeverity'] : []),
-      ]);
-      for (const [key, value] of Object.entries(input))
-        if (value !== undefined && !allowed.has(key) && !(key === 'includeSubpackages' && value === false))
-          ctx.addIssue({ code: 'custom', path: [key], message: `${key} is not supported for ${input.action}.` });
-      if (input.variant !== undefined && (input.variant.length === 0 || input.variant.length > 128))
-        ctx.addIssue({ code: 'custom', path: ['variant'], message: 'CI variant must contain 1..128 characters.' });
-    } else {
-      for (const key of ['packages', 'packageTrees', 'configuration', 'failOnSeverity', 'includeReportXml'] as const)
-        if (input[key] !== undefined)
-          ctx.addIssue({ code: 'custom', path: [key], message: `${key} is only supported for CI actions.` });
-    }
-
-    if (
-      input.objects !== undefined &&
-      (input.action !== 'atc' || input.name !== undefined || input.type !== undefined || input.url !== undefined)
-    ) {
+    return;
+  }
+  for (const key of proposalKeys) {
+    if (input[key] !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `${key} is only supported for ATC proposal preparation.`,
+      });
+  }
+  validateDumpFilterInputs(input, ctx);
+  if (input.action === 'syntax' && input.objects !== undefined) {
+    if (input.objects.some((object) => !(SYNTAX_BATCH_TYPES as readonly string[]).includes(object.type)))
       ctx.addIssue({
         code: 'custom',
         path: ['objects'],
-        message: 'objects is only supported for atc and cannot be combined with name, type, or url.',
+        message: 'Syntax batches support CLAS, INTF, PROG and DDLS.',
       });
+    for (const [key, value] of Object.entries(input)) {
+      const filler =
+        value === false || (Array.isArray(value) && value.length === 0) || (key === 'maxResults' && value === 0);
+      if (value !== undefined && !['action', 'objects', 'version'].includes(key) && !filler)
+        ctx.addIssue({ code: 'custom', path: [key], message: `${key} is not supported for syntax batches.` });
     }
-    if (input.action === 'atc' && input.objects === undefined && input.url !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['url'],
-        message:
-          'SAPDiagnose action="atc" does not accept url. Select the object with type and name, or pass objects for a batch.',
-      });
-    }
-    if (input.action === 'unittest' && input.type !== undefined) {
-      const type = input.type.toUpperCase().split('/')[0];
-      if (!['CLAS', 'PROG', 'FUGR', 'DEVC'].includes(type ?? '')) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['type'],
-          message: 'SAPDiagnose action="unittest" supports CLAS, PROG, FUGR, and DEVC package targets.',
-        });
-      }
-    }
-    if (
-      input.includeSubpackages === true &&
-      (input.action !== 'unittest' || input.type?.toUpperCase().split('/')[0] !== 'DEVC')
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['includeSubpackages'],
-        message: 'SAPDiagnose includeSubpackages is only supported for action="unittest" with type="DEVC".',
-      });
-    }
-    if (
-      input.timeoutSeconds !== undefined &&
-      input.action !== 'unittest' &&
-      input.action !== 'atc' &&
-      input.action !== 'unittest_ci' &&
-      input.action !== 'atc_ci'
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['timeoutSeconds'],
-        message:
-          'SAPDiagnose timeoutSeconds is only supported for action="unittest", "atc", "unittest_ci", or "atc_ci".',
-      });
-    }
-    if (input.resultFormat !== undefined) {
-      if (input.action === 'atc' && input.resultFormat === 'junit') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['resultFormat'],
-          message:
-            'SAPDiagnose action="atc" resultFormat must be "legacy" or "structured"; "junit" is only supported for action="unittest".',
-        });
-      } else if (input.action !== 'atc' && input.action !== 'unittest') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['resultFormat'],
-          message: 'SAPDiagnose resultFormat is only supported for action="unittest" or action="atc".',
-        });
-      }
-    }
+    return;
+  }
 
-    if (
-      input.action === 'gateway_errors' &&
-      input.detailUrl !== undefined &&
-      !isCanonicalHostRelativeAdtPath(input.detailUrl, '/sap/bc/adt/gw/errorlog/')
-    ) {
+  // These actions have a complete allowlist above, including harmless strict-client defaults.
+  if (input.action === 'feed_schema' || (input.action === 'dumps' && input.filters !== undefined)) return;
+  const ci = input.action === 'atc_ci' || input.action === 'unittest_ci';
+  if (ci) {
+    const count = (input.packages?.length ?? 0) + (input.packageTrees?.length ?? 0);
+    if (count < 1 || count > 50)
       ctx.addIssue({
         code: 'custom',
-        path: ['detailUrl'],
-        message: 'gateway_errors detailUrl must be a canonical host-relative gateway-error ADT path.',
+        path: ['packages'],
+        message: 'CI actions require 1..50 packages or packageTrees in total.',
+      });
+    const allowed = new Set([
+      'action',
+      'packages',
+      'packageTrees',
+      'timeoutSeconds',
+      'includeReportXml',
+      ...(input.action === 'atc_ci' ? ['variant', 'configuration', 'failOnSeverity'] : []),
+    ]);
+    for (const [key, value] of Object.entries(input))
+      if (value !== undefined && !allowed.has(key) && !(key === 'includeSubpackages' && value === false))
+        ctx.addIssue({ code: 'custom', path: [key], message: `${key} is not supported for ${input.action}.` });
+    if (input.variant !== undefined && (input.variant.length === 0 || input.variant.length > 128))
+      ctx.addIssue({ code: 'custom', path: ['variant'], message: 'CI variant must contain 1..128 characters.' });
+  } else {
+    for (const key of ['packages', 'packageTrees', 'configuration', 'failOnSeverity', 'includeReportXml'] as const)
+      if (input[key] !== undefined)
+        ctx.addIssue({ code: 'custom', path: [key], message: `${key} is only supported for CI actions.` });
+  }
+
+  if (
+    input.objects !== undefined &&
+    (input.action !== 'atc' || input.name !== undefined || input.type !== undefined || input.url !== undefined)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['objects'],
+      message: 'objects is only supported for atc and cannot be combined with name, type, or url.',
+    });
+  }
+  if (input.action === 'atc' && input.objects === undefined && input.url !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['url'],
+      message:
+        'SAPDiagnose action="atc" does not accept url. Select the object with type and name, or pass objects for a batch.',
+    });
+  }
+  if (input.action === 'unittest' && input.type !== undefined) {
+    const type = input.type.toUpperCase().split('/')[0];
+    if (!['CLAS', 'PROG', 'FUGR', 'DEVC'].includes(type ?? '')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['type'],
+        message: 'SAPDiagnose action="unittest" supports CLAS, PROG, FUGR, and DEVC package targets.',
       });
     }
-  });
+  }
+  if (
+    input.includeSubpackages === true &&
+    (input.action !== 'unittest' || input.type?.toUpperCase().split('/')[0] !== 'DEVC')
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['includeSubpackages'],
+      message: 'SAPDiagnose includeSubpackages is only supported for action="unittest" with type="DEVC".',
+    });
+  }
+  if (
+    input.timeoutSeconds !== undefined &&
+    input.action !== 'unittest' &&
+    input.action !== 'atc' &&
+    input.action !== 'unittest_ci' &&
+    input.action !== 'atc_ci'
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['timeoutSeconds'],
+      message: 'SAPDiagnose timeoutSeconds is only supported for action="unittest", "atc", "unittest_ci", or "atc_ci".',
+    });
+  }
+  if (input.resultFormat !== undefined) {
+    if (input.action === 'atc' && input.resultFormat === 'junit') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['resultFormat'],
+        message:
+          'SAPDiagnose action="atc" resultFormat must be "legacy" or "structured"; "junit" is only supported for action="unittest".',
+      });
+    } else if (input.action !== 'atc' && input.action !== 'unittest') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['resultFormat'],
+        message: 'SAPDiagnose resultFormat is only supported for action="unittest" or action="atc".',
+      });
+    }
+  }
 
-const SAPDiagnoseSchemaBtp = SAPDiagnoseSchema.safeExtend({ objects: atcBatchObjectsSchema(ATC_BATCH_TYPES_BTP) });
+  if (
+    input.action === 'gateway_errors' &&
+    input.detailUrl !== undefined &&
+    !isCanonicalHostRelativeAdtPath(input.detailUrl, '/sap/bc/adt/gw/errorlog/')
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['detailUrl'],
+      message: 'gateway_errors detailUrl must be a canonical host-relative gateway-error ADT path.',
+    });
+  }
+}
+
+export const SAPDiagnoseSchema = sapDiagnoseInput.superRefine(validateSapDiagnoseInput);
+const SAPDiagnoseSchemaBtp = sapDiagnoseInput
+  .omit({ worklistId: true, markerId: true })
+  .extend({
+    action: sapDiagnoseInput.shape.action.exclude([ATC_PROPOSAL_ACTION]),
+    objects: atcBatchObjectsSchema(ATC_BATCH_TYPES_BTP),
+  })
+  .superRefine(validateSapDiagnoseInput);
 
 // ─── SAPTransport ───────────────────────────────────────────────────
 
