@@ -65,12 +65,32 @@ end-to-end Cloud Connector forwarding and SAP ICM log capture remain unverified.
 
 ### TLS / proxy notes
 
-ARC-1 uses [undici](https://github.com/nodejs/undici) for SAP HTTP. Ordinary direct ADT traffic does
-**not yet** honor `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`; that work is tracked as
-[COMPAT-06](roadmap.md#compat-06). BTP Destination Service / Cloud Connector connectivity is a separate
-platform-managed proxy path and is unaffected. For custom CA certificates, set
-`NODE_EXTRA_CA_CERTS=/path/to/ca.pem` (read by Node, not by ARC-1 directly). For Docker mounts of CA
-bundles, see [docker.md](docker.md#self-signed-or-internal-ca-certificates).
+For a directly configured `SAP_URL`, the CLI and MCP server read `HTTP_PROXY`, `HTTPS_PROXY`, and
+`NO_PROXY` from the process environment. Lowercase forms take precedence. With only `HTTP_PROXY` set,
+it also routes HTTPS requests. `NO_PROXY` accepts comma- or space-separated hosts with optional ports,
+and `*` bypasses the proxy for all hosts. Each proxy value must be an absolute `http://` or `https://`
+URL. ARC-1 does not start with a value it cannot parse. ARC-1 applies the same routing rules to each
+followed redirect. [Undici environment proxy rules](https://github.com/nodejs/undici/blob/main/docs/docs/api/EnvHttpProxyAgent.md)
+
+For an HTTPS SAP URL, the proxy opens a CONNECT tunnel and ARC-1 verifies the SAP certificate inside
+it. `SAP_INSECURE=true` skips SAP certificate verification. An HTTPS proxy uses its own TLS connection
+and keeps Node's normal verification. Set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` at process launch to trust
+a private CA. With a plain HTTP SAP URL, the proxy can read SAP credentials, session cookies, ABAP
+source, and extension business payloads. Use HTTPS for SAP where available. [Docker certificate mounts](docker.md#self-signed-or-internal-ca-certificates)
+
+Built-in ADT operations, code extensions using `ctx.http`, and manifest requests share the directly
+configured SAP client's proxy routing. This covers OData and other SAP ICF paths permitted by the
+extension policy. HTTP clients created by an extension use their own routing.
+
+These variables do not apply to connections through the Destination Service or Cloud Connector, or to
+OAuth metadata and token requests. ADT requests that authenticate per user (principal propagation,
+including the local SAML bearer issuer) or with a BTP service key also connect without them.
+Inbound MCP and OAuth URLs are configured through the server's reverse-proxy settings.
+
+If a proxy rejects HTTPS CONNECT, the network error includes the proxy's HTTP status when Undici
+exposes it. HTTP 407 means the proxy requires authentication. Put the proxy credentials in the proxy
+URL, percent-encoded, as in `http://user:password@proxy.example:8080`. ARC-1 sends them as Basic
+authentication to the proxy only.
 
 #### Self-signed certificate or access by IP address without `SAP_INSECURE`
 

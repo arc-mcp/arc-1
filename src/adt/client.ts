@@ -297,6 +297,7 @@ export class AdtClient {
       cookieFile: config.cookieFile,
       cookieString: config.cookieString,
       btpProxy: config.btpProxy,
+      forwardProxyFromEnv: config.forwardProxyFromEnv,
       sapConnectivityAuth: config.sapConnectivityAuth,
       ppProxyAuth: config.ppProxyAuth,
       bearerTokenProvider: config.bearerTokenProvider,
@@ -305,9 +306,8 @@ export class AdtClient {
       retryUnauthorized: config.retryUnauthorized,
       pinnedWrite: config.safety?.multiTargetWrite,
       onUnauthorized: config.onUnauthorized,
-      // Prefer the shared server-wide semaphore when provided so all per-user PP clients
-      // share one cap. Fall back to a private semaphore for stdio/tests when only maxConcurrent
-      // is set. When neither is set, no concurrency cap applies.
+      // Prefer the process-wide cap for per-user clients.
+      // Stdio/tests with only maxConcurrent get a private cap.
       semaphore: config.adtSemaphore ?? (config.maxConcurrent ? new Semaphore(config.maxConcurrent) : undefined),
     };
 
