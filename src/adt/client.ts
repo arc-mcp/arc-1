@@ -29,10 +29,11 @@ import { AdtHttpClient, type AdtHttpConfig, type AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
+import { readObjectPackage } from './object-package.js';
 import { getDirectPackageContents } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
 import { AdtPackageHierarchyResolver, fetchSuperPackage, type PackageHierarchyResolver } from './package-hierarchy.js';
-import { assertCanonicalAdtObjectUri, canonicalRevisionSourcePath } from './path-safety.js';
+import { canonicalRevisionSourcePath } from './path-safety.js';
 import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
@@ -298,6 +299,7 @@ export class AdtClient {
       cookieFile: config.cookieFile,
       cookieString: config.cookieString,
       btpProxy: config.btpProxy,
+      forwardProxyFromEnv: config.forwardProxyFromEnv,
       sapConnectivityAuth: config.sapConnectivityAuth,
       ppProxyAuth: config.ppProxyAuth,
       bearerTokenProvider: config.bearerTokenProvider,
@@ -306,9 +308,8 @@ export class AdtClient {
       retryUnauthorized: config.retryUnauthorized,
       pinnedWrite: config.safety?.multiTargetWrite,
       onUnauthorized: config.onUnauthorized,
-      // Prefer the shared server-wide semaphore when provided so all per-user PP clients
-      // share one cap. Fall back to a private semaphore for stdio/tests when only maxConcurrent
-      // is set. When neither is set, no concurrency cap applies.
+      // Prefer the process-wide cap for per-user clients.
+      // Stdio/tests with only maxConcurrent get a private cap.
       semaphore: config.adtSemaphore ?? (config.maxConcurrent ? new Semaphore(config.maxConcurrent) : undefined),
     };
 
@@ -1598,34 +1599,9 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     return this.http.get(objectUrl);
   }
 
-  /**
-   * Resolve the ABAP package of an existing object by fetching its metadata.
-   * Returns the package name (e.g., "$TMP", "ZPACKAGE") or empty string if not found.
-   * Used by SAPWrite to enforce allowedPackages on update/delete/edit_method.
-   *
-   * Top-level objects (CLAS, INTF, PROG, TABL, DDLS, ...) expose
-   * `<adtcore:packageRef adtcore:name="…"/>` directly. Contained objects
-   * (notably FUNC, which lives inside a FUGR) instead expose the package via
-   * `<adtcore:containerRef … adtcore:packageName="…"/>` since their own
-   * `packageRef` would just point at the parent — the `containerRef` already
-   * surfaces the package as a denormalised attribute. Both shapes resolve
-   * to the same package; we accept either.
-   */
+  /** Resolve the package of an existing object for the write allowlist. */
   async resolveObjectPackage(objectUrl: string, accept?: string, options?: AdtRequestOptions): Promise<string> {
     checkOperation(this.safety, OperationType.Read, 'ResolveObjectPackage');
-    // Server-driven objects (8.16+) only render their <blue:blueSource> metadata (with the
-    // adtcore:packageRef) under the blues.vN+xml Accept — callers pass it so the allowedPackages
-    // ceiling can resolve the real package. Other callers rely on discovery-driven negotiation.
-    // Send the bare media type only: on-prem backends reject an Accept carrying parameters
-    // ("; charset=utf-8" → 406 SADT_RESOURCE 037, live-verified on 758 and 816 against the SRVB
-    // bindings resource), and that 406 body names no accepted type, so the generic negotiation
-    // retry cannot recover. Parameters select nothing on these metadata reads.
-    const bareAccept = accept?.split(';')[0]?.trim();
-    const canonicalUri = assertCanonicalAdtObjectUri(objectUrl);
-    const resp = await this.http.get(canonicalUri, bareAccept ? { Accept: bareAccept } : undefined, options);
-    const packageRefMatch = resp.body.match(/adtcore:packageRef[^>]*adtcore:name="([^"]*)"/);
-    if (packageRefMatch?.[1]) return packageRefMatch[1];
-    const containerRefMatch = resp.body.match(/adtcore:containerRef[^>]*adtcore:packageName="([^"]*)"/);
-    return containerRefMatch?.[1] ?? '';
+    return readObjectPackage(this, objectUrl, accept, options);
   }
 }
