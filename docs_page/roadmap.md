@@ -1079,9 +1079,9 @@ independently; do not infer their create subtype or source format from the famil
 
 **Idea.** Offer the value helps Eclipse uses when editing API packages (SOD1) and API package assignments (SOD2): the tag values per category (`/sap/bc/adt/aps/com/sod1/tagvaluehelp/values`), the package types, and the API object lookup of the assignment wizard (`apiobjecttype`, `tadir`, `odatav4groupservice`, `leadingbusinessobjecttype`, `$apidetails`).
 
-**Why it remains.** ARC-1 reports SAP’s findings after a refused save. The editor’s value helps would let callers choose values before saving. Native package-type and tag-category lists were captured on 7.58, 8.16 and BTP ABAP Environment. The sampled tag-value lists were empty and the TADIR lookup still needs a successful wizard request. See the [SOD1 evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/sod1.md) and [SOD2 evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/sod2.md).
+**Why it remains.** ARC-1 reports SAP’s findings after a refused save. The editor’s value helps would let callers choose values before saving. Native package-type and tag-category lists and a bounded TADIR lookup were verified on 7.58, 8.16 and BTP ABAP Environment. The sampled tag-value lists and the OData V4 sub-object response for an absent group were empty. See the [SOD1 evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/sod1.md) and [SOD2 evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/sod2.md).
 
-**Resume with.** Capture a nonempty tag-value list and a successful, bounded API object lookup from the Eclipse wizard, including its OData V4 sub-object request. Decide which verified choices can be explained in an existing error hint and which need a selector.
+**Resume with.** Capture a nonempty tag-value list and a populated OData V4 sub-object response from the Eclipse wizard. Decide which verified choices can be explained in an existing error hint and which need a selector.
 
 <a id="feat-101"></a>
 ### FEAT-101 — Business configuration generator (`smbc`)

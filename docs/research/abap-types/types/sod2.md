@@ -95,6 +95,32 @@ with wizard context in `data`, and `/leadingbusinessobjecttype/values` with a
 name filter, returned up to ten named items each in bounded requests on 758, 816 and 921.
 GET `$apidetails` with the assignment's `apiWbObjectType`, `apiWbObjectName`
 and `apiSubWbObjectName` returned the expected `apiDetails` wrapper on all three.
-The attempted `tadir/values` request returned HTTP 500 on each system. A
-successful wizard request covering this lookup and `odatav4groupservice/values`
-still needs to be captured. See [the SOD1 value-help response shape](sod1.md#btp-abap-environment-and-value-helps-2026-12-01).
+
+After the user selects an API type, Eclipse sends these fields as JSON in the `data`
+query parameter of `GET /sap/bc/adt/aps/com/sod2/tadir/values`. In this example,
+`G4BA` is the selected type and `packageId` is the assignment's SOD1 API package.
+The earlier API type picker sends `reqWbObjectType` as an empty string.
+
+```json
+{
+  "reqFromWbObjectType": { "objtype_tr": "SOD2" },
+  "reqFromWbObjectName": "<assignment name>",
+  "reqFromAbapPackageName": "<ABAP package>",
+  "reqWbObjectType": { "objtype_tr": "G4BA" },
+  "packageId": "<API package ID>"
+}
+```
+
+Read-only replays derived from the installed Eclipse plug-in used synthetic
+wizard context on 758, 816 and 921. With `maxItemCount=1`, `name=*` returned one
+`namedItem` containing `name`, `description` and `data` on all three systems.
+An exact synthetic miss returned zero rows. Both queries returned HTTP 200
+with a `namedItemList` and media type `application/vnd.sap.adt.nameditems.v1+xml`.
+The earlier HTTP 500 responses came from a probe that sent the selected type
+as a string and omitted `packageId`.
+
+The Eclipse filter for `odatav4groupservice/values` includes
+`odataServiceGroupName` and sends `reqWbObjectType` as an empty string. A replay
+with an absent synthetic group and `maxItemCount=1` returned HTTP 200 and an
+empty named-item list on all three systems. A populated sub-object result from
+the Eclipse communication log is still needed. See [the SOD1 value-help response shape](sod1.md#btp-abap-environment-and-value-helps-2026-12-01).
