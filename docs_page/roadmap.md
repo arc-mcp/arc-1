@@ -71,7 +71,7 @@ sequence.
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
-| [COMPAT-06](#compat-06) | Outbound proxy policy beyond direct ADT | P2 | M | Needs research | Compatibility |
+| [COMPAT-06](#compat-06) | Outbound proxy policy beyond the direct SAP client | P2 | M | Needs research | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
@@ -285,16 +285,18 @@ and
 [PR #607](https://github.com/arc-mcp/arc-1/pull/607).
 
 <a id="compat-06"></a>
-### COMPAT-06 — Outbound proxy policy beyond direct ADT
+### COMPAT-06 — Outbound proxy policy beyond the direct SAP client
 
 - **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Compatibility
 
-**Idea.** Identify which outbound clients beyond directly configured SAP ADT need environment proxy
-support, and define the routing and trust policy for each.
+**Idea.** Identify which separately constructed outbound clients need environment proxy support,
+and define the routing and trust policy for each.
 
-**Why it remains.** Direct ADT supports standard proxy variables. Authentication and service calls
-have independent trust and routing policies. [Direct ADT proxy configuration](configuration-reference.md#tls-proxy-notes)
+**Why it remains.** The direct SAP client uses the standard proxy variables for built-in ADT
+operations, extension `ctx.http` calls, and manifest requests. Identity provider requests, audit
+delivery, browser discovery, and HTTP clients created by extensions have their own routing.
+[Direct SAP client proxy configuration](configuration-reference.md#tls-proxy-notes)
 
 **Resume when.** A deployment can reproduce a failure on a specific outbound client. Qualify its
 redirects, TLS, and `NO_PROXY` behavior, including OAuth metadata where relevant. Keep Destination

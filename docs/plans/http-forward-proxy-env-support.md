@@ -2,7 +2,8 @@
 
 This is the original implementation plan. The
 [configuration reference](../../docs_page/configuration-reference.md#tls-proxy-notes) describes the
-direct `SAP_URL` CLI and MCP support. Qualification of separately routed clients remains in
+direct `SAP_URL` routing for the CLI and MCP server, including extensions that use the same SAP
+client. Qualification of separately routed clients remains in
 [COMPAT-06](../../docs_page/roadmap.md#compat-06).
 
 ## Overview

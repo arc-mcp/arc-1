@@ -346,8 +346,9 @@ USER arc1
 To route a directly configured `SAP_URL` through an outbound proxy, pass `-e HTTP_PROXY` and
 `-e HTTPS_PROXY` to Docker. Pass `-e NO_PROXY` to keep selected hosts or ports on direct connections.
 For example, export these variables in the host shell before running Docker with those flags. Use an
-HTTPS SAP URL to keep SAP credentials and source inside the TLS tunnel. BTP Destination Service and
-Cloud Connector have their own routing. [Proxy precedence and TLS](configuration-reference.md#tls-proxy-notes)
+HTTPS SAP URL to keep SAP credentials, ABAP source, and extension payloads inside the TLS tunnel.
+Built-in tools and extensions that use the directly configured SAP client share its routing. BTP
+Destination Service and Cloud Connector have their own routing. [Proxy precedence and TLS](configuration-reference.md#tls-proxy-notes)
 
 #### Connecting to a SAP system on the same Docker host
 

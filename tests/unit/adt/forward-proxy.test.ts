@@ -3,14 +3,18 @@ import { createServer, type RequestListener, type Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { type AddressInfo, connect, type Socket } from 'node:net';
 import type { BTPProxyConfig } from '@arc-mcp/xsuaa-auth/btp';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { getGlobalDispatcher } from 'undici';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AdtClient } from '../../../src/adt/client.js';
 import { DataResponseBudget } from '../../../src/adt/data-result-context.js';
 import { RequestAttemptBudget } from '../../../src/adt/request-attempt-budget.js';
+import { getToolRegistry } from '../../../src/handlers/dispatch.js';
+import { registerManifestTool } from '../../../src/plugins/manifest-interpreter.js';
 import { resolveConfig } from '../../../src/server/config.js';
 import { logger } from '../../../src/server/logger.js';
-import { buildAdtConfig } from '../../../src/server/server.js';
+import { buildAdtConfig, createServer as createMcpServer } from '../../../src/server/server.js';
 import { makeSamlMaterial } from '../../helpers/saml-material.js';
 
 const servers: Server[] = [];
@@ -140,6 +144,57 @@ it('reselects NO_PROXY by host and port after a redirect without forwarding SAP 
   ]);
   expect(finalHeaders).toEqual([undefined, undefined, undefined]);
   expect(await sapClient(`http://${bypass}`).get('/sap/bc/adt/test')).toMatchObject({ body: 'direct' });
+});
+
+it('uses the direct SAP client proxy and NO_PROXY for a registered manifest OData GET', async () => {
+  const originRequests: string[] = [];
+  const proxyRequests: string[] = [];
+  const origin = await listen(
+    createServer((req, res) => {
+      originRequests.push((req.url ?? '').split('?')[0]);
+      res.end('from origin');
+    }),
+  );
+  const proxy = await listen(
+    createServer((req, res) => {
+      proxyRequests.push((req.url ?? '').split('?')[0]);
+      res.end('from proxy');
+    }),
+  );
+  vi.stubEnv('HTTP_PROXY', `http://${proxy}`);
+  const sapUrl = `http://${origin}`;
+  const path = '/sap/opu/odata/sap/ZPROXY_TEST_SRV/Orders';
+  const name = 'Custom_ForwardProxyOrders';
+  registerManifestTool(getToolRegistry(), 'proxy-test', {
+    name,
+    description: 'Read order fixtures',
+    scope: 'read',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    request: { method: 'GET', path },
+  });
+  const { config } = resolveConfig(['--url', sapUrl]);
+  const server = createMcpServer(config);
+  const client = new Client({ name: 'proxy-test', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    expect(await client.callTool({ name, arguments: {} })).toMatchObject({
+      content: [{ type: 'text', text: 'from proxy' }],
+    });
+    expect(proxyRequests).toEqual([`${sapUrl}${path}`]);
+    expect(originRequests).toEqual([]);
+
+    vi.stubEnv('NO_PROXY', origin);
+    expect(await client.callTool({ name, arguments: {} })).toMatchObject({
+      content: [{ type: 'text', text: 'from origin' }],
+    });
+    expect(proxyRequests).toEqual([`${sapUrl}${path}`]);
+    expect(originRequests).toEqual([path]);
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });
 
 it('preserves bounded attempts, manual redirects and response limits on the forward path', async () => {

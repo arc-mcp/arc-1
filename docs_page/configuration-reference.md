@@ -74,11 +74,15 @@ redirect. [Undici environment proxy rules](https://github.com/nodejs/undici/blob
 For an HTTPS SAP URL, the proxy opens a CONNECT tunnel and ARC-1 verifies the SAP certificate inside
 it. `SAP_INSECURE=true` skips SAP certificate verification. An HTTPS proxy uses its own TLS connection
 and keeps Node's normal verification. Set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` at process launch to trust
-a private CA. With a plain HTTP SAP URL, the proxy can read SAP credentials, session cookies, and ABAP
-source. Use HTTPS for SAP where available. [Docker certificate mounts](docker.md#self-signed-or-internal-ca-certificates)
+a private CA. With a plain HTTP SAP URL, the proxy can read SAP credentials, session cookies, ABAP
+source, and extension business payloads. Use HTTPS for SAP where available. [Docker certificate mounts](docker.md#self-signed-or-internal-ca-certificates)
 
-The forward proxy settings apply to this direct ADT route. Destination Service, Cloud Connector,
-BTP service-key and local SAML logins, and OAuth metadata and token requests use their existing paths.
+Built-in ADT operations, code extensions using `ctx.http`, and manifest requests share the directly
+configured SAP client's proxy routing. This covers OData and other SAP ICF paths permitted by the
+extension policy. HTTP clients created by an extension use their own routing.
+
+Destination Service, Cloud Connector, BTP service-key and local SAML logins, and OAuth metadata and
+token requests use their existing paths.
 Inbound MCP and OAuth URLs are configured through the server's reverse-proxy settings.
 
 #### Self-signed certificate or access by IP address without `SAP_INSECURE`
