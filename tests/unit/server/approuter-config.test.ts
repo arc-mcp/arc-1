@@ -15,7 +15,7 @@ describe('BTP UI AppRouter config', () => {
     const packageJson = JSON.parse(await readFile('btp/approuter/package.json', 'utf8')) as {
       engines: { node: string };
       dependencies: Record<string, string>;
-      overrides: Record<string, string>;
+      overrides: Record<string, string | Record<string, string>>;
     };
     const packageLock = JSON.parse(await readFile('btp/approuter/package-lock.json', 'utf8')) as {
       packages: Record<string, { name?: string; version?: string; resolved?: string }>;
@@ -25,6 +25,7 @@ describe('BTP UI AppRouter config', () => {
     expect(packageJson.engines.node).toBe('^22.12.0 || ^24.0.0');
     expect(packageJson.dependencies['@sap/approuter']).toBe('23.5.0');
     expect(packageJson.overrides).toMatchObject({
+      '@sap/approuter@23.5.0': { ws: '8.23.0' },
       '@sap/logging': '9.2.3',
       axios: '1.20.0',
       'body-parser': '2.4.0',
@@ -36,13 +37,13 @@ describe('BTP UI AppRouter config', () => {
       for (const [, entry] of entries) expect(entry.version).toBe(version);
     }
     expect(packageLock.packages['node_modules/body-parser']?.version).toBe('2.4.0');
-    // AppRouter owns this ws major upgrade; do not force it through an override.
+    // Keep the ws override scoped to the AppRouter release that requires it.
     // Asserted by version rather than tree position, which npm is free to hoist.
     expect(packageJson.overrides.ws).toBeUndefined();
     const wsEntries = Object.entries(packageLock.packages).filter(([path]) => path.endsWith('node_modules/ws'));
     expect(wsEntries.length).toBeGreaterThan(0);
     for (const [, entry] of wsEntries) {
-      expect(entry.version).toBe('8.21.3');
+      expect(entry.version).toBe('8.23.0');
     }
 
     // 23.2+ uses native X509Certificate and raw query handling. Check every tree
