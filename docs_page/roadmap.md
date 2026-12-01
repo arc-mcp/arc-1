@@ -113,7 +113,7 @@ sequence.
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
 | [FEAT-99](#feat-99) | Schema check for further JSON server-driven types | P3 | S | Needs research | Object coverage |
 | [FEAT-100](#feat-100) | Value helps for API packages and assignments | P3 | S | Needs research | Object coverage |
-| [FEAT-78](#feat-78) | Table type access type and keys | P2 | M | Needs research | Object coverage |
+| [FEAT-78](#feat-78) | Preserve and edit table type definitions | P2 | M | Needs research | Object coverage |
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
 | [FEAT-69](#feat-69) | Wider syntax-batch qualification | P3 | S | Needs research | Diagnostics |
 | [FEAT-105](#feat-105) | Caller-named main program for include syntax checks | P3 | S | Revisit on trigger | Diagnostics |
@@ -1096,28 +1096,25 @@ distinct draft and its relationship to the scalar function definition and implem
 **Resume with.** A concrete use case for one more generator, a compact listing (id, title, applicable object types, whether ARC-1 can run it), captured responses for that generator on the releases it ships with, and an eval showing the listing helps a model more than a sentence in the tool description.
 
 <a id="feat-78"></a>
-### FEAT-78 — Table type access type and keys
+### FEAT-78 — Preserve and edit table type definitions
 
 - **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Object coverage
 
-**Idea.** Read and write a table type's complete definition: access type, primary-key definition
-and components, secondary keys, initial row count, and reference or range row types.
+**Remaining gap.** Preserve and edit access type, keys, initial row count, and reference or range
+rows on update. Expose the initial row count and range structure name on reads if needed.
 
-**Why it remains.** `SAPWrite` writes only a standard table with a non-unique standard key. An
-update with an explicit `rowType` therefore resets every other setting, and `SAPRead` reports
-`plainStandardTable: false` without listing the key components or secondary keys. ARC-1 refuses an
-update without `rowType` rather than lose them; see
-[table type updates](tools.md#table-type-updates). About one in six table types on the tested
-S/4HANA 2023 system has such a definition.
+**Why it remains.** `SAPRead` lists the stored access type, primary key and secondary keys.
+`SAPWrite` builds a standard table with a non-unique standard key. An explicit `rowType` still
+replaces the rest of the definition. The existing refusal for complex definitions without `rowType`
+is documented under [table type updates](tools.md#table-type-updates). About one in six table types
+on the tested S/4HANA 2023 system has such a definition.
 
-**Resume with.** Prefer sending back the stored `<ttyp:tableType>` envelope with only the requested
-change, as SKTD updates do, over one input per setting. SAP_BASIS 758 and 816 accepted a PUT with a
-sorted table and unique key components; secondary keys, aliases and reference or range rows are
-untested. Prove the PUT contract for each of the
-[recorded shapes](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/ttyp.md)
-on two releases, keep the refusal for anything ARC-1 still cannot reproduce, and add the key
-components and secondary keys to the read.
+**Resume with.** SAP_BASIS 758 and 816 preserved nine complex definitions in a native
+description-only PUT using the stored `<ttyp:tableType>` envelope. Use that approach for a scoped
+update after checking pending drafts, object identity, and transported and translated objects. Keep
+the refusal for unverified shapes and qualify row or key changes separately.
+[Native round-trip evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/abap-types/types/ttyp.md#native-description-only-updates--2026-12-01).
 
 ## Diagnostics, data, and code intelligence
 
