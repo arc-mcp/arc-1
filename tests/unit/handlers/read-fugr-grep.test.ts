@@ -11,6 +11,7 @@ import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
+const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 const { resolveConfig } = await import('../../../src/server/config.js');
 const { validateDenyActions } = await import('../../../src/server/deny-actions.js');
 
@@ -41,11 +42,15 @@ function serve(fail: string[] = []): void {
   });
 }
 
-async function readFugr(args: Record<string, unknown>, denyActions: string[] = []) {
+async function readFugr(
+  args: Record<string, unknown>,
+  denyActions: string[] = [],
+  systemType = DEFAULT_CONFIG.systemType,
+) {
   const client = createClient();
   const result = await handleToolCall(
     client.withSafety({ ...client.safety, denyActions }),
-    { ...DEFAULT_CONFIG, denyActions },
+    { ...DEFAULT_CONFIG, denyActions, systemType },
     'SAPRead',
     { type: 'FUGR', name: 'ZDEMO', ...args },
   );
@@ -58,7 +63,10 @@ describe('SAPRead FUGR grep', () => {
     serve();
   });
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetCachedFeatures();
+  });
 
   describe.each(['SAPRead.INCL', 'SAPRead.IN*'])('include deny policy %s', (denial) => {
     it.each([
@@ -154,8 +162,8 @@ describe('SAPRead FUGR grep', () => {
 
     expect(isError).toBeUndefined();
     expect(text).toMatch(/^3 match\(es\) for \/ENQUEUE_EZDEMO\/i in 2 of 5 source\(s\):/);
-    expect(text).toContain('=== lzdemou01 ===\n1 match(es)');
-    expect(text).toContain('=== lzdemou02 ===\n2 match(es)');
+    expect(text).toContain('=== lzdemou01 (lzdemouxx line 1) ===\n1 match(es)');
+    expect(text).toContain('=== lzdemou02 (lzdemouxx line 2) ===\n2 match(es)');
     // Line numbers count within the include, so the hit can be read with SAPRead type=INCL.
     expect(text).toContain(">    2:   CALL FUNCTION 'ENQUEUE_EZDEMO'.");
     // No full source: an include without a match is not in the answer at all.
@@ -167,7 +175,7 @@ describe('SAPRead FUGR grep', () => {
     const { isError, text } = await readFugr({ grep: 'ENQUEUE_EZDEMO' });
 
     expect(isError).toBeUndefined();
-    expect(text).toContain('=== lzdemou01 ===');
+    expect(text).toContain('=== lzdemou01 (lzdemouxx line 1) ===');
     // Not the metadata listing, which cannot be searched.
     expect(text).not.toContain('"functions"');
   });
@@ -186,7 +194,7 @@ describe('SAPRead FUGR grep', () => {
 
     expect(isError).toBeUndefined();
     expect(text).toMatch(/^1 match\(es\) for \/read_entities\(\/i in 1 of 5 source\(s\):/);
-    expect(text).toContain('=== lzdemou01 ===');
+    expect(text).toContain('=== lzdemou01 (lzdemouxx line 1) ===');
   });
 
   it('is an error when a non-regex pattern occurs in no include', async () => {
@@ -201,6 +209,7 @@ describe('SAPRead FUGR grep', () => {
 
     expect(isError).toBe(true);
     expect(text).toContain('Unsupported grep pattern');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('names an include that could not be read as not searched', async () => {
@@ -209,7 +218,7 @@ describe('SAPRead FUGR grep', () => {
 
     expect(isError).toBeUndefined();
     expect(text).toMatch(/^1 match\(es\) .* in 1 of 4 source\(s\):/);
-    expect(text).toContain('Not searched (could not be read): lzdemou02.');
+    expect(text).toContain('Could not be read: lzdemou02 (lzdemouxx line 2, HTTP 404).');
     expect(text).not.toContain('[Could not read include');
   });
 
@@ -219,29 +228,28 @@ describe('SAPRead FUGR grep', () => {
 
     expect(isError).toBe(true);
     expect(text).toContain('Invalid regex pattern: "nowhere("');
-    expect(text).toContain('Not searched (could not be read): lzdemou02.');
+    expect(text).toContain('Could not be read: lzdemou02 (lzdemouxx line 2, HTTP 404).');
   });
 
   it('says so when the include cap left includes unsearched', async () => {
-    const many = Array.from({ length: 100 }, (_, i) => `INCLUDE linc${String(i).padStart(3, '0')}.`).join('\n');
+    const many = Array.from({ length: 100 }, (_, i) => `INCLUDE lzinc${String(i).padStart(3, '0')}.`).join('\n');
     mockFetch.mockImplementation((url: string) =>
       Promise.resolve(mockResponse(200, url.includes('/functions/groups/') ? many : "CALL FUNCTION 'ENQUEUE_EZDEMO'.")),
     );
     const { isError, text } = await readFugr({ expand_includes: true, grep: 'ENQUEUE_EZDEMO' });
 
     expect(isError).toBeUndefined();
-    expect(text).toContain(
-      'Include expansion limit reached (80 source blocks or 5 levels); some nested includes were not searched.',
-    );
+    expect(text).toContain('=== [include expansion] ===');
+    expect(text).toContain('Limit reached (80 sources). Not searched: lzinc079 (SAPLZDEMO line 80)');
 
     const invalid = await readFugr({ grep: 'nowhere(' });
     expect(invalid.isError).toBe(true);
     expect(invalid.text).toContain('Invalid regex pattern: "nowhere("');
-    expect(invalid.text).toContain('some nested includes were not searched.');
+    expect(invalid.text).toContain('Limit reached (80 sources). Not searched:');
 
     const expanded = await readFugr({ expand_includes: true });
     expect(expanded.isError).toBeUndefined();
-    expect(expanded.text).toContain('some nested includes were not expanded.');
+    expect(expanded.text).toContain('Limit reached (80 sources). Not expanded:');
   });
 
   it('keeps the full expansion when no grep is given', async () => {
@@ -249,10 +257,66 @@ describe('SAPRead FUGR grep', () => {
 
     expect(isError).toBeUndefined();
     expect(text).toBe(
-      Object.entries(SOURCES)
-        .map(([name, source]) => `=== ${name === 'main' ? 'FUGR ZDEMO (main)' : name} ===\n${source}`)
-        .join('\n\n'),
+      [
+        `=== FUGR ZDEMO (main) ===\n${SOURCES.main}`,
+        `=== lzdemotop (SAPLZDEMO line 2) ===\n${SOURCES.lzdemotop}`,
+        `=== lzdemouxx (SAPLZDEMO line 3) ===\n${SOURCES.lzdemouxx}`,
+        `=== lzdemou01 (lzdemouxx line 1) ===\n${SOURCES.lzdemou01}`,
+        `=== lzdemou02 (lzdemouxx line 2) ===\n${SOURCES.lzdemou02}`,
+      ].join('\n\n'),
     );
+  });
+
+  it('uses the ABAP include parser and the customer pool ownership rule', async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        mockResponse(
+          200,
+          [
+            'INCLUDE: lzdemotop, lzdemouxx.',
+            'INCLUDE lzoptional IF FOUND.',
+            '" INCLUDE lzcomment.',
+            "DATA(text) = 'INCLUDE lzliteralfake.'.",
+            'INCLUDE lsvimtdt.',
+          ].join('\n'),
+        ),
+      )
+      .mockResolvedValueOnce(mockResponse(200, SOURCES.lzdemotop))
+      .mockResolvedValueOnce(mockResponse(200, 'INCLUDE lzdemou01.'))
+      .mockResolvedValueOnce(mockResponse(404, 'not found'))
+      .mockResolvedValueOnce(mockResponse(200, 'INCLUDE saplzdemo.'));
+    const { isError, text } = await readFugr({ expand_includes: true });
+
+    expect(isError).toBeUndefined();
+    expect(text).toContain('Not present (INCLUDE ... IF FOUND): lzoptional (SAPLZDEMO line 2)');
+    expect(text).toContain('Not expanded (SAP include): lsvimtdt (SAPLZDEMO line 5)');
+    expect(text).toContain('Cycle (includes an enclosing include again; read once): saplzdemo (lzdemou01 line 1)');
+    const sourcePaths = mockFetch.mock.calls
+      .map(([url]) => new URL(String(url)).pathname)
+      .filter((path) => path.endsWith('/source/main'));
+    expect(sourcePaths).toEqual([
+      '/sap/bc/adt/functions/groups/ZDEMO/source/main',
+      '/sap/bc/adt/programs/includes/lzdemotop/source/main',
+      '/sap/bc/adt/programs/includes/lzdemouxx/source/main',
+      '/sap/bc/adt/programs/includes/lzoptional/source/main',
+      '/sap/bc/adt/programs/includes/lzdemou01/source/main',
+    ]);
+  });
+
+  it('shortens displayed FUGR text while grep can still reach matches past the text budget', async () => {
+    const source = `${'WRITE 1.\n'.repeat(5_000)}WRITE 'FEAT92_NEEDLE'.`;
+    mockFetch.mockImplementation((url: string) =>
+      Promise.resolve(mockResponse(200, url.includes('/functions/groups/') ? 'INCLUDE lzdemotop.' : source)),
+    );
+    const expanded = await readFugr({ expand_includes: true });
+    expect(expanded.isError).toBeUndefined();
+    expect(expanded.text).toContain('Limit reached (40,000 characters)');
+    expect(expanded.text).not.toContain('FEAT92_NEEDLE');
+
+    const searched = await readFugr({ grep: 'FEAT92_NEEDLE' });
+    expect(searched.isError).toBeUndefined();
+    expect(searched.text).toContain("> 5001: WRITE 'FEAT92_NEEDLE'.");
+    expect(searched.text).not.toContain('Limit reached');
   });
 
   it('passes the requested version to every source read', async () => {
@@ -261,20 +325,83 @@ describe('SAPRead FUGR grep', () => {
     for (const [url] of mockFetch.mock.calls) expect(new URL(String(url)).searchParams.get('version')).toBe('inactive');
   });
 
+  it('accepts nested FUGR grep in BTP mode and rejects the explicit expansion field before I/O', async () => {
+    const searched = await readFugr({ grep: 'ENQUEUE_EZDEMO' }, [], 'btp');
+    expect(searched.isError).toBeUndefined();
+    expect(searched.text).toContain('=== lzdemou01 (lzdemouxx line 1) ===');
+
+    mockFetch.mockClear();
+    const expanded = await readFugr({ expand_includes: true }, [], 'btp');
+    expect(expanded.isError).toBe(true);
+    expect(expanded.text).toContain('expand_includes');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it.each([
-    { tail: 'INCLUDE ldepth6.', incomplete: true },
+    { systemType: 'btp', detected: false },
+    { systemType: 'auto', detected: true },
+    { systemType: 'onprem', detected: false },
+  ] as const)(
+    'suggests a supported follow-up for partial FUGR grep in $systemType mode',
+    async ({ systemType, detected }) => {
+      if (detected) setCachedFeatures({ systemType: 'btp' });
+      mockFetch.mockResolvedValueOnce(mockResponse(200, 'INCLUDE lsvimtdt.'));
+
+      const result = await readFugr({ grep: 'NEEDLE' }, [], systemType);
+
+      expect(result.isError).toBeUndefined();
+      expect(result.text).toContain('Not searched (SAP include): lsvimtdt');
+      if (systemType === 'onprem') {
+        expect(result.text).toContain('SAPRead(type="INCL", name="...", grep="...")');
+      } else {
+        expect(result.text).toContain('SAPRead(type="FUNC", group="ZDEMO", name="...", grep="...")');
+        expect(result.text).not.toContain('SAPRead(type="INCL"');
+      }
+    },
+  );
+
+  it.each(['zbody', 'z5'])('follows the shorter SAP path through %s after the customer path', async (shortPath) => {
+    const sources: Record<string, string> = {
+      main: 'INCLUDE z1.\nINCLUDE lsaptop.',
+      z1: 'INCLUDE z2.',
+      z2: 'INCLUDE z3.',
+      z3: 'INCLUDE z4.',
+      z4: 'INCLUDE z5.',
+      z5: 'INCLUDE zbody.',
+      lsaptop: `INCLUDE ${shortPath}.`,
+      zbody: 'FUNCTION needle.\nENDFUNCTION.',
+    };
+    const reads: string[] = [];
+    mockFetch.mockImplementation((url: string) => {
+      if (!url.includes('/source/main')) return Promise.resolve(mockResponse(404, 'not found'));
+      const source = /\/includes\/([^/]+)\//.exec(url)?.[1] ?? 'main';
+      reads.push(source);
+      return Promise.resolve(mockResponse(200, sources[source]!));
+    });
+
+    const { isError, text } = await readFugr({ name: 'FPOOL', grep: 'NEEDLE' });
+
+    expect(isError).toBeUndefined();
+    expect(text).toContain('1 match(es) for /NEEDLE/i in 1 of 8 source(s):');
+    expect(text).toMatch(/^>\s+1: FUNCTION needle\.$/m);
+    expect(text).not.toContain('Limit reached');
+    expect(reads).toEqual(['main', 'z1', 'z2', 'z3', 'z4', 'z5', 'lsaptop', 'zbody']);
+  });
+
+  it.each([
+    { tail: 'INCLUDE lzdepth6.', incomplete: true },
     { tail: 'WRITE 1.', incomplete: false },
-    { tail: 'INCLUDE ldepth1.', incomplete: false },
+    { tail: 'INCLUDE lzdepth1.', incomplete: false },
   ])('reports depth-limited coverage only when an unseen include remains: $tail', async ({ tail, incomplete }) => {
     mockFetch.mockImplementation((url: string) => {
-      const depth = Number(/\/includes\/ldepth(\d)\//.exec(url)?.[1] ?? 0);
-      return Promise.resolve(mockResponse(200, depth < 5 ? `INCLUDE ldepth${depth + 1}.` : tail));
+      const depth = Number(/\/includes\/lzdepth(\d)\//.exec(url)?.[1] ?? 0);
+      return Promise.resolve(mockResponse(200, depth < 5 ? `INCLUDE lzdepth${depth + 1}.` : tail));
     });
     const { isError, text } = await readFugr({ grep: 'NEEDLE' });
 
     expect(isError).toBeUndefined();
     expect(text).toContain('No matches found for /NEEDLE/i in 6 source(s).');
-    expect(text.includes('some nested includes were not searched')).toBe(incomplete);
-    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/ldepth6/'))).toBe(false);
+    expect(text.includes('Limit reached (5 levels). Not searched:')).toBe(incomplete);
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/lzdepth6/'))).toBe(false);
   });
 });

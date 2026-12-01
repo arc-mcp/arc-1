@@ -1,5 +1,5 @@
 import { type ABAPObject, Expressions, MemoryFile, Registry, Statements } from '@abaplint/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AdtClient } from '../../../src/adt/client.js';
 import { AdtApiError, AdtNetworkError, AdtSafetyError } from '../../../src/adt/errors.js';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../../../src/adt/features.js';
@@ -10,6 +10,7 @@ import {
   findIncludeStatements,
   type IncludeExpansionRoot,
   includeOwner,
+  readFunctionGroupExpanded,
   readProgramExpanded,
 } from '../../../src/adt/include-expansion.js';
 import { getDefaultAbaplintConfig } from '../../../src/lint/abaplint-config-cache.js';
@@ -685,5 +686,42 @@ describe('readProgramExpanded', () => {
     const deadlines = new Set(calls.map((c) => c.opts.deadline));
     expect(deadlines.size).toBe(1);
     expect([...deadlines][0]).toBeGreaterThanOrEqual(started + 20_000);
+  });
+});
+
+describe('readFunctionGroupExpanded', () => {
+  it('shares the root deadline and MCP cancellation signal with every include read', async () => {
+    const { signal } = new AbortController();
+    const getFunctionGroupSource = vi.fn().mockResolvedValue({ source: 'INCLUDE lzgrpuxx.\nINCLUDE lzgrptop.' });
+    const getInclude = vi
+      .fn()
+      .mockRejectedValue(
+        new AdtNetworkError('The ADT request deadline was exceeded.', new DOMException('Timed out', 'TimeoutError')),
+      );
+    const client = { getFunctionGroupSource, getInclude } as unknown as AdtClient;
+    const started = Date.now();
+    const result = await requestContext.run({ requestId: 'REQ-FG', signal }, () =>
+      readFunctionGroupExpanded(client, 'ZGRP', { version: 'inactive' }),
+    );
+
+    expect(getFunctionGroupSource).toHaveBeenCalledExactlyOnceWith('ZGRP', {
+      deadline: expect.any(Number),
+      signal,
+      version: 'inactive',
+    });
+    const { deadline } = getFunctionGroupSource.mock.calls[0]![1];
+    expect(deadline).toBeGreaterThanOrEqual(started + 20_000);
+    expect(getInclude).toHaveBeenCalledExactlyOnceWith(
+      'lzgrpuxx',
+      expect.objectContaining({
+        deadline,
+        signal,
+        version: 'inactive',
+      }),
+    );
+    expect(result.truncated).toBe(true);
+    expect(expansionNotes(result, false)).toContain(
+      'Limit reached (20 s). Not expanded: lzgrpuxx (SAPLZGRP line 1), lzgrptop',
+    );
   });
 });

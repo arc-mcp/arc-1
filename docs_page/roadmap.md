@@ -99,7 +99,6 @@ sequence.
 | [FEAT-102](#feat-102) | Generator listing and further SAP generators | P3 | M | Needs research | ABAP authoring |
 | [FEAT-05](#feat-05) | Safe rename and extract refactorings | P3 | L | Needs research | Developer workflow |
 | [FEAT-21](#feat-21) | ABAP F1 documentation | P3 | S | Needs research | Developer workflow |
-| [FEAT-92](#feat-92) | Function-group include expansion on the program walker | P2 | S | Ready | Developer workflow |
 | [FEAT-30](#feat-30) | ABAP cleaner integration | P3 | L | Revisit on trigger | Developer workflow |
 | [FEAT-66](#feat-66) | Interactive confirmation for destructive actions | P3 | L | Blocked | Safety / UX |
 | [FEAT-75](#feat-75) | Delete mutually-referencing objects as one set | P2 | S | Ready | Developer workflow |
@@ -800,26 +799,6 @@ on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
 **Resume with.** Verify a discovery-advertised, structured keyword result on two supported releases,
 including an explicit no-result signal and measured response bounds. Qualify contextual identifier
 documentation separately if SAP exposes a distinct contract.
-
-<a id="feat-92"></a>
-### FEAT-92 — Function-group include expansion on the program walker
-
-- **Priority / effort / status:** P2 / S / Ready
-- **Category:** Developer workflow
-
-**Idea.** Read function groups with the bounded walker that `expand_includes` uses for PROG and INCL,
-so that one parameter has one traversal.
-
-**Why it remains.** `getFunctionGroupExpanded` finds includes with a regex: it misses
-`INCLUDE … IF FOUND` and chained `INCLUDE: a, b.`, follows INCLUDE text inside `"` comments and
-literals, reads the SAP includes of customer groups (a table-maintenance group on SAP_BASIS 7.50
-returned 80 sources, nearly all `LSVIM*`, where the program walker read 8 customer sources), and has
-neither a time nor a size limit. The program walker was kept separate so that function-group output
-did not change in the same pull request.
-
-**Resume with.** Move FUGR onto the program walker (root: the group's main program), keep the
-`getFunctionGroupExpanded` result shape for extensions, and document the changed output: ownership
-rule, 40,000-character text limit, deadline, and the closing note instead of `[truncated]`.
 
 <a id="feat-30"></a>
 ### FEAT-30 — ABAP cleaner integration

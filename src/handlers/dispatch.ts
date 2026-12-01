@@ -752,7 +752,7 @@ export function getToolRegistry(): ToolRegistry {
       ctx.cache,
       ctx.cacheSecurity,
       ctx.config.minimalErrors,
-      ctx.config.abapRelease,
+      ctx.config,
       !ctx.config.ppEnabled && !ctx.config.targetId && !ctx.cacheSecurity.isPerUserClient,
     ),
   );
