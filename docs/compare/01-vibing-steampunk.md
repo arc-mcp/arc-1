@@ -57,7 +57,7 @@ The [tagged CI](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/.github/w
 | ABAP/AMDP debugger, DAP, report and arbitrary ABAP execution, direct RFC and installed helpers | **NOT-PLANNED** | VSP exposes local interactive debugging and execution. ARC-1's [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) keeps execution/RFC/helpers outside core |
 | Direct HANA repository extraction | **NOT-PLANNED** | VSP's v2.62.x utilities use a database account and read-only transactions; ARC-1 uses authorized SAP application APIs as described in its [security model](../security-model.md) |
 
-ARC-1 adds enterprise MCP OAuth and scopes, BTP Destination and Cloud Connector, scoped per-user SAP access, audit sinks, elicitation, npm/container packaging and actively wired gCTS operations. See [ARC-1's authorization](../../docs_page/authorization.md), [deployment guide](../../docs_page/btp-overview.md), and [SAPGit implementation](../../src/handlers/git.ts).
+ARC-1 adds enterprise MCP OAuth and scopes, BTP Destination and Cloud Connector, scoped per-user SAP access, audit sinks, extension-only elicitation, npm/container packaging and gCTS reads. See [ARC-1's authorization](../../docs_page/authorization.md), [deployment guide](../../docs_page/btp-overview.md), and [SAPGit implementation](../../src/handlers/git.ts).
 
 ### Closed comparisons
 
