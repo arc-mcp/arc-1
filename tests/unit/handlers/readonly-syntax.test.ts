@@ -246,9 +246,15 @@ describe('read-only syntax entry point', () => {
       }
     });
 
-    it.each([{}, { version: 'inactive' }])('does not probe stored-version checks %j', async (options) => {
-      await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', { ...args, ...options }, reader);
+    it('does not probe stored active checks', async () => {
+      await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', args, reader);
       expect(gets()).toHaveLength(0);
+      expect(posts()).toHaveLength(1);
+    });
+
+    it('probes a stored inactive program check for a draft', async () => {
+      await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', { ...args, version: 'inactive' }, reader);
+      expect(gets().map(([url]) => new URL(String(url)).searchParams.get('version'))).toEqual(['inactive']);
       expect(posts()).toHaveLength(1);
     });
   });

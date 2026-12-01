@@ -9,7 +9,6 @@ import { extensionReadFields, validateExtensionReadInput } from './extension-inp
  * see docs/research/2026-06-12-zod-to-jsonschema-spike.md. The two are kept in sync by schema-key-sync,
  * registry-sync, zod-jsonschema-parity, and tool-definitions-snapshot tests, not by generation.
  *
- * BTP variants exclude types not available on BTP ABAP Environment.
  * Numeric fields use z.coerce.number() for MCP client compatibility
  * (clients may send "100" as a string).
  */
@@ -34,12 +33,12 @@ import { type DataPreviewInput, validateDataPreviewInput } from './data-preview-
 import { CI_PACKAGES_SCHEMA, DIAGNOSE_ADT_ID_SCHEMA, DIAGNOSE_OBJECT_NAME_SCHEMA } from './diagnose-fields.js';
 import { dumpFilters, validateDumpFilterInputs } from './dump-filter-inputs.js';
 import { sourcePreconditionError, supportsEditContent } from './editable-source.js';
-import { enhancementSpotInputIssue } from './enhancement-spot-input.js';
 import { FUNCTION_PROCESSING_TYPES, FUNCTION_UPDATE_TASK_KINDS } from './function-processing.js';
 import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
 import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
+import { SAPREAD_INPUT_CHECKS } from './read-object-input.js';
 import { LiveRelationsInput, relationNumber } from './relation-input.js';
 import { searchHelpInputIssue } from './search-help-input.js';
 import {
@@ -106,8 +105,9 @@ function validateSapReadInput(
 ): void {
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  if (input.type === 'SHLP' || input.type === 'ENHS') {
-    const issue = input.type === 'SHLP' ? searchHelpInputIssue(input) : enhancementSpotInputIssue(input);
+  const validateType = SAPREAD_INPUT_CHECKS.get(input.type ?? '');
+  if (validateType) {
+    const issue = validateType(input);
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
   }

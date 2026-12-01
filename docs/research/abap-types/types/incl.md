@@ -82,3 +82,41 @@ This dated section concerns read-only relationship roots, not new SAPRead operat
 ```
 
 Qualification and limitations: [per-type research](../../2026-09-10-live-relations-types.md). CI binds every qualified native identity to this document and replays the independent recorded fixtures. This proves the observed 758 shapes, not support on other releases or relationship completeness.
+
+## Syntax-check main program — SAP_BASIS 7.50, 7.58, 8.16 (2026-11-29, #1305)
+
+Read-only probes, direct HTTPS Basic, client 001. All three releases answer alike unless noted.
+
+- Without a main program SAP checks nothing: `adtcore:uri="/sap/bc/adt/programs/includes/ms38mf00"` →
+  `chkrun:status="notProcessed" chkrun:statusText="Select a master program for include MS38MF00 in the
+  properties view"`; an unknown or unused include gets "No main program for include … found". The text is
+  localized (DE: "Wählen Sie ein Rahmenprogramm für Include … aus") and the report has no T100 key.
+- `adtcore:uri="/sap/bc/adt/programs/includes/ms38mf00?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fsapms38m"`
+  → `processed`, "Object SAPMS38M … MS38MF00 has been checked", for `active`, `inactive` and unsaved text
+  (artifact `chkrun:uri="/sap/bc/adt/programs/includes/ms38mf00/source/main"`). Messages come back as
+  `…/ms38mf00/source/main?context=%2fsap…#start=336,2`. A function group works the same way
+  (`context=/sap/bc/adt/functions/groups/spo1/source/main`); its messages carry the structural include URI.
+- SAP validates the context against its own main-program list: `context=…/programs/programs/rshowtim` →
+  "Master program RSHOWTIM is invalid for include MS38MF00". On 8.16 `SAPMS38M` contains `INCLUDE MS38MF00`
+  but is not listed (never generated), so it is rejected too; checking `SAPMS38M` as `PROG` works.
+- The include metadata names that list (`include:abapInclude`; `contextRef` and `contextRefCount` are in
+  Eclipse's `includes.xsd`): `MS38MF00` → `include:contextRefCount="1"` and
+  `<include:contextRef adtcore:uri="/sap/bc/adt/programs/programs/sapms38m" adtcore:type="PROG/P"/>`
+  (8.16: count 0); `LSPO1F01` → `uri="/sap/bc/adt/functions/groups/spo1/source/main" type="FUGR/I"`;
+  `/IWBEP/LEPM_RETAIL_SCENARIOTOP` → `uri="/sap/bc/adt/functions/groups/%2fiwbep%2fepm_retail_scenario/source/main"`;
+  `<ICON>` → count 1531/1786/148, no `contextRef`, and
+  `<atom:link href="/mainprograms" rel="http://www.sap.com/adt/relations/mainprograms"/>`;
+  `ZBADICHECK_INC` → count 0.
+- `GET <include>/mainprograms` is not in discovery. It returns
+  `application/vnd.sap.adt.programs.includes.mainprograms+xml` with `adtcore:objectReference` entries
+  (`PROG/P`, `FUGR/F`, `CLAS/OC`), capped at 999 on 7.50 and 7.58. A class context is accepted too.
+- `version="inactive"` without a draft: the structural URI `/functions/groups/spo1/includes/lspo1f01`
+  reports false errors (34 on 7.58 and 8.16, 1 on 7.50: "FORM APPEND_ICON_TO_BUTTON does not exist" in
+  `POPUP_TO_CONFIRM`); the `?context=` form returns the active result.
+- With a stored inactive draft (2026-12-01, all three releases, `$TMP` include in a one-include report),
+  the `?context=` check reports the draft's error for `version="active"`, `"inactive"` and omitted; the
+  main program's own `active` check reports it too, so SAP checks the user's working state either way.
+- Repository quick search finds `/IWBEP/LEPM_RETAIL_SCENARIOTOP` on 7.50 but not on 7.58 and 8.16, and
+  returns `LSPO1U01` as `FUGR/I` with its `/fmodules/` URI; the metadata names the group for both.
+
+`src/handlers/syntax.ts` passes the main program named in the metadata and otherwise returns `checked:false`.
