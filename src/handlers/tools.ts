@@ -507,7 +507,7 @@ export function getToolDefinitions(
             type: 'string',
             enum: ['active', 'inactive', 'auto'],
             description:
-              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT.',
+              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). TYPE, XSLT and server-driven types reject unconfirmed explicit versions.',
           },
           includeSignature: {
             type: 'boolean',
