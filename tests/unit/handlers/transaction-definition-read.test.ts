@@ -11,7 +11,8 @@ const discovery = fixture('discovery.xml');
 const metadata = fixture('metadata.xml');
 const source = fixture('source.json');
 const discoveryPath = '/sap/bc/adt/discovery';
-const objectPath = '/sap/bc/adt/aps/iam/tran/zexample_tran';
+const collectionPath = '/sap/bc/adt/aps/iam/tran';
+const objectPath = `${collectionPath}/zexample_tran`;
 const args = { type: 'TRAN', name: 'ZEXAMPLE_TRAN', include: 'transaction_definition' };
 const discoveryMedia = 'application/atomsvc+xml';
 const bluesMedia = 'application/vnd.sap.adt.blues.v2+xml';
@@ -23,8 +24,13 @@ const respond = (body: string, media: string, status = 200) =>
 
 beforeEach(() => vi.resetAllMocks());
 
-it('returns a BTP definition as exact JSON source after authorized discovery and identity checks', async () => {
-  respond(discovery, discoveryMedia);
+it.each([
+  collectionPath,
+  `${collectionPath}/`,
+  `https://backend.example.invalid${collectionPath}`,
+  `https://backend.example.invalid${collectionPath}/`,
+])('returns exact BTP JSON for advertised href %s on the configured target', async (href) => {
+  respond(discovery.replace(collectionPath, href), discoveryMedia);
   respond(metadata, bluesMedia);
   respond(source, `${jsonMedia}; charset=utf-8`);
 
@@ -40,6 +46,7 @@ it('returns a BTP definition as exact JSON source after authorized discovery and
     source,
   });
   expect(paths()).toEqual([discoveryPath, objectPath, `${objectPath}/source/main`]);
+  expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual(Array(3).fill('http://sap:8000'));
   expect(
     mockFetch.mock.calls.map(([url, opts]) => [
       opts.method,
@@ -53,8 +60,13 @@ it('returns a BTP definition as exact JSON source after authorized discovery and
   ]);
 });
 
-it('stops at discovery when the collection lacks the exact native category', async () => {
-  respond(discovery.replace('term="trant"', 'term="other"'), discoveryMedia);
+it.each([
+  discovery.replace('term="trant"', 'term="other"'),
+  discovery.replace('http://www.sap.com/wbobj/trant', 'http://www.sap.com/wbobj/wrong'),
+  discovery.replace(collectionPath, `https://backend.example.invalid${collectionPath}/schema`),
+  discovery.replace(collectionPath, `https://backend.example.invalid/prefix${collectionPath}/`),
+])('stops at discovery when collection path, scheme or category does not match', async (body) => {
+  respond(body, discoveryMedia);
   const result = await handleToolCall(createClient(), onprem(), 'SAPRead', args);
   expect(result.isError).toBe(true);
   expect(result.content[0]?.text).toMatch(/trant/i);

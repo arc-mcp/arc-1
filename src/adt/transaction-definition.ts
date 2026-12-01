@@ -1,4 +1,5 @@
 import { DataResponseBudget } from './data-result-context.js';
+import { normalizeRequestPath } from './discovery.js';
 import { AdtError } from './errors.js';
 import type { AdtHttpClient, AdtResponse } from './http.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
@@ -34,7 +35,8 @@ function advertisesTransactions(xml: string): boolean {
   return workspaces.some((workspace) =>
     getNestedArray({ workspace }, 'workspace', 'collection').some(
       (collection) =>
-        collection['@_href'] === COLLECTION &&
+        // Discovery can advertise an absolute collection URI. It is only capability evidence.
+        normalizeRequestPath(String(collection['@_href'] ?? '')) === COLLECTION &&
         getNestedArray({ collection }, 'collection', 'category').some(
           (category) => category['@_scheme'] === 'http://www.sap.com/wbobj/trant' && category['@_term'] === 'trant',
         ),
