@@ -22,6 +22,7 @@ import {
   AdtResponseLimitError,
   AdtSafetyError,
 } from './errors.js';
+import { createForwardProxyDispatcher } from './forward-proxy.js';
 import {
   type AdtRequestOptions,
   awaitWithinRequestBudget,
@@ -131,6 +132,7 @@ export interface AdtHttpConfig {
   sessionType?: SessionType;
   /** BTP Connectivity proxy (Cloud Connector) */
   btpProxy?: BTPProxyConfig;
+  forwardProxyFromEnv?: boolean;
   /**
    * Per-user SAP-Connectivity-Authentication header value.
    * Set when using BTP Cloud Connector principal propagation.
@@ -192,7 +194,7 @@ export class AdtHttpClient {
   private negotiatedHeaders: Map<string, { accept?: string; contentType?: string }> = new Map();
   private readonly userAgent: string;
   private csrfToken = '';
-  private dispatcher: Dispatcher | undefined;
+  private readonly dispatcher: Dispatcher | undefined;
   private longOperationDispatcher: Dispatcher | undefined;
   private statefulProxyClient: Client | undefined;
   // Owned only by a withStatefulSession clone, including its final stateless close request.
@@ -220,17 +222,18 @@ export class AdtHttpClient {
   private readonly securitySessionGate = new SecuritySessionGate();
   /** Shared by stateful clones so one rejected Basic credential cannot fan out internally. */
   private readonly authenticationAttemptState: AuthenticationAttemptState;
-  constructor(config: AdtHttpConfig, authenticationAttemptState?: AuthenticationAttemptState) {
+  constructor(config: AdtHttpConfig, authenticationAttemptState?: AuthenticationAttemptState, dispatcher?: Dispatcher) {
     this.config = config;
     this.userAgent = resolveSapUserAgent(config.userAgent);
     this.authenticationAttemptState = authenticationAttemptState ?? { rejected: false, tail: Promise.resolve() };
 
-    // Set up undici dispatcher for TLS configuration (non-proxy mode only).
-    // Proxy requests use a dedicated Client connected to the connectivity proxy
-    // (see doProxyRequest()) — undici 8.x ProxyAgent always uses CONNECT tunneling,
-    // which BTP's connectivity proxy doesn't support (HTTP 405).
-    if (!config.btpProxy && config.insecure) {
-      this.dispatcher = new Agent({ connect: { rejectUnauthorized: false }, headersTimeout: 0, bodyTimeout: 0 });
+    // Connectivity uses its own client, headers and routing.
+    if (!config.btpProxy) {
+      this.dispatcher =
+        dispatcher ?? (config.forwardProxyFromEnv ? createForwardProxyDispatcher(config.insecure) : undefined);
+      this.dispatcher ??= config.insecure
+        ? new Agent({ connect: { rejectUnauthorized: false }, headersTimeout: 0, bodyTimeout: 0 })
+        : undefined;
     }
   }
 
@@ -318,7 +321,8 @@ export class AdtHttpClient {
       ...this.config,
       sessionType: 'stateful',
     };
-    const sessionClient = new AdtHttpClient(sessionConfig, this.authenticationAttemptState);
+    // Share the connection pool while keeping the SAP session state separate.
+    const sessionClient = new AdtHttpClient(sessionConfig, this.authenticationAttemptState, this.dispatcher);
     // Share CSRF token and cookies so we don't need to re-fetch
     sessionClient.csrfToken = this.csrfToken;
     sessionClient.cookieJar = new Map(this.cookieJar);
@@ -1442,12 +1446,9 @@ export class AdtHttpClient {
   /**
    * Execute a fetch request with the configured dispatcher and timeout.
    *
-   * For BTP Connectivity proxy: uses doProxyRequest() which sends standard
-   * HTTP proxy requests via undici.Client. This is necessary because undici 8.x
-   * ProxyAgent always uses HTTP CONNECT tunneling, but the BTP connectivity
-   * proxy only supports standard HTTP proxy protocol (returns 405 on CONNECT).
+   * BTP Connectivity uses its own absolute-form requests and proxy headers.
    *
-   * For non-proxy: uses undici's own fetch rather than the global fetch because
+   * For direct SAP transport, uses undici's fetch rather than the global fetch because
    * Node 22's built-in fetch embeds an older undici version whose dispatcher
    * interface is incompatible with npm undici@8 Agent/ProxyAgent instances.
    */
@@ -1540,7 +1541,6 @@ export class AdtHttpClient {
    *   Host: target:port
    *   Proxy-Authorization: Bearer <token>
    *
-   * This is different from CONNECT tunneling (which undici 8.x ProxyAgent uses).
    * The BTP connectivity proxy (Cloud Connector) only supports standard proxying
    * for HTTP targets, returning 405 Method Not Allowed for CONNECT requests.
    *
