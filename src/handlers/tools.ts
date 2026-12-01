@@ -383,9 +383,9 @@ export const ATC_CHECK_GUIDANCE =
   '- "atc": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. "atc_variants": read variants/default, optional variant name filter.\n' +
   '- "atc_ci": BTP-only package ATC CI; on-prem: atc type DEVC.\n';
 export const ATC_PROPOSAL_GUIDANCE =
-  '- "atc": check name+type or objects[] (max 20). "atc_variants": read variants/default.\n' +
-  '- "atc_exemption_proposal": prepare from worklistId + finding quickfixInfo (markerId).\n' +
-  '- "atc_ci": BTP package ATC CI.\n';
+  '- "atc": name+type (DEVC tree) or objects[] (max 20). Variant defaults; unknown fails. "atc_variants": read/filter by name.\n' +
+  '- "atc_exemption_proposal": worklistId + quickfixInfo as markerId.\n' +
+  '- "atc_ci": BTP only.\n';
 
 export function getToolDefinitions(
   config: ServerConfig,

@@ -894,7 +894,7 @@ export async function handleSAPDiagnose(
         );
       const objectUrl = objectUrlForType(type, name);
       const variant = args.variant as string | undefined;
-      const binding = args.resultFormat === 'structured' ? options.atcProposalBinding : undefined;
+      const binding = args.resultFormat === 'structured' && type !== 'DEVC' ? options.atcProposalBinding : undefined;
       const result = await runAtcCheck(client.http, client.safety, objectUrl, variant, {
         ...(args.timeoutSeconds === undefined ? {} : { timeoutMs: Number(args.timeoutSeconds) * 1000 }),
         onCompletedRun: binding ? (runId, run) => atcProposalRuns.remember(binding, runId, run) : undefined,

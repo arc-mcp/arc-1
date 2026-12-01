@@ -81,12 +81,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function completedRun(adt = client(), auth: Parameters<typeof handleToolCall>[4] = caller) {
+async function completedRun(adt = client(), auth: Parameters<typeof handleToolCall>[4] = caller, type = 'CLAS') {
   const result = await handleToolCall(
     adt,
     config,
     'SAPDiagnose',
-    { action: 'atc', type: 'CLAS', name: 'ZTEST', resultFormat: 'structured' },
+    { action: 'atc', type, name: 'ZTEST', resultFormat: 'structured' },
     auth,
   );
   expect(result.isError).toBeFalsy();
@@ -152,6 +152,14 @@ describe('ATC exemption proposal', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('keeps structured package ATC results available without registering them for proposals', async () => {
+    const packageCaller = { ...caller, token: 'test-package-caller' };
+    const args = await completedRun(client(), packageCaller, 'DEVC');
+    const result = await handleToolCall(client(), config, 'SAPDiagnose', args, packageCaller);
+    expect(result.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('accepts a refreshed OIDC token for the same verified issuer and subject', async () => {
     const identity = { ...caller, extra: { iss: 'https://idp.example.invalid', sub: 'synthetic-subject' } };
     const args = await completedRun(client(), identity);
@@ -196,9 +204,25 @@ describe('ATC exemption proposal', () => {
     ['duplicate marker', worklistPath, worklist.replace(finding, finding + finding)],
     ['older release', '/sap/bc/adt/system/components', components('750')],
     [
+      'cloud component on an otherwise eligible release',
+      '/sap/bc/adt/system/components',
+      components('816').replace(
+        '</feed>',
+        '<entry><id>SAP_CLOUD</id><title>816;TEST;0001;Cloud</title></entry></feed>',
+      ),
+    ],
+    [
       'delegated configuration',
       '/sap/bc/adt/atc/customizing',
       customizing.replace('isCCSTunnelEnabled" value="false"', 'isCCSTunnelEnabled" value="true"'),
+    ],
+    [
+      'transportable exemptions',
+      '/sap/bc/adt/atc/customizing',
+      customizing.replace(
+        'isTransportableExemptionTypeUsed" value="false"',
+        'isTransportableExemptionTypeUsed" value="true"',
+      ),
     ],
   ])('stops before the proposal GET for %s', async (_label, path, body) => {
     const args = await completedRun();
@@ -224,6 +248,23 @@ describe('ATC exemption proposal', () => {
       expect(JSON.stringify([result, captured.mock.calls])).not.toContain(freeText);
     },
   );
+
+  it.each([
+    ['/sap/bc/adt/system/components', components()],
+    ['/sap/bc/adt/atc/customizing', customizing],
+    [runPath, status],
+    [worklistPath, worklist],
+    [proposalPath, proposal],
+  ])('does not follow a redirect or accept its body at %s', async (path, body) => {
+    const args = await completedRun();
+    const location = `https://outside.example.invalid/redirect?markerId=${encodeURIComponent(markerId)}`;
+    overrides.set(path, mockResponse(302, body, { location }));
+    const result = await handleToolCall(client(), config, 'SAPDiagnose', args, caller);
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toContain(location);
+    expect(callPaths().at(-1)).toBe(path);
+    expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({ redirect: 'manual' });
+  });
 
   it('bounds response size before sending SAP the marker', async () => {
     const args = await completedRun();
@@ -280,5 +321,27 @@ describe('ATC exemption proposal', () => {
       /atc_exemption_proposal|worklistId|markerId/,
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['marker', 'quickfixInfo'])('redacts the rejected %s alias before auditing it', async (key) => {
+    const args = await completedRun();
+    const audit = vi.spyOn(logger.getSinks()[0]!, 'write');
+    const invalid = { ...args, markerId: undefined, [key]: markerId };
+    const standard = await handleToolCall(client(), config, 'SAPDiagnose', invalid, caller);
+    const hyperfocused = await handleToolCall(
+      client(),
+      { ...config, toolMode: 'hyperfocused' },
+      'SAP',
+      { action: 'diagnose', params: invalid },
+      caller,
+    );
+    expect(standard.isError).toBe(true);
+    expect(hyperfocused.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await logger.flush();
+    const events = audit.mock.calls.flatMap(([event]) => (event.event === 'tool_call_start' ? [event] : []));
+    expect(events.map((event) => event.tool)).toContain('SAP');
+    expect(events.map((event) => event.tool)).toContain('SAPDiagnose');
+    expect(JSON.stringify(events)).not.toContain(markerId);
   });
 });

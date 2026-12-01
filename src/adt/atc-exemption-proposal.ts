@@ -150,6 +150,8 @@ export async function readAtcExemptionProposal(
   if (!runIdPattern.test(runId) || !runIdPattern.test(worklistId) || !markerPattern.test(marker)) {
     throw new AdtSafetyError('Use the worklist ID and marker returned by structured ATC.');
   }
+  // Schema consumers use the patterns above without loading the HTTP transport.
+  const { RequestAttemptBudget } = await import('./request-attempt-budget.js');
   const options = {
     noReplay: true,
     deadline: Date.now() + 15_000,
@@ -157,18 +159,31 @@ export async function readAtcExemptionProposal(
     signal,
   };
   const get = async (path: string, accept: string, auditPath: string) => {
+    let statusCode: number;
     try {
-      return (await http.get(path, { Accept: accept }, { ...options, auditPath })).body;
+      // One transport send per GET prevents both automatic redirects and implicit Fetch replays.
+      const response = await http.get(
+        path,
+        { Accept: accept },
+        {
+          ...options,
+          auditPath,
+          attemptBudget: new RequestAttemptBudget(1),
+        },
+      );
+      if (response.statusCode === 200) return response.body;
+      statusCode = response.statusCode;
     } catch (error) {
       if (!(error instanceof AdtApiError)) {
         throw new AdtSafetyError('The SAP ATC proposal read could not complete within its request limits.');
       }
-      const safe = new AdtApiError('SAP refused the ATC proposal read.', error.statusCode, auditPath, undefined, {
-        plainText: true,
-      });
-      safe.diagnosticsOmitted = true;
-      throw safe;
+      statusCode = error.statusCode;
     }
+    const safe = new AdtApiError('SAP refused the ATC proposal read.', statusCode, auditPath, undefined, {
+      plainText: true,
+    });
+    safe.diagnosticsOmitted = true;
+    throw safe;
   };
 
   const componentsPath = '/sap/bc/adt/system/components';
