@@ -32,7 +32,7 @@ The fixture uses the placeholder name `ZARC1_SET_DEMO`. The live object was dele
 with exact repository lookup and an active-source read returning HTTP 404. The standard UNION
 fixtures are from 758, and the standalone EXCEPT and INTERSECT fixtures are from 921.
 
-On **750 SP02**, the standard set-operation demos were absent. A disposable classic CDS view over
+On **750 SP02**, the newer demo definitions listed above were absent. A disposable classic CDS view over
 `SCARR`, `SPFLI` and `SFLIGHT` supplied the legacy capture. The v3 request returned HTTP 406.
 The same graph endpoint without `addMetrics` returned HTTP 200 with
 `application/vnd.sap.adt.elementinfo+xml`. It showed flat `SELECT`, `UNION` and `UNION_ALL`
@@ -46,6 +46,14 @@ On the same 750 release, the independent review also checked SAP's shipped class
 The HTTP client retried on the same URL with `addMetrics=false` and received a legacy graph
 with both source tables. The policy reads the successful response's `Content-Type` to validate
 those operands. The separate element-info fallback still covers a 406 or 415 that reaches the policy.
+
+The shipped entity `ACMTST_CDSV_UN` also exposed a separate source-resolution limit. On 750 SP02,
+exact repository search returned an `STOB/DO` hit with a legacy `vit/wb` URI.
+`resolveDirectSource` could not establish its differently named active DDLS,
+`ACMTST_DDL_SO_UNION_BPA`. The guarded read returned `DATA_LINEAGE_UNRESOLVED` before requesting
+the graph. `SAPQuery`, `TABLE_QUERY` and `TABLE_CONTENTS` share this identity check. The direct
+DDLS graph read above confirmed both expected sources. A general legacy mapper needs separate
+qualification against SAP metadata that proves a unique, active entity-to-DDLS relationship.
 
 The inspected 758 backend class `CL_DDLS_DEPENDENCY_VISITOR` corroborates both layouts. Its SELECT
 visitor builds the classic UNION list. The set-operation visitor and its left/right handlers
