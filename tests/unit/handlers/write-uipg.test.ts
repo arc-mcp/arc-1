@@ -238,8 +238,17 @@ describe('UIPG through public dispatch', () => {
     const objects = [{ type: 'UIPG/TYP', name }];
     const batchActivation = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', { objects });
     expect(batchActivation.content[0]?.text).toContain('requires single-object SAPActivate');
-    const batchCreate = await write({ action: 'batch_create', objects, source: undefined });
+    expect(batchActivation.isError).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['onprem', 'btp'] as const)('rejects a valid UIPG candidate from %s batch create', async (systemType) => {
+    const batchCreate = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, systemType }, 'SAPWrite', {
+      action: 'batch_create',
+      objects: [{ type: 'UIPG/TYP', name, package: 'ZEXAMPLE', description: 'Example page', source }],
+    });
     expect(batchCreate.isError).toBe(true);
+    expect(batchCreate.content[0]?.text).toContain('batch_create does not support object type UIPG');
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
