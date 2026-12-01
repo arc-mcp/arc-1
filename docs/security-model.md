@@ -164,10 +164,12 @@ The same inspection compares the values sent on the current ADT request, includi
 base64 password header, before extracting or truncating error and repository-check diagnostics.
 For clone and pull responses without rejections, object messages share one 64 KiB inspection budget
 when the request forwarded credentials. If a message exceeds the remaining budget, ARC-1 omits that
-message and the remaining message text. Matching is case-sensitive. Values shorter than eight characters
-need a delimiter on each side or the edge of the diagnostic. Coincidences in ordinary text or bridge
-metadata can still cause omissions. Arbitrary transformations and short values embedded in words remain
-outside the matching rule. Coverage of echo formats is synthetic ([SEC-17](../docs_page/roadmap.md#sec-17)).
+message and the remaining message text. Matching is case-sensitive. Values shorter than eight UTF-16
+code units need a delimiter or the edge of the diagnostic on each side. Values of eight code units
+or more can match inside words. Four supplementary-plane letters reach that cutoff, so a coincidental
+match can hide an ordinary diagnostic. Coincidences with bridge metadata can also cause omissions.
+Arbitrary transformations and values below the cutoff embedded in words remain outside the matching
+rule. Coverage of echo formats is synthetic ([SEC-17](../docs_page/roadmap.md#sec-17)).
 HTTP audit suppression and `ARC1_MINIMAL_ERRORS` remain separate protections.
 
 ### I5 — No unbounded work from untrusted input
