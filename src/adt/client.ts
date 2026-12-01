@@ -32,6 +32,7 @@ import { getDirectPackageContents } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
 import { AdtPackageHierarchyResolver, fetchSuperPackage, type PackageHierarchyResolver } from './package-hierarchy.js';
 import { assertCanonicalAdtObjectUri, canonicalRevisionSourcePath } from './path-safety.js';
+import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { Semaphore } from './semaphore.js';
@@ -540,12 +541,11 @@ export class AdtClient {
 
   /** Resolve by URI (names can carry "(Function Module)"); uppercase: 7.50 search is case-sensitive. */
   async resolveFunctionGroup(fmName: string, request?: AdtRequestOptions): Promise<string | null> {
-    const results = await this.searchObject(fmName.toUpperCase(), 10, undefined, request);
+    const name = fmName.toUpperCase();
+    const results = await this.searchObject(name, 10, undefined, request);
     for (const r of results) {
-      const match = r.uri.match(/\/functions\/groups\/([^/]+)\/fmodules\/([^/?#]+)(?:[/?#]|$)/i);
-      if (match && decodeURIComponent(match[2]!).toUpperCase() === fmName.toUpperCase()) {
-        return decodeURIComponent(match[1]!).toUpperCase();
-      }
+      const object = readRepositoryObjectUri(r.uri);
+      if (object?.kind === 'function-module' && object.name === name) return object.group;
     }
     return null;
   }

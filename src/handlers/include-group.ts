@@ -1,5 +1,6 @@
 import type { AdtClient } from '../adt/client.js';
-import { canonicalHostRelativeAdtPath } from '../adt/path-safety.js';
+import { canonicalAdtObjectUri, canonicalHostRelativeAdtPath } from '../adt/path-safety.js';
+import { readRepositoryObjectUri } from '../adt/repository-object-uri.js';
 import { findDeepNodes, parseXml } from '../adt/xml-parser.js';
 
 /** Owning group of a function-group include, or undefined for a standalone include. */
@@ -16,18 +17,15 @@ export async function resolveIncludeGroup(
     `Cannot verify the owning group of include "${includeName}". Provide "group" explicitly.`,
   );
   for (const r of matches) {
-    const path = canonicalHostRelativeAdtPath(r.uri, '/sap/bc/adt/', { allowRawEncodedSlash: true });
+    const path = canonicalAdtObjectUri(r.uri);
     if (!path || path.includes('?')) throw unverified;
-    const grouped = path.match(/^\/sap\/bc\/adt\/functions\/groups\/([^/]+)\/includes\/([^/?#]+)$/i);
-    if (
-      r.objectType === 'FUGR/I' &&
-      grouped &&
-      decodeURIComponent(grouped[2]).toUpperCase() === includeName.toUpperCase()
-    ) {
-      const group = decodeURIComponent(grouped[1]).toUpperCase();
-      owners.set(group, group);
+    const object = readRepositoryObjectUri(path);
+    if (!object || object.hasSuffix || object.name !== includeName.toUpperCase()) throw unverified;
+    if (r.objectType === 'FUGR/I' && object.kind === 'function-group-include') {
+      owners.set(object.group, object.group);
     } else if (
       r.objectType === 'PROG/I' &&
+      object.kind === 'standalone-include' &&
       path.toUpperCase() === `/sap/bc/adt/programs/includes/${encodeURIComponent(includeName)}`.toUpperCase()
     ) {
       owners.set('standalone', undefined);
