@@ -71,6 +71,8 @@ export interface MultiTargetWritePolicy {
 export interface SafetyConfig {
   /** Present on every multi-target runtime, including read-only routes. */
   multiTargetWrite?: MultiTargetWritePolicy;
+  /** SPIKE #1307: verified per-user list; ANDed with the server list. Empty = deny. Absent = no narrowing. */
+  userAllowedPackages?: readonly string[];
   allowWrites: boolean;
   allowDataPreview: boolean;
   allowFreeSQL: boolean;
@@ -175,6 +177,17 @@ export type PackageAllowDecision = 'allowed' | 'denied' | 'needs-hierarchy';
  * is reported as 'needs-hierarchy'.
  */
 export function decidePackageAllowed(config: SafetyConfig, pkg: string): PackageAllowDecision {
+  if (config.userAllowedPackages) {
+    const { userAllowedPackages, ...server } = config;
+    if (!userAllowedPackages.length) return 'denied';
+    const a = decidePackageAllowed(server, pkg);
+    const b = decidePackageAllowed(
+      { ...server, multiTargetWrite: undefined, allowedPackages: [...userAllowedPackages] },
+      pkg,
+    );
+    if (a === 'denied' || b === 'denied') return 'denied';
+    return a === 'needs-hierarchy' || b === 'needs-hierarchy' ? 'needs-hierarchy' : 'allowed';
+  }
   if (config.multiTargetWrite) {
     const global = decidePackageAllowed({ ...config, multiTargetWrite: undefined }, pkg);
     const destination = decidePackageAllowed(
@@ -254,6 +267,22 @@ export async function checkPackage(
   pkg: string,
   resolver?: PackageHierarchyResolver | null,
 ): Promise<void> {
+  if (config.userAllowedPackages) {
+    const { userAllowedPackages, ...server } = config;
+    if (!userAllowedPackages.length) throw new AdtSafetyError('Your package grant is missing.');
+    await checkPackage(server, pkg, resolver);
+    try {
+      await checkPackage(
+        { ...server, multiTargetWrite: undefined, allowedPackages: [...userAllowedPackages] },
+        pkg,
+        resolver,
+      );
+    } catch (err) {
+      if (err instanceof AdtSafetyError) throw new AdtSafetyError(`${err.message} [per-user package grant]`);
+      throw err;
+    }
+    return;
+  }
   if (config.multiTargetWrite) {
     if (!config.multiTargetWrite.allowedPackages.length)
       throw new AdtSafetyError('Destination package restriction is missing.');

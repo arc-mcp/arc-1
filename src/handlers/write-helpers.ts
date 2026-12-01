@@ -961,7 +961,12 @@ export async function enforceAllowedPackageForObjectUrl(
   accept?: string,
   options?: import('../adt/http.js').AdtRequestOptions & { includeGroupHint?: boolean },
 ): Promise<string | undefined> {
-  if (client.safety.allowedPackages.length === 0 && !client.safety.multiTargetWrite) return undefined;
+  if (
+    client.safety.allowedPackages.length === 0 &&
+    !client.safety.multiTargetWrite &&
+    !client.safety.userAllowedPackages
+  )
+    return undefined;
   const { includeGroupHint, ...requestOptions } = options ?? {};
   const pkg = await client.resolveObjectPackage(objectUrl, accept, options ? requestOptions : undefined);
   if (!pkg) {

@@ -886,6 +886,19 @@ export async function enforceRepoPackageAllowed(
   resolver: PackageHierarchyResolver | null | undefined,
   label = 'AbapGitRepo',
 ): Promise<void> {
+  if (safety.userAllowedPackages) {
+    // SPIKE #1307: the subtree-only rule below must hold for the user list too.
+    const { userAllowedPackages, ...server } = safety;
+    if (!userAllowedPackages.length) throw new AdtSafetyError(`${label}: your package grant is missing; refusing.`);
+    await enforceRepoPackageAllowed(server, repoPackage, resolver, label);
+    await enforceRepoPackageAllowed(
+      { ...server, allowedPackages: [...userAllowedPackages] },
+      repoPackage,
+      resolver,
+      label,
+    );
+    return;
+  }
   if (safety.allowedPackages.length === 0) return;
   if (!repoPackage) {
     throw new AdtSafetyError(
