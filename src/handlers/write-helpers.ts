@@ -1,9 +1,6 @@
 /**
- * Write + pre-write-validation helpers.
- *
- * Content-type negotiation, DDIC metadata write properties, buildCreateXml, the pre-write
- * lint/syntax/RAP-preflight gates, package enforcement, and the server-driven-object write engine.
- * Shared by the SAPWrite and SAPLint handlers.
+ * SAPWrite and SAPLint helpers for content types, metadata, validation and package enforcement.
+ * The shared server-driven write handler also lives here.
  */
 
 import type { AdtClient } from '../adt/client.js';
@@ -32,7 +29,7 @@ import {
   parseBadiImplementationDefinition,
   resolveBadiFilters,
 } from '../adt/enhancement-impl.js';
-import { AdtError, AdtSafetyError } from '../adt/errors.js';
+import { AdtApiError, AdtError, AdtSafetyError } from '../adt/errors.js';
 import {
   buildLockObjectXml,
   getLockObject,
@@ -979,14 +976,9 @@ export async function enforceAllowedPackageForObjectUrl(
 }
 
 /**
- * SAPWrite for server-driven objects: create / update-source / delete via the generic server-driven
- * metadata engine (blue:blueSource for most types, dtdc:dtdcSource for DTDC). Discovery-gated (clean per-type/discovery error otherwise), allowWrites-gated
- * (through the engine's checkOperation), and allowedPackages-gated against the REAL package
- * (create gates the caller-supplied package like every create; update/delete resolve the object's true
- * package under the metadata Accept). The `source` param carries AFF JSON or DDL text per the type's
- * registry sourceFormat — the JSON ones are parse-validated before the
- * PUT; ABAP-specific pre-write steps (lint, RAP preflight, CDS guard) do not apply. SAP controls
- * activation: APLO saves are immediately active; other types need SAPActivate.
+ * The server-driven write engine enforces discovery and write safety. Create checks the supplied
+ * package. Update and delete resolve the real package using the object's metadata Accept type.
+ * The registry selects AFF JSON or DDL text. SAP controls activation.
  */
 export async function handleServerDrivenObjectWrite(
   client: AdtClient,
@@ -997,11 +989,8 @@ export async function handleServerDrivenObjectWrite(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
 ): Promise<ToolResult> {
-  // Discovery gate — mirror handleSAPRead's server-driven branch.
   const support = await ensureServerDrivenSupport(client.http, client.safety, type);
-  if (!support) {
-    return errorResult(serverDrivenUnavailableMessage('SAPWrite', type));
-  }
+  if (!support) return errorResult(serverDrivenUnavailableMessage('SAPWrite', type));
 
   const transport = args.transport as string | undefined;
   const objUrl = serverDrivenObjectUrl(type, name);
@@ -1012,9 +1001,14 @@ export async function handleServerDrivenObjectWrite(
       ? 'APLO changes are active immediately; no activation is required.'
       : `Next step: SAPActivate(type="${type}", name="${name}").`;
 
-  const invalidate = (): void => {
-    cachingLayer?.invalidate(type, name, 'all');
-    invalidateInactiveList(cachingLayer, client, cacheSecurity);
+  const invalidate = ({ bestEffort = false } = {}): void => {
+    try {
+      invalidateInactiveList(cachingLayer, client, cacheSecurity);
+      cachingLayer?.invalidate(type, name, 'all');
+    } catch (error) {
+      // Cache bookkeeping must not obscure the SAP outcome on cleanup paths.
+      if (!bestEffort) throw error;
+    }
   };
 
   const source = String(args.source ?? '');
@@ -1114,11 +1108,7 @@ export async function handleServerDrivenObjectWrite(
         err.extraHint = `${type} ${name} was created in package ${pkg}${type === 'APLO' ? ' and is active' : ''}, but the follow-up source step failed. Check it with SAPRead before using SAPWrite(action="update") — do not repeat create.`;
         throw err;
       } finally {
-        try {
-          invalidate();
-        } catch {
-          // Cache bookkeeping must not replace the confirmed create outcome or its original failure.
-        }
+        invalidate({ bestEffort: true });
       }
       return textResult(
         `Created ${type} ${name} in package ${pkg}${hasSourceArg ? ' and wrote source' : ''}.${schemaNote}\n${activationHint}`,
@@ -1135,7 +1125,22 @@ export async function handleServerDrivenObjectWrite(
       await enforceAllowedPackageForObjectUrl(client, objUrl, `Operations on ${type} '${name}'`, metadataContentType);
       const schemaNote = await checkSchema(`${objUrl}/schema`, parsed.json);
       if (typeof schemaNote !== 'string') return schemaNote;
-      await updateServerDrivenObjectSource(client.http, client.safety, type, name, source, { transport });
+      let sourceSaved = false;
+      try {
+        await updateServerDrivenObjectSource(client.http, client.safety, type, name, source, {
+          transport,
+          onSourceWrite: (state) => {
+            sourceSaved = state === 'confirmed';
+          },
+        });
+      } catch (error) {
+        if (!sourceSaved) throw error;
+        invalidate({ bestEffort: true });
+        const status = error instanceof AdtApiError ? ` (HTTP ${error.statusCode})` : '';
+        return errorResult(
+          `SAP confirmed the source save for ${type} ${name}. Unlock failed${status} and a SAP lock may remain. Inspect the object and lock state before further edits.`,
+        );
+      }
       invalidate();
       return textResult(
         `Updated source of ${type} ${name}.${schemaNote}\n${activationHint}` +
@@ -1147,11 +1152,7 @@ export async function handleServerDrivenObjectWrite(
       try {
         await deleteServerDrivenObject(client.http, client.safety, type, name, { transport, ...support });
       } finally {
-        try {
-          invalidate();
-        } catch {
-          // Best-effort cleanup must not mask partial deletion or prevent the audit event.
-        }
+        invalidate({ bestEffort: true });
       }
       return textResult(`Deleted ${type} ${name}.`);
     }

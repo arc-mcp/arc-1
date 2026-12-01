@@ -304,7 +304,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `BDEF` | Behavior definition |
 | `SRVD` | Service definition |
 | `SRVB` | Service binding (structured JSON: OData version, binding type, publish status) |
-| `SIA6` | IAM app repository definition where SAP advertises the `sia6` category. Returns JSON with `type`, `name`, `package`, `appType` and `definition`. `definition` holds the SAP XML verbatim, including `content/services/service`, `content/auths/auth` and its nested authorization items, and `content/restrictions/restriction`. Empty elements and omitted elements stay distinct. Omit `version` or use `active` or `auto`. Explicit `inactive` is rejected. |
+| `SIA6` | IAM app repository definition where SAP advertises the `sia6` category. Returns JSON with `type`, `name`, `package`, `appType` and `definition`. `definition` holds the SAP XML verbatim, including `content/services/service`, `content/auths/auth` and its nested authorization items, and `content/restrictions/restriction`. Empty elements and omitted elements stay distinct. Omit `version` or use `active` or `auto`. Explicit `inactive` is rejected. If ADT discovery exceeds the response limit, ARC-1 stops before requesting the definition and directs you to check the discovery response with your SAP administrator. |
 | `SRVC` | Service consumption model properties (`SRVC/SVM` accepted). Returns JSON with identity, package, actual repository version, and available consumer and source descriptors. Omitted version or `auto` uses SAP's developer view. Explicit `active` or `inactive` must match the returned version. Requires the SRVC discovery collection and a v6 properties response. When SAP lists the collection without POST media types, the v6 GET determines availability. |
 | `XSLT` / `XSLT/VT` | XSLT programs and Simple Transformations where SAP exposes the ADT transformation collection. Returns JSON with `name`, native `type`, `version`, `package`, `description` and `transformationType`. A complete ADT `text/plain` response supplies the verbatim XML in `source`. An explicit version must match SAP's metadata. Omitted `version` or `auto` uses SAP's developer view. This read-only operation allows up to 8 MiB of combined ADT metadata and source. |
 | `SMBC` | Business Configuration Maintenance Object: native JSON, available on 758/816 and BTP. `SMBC/TYP` is accepted. Omitted/`auto` uses SAP’s developer view; explicit versions are verified. Transport `check` and `history` are supported. For create, update and delete, see [Server-driven object writes](#server-driven-object-writes). |
@@ -466,7 +466,7 @@ SAPRead(type="KTD", name="ZCL_ORDER")            — read the object's Knowledge
 SAPRead(type="FUGR", name="ZUTILS", expand_includes=true)    — function group with bounded include expansion
 SAPRead(type="FUGR", name="ZUTILS", grep="ENQUEUE_")         — matches per include, not the whole include tree
 SAPRead(type="TABL", name="BAPIRET2")            — DDIC structure (auto-resolved to /structures/)
-SAPRead(type="TABL", name="T000")                — transparent table (auto-resolved to /tables/)
+SAPRead(type="TABL", name="T000")                — transparent table definition
 SAPRead(type="DOMA", name="BUKRS")               — domain metadata with fixed values
 SAPRead(type="DTEL", name="MANDT")               — data element metadata with labels
 SAPRead(type="AUTH", name="BUKRS")               — authorization field metadata
@@ -494,6 +494,12 @@ SAPRead(type="TABLE_QUERY", name="MARA", columns=["MANDT","MATNR"], where=[{fiel
 SAPRead(type="SYSTEM")
 SAPRead(type="INACTIVE_OBJECTS")                 — list objects pending activation
 ```
+
+For ordinary `TABL` source reads on a single SAP target with a shared login, ARC-1 uses the
+legacy structures service first when discovery advertises its legacy media type and omits the
+table collection. SAP_BASIS 750 SP02 can return a table's field and type declarations as
+`define type` through this service. With unprobed or inconclusive discovery, ARC-1 tries the
+table endpoint first and falls back to the structures endpoint on HTTP 404.
 
 Data-preview cells are strings and preserve SAP’s whitespace, including leading blanks and numeric
 padding. `SAPQuery.executedQueryString` preserves SAP’s SQL echo; it is not a capture of the submitted request.
@@ -927,6 +933,10 @@ index variants and XINX extension indexes are not covered.
 - **`create`** posts the type's metadata body to the type's collection (e.g. `/sap/bc/adt/ddic/desd`), then — if `source` is supplied — writes it. Most types are left **inactive**; follow with `SAPActivate(type=..., name=...)`. Saves may contain invalid DDL until SAP activation checks them. APLO and UIAD source saves are active immediately on the verified systems; see its validation contract below.
 - **`source` format is per-type.** Most types take **AFF JSON** — e.g. `{"formatVersion":"1","header":{"description":"…","originalLanguage":"en","abapLanguageVersion":"cloudDevelopment"}}` — parse-validated (clean error on malformed JSON) and written to `…/source/main` as `application/json`. `DTSC`, `DSFD`, `DTDC` and `DRTY` instead take **DDL text** (`define static cache …`, `define scalar function …`, `define dynamic cache …`, `define type …`), written as `text/plain`; sending the wrong content type is a hard `415` from SAP, so the flavor is pinned per type in `SDO_REGISTRY`. ABAP-specific pre-write steps (lint, RAP preflight, CDS guard) do not apply.
 - **`update`** requires `source` (AFF JSON or DDL text, per the type). Update and delete honor the `allowedPackages` ceiling against the object's real package.
+  A source PUT returning HTTP 200 or 204 confirms the save. If unlocking then fails, ARC-1 reports
+  both outcomes and attempts to invalidate the affected cache entries. HTTP 202 indicates acceptance
+  for processing, and the save remains unconfirmed. Read the object before editing again when the
+  save is unconfirmed or unlocking fails. If unlocking failed, also check for a remaining lock.
 - **`delete`** checks SAP's advertised deletion precheck under the object lock and refuses negative or inconclusive results. After an accepted DELETE, ARC-1 verifies canonical metadata absence with a fresh GET. A surviving object is reported as incomplete deletion; an unreadable result is reported as unconfirmed. Neither outcome triggers an automatic recovery DELETE. Inspect dependencies and the package entry in ADT before proceeding. When SAP's precheck lists a knowledge transfer document (`SKTD`) of the object, ARC-1 refuses: delete the KTD first with `SAPWrite(action="delete", type="SKTD")`, then the object. ARC-1 also refuses when the precheck lists any other object that SAP requires to be deleted together with it; delete both in ADT. If discovery is unavailable, deletion is refused; a known target without the precheck keeps its existing delete path with readback. The check does not lock dependent objects or guarantee an atomic dependency snapshot.
 - **Availability is discovery-gated and per-type.** On systems that do not expose a type, write returns an ADT-support-unavailable error. Most types need 8.16+, but `EVTB` (RAP Event Binding), `DSFD` (CDS Scalar Function Definition), `DTDC` (CDS Dynamic Cache), and `DRTY` (CDS Type) also ship on S/4HANA 2023 (758) — their write paths are live-verified there (create/update/activate/read/delete). `APLO`, `SAJC` and `SAJT` are live-verified on SAP_BASIS 758 and 816 and on a BTP ABAP Environment trial. APLO saves are active immediately; job catalogs and templates require activation. `RONT` and `NONT` support create, read, update, activate and delete on SAP_BASIS 758 and 816. NetWeaver 7.50 exposes none of them.
 
@@ -1616,7 +1626,7 @@ Verified live on a4h (S/4HANA 2023, kernel 7.58) end-to-end. The underlying `/ob
 ### Technical table settings
 
 `TABL/DTT` reads and updates the separately locked settings of a transparent table.
-Available on tested SAP_BASIS 758, 816 and BTP ABAP 920; unavailable on tested 750.
+Available on tested SAP_BASIS 758, 816 and BTP ABAP 920/921; unavailable on tested 750.
 The table's actual package controls update and activation permission.
 
 ```javascript
@@ -1626,14 +1636,14 @@ SAPWrite(action="update", type="TABL/DTT", name="ZORDERS",
 SAPActivate(type="TABL/DTT", name="ZORDERS")
 ```
 
-Update `source` is a nonempty partial JSON object. Copy selected fields from the
-read result's `source`, not the whole result. Supported fields:
+Update `source` is a nonempty partial JSON object. Build it from selected settings. Supported fields:
 
 | Field | Values |
 |-------|--------|
 | `dataClass` | Native data class, e.g. `APPL0`, `APPL1`, `APPL2`; SAP validates its meaning |
 | `sizeCategory` | Integer 0–9 |
 | `loggingEnabled` | `true` / `false` — “Log data changes”; requires the native field |
+| `loadUnit` | `"P"` (Page Preferred), for an activated column-store table whose native load unit is empty or already `"P"` |
 | `buffering.allowed` | `N` forbidden, `A` permitted but off, `X` on |
 | `buffering.type` | `""` none, `P` single record, `G` generic, `X` full |
 | `buffering.areaKeyFields` | Number of leading key fields for generic buffering; otherwise 0 |
@@ -1653,7 +1663,14 @@ Actual data-change recording also requires the system profile parameter
 [`rec/client`](https://help.sap.com/saphelp_ewm900/helpdata/en/4d/b6a69336311dcee10000000a42189c/content.htm);
 ARC-1 does not change that parameter. Logging updates were verified on SAP_BASIS 758.
 
-Storage type and load unit remain read-only. No SQL or legacy fallback.
+For `source='{"loadUnit":"P"}'`, check the working `SAPRead` for top-level
+`storageType: "C"` and an empty or `"P"` load unit. A repeat with the load unit already
+set leaves that native element intact. Other supplied settings are still applied, and ARC-1
+skips the save if the document needs no changes. After saving, activate `TABL/DTT` separately
+and read `version="active"` to verify the change. Storage type is read-only.
+
+`P` is SAP's Page Preferred [load unit](https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-US/ABENDDIC_DATABASE_TABLES_LOAD_UNIT.html). SAP applies a preferred load unit when it
+creates the database table, so an existing table keeps its current one.
 
 <a id="class-text-symbols"></a>
 

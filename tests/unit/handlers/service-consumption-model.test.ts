@@ -146,11 +146,27 @@ describe('SAPRead SRVC', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
-  it('distinguishes a missing model on an advertised collection', async () => {
-    respond(mockResponse(404, 'Model not found'));
+  it('reports an unavailable discovery endpoint before requesting model properties', async () => {
+    respond(mockResponse(500, ''), mockResponse(404, 'Not Found'));
+
     const result = await read({ version: 'active' });
+
     expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toContain('404');
+    expect(result.content[0]!.text).toContain(`status 404 at ${DISCOVERY}`);
+    expect(result.content[0]!.text).toContain('The SRVC read stopped at ADT discovery.');
+    expect(result.content[0]!.text).not.toContain('Use SAPSearch');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes a missing model on an advertised collection', async () => {
+    respond(mockResponse(404, 'Not Found'));
+
+    const result = await read({ version: 'active' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain(`status 404 at ${COLLECTION}/ZEXAMPLE_MODEL`);
+    expect(result.content[0]!.text).toContain('Object "ZEXAMPLE_MODEL" (type SRVC) was not found.');
+    expect(result.content[0]!.text).toContain('Use SAPSearch');
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 

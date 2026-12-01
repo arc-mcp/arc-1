@@ -123,13 +123,13 @@ describe('graceful shutdown', () => {
 });
 
 describe('server signal wiring', () => {
-  it.each([
+  it.for([
     ['SIGTERM', 'none', 'stdio'],
     ['SIGINT', 'memory', 'stdio'],
     ['SIGTERM', 'none', 'http-streamable'],
   ] as const)(
     'delivers an in-flight audit post on real %s with cache=%s over %s',
-    async (signal, cacheMode, transport) => {
+    async ([signal, cacheMode, transport], { onTestFinished }) => {
       // Use the real server startup and sink; hold the mocked HTTP response across an OS signal.
       const child = spawn(
         process.execPath,
@@ -177,21 +177,23 @@ describe('server signal wiring', () => {
       child.stdout!.on('data', (chunk) => {
         stdout += chunk;
       });
-      const exited = once(child, 'exit');
-      try {
-        await vi.waitFor(() => expect(messages, stderr).toContain('post-started'), { timeout: 5_000 });
-        child.kill(signal);
-        await vi.waitFor(() => expect(stderr).toContain(`shutting down (${signal})`));
-        expect(child.exitCode).toBeNull();
-        child.send('finish-post');
-        expect(await exited).toEqual([0, null]);
-        expect(messages).toContain('post-completed');
-        for (const line of stdout.trim().split('\n').filter(Boolean)) {
-          expect(JSON.parse(line).jsonrpc).toBe('2.0');
-        }
-      } finally {
+      const closed = once(child, 'close');
+      onTestFinished(async () => {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-        await exited;
+        await closed;
+      });
+
+      // The child's TypeScript startup shares the test deadline. Shutdown starts once the audit post is in flight.
+      const [firstMessage] = await Promise.race([once(child, 'message'), closed]);
+      expect(firstMessage, stderr).toBe('post-started');
+      child.kill(signal);
+      await vi.waitFor(() => expect(stderr).toContain(`shutting down (${signal})`));
+      expect(child.exitCode).toBeNull();
+      child.send('finish-post');
+      expect(await closed).toEqual([0, null]);
+      expect(messages).toContain('post-completed');
+      for (const line of stdout.trim().split('\n').filter(Boolean)) {
+        expect(JSON.parse(line).jsonrpc).toBe('2.0');
       }
     },
   );

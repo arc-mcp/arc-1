@@ -236,10 +236,10 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
     return `${message} Inspect the predefined field enabling in SAP ADT.`;
   }
-  if (
-    err instanceof AdtResponseLimitError &&
-    ['iam-app-discovery', 'iam-app-definition'].includes(err.endpointFamily)
-  ) {
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-discovery') {
+    return `${message} No IAM app definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
+  }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-definition') {
     return `${message} Inspect the IAM app in SAP ADT. No partial definition was returned.`;
   }
   if (err instanceof AdtResponseLimitError) {
@@ -327,6 +327,9 @@ function buildBaseErrorMessage(
     }
 
     if (err.isNotFound) {
+      if (tool === 'SAPRead' && argType === 'SRVC' && err.path === '/sap/bc/adt/discovery') {
+        return `${enriched}\n\nHint: The SRVC read stopped at ADT discovery. Check that the discovery endpoint is reachable on the configured SAP connection.`;
+      }
       if (err.creationOutcome === 'confirmed') return enriched;
       if (err.resourceExistenceAfterDelete === 'exists') {
         return (
@@ -743,7 +746,15 @@ export function getToolRegistry(): ToolRegistry {
     r.register({ name, source: 'builtin', policy, invoke });
   };
   reg('SAPRead', (ctx) =>
-    handleSAPRead(ctx.client, ctx.args, ctx.cache, ctx.cacheSecurity, ctx.config.minimalErrors, ctx.config),
+    handleSAPRead(
+      ctx.client,
+      ctx.args,
+      ctx.cache,
+      ctx.cacheSecurity,
+      ctx.config.minimalErrors,
+      ctx.config,
+      !ctx.config.ppEnabled && !ctx.config.targetId && !ctx.cacheSecurity.isPerUserClient,
+    ),
   );
   reg('SAPSearch', (ctx) => handleSAPSearch(ctx.client, ctx.args, ctx.config.minimalErrors));
   reg('SAPQuery', (ctx) => handleSAPQuery(ctx.client, ctx.args, ctx.config.minimalErrors));

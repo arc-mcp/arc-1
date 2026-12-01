@@ -1,0 +1,154 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { CachingLayer } from '../../../src/cache/caching-layer.js';
+import { MemoryCache } from '../../../src/cache/memory.js';
+import { DEFAULT_CONFIG } from '../../../src/server/types.js';
+import { isDiscoveryRequest, mockResponse } from '../../helpers/mock-fetch.js';
+import { createClient, mockFetch } from './setup-undici-mock.js';
+
+const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
+const collection = '/sap/bc/adt/fiori/uipgtyp';
+const args = { action: 'update', type: 'UIPG', name: 'ZPAGE', source: '{"formatVersion":"1"}' };
+const userKey = 'issuer:userName:ALICE';
+const otherUserKey = 'issuer:userName:BOB';
+const authInfo = { token: 'test', clientId: 'issuer', scopes: ['write'], extra: { userName: 'ALICE' } };
+
+beforeEach(() => vi.resetAllMocks());
+
+function backend(putStatus: 200 | 202 | 204 | 304 | 400, unlockStatus: 204 | 404) {
+  const steps: string[] = [];
+  mockFetch.mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    const response = (status: number, body = '') => mockResponse(status, body, { 'x-csrf-token': 'T' });
+    if (isDiscoveryRequest(url))
+      return response(
+        200,
+        `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="${collection}"><app:accept>application/vnd.sap.adt.blues.v2+xml</app:accept></app:collection></app:workspace></app:service>`,
+      );
+    if (init?.method === 'HEAD') return response(200);
+    if (url.pathname === `${collection}/zpage/schema`)
+      return response(200, '{"type":"object","properties":{"formatVersion":{"type":"string"}}}');
+    const action = url.searchParams.get('_action');
+    if (url.pathname === `${collection}/zpage` && action === 'LOCK') {
+      steps.push('LOCK');
+      return response(200, '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>');
+    }
+    if (url.pathname === `${collection}/zpage/source/main` && init?.method === 'PUT') {
+      steps.push('PUT');
+      return response(putStatus, putStatus === 400 ? 'Original source write failure' : '');
+    }
+    if (url.pathname === `${collection}/zpage` && action === 'UNLOCK') {
+      steps.push('UNLOCK');
+      return response(unlockStatus, unlockStatus === 404 ? 'Original unlock failure' : '');
+    }
+    return response(404);
+  });
+  return steps;
+}
+
+async function setup() {
+  const client = createClient();
+  const store = new MemoryCache();
+  const cache = new CachingLayer(store);
+  store.putSource('UIPG', 'ZPAGE', 'previous active source');
+  store.putSource('UIPG', 'ZPAGE', 'previous draft', { version: 'inactive' });
+  store.putSource('UIPG', 'ZOTHER', 'unrelated source');
+  vi.spyOn(client, 'getInactiveObjects').mockResolvedValue([]);
+  await cache.inactiveLists.getOrFetch(client, userKey);
+  await cache.inactiveLists.getOrFetch(client, otherUserKey);
+  const write = (minimalErrors: boolean) =>
+    handleToolCall(client, { ...DEFAULT_CONFIG, minimalErrors }, 'SAPWrite', args, authInfo, undefined, cache, true);
+  return { cache, store, write };
+}
+
+it.each([
+  { putStatus: 200, minimal: false },
+  { putStatus: 204, minimal: false },
+  { putStatus: 204, minimal: true },
+] as const)(
+  'reports a confirmed HTTP $putStatus save after unlock fails with minimalErrors=$minimal',
+  async ({ putStatus, minimal }) => {
+    const steps = backend(putStatus, 404);
+    const { cache, store, write } = await setup();
+    const result = await write(minimal);
+    const message = result.content[0]?.text;
+    expect(result.isError).toBe(true);
+    expect(message).toContain('SAP confirmed the source save for UIPG ZPAGE');
+    expect(message).toContain('Unlock failed (HTTP 404)');
+    expect(message).toContain('a SAP lock may remain');
+    expect(message).not.toContain('was not found');
+    expect(message).not.toMatch(/Original unlock failure|lockHandle=/);
+    expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
+    expect(store.getSource('UIPG', 'ZPAGE', 'active')).toBeNull();
+    expect(store.getSource('UIPG', 'ZPAGE', 'inactive')).toBeNull();
+    expect(store.getSource('UIPG', 'ZOTHER')?.source).toBe('unrelated source');
+    expect(cache.inactiveLists.getCached(userKey)).toBeNull();
+    expect(cache.inactiveLists.getCached(otherUserKey)).toEqual([]);
+  },
+);
+
+it.each([
+  { putStatus: 202, unlockStatus: 404 },
+  { putStatus: 304, unlockStatus: 404 },
+  { putStatus: 202, unlockStatus: 204 },
+] as const)(
+  'reports HTTP $putStatus as unconfirmed when unlock returns HTTP $unlockStatus',
+  async ({ putStatus, unlockStatus }) => {
+    const steps = backend(putStatus, unlockStatus);
+    const { cache, store, write } = await setup();
+    const result = await write(false);
+    const message = result.content[0]?.text;
+    expect(result.isError).toBe(true);
+    expect(message).toContain(putStatus === 202 ? 'SAP accepted the source update (HTTP 202)' : 'HTTP 304');
+    expect(message).toContain('The source save is unconfirmed');
+    expect(message).toContain('Read the object before editing again');
+    expect(message).not.toMatch(/confirmed the source save|was not found|Original unlock failure|lockHandle=/);
+    if (unlockStatus === 404) expect(message).toContain('Unlock failed (HTTP 404) and a SAP lock may remain');
+    else expect(message).not.toContain('Unlock failed');
+    expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
+    expect(store.getSource('UIPG', 'ZPAGE', 'active')?.source).toBe('previous active source');
+    expect(store.getSource('UIPG', 'ZPAGE', 'inactive')?.source).toBe('previous draft');
+    expect(cache.inactiveLists.getCached(userKey)).toEqual([]);
+  },
+);
+
+it('preserves the confirmed save and clears the draft list if source cache invalidation fails', async () => {
+  backend(204, 404);
+  const { cache, store, write } = await setup();
+  vi.spyOn(store, 'invalidateSource').mockImplementation(() => {
+    throw new Error('SQLITE_BUSY');
+  });
+  const result = await write(false);
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('SAP confirmed the source save');
+  expect(result.content[0]?.text).toContain('Unlock failed');
+  expect(result.content[0]?.text).not.toContain('SQLITE_BUSY');
+  expect(cache.inactiveLists.getCached(userKey)).toBeNull();
+});
+
+it('preserves the original PUT error when SAP also rejects unlock', async () => {
+  const steps = backend(400, 404);
+  const { cache, store, write } = await setup();
+  const result = await write(false);
+  const message = result.content[0]?.text;
+  expect(result.isError).toBe(true);
+  expect(message).toContain('Original source write failure');
+  expect(message).not.toMatch(/Original unlock failure|confirmed the source save/);
+  expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
+  expect(store.getSource('UIPG', 'ZPAGE', 'active')?.source).toBe('previous active source');
+  expect(store.getSource('UIPG', 'ZPAGE', 'inactive')?.source).toBe('previous draft');
+  expect(cache.inactiveLists.getCached(userKey)).toEqual([]);
+});
+
+it('keeps the normal success result and invalidates caches when SAP unlocks', async () => {
+  const steps = backend(204, 204);
+  const { cache, store, write } = await setup();
+  const result = await write(false);
+  expect(result.isError, result.content[0]?.text).toBeUndefined();
+  expect(result.content[0]?.text).toBe(
+    'Updated source of UIPG ZPAGE.\nNext step: SAPActivate(type="UIPG", name="ZPAGE").',
+  );
+  expect(steps).toEqual(['LOCK', 'PUT', 'UNLOCK']);
+  expect(store.getSource('UIPG', 'ZPAGE', 'active')).toBeNull();
+  expect(store.getSource('UIPG', 'ZPAGE', 'inactive')).toBeNull();
+  expect(cache.inactiveLists.getCached(userKey)).toBeNull();
+});

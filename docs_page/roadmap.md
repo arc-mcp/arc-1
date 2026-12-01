@@ -65,7 +65,7 @@ sequence.
 
 | ID | Idea | Priority | Effort | Status | Category |
 |---|---|---:|---:|---|---|
-| [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Ready | Architecture |
+| [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Needs research | Architecture |
 | [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
 | [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
@@ -73,13 +73,13 @@ sequence.
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
 | [COMPAT-06](#compat-06) | Standard outbound proxy support | P2 | M | Ready | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
+| [COMPAT-26](#compat-26) | CDS join-result wrapper lineage | P3 | S | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
 | [COMPAT-18](#compat-18) | Newly created program metadata on 7.50 | P2 | S | Needs research | Compatibility |
 | [COMPAT-19](#compat-19) | Remaining BTP IDE navigation qualification | P1 | S | Needs environment | Compatibility |
 | [COMPAT-20](#compat-20) | Canonical ADT editor identity for AI edits | P2 | M | Needs research | Compatibility |
 | [COMPAT-21](#compat-21) | Eclipse Copilot links and exact project selection | P2 | M | Needs research | Compatibility |
-| [COMPAT-10](#compat-10) | CDS set-operation lineage | P2 | M | Needs research | Compatibility |
 | [COMPAT-12](#compat-12) | Deletion with another user's text draft | P3 | S | Needs research | Compatibility |
 | [COMPAT-15](#compat-15) | Empty inactive text-pool recovery | P2 | M | Needs research | Compatibility |
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
@@ -148,20 +148,20 @@ sequence.
 <a id="arch-01"></a>
 ### ARCH-01 — Discovery-driven endpoint routing
 
-- **Priority / effort / status:** P1 / M / Ready
+- **Priority / effort / status:** P1 / M / Needs research
 - **Category:** Architecture
 
-**Idea.** Resolve source and object endpoints from ADT discovery metadata for object families where
-ARC-1 still constructs a known URL directly.
+**Idea.** Use ADT discovery to choose read endpoints where SAP supports more than one route.
 
-**Why it remains.** Specialized discovery gates exist, but there is no general resolver comparable
-to `resolveSourceUrl()` with deterministic fallbacks and release-aware tests. This is the remaining
-useful part of the former "remove static release gates" proposal; it should not be tracked twice.
+**Why it remains.** Ordinary single-identity TABL source reads now use the advertised legacy
+structures service when it matches the SAP_BASIS 750 SP02 discovery contract. DOMA, DDLX, BDEF and
+SRVB still use their native collection paths. ENHO has subtype-specific readers and release
+protections. Further routing changes need evidence of a compatible alternative or a misroute.
 
-**Resume with.** Start with the six object families identified in
-[the implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-05-08-discovery-driven-endpoint-routing.md).
-Preserve known-good fallbacks, cache discovery per target, and prove behavior on at least two SAP
-releases.
+**Resume with.** Revisit the remaining families when a concrete misroute and its safe native
+alternative are confirmed. Keep the existing behavior when discovery is unavailable and verify the
+alternative under the calling SAP identity on at least two releases.
+See [the original routing plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-05-08-discovery-driven-endpoint-routing.md).
 
 <a id="arch-02"></a>
 ### ARCH-02 — Server-driven source-state version verification
@@ -321,21 +321,21 @@ corroborates the entity-name form. See the [catalog evidence](https://github.com
 **Resume with.** A live table using a CDS view-entity replacement, verified `VIEWREF`/`STOB` identities,
 and graph-alias/blocklist regressions before broadening the catalog join.
 
-<a id="compat-10"></a>
-### COMPAT-10 — CDS set-operation lineage
+<a id="compat-26"></a>
+### COMPAT-26 — CDS join-result wrapper lineage
 
-- **Priority / effort / status:** P2 / M / Needs research
+- **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Compatibility
 
-**Remaining gap.** The strict caller-SQL parser supports `UNION`, but SAP's dependency graphs for
-CDS set operations contain structural nodes outside the current kind allowlist. A4H 758's
-`DEMO_CDS_UNION_VE` is denied on `TYPE=SELECT`; this predates the view-entity fix in
-[#914](https://github.com/arc-mcp/arc-1/pull/914). See the
-[review evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-04-issue-912-cds-lineage.md#separately-tracked-limitations).
+**Remaining gap.** With the experimental data-source blocklist active, a CDS dependency graph that
+contains a `TYPE=RESULT` node is denied as an unsupported kind. SAP emits this anonymous wrapper
+around a joined view and the association targets read through it; `/SSB/CORE_DD_TILE` has one on
+758 and 816. See the
+[capture notes](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-cds-set-operation-lineage.md#remaining-unsupported-shape).
 
-**Resume with.** Captured graphs for classic/view-entity UNION, EXCEPT and INTERSECT where supported;
-define structural-node identity and traversal without mistaking branch labels for data-source names.
-Prove every branch is checked before allowing these shapes. Keep unknown nodes fail-closed.
+**Resume with.** A user report, or captures showing which relations and contents the wrapper can
+have. Validate its exact shape as for set operands, pass its sources into the normal checks, and
+keep unknown kinds fail-closed.
 
 <a id="compat-16"></a>
 ### COMPAT-16 — API-release directory cleanup
@@ -999,12 +999,12 @@ system, and the native create, transport, read-back and cleanup contract can be 
 - **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Object coverage
 
-**Idea.** Extend `TABL/DTT` updates to storage type or load unit only where
-SAP advertises an editable, verified contract. Data class, size category, buffering and logging
-already have separate read/update/activation support; table DDL annotations are outside this gap.
+**Idea.** Qualify storage-type updates and additional load-unit transitions for `TABL/DTT`.
+The supported load-unit transition changes an activated column-store table from an
+empty native value to Page Preferred (`P`). Table DDL annotations are outside this gap.
 
-**Why it remains.** The additional fields vary by release and can be read-only. Current
-reads expose native values but deliberately do not enable their mutation.
+**Why it remains.** SAP varies editable settings by release and table. Each additional
+transition needs native evidence and activation read-back before ARC-1 exposes it.
 
 **Resume with.** A concrete use case and native editable-field evidence on the target
 releases; qualify activation, recording transports and preservation of other pending settings.
