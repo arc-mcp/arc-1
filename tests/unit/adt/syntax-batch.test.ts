@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { AdtResponseLimitError } from '../../../src/adt/errors.js';
 import type { AdtHttpClient } from '../../../src/adt/http.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import { parseSyntaxBatch, syntaxCheckBatch } from '../../../src/adt/syntax-batch.js';
@@ -113,4 +114,16 @@ it('probes only programs for a draft in an inactive batch and sends each resolve
   const body = String(vi.mocked(http.post).mock.calls[0]?.[1]);
   expect(body).toContain(`${objects[0]!.uri}" chkrun:version="inactive"`);
   expect(body).toContain(`${objects[1]!.uri}" chkrun:version="active"`);
+  const [, , probeOptions] = vi.mocked(http.get).mock.calls[0]!;
+  expect(probeOptions?.responseBudget).toBe(vi.mocked(http.post).mock.calls[0]?.[4]?.responseBudget);
+});
+it('fails the batch when a draft probe exceeds the shared response budget', async () => {
+  const http = {
+    get: vi.fn().mockRejectedValue(new AdtResponseLimitError(512 * 1024, 600_000, 'syntax-batch')),
+    post: vi.fn(),
+  } as unknown as AdtHttpClient;
+  await expect(syntaxCheckBatch(http, unrestrictedSafetyConfig(), objects, 'inactive')).rejects.toBeInstanceOf(
+    AdtResponseLimitError,
+  );
+  expect(http.post).not.toHaveBeenCalled();
 });

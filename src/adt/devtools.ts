@@ -12,7 +12,7 @@ import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { logger } from '../server/logger.js';
 import { type AunitRunResult, parseAunitRunResult, withAunitCoverage } from './aunit.js';
-import { AdtApiError, AdtNetworkError, AdtSafetyError } from './errors.js';
+import { AdtApiError, AdtNetworkError, AdtResponseLimitError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { canonicalHostRelativeAdtPath } from './path-safety.js';
@@ -55,7 +55,8 @@ export async function storedCheckVersionAttr(
       const { body } = await http.get(`${uri.split('?')[0]}?version=inactive`, undefined, requestOptions);
       const root = Object.entries(parseXml(body)).find(([tag]) => !tag.startsWith('?'))?.[1];
       if ((root as Record<string, unknown> | undefined)?.['@_version'] === 'active') version = 'active';
-    } catch {
+    } catch (err) {
+      if (err instanceof AdtResponseLimitError) throw err;
       // Fail closed: keep inactive, which reports an error rather than a false pass.
     }
   }
