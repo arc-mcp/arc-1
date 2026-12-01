@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { AdtClient } from '../../../src/adt/client.js';
-import { resolveIncludeGroup, resolveIncludeGroupForMutation } from '../../../src/handlers/include-group.js';
+import { mockResponse } from '../../helpers/mock-fetch.js';
+import { createClient, mockFetch } from './setup-undici-mock.js';
+
+const { resolveIncludeGroup, resolveIncludeGroupForMutation } = await import('../../../src/handlers/include-group.js');
 
 const ref = (objectType: string, uri: string) => ({ objectType, objectName: 'LZARC1TOP', uri });
 const clientWith = (matches: ReturnType<typeof ref>[]) =>
@@ -68,5 +71,60 @@ describe('resolveIncludeGroupForMutation', () => {
     await expect(
       resolveIncludeGroupForMutation(clientWith([ref('FUGR/I', uri)]), 'LZARC1TOP', undefined),
     ).rejects.toThrow('Provide "group"');
+  });
+});
+
+describe('include owner resolution through ADT quick search', () => {
+  const generatedInclude = 'LZARC1U01';
+  const moduleUri = '/sap/bc/adt/functions/groups/zarc1/fmodules/z_arc1_test_module';
+  const groupHint = 'Provide "group" explicitly';
+
+  function serveIncludeHit(name: string, uri: string) {
+    mockFetch.mockImplementation(async () =>
+      mockResponse(
+        200,
+        `<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">
+          <adtcore:objectReference adtcore:type="FUGR/I" adtcore:name="${name}" adtcore:uri="${uri}"/>
+        </adtcore:objectReferences>`,
+      ),
+    );
+  }
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  it('accepts a bare question mark on a structural include URI as an empty query', async () => {
+    serveIncludeHit('LZARC1TOP', `${grouped('zarc1').uri}?`);
+    const client = createClient();
+
+    await expect(resolveIncludeGroup(client, 'LZARC1TOP', false)).resolves.toBe('ZARC1');
+    await expect(resolveIncludeGroupForMutation(client, 'LZARC1TOP', undefined)).resolves.toBe('ZARC1');
+  });
+
+  it('drops a decorated 7.50 generated include alias and leaves the mutation fallback available', async () => {
+    serveIncludeHit(`${generatedInclude} (Include)`, moduleUri);
+    const client = createClient();
+
+    await expect(client.lookupObjects([generatedInclude])).resolves.toEqual([
+      { name: generatedInclude, found: false, matches: [] },
+    ]);
+    await expect(resolveIncludeGroup(client, generatedInclude, false)).rejects.toThrow(groupHint);
+    await expect(resolveIncludeGroupForMutation(client, generatedInclude, undefined)).resolves.toBeUndefined();
+  });
+
+  it('keeps an undecorated generated include alias in exact lookup and requires a group in both modes', async () => {
+    serveIncludeHit(generatedInclude, moduleUri);
+    const client = createClient();
+
+    await expect(client.lookupObjects([generatedInclude])).resolves.toMatchObject([
+      {
+        name: generatedInclude,
+        found: true,
+        matches: [{ objectName: generatedInclude, objectType: 'FUGR/I', uri: moduleUri }],
+      },
+    ]);
+    await expect(resolveIncludeGroup(client, generatedInclude, false)).rejects.toThrow(groupHint);
+    await expect(resolveIncludeGroupForMutation(client, generatedInclude, undefined)).rejects.toThrow(groupHint);
   });
 });
