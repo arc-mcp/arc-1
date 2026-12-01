@@ -22,9 +22,9 @@ _Last updated: 2026-11-24 (infra-focused scan)._
 | npm package | ✅ `arc-1` | ❌ (VSIX) | ❌ (binary) | ❌ | ❌ | ❌ | ✅ `@mcp-abap-adt/core` | ❌ | ❌ (MCPB) | N/A (Python, git install) |
 | Docker image | ✅ ghcr.io | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Standalone executable (no runtime install) | ✅ (unsigned Node SEA per release; signing → OPS-07) | N/A (VSIX) | ✅ (Go binaries, CI-built + checksums) | ❌ | ❌ | ❌ | ✅ (v17.1.0 portable; RFC SDK supplied by user) | ❌ | ❌ | ❌ |
-| Stars | — | N/A (closed source) | 295 | 125 | 103 | 35 | 43 | 120 | 37 | 79 |
+| Stars (2026-12-01) | 277 | N/A (closed source) | 544 | 215 | 210 | 58 | 111 | 145 | 22 | 115 |
 | Active development | ✅ | ✅ SAP official (v1.0.0, GA Q2 2026) | ✅ Very (v2.62.1, 2026-11-16; ~23 releases since Aug) | ⚠️ Revived (community PRs Jul–Sep 2026, MCP SDK 2) | ⚠️ Revived (v1.2.0 Jul 2026; SDK 2 + TLS hardening Sep) | ❌ Deprecated (2026-10-13 → Modernization Agents for SAP ABAP on AWS) | ✅ Very (v24.1.1, 2026-11-20; ~50 releases since Jun) | ⚠️ Low (OData V4 PR merged May 2026) | ✅ (Azure/Entra hardening Oct 2026) | ✅ Very (since 2018) |
-| Release count | — | N/A (VS Code extension) | 60+ | — | — | — | 150+ | — | rolling | rolling "latest" |
+| GitHub release count (2026-12-01) | 74 | N/A (VS Code extension) | 80 | 0 | 0 | 0 | 202 | 0 | 0 (dassian-adt) | 1 (rolling `latest`) |
 | NPM monthly downloads | — | N/A | N/A | — | — | — | 3,625 | — | N/A | N/A |
 
 ## 2. MCP Transport
@@ -82,7 +82,7 @@ Where the rest of §4 covers *runtime* guardrails, this sub-table covers *build-
 
 | Control | ARC-1 | SAP ABAP MCP | vibing-steampunk | mcp-abap-abap-adt-api | mcp-abap-adt (mario) | AWS Accelerator | fr0ster | btp-odata-mcp | dassian-adt / abap-mcpb | sapcli |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Dependabot (or equivalent) | ✅ | N/A (closed src) | ❌ | ❌ | ❌ | ❌ | ✅ (Dependabot PRs since Oct 2026) | ❌ | ✅ (alerts cleared Oct 2026) | ❌ |
+| Dependabot (or equivalent) | ✅ | N/A (closed src) | ❌ | ❌ | ❌ | ❌ | ✅ ([first Dependabot PR](https://github.com/fr0ster/mcp-abap-adt/pull/135) 2026-07-01; no public config file) | ❌ | ✅ (alerts cleared Oct 2026) | ❌ |
 | `npm audit` PR gate | ✅ | N/A (closed src) | N/A (Go) | ❌ | ❌ | N/A (Python) | ✅ (CI since v8.12.0) | ❌ | ❌ | N/A (Python) |
 | GitHub Dependency Review | ✅ | N/A (closed src) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | CodeQL / SAST in CI | ✅ | N/A (closed src) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
@@ -283,21 +283,9 @@ The npm-graph CycloneDX quick win is now shipped. Remaining Tier 2 work (image/M
 
 ---
 
-## Priority Action Items
+## Roadmap
 
-> All prioritized items with evaluation details are maintained in the [roadmap](../../docs_page/roadmap.md). The feature matrix tables above are the source of truth for _what exists_; the roadmap is the source of truth for _what to build next and why_.
-
-**Infra scan 2026-11-24** (deployment, auth, transport, CI/release, packaging, security, observability):
-
-| Item | Signal | Roadmap | Priority |
-|---|---|---|---|
-| Expected-target pin (SID/client/user) | vibing-steampunk v2.60.0 `--expect` | [SEC-25](../../docs_page/roadmap.md#sec-25) (new) | P3 |
-| Fuzz SAP response parsers | vibing-steampunk v2.59.0 (3 unbounded allocations found) | [SEC-26](../../docs_page/roadmap.md#sec-26) (new) | P3 |
-| DNS-rebinding / Host-header hardening | fr0ster v7.2.0; still the only competitor with it | [SEC-14](../../docs_page/roadmap.md#sec-14) (unchanged) | P3 |
-| Signed executables | fr0ster v17.1.0 and vsp also ship executables — neither signs | [OPS-07](../../docs_page/roadmap.md#ops-07) (unchanged) | P3 |
-| MCP SDK v2 | mario-andreschak wrappers migrated (Sep 2026) | ADR-0006 triggers — re-check next scan | Watch |
-
-No infra item is urgent: ARC-1 still leads on BTP/CF deployment, XSUAA/OIDC/PP, layered rate limiting, audit sinks and supply-chain controls. AWS Accelerator is deprecated.
+The [idea roadmap](../../docs_page/roadmap.md) tracks deferred ideas and when to revisit them.
 
 ---
 

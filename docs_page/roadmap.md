@@ -693,11 +693,18 @@ refuses every tool call on a mismatch. vibing-steampunk ships this as `--expect`
 
 **Why it remains.** Single-target mode trusts `SAP_URL`/destination as configured. `ARC1_IDE_SYSTEM_ID`
 and `ARC1_SYSTEM_LABEL` are labels, not checks, so a mistyped host, a copied `.mtaext` or a
-destination repointed to another system is not detected. Multi-target already requires real
-`sap-sysid`/`sap-client` properties, but does not compare them with the reached system either.
+destination repointed to another system is not detected. Multi-target validates and uses the
+destination's configured `sap-sysid` and `sap-client` for routing and request configuration
+([registry](https://github.com/arc-mcp/arc-1/blob/main/src/server/destination-registry.ts),
+[runtime](https://github.com/arc-mcp/arc-1/blob/main/src/server/multi-target-runtime.ts)).
+It checks the resolved destination against its descriptor. No check compares those configured
+values with an identity reported by the reached SAP backend.
 
-**Resume with.** Find a cheap, read-only source of SID/client/user that works on 7.50, 7.58, 8.16
-and BTP without free SQL (the `systeminformation` endpoint is not used yet). Define behavior for
+**Resume with.** ARC-1 already reads `userName` from `GET /sap/bc/adt/core/http/systeminformation`
+([helper](https://github.com/arc-mcp/arc-1/blob/main/src/adt/system-information.ts)). The user read
+is [live-verified on BTP](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-btp-package-responsible.md).
+Older backends may lack the resource. Check per release whether it also returns SID and client
+on 7.50, 7.58, 8.16 and BTP, and look for another cheap, read-only source if needed. Define behavior for
 per-user PP (check SID/client only), cache the result per transport, and fail closed with an error
 that names the expected and reached values without exposing secrets.
 
