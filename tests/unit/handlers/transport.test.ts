@@ -2049,7 +2049,11 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
   });
 
   describe('SAPWrite delete dependency diagnostics', () => {
-    it('enriches DDLS delete [?/039] errors with where-used dependents', async () => {
+    it.each([
+      { viewCount: 5, visibleViewCount: 5, description: 'five DDLS dependents and a behavior definition' },
+      { viewCount: 9, visibleViewCount: 8, description: 'nine DDLS dependents and a behavior definition' },
+      { viewCount: 0, visibleViewCount: 0, description: 'a behavior definition only' },
+    ])('enriches DDLS delete [?/039] errors with $description', async ({ viewCount, visibleViewCount }) => {
       const lockBody =
         '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><LOCK_HANDLE>DLH1</LOCK_HANDLE><CORRNR></CORRNR><IS_LOCAL>X</IS_LOCAL></DATA></asx:values></asx:abap>';
       const deleteErrorXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -2060,15 +2064,18 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
     <entry key="T100KEY-V1">ZI_ROOT</entry>
   </exc:properties>
 </exc:exception>`;
+      const views = Array.from({ length: viewCount }, (_, index) => `ZI_CHILD_${index + 1}`);
+      const viewReferences = views
+        .map(
+          (view) => `
+    <usageReferences:referencedObject uri="/sap/bc/adt/ddic/ddl/sources/${view.toLowerCase()}" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
+      <usageReferences:adtObject adtcore:name="${view}" adtcore:type="DDLS/DF" xmlns:adtcore="http://www.sap.com/adt/core"/>
+    </usageReferences:referencedObject>`,
+        )
+        .join('');
       const whereUsedXml = `<?xml version="1.0" encoding="utf-8"?>
 <usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences">
-  <usageReferences:referencedObjects>
-    <usageReferences:referencedObject uri="/sap/bc/adt/ddic/ddl/sources/zi_child_one" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
-      <usageReferences:adtObject adtcore:name="ZI_CHILD_ONE" adtcore:type="DDLS/DF" xmlns:adtcore="http://www.sap.com/adt/core"/>
-    </usageReferences:referencedObject>
-    <usageReferences:referencedObject uri="/sap/bc/adt/ddic/ddl/sources/zi_child_two" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
-      <usageReferences:adtObject adtcore:name="ZI_CHILD_TWO" adtcore:type="DDLS/DF" xmlns:adtcore="http://www.sap.com/adt/core"/>
-    </usageReferences:referencedObject>
+  <usageReferences:referencedObjects>${viewReferences}
     <usageReferences:referencedObject uri="/sap/bc/adt/bo/behaviordefinitions/ZI_ROOT" isResult="true" canHaveChildren="false" usageInformation="gradeDirect,includeProductive">
       <usageReferences:adtObject adtcore:name="ZI_ROOT" adtcore:type="BDEF/BO" xmlns:adtcore="http://www.sap.com/adt/core"/>
     </usageReferences:referencedObject>
@@ -2101,11 +2108,21 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
       const text = result.content[0]!.text;
       expect(text).toContain('could not be deleted');
       expect(text).toContain('Blocking dependents for DDLS ZI_ROOT');
-      expect(text).toContain('ZI_CHILD_ONE');
-      expect(text).toContain('ZI_CHILD_TWO');
-      expect(text).toContain(
-        'Suggested delete order: BDEF ZI_ROOT, DDLS ZI_CHILD_ONE, DDLS ZI_CHILD_TWO, then DDLS ZI_ROOT.',
-      );
+      expect(text).toContain('ZI_ROOT (BDEF)');
+      if (views.length > 0) {
+        const omittedViews = views.slice(visibleViewCount);
+        const listedViews = views.slice(0, visibleViewCount).map((view) => `${view} (DDLS)`);
+        const omittedCount = omittedViews.length > 0 ? ` (+${omittedViews.length} more)` : '';
+        expect(text.split('\n')).toContain(`- Projection views (DDLS): ${listedViews.join(', ')}${omittedCount}`);
+        for (const view of omittedViews) expect(text).not.toContain(view);
+        expect(text).toContain('DDLS dependencies can be reciprocal');
+        expect(text).toContain('select both in Eclipse ADT');
+        expect(text).not.toContain('Suggested delete order');
+        expect(text).not.toContain('Delete/refactor these dependents first');
+      } else {
+        expect(text).toContain('Suggested delete order: BDEF ZI_ROOT, then DDLS ZI_ROOT.');
+        expect(text).toContain('Delete/refactor these dependents first');
+      }
       expect(text).toContain('If the listed dependents were just deleted, wait briefly and retry');
       expect(text).toContain('activate first');
 

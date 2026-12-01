@@ -206,6 +206,10 @@ is the default) and the first `tools/list` may still advertise on-premise types.
 | `SAPDiagnose` | ATC works and uses the system's default check variant (`ABAP_CLOUD_DEVELOPMENT_DEFAULT`) unless you pass `variant`. |
 | `SAPManage` | `probe` reports `systemType: "btp"`. |
 
+`SAPRead` supports API packages (`SOD1`) and API package assignments (`SOD2`) when ADT advertises
+their collections. Metadata and SOD2 OpenAPI/EDMX were verified on SAP_BASIS 921 SP03.
+An assignment can have an empty ORD slot. API package writes are on-premise only.
+
 ## Writing objects on BTP
 
 Create/update is live-verified on the ABAP Environment (`CLAS create → activate → read → delete`).

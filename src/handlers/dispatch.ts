@@ -261,13 +261,16 @@ function buildBaseErrorMessage(
       error: err.code,
       message:
         schemaMessage ??
-        (err.endpointFamily === 'transformation'
-          ? `The SAP transformation response exceeded the ${displayLimit} limit. Inspect the full transformation in SAP ADT.`
-          : hint
-            ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
-            : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
-              'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
-              'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.'),
+        (err.endpointFamily === 'trace-statements'
+          ? `The SAP trace statement read exceeded its ${displayLimit} decoded-byte budget across attempts, including retry responses. ` +
+            'Use analysis="hitlist" for hot spots or open the call sequence in SAP ADT.'
+          : err.endpointFamily === 'transformation'
+            ? `The SAP transformation response exceeded the ${displayLimit} limit. Inspect the full transformation in SAP ADT.`
+            : hint
+              ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
+              : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
+                'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
+                'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.'),
       limitBytes: err.limitBytes,
       retryable: false,
       requestId: err.requestId ?? getCurrentContext()?.requestId,
