@@ -9,6 +9,7 @@ import { postCreate } from './create-request.js';
 import { AdtApiError, AdtNetworkError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient, AdtRequestOptions } from './http.js';
 import { checkOperation, checkTransport, OperationType, type SafetyConfig } from './safety.js';
+import { getSystemInformationUser } from './system-information.js';
 import { parseTransportLocks } from './transport-locks.js';
 import type {
   InactiveObject,
@@ -290,19 +291,8 @@ export async function createTransportWithTarget(
 ): Promise<string> {
   checkTransport(safety, '', 'CreateTransport', true);
 
-  if (!owner) {
-    checkOperation(safety, OperationType.Read, 'GetSystemInformation');
-    try {
-      const response = await http.get('/sap/bc/adt/core/http/systeminformation', {
-        Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json',
-      });
-      const user = JSON.parse(response.body)?.userName;
-      if (typeof user === 'string') owner = user.trim();
-    } catch {
-      // Owner lookup is best effort. Report the tasks SAP actually creates on read-back.
-    }
-  }
-  const ownerAttr = owner ? ` tm:owner="${escapeXmlAttr(owner)}"` : '';
+  const taskOwner = owner || (await getSystemInformationUser(http, safety));
+  const ownerAttr = taskOwner ? ` tm:owner="${escapeXmlAttr(taskOwner)}"` : '';
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <tm:root xmlns:tm="${CTS_NAMESPACE_TM}" tm:useraction="newrequest">
   <tm:request tm:desc="${escapeXmlAttr(description)}" tm:type="${escapeXmlAttr(requestType)}" tm:target="${escapeXmlAttr(target)}" tm:cts_project="">

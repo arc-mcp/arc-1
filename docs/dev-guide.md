@@ -332,9 +332,10 @@ Preserve delta/state whitespace (#993); see `docs/research/2026-10-13-quickfix-e
 ### Package create/delete/move (DEVC)
 
 `src/handlers/manage.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`, `{schemas,tools}.ts`
-BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL` + `responsible`=internal ABAP user (IAS email rejected by `SPAK_ST_PACKAGES`;
-auto-resolved from the createdBy of a prior cloud object create — /sap/bc/adt/core/http/systeminformation not used yet).
-Details: docs/research/2026-06-27-btp-package-create-solved.md
+BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL`.
+When `responsible` is omitted, `src/adt/system-information.ts` reads `userName` in the current ADT
+session and falls back to the `createdBy` from a prior cloud object create by the same client.
+[Package identity verification](research/2026-12-01-btp-package-responsible.md).
 
 **Background** (Add package create/delete/move (DEVC)):
 `src/handlers/manage.ts` (`handleSAPManage`), `src/handlers/tools.ts`, `src/handlers/schemas.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`

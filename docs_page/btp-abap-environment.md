@@ -240,11 +240,10 @@ Two prerequisites:
 !!! note "Creating packages on BTP"
     `SAPManage(action="create_package")` emits the cloud-correct body when `systemType=btp`: it nests
     the package under the structure `superPackage` (e.g. `ZLOCAL`), sets software component `ZLOCAL`,
-    and uses your **internal ABAP user** (e.g. `CB9980000000`) as `responsible` — the IAS email is
-    rejected and `responsible` cannot be omitted. ARC-1 resolves that internal user from the
-    `createdBy` of an object you created in the session; otherwise pass `responsible="<internal user>"`.
-    Only a brand-new tenant's first-ever package still needs a one-time Eclipse bootstrap
-    (`docs/research/2026-06-27-btp-package-create-solved.md`).
+    and sends an **internal ABAP user** as `responsible`. Omit the argument to use the current ADT
+    user's internal name, including on the first create in a fresh session. If ADT system information
+    is unavailable, ARC-1 uses the `createdBy` from an earlier cloud object create by the same client.
+    You can also pass `responsible="<internal user>"` explicitly. SAP rejects IAS email addresses here.
 
 ## Constraints vs On-Premise
 

@@ -22,10 +22,12 @@ import {
 } from '../adt/flp.js';
 import { changePackage } from '../adt/refactoring.js';
 import { checkOperation, checkPackage, OperationType } from '../adt/safety.js';
+import { getSystemInformationUser } from '../adt/system-information.js';
 import { getTransportInfo } from '../adt/transport.js';
 import type { ResolvedFeatures } from '../adt/types.js';
 import { parseSearchResults } from '../adt/xml-parser.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
+import { getCurrentContext } from '../server/context.js';
 import type { ServerConfig } from '../server/types.js';
 import { cacheProbedFeatures, getCachedFeatures, isPackagesEndpointAvailable } from './feature-cache.js';
 import { functionModuleObjectUrl, inferObjectType, normalizeObjectType, objectUrlForType } from './object-types.js';
@@ -157,24 +159,23 @@ export async function handleSAPManage(
         await checkPackage(client.safety, name, client.getPackageHierarchyResolver());
       }
 
-      // BTP: responsible must be the internal ABAP user (never the email — getEffectiveUser is unused);
-      // resolve explicit arg → cached internal user → error. Cloud also skips the transport pre-flight
-      // below. Details: docs/research/2026-06-27-btp-package-create-solved.md.
       const systemType = resolveWriteSystemType(config, client);
       const cloud = systemType === 'btp';
       // On-prem, unlike every other type, DEVC cannot fall back to omitting adtcore:responsible:
       // SPAK_ST_PACKAGES rejects an empty value AND validates that the user exists ("Enter a valid
       // user, not <x>, as the person responsible"). So an unusable logon user (the email-style
       // principal under PP) must be replaced by an explicit responsible, not dropped (#636).
-      const responsible = cloud
-        ? responsibleArg || client.getInternalUser() || ''
-        : responsibleArg || normalizeAdtResponsible(config.username);
+      let responsible = responsibleArg || (cloud ? '' : normalizeAdtResponsible(config.username));
       if (cloud) {
         if (!superPackage) {
           return errorResult(
             'BTP packages must nest under a structure package: pass superPackage (e.g. "ZLOCAL"). ' +
               'A root package create is rejected with TR/458 ("… is not a valid software component").',
           );
+        }
+        if (!responsible) {
+          const user = await getSystemInformationUser(client.http, client.safety, getCurrentContext()?.signal);
+          responsible = user && normalizeAdtResponsible(user) ? user : (client.getInternalUser() ?? '');
         }
         if (!responsible || responsible.includes('@')) {
           return errorResult(
