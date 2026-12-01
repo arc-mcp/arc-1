@@ -738,6 +738,11 @@ keep their separate behavior.
 > enhancement is installed on the SAP system. This is *not* SAP Note 2727890 (a separate
 > narrow bug). See [SAP trial setup → Writes fail with 423](sap-trial-setup.md) (423 troubleshooting section). S/4HANA (≥ 7.51) is unaffected.
 
+On SAP_BASIS 7.50, an earlier 404 can linger when ARC-1 checks the package of a newly created
+`PROG` for a write or activation. If SAP repository search finds the program, ARC-1 can
+verify its package from the inactive metadata. If the lookup cannot verify the package,
+the operation stops.
+
 **Parameters:**
 
 | Parameter | Type | Required | Description |
