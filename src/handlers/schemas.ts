@@ -24,6 +24,7 @@ import {
 } from '../adt/atc-batch.js';
 import { DTEL_MAX_LABEL_LENGTHS, TABLE_TYPE_DIMENSION_MAX } from '../adt/ddic-xml.js';
 import { isValidFmParameterDescription } from '../adt/fm-parameter-docs.js';
+import { isIamAppName } from '../adt/iam-app.js';
 import { DIRECT_PACKAGE_NAME, DIRECT_PACKAGE_TYPE } from '../adt/package-contents.js';
 import { canonicalRevisionSourcePath, isCanonicalHostRelativeAdtPath } from '../adt/path-safety.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
@@ -109,6 +110,9 @@ function validateSapReadInput(
     const issue = searchHelpInputIssue(input);
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
+  }
+  if (input.type === 'SIA6' && !isIamAppName(input.name)) {
+    ctx.addIssue({ code: 'custom', path: ['name'], message: 'SIA6 requires an exact IAM app name.' });
   }
   validateExtensionReadInput(input as Record<string, unknown>, ctx);
   if (input.packageScope !== undefined) {
@@ -318,11 +322,8 @@ export const SAPReadSchemaBtp = z
   .object({
     type: z.enum(SAPREAD_TYPES_BTP),
     name: z.string().optional(),
-    /** Set to "diff" for a unified source diff between two versions (uses from/to). */
     action: z.enum(['diff']).optional(),
-    /** For action="diff": OLD side — "active" (default), "inactive", a revision id, or a /sap/bc/adt/ URI. */
     from: z.string().optional(),
-    /** For action="diff": NEW side — defaults to "inactive". Same accepted values as from. */
     to: z.string().optional(),
     /** For action="diff": optional display label for the OLD side. */
     fromLabel: z.string().optional(),
@@ -333,7 +334,6 @@ export const SAPReadSchemaBtp = z
     method: z.string().optional(),
     methodView: z.enum(['signature']).optional(),
     grep: z.string().max(MAX_GREP_PATTERN_LENGTH).optional(),
-    /** 1-based, inclusive start line for a raw line-range read. Requires lineEnd; mutually exclusive with grep. */
     lineStart: z.coerce.number().int().positive().optional(),
     /** 1-based, inclusive end line for a raw line-range read. Clamped to the source's last line. */
     lineEnd: z.coerce.number().int().positive().optional(),

@@ -17,6 +17,7 @@ import { enhancementSourceUnavailable } from '../adt/enhancements.js';
 import { AdtApiError, extractUnknownColumn, formatUnknownColumnHint, isNotFoundError } from '../adt/errors.js';
 import { mapSapReleaseToAbaplintVersion } from '../adt/features.js';
 import { type FmParameter, type FmParameterKind, parseFmSignature } from '../adt/fm-signature.js';
+import { readIamAppDefinition } from '../adt/iam-app.js';
 import { internalOperationDenial, internalOperationWarning } from '../adt/internal-data-operations.js';
 import { getLockObject } from '../adt/lock-object.js';
 import { describePackageListing } from '../adt/package-contents.js';
@@ -252,6 +253,18 @@ async function handleSAPReadBase(
   if (methodError) return errorResult(methodError);
 
   if (type === 'SHLP') return handleSearchHelp(client, args);
+
+  if (type === 'SIA6') {
+    if (args.version === 'inactive') return errorResult('SIA6 supports the active definition only.');
+    if (args.format !== undefined && args.format !== 'text')
+      return errorResult('SIA6 returns metadata and native XML as JSON text. Omit format or use text.');
+    const supported = new Set(['type', 'name', 'version', 'format', 'force_refresh']);
+    const option = Object.keys(args).find(
+      (key) => args[key] !== undefined && args[key] !== false && !supported.has(key),
+    );
+    if (option) return errorResult(`SIA6 does not support ${option}.`);
+    return textResult(toolJson(await readIamAppDefinition(client.http, client.safety, name)));
+  }
 
   const hasLineRange = args.lineStart !== undefined || args.lineEnd !== undefined;
   if (hasLineRange) {
