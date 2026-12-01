@@ -1,5 +1,7 @@
 # Package Safety Enforcement on Existing-Object Mutations
 
+**2026-12-01 update.** ARC-1 now resolves the actual object package before mutation. See [check helper](../../../../src/handlers/write-helpers.ts) and [update/delete](../../../../src/handlers/write/update-delete.ts). The historical report below predates that enforcement.
+
 > **Priority**: **CRITICAL** — ARC-1 has the same bug
 > **Source**: vibing-steampunk commit 0713d75, PR #101 (2026-04-12)
 > **ARC-1 component**: `src/handlers/intent.ts` (update/delete/edit_method handlers), `src/adt/safety.ts`

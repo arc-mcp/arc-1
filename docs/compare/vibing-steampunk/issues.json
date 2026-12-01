@@ -1,16 +1,772 @@
 {
   "$schema": "Issue tracker for oisee/vibing-steampunk — relevance to ARC-1",
   "repo": "https://github.com/oisee/vibing-steampunk",
-  "lastUpdated": "2026-04-27",
+  "lastUpdated": "2026-12-01",
   "stats": {
-    "total": 67,
-    "open": 35,
-    "closed": 32,
-    "relevantToArc1": 27,
-    "evaluated": 67,
+    "total": 142,
+    "open": 69,
+    "closed": 73,
+    "relevantToArc1": 83,
+    "evaluated": 142,
     "pending": 0
   },
   "issues": [
+    {
+      "number": 414,
+      "state": "open",
+      "date": "2026-11-04",
+      "title": "RFC logon: \"invalid preamble\" on S/4HANA 2022 (757), session cancelled by RFC peer",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Direct RFC connectivity stays outside core per ADR-0009."
+    },
+    {
+      "number": 412,
+      "state": "open",
+      "date": "2026-11-03",
+      "title": "query with a table target sends a SQL statement to the table preview, which refuses aggregates",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/query.ts uses SAPQuery for aggregates and a separate TABLE_QUERY contract in src/adt/table-query.ts."
+    },
+    {
+      "number": 410,
+      "state": "open",
+      "date": "2026-11-01",
+      "title": "gCTS tools are never registered (registerGCTSTools has no caller)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/git.ts dispatches gCTS; upstream expert tool golden and unused registration agree."
+    },
+    {
+      "number": 408,
+      "state": "open",
+      "date": "2026-10-30",
+      "title": "FUNC writes drop CORRNR from LOCK when no transport is supplied",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+      "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
+    },
+    {
+      "number": 404,
+      "state": "open",
+      "date": "2026-10-20",
+      "title": "Debug listener never attaches when the debugged code is executed from a SAP GUI session",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 400,
+      "state": "open",
+      "date": "2026-10-20",
+      "title": "MCP server: start for a .vsp.json system without a wrapper script (-s as a connection profile)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 397,
+      "state": "open",
+      "date": "2026-10-19",
+      "title": "[Feature/Bug] DCLS and DDLX are not addressable: read, edit and create all reject them",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/tool-registry.ts and src/handlers/write.ts cover DCLS and DDLX."
+    },
+    {
+      "number": 396,
+      "state": "open",
+      "date": "2026-10-15",
+      "title": "GitExport puts the root package into src/<package>/, contradicting its own .abapgit.xml",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: Reuse [FEAT-75](../../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
+      "evaluationFile": "evaluations/0a83078-archive-import-cleanup.md"
+    },
+    {
+      "number": 393,
+      "state": "open",
+      "date": "2026-10-13",
+      "title": "GetTransport on SAP_BASIS 7.50: the organizer answers with the user's request tree, so every request is 'not found'",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+      "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
+    },
+    {
+      "number": 391,
+      "state": "open",
+      "date": "2026-10-13",
+      "title": "Design: an RFC allowlist under --read-only",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 389,
+      "state": "open",
+      "date": "2026-10-13",
+      "title": "After updating to version 2.61.0, MCP cannot connect, and only Cline can be used.",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 382,
+      "state": "open",
+      "date": "2026-10-11",
+      "title": "--expect: on releases without systeminformation, the SID comes from the T000-LOGSYS prefix, and ADT and RFC disagree",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "GAP: Keep [SEC-25](../../../../docs_page/roadmap.md#sec-25). Qualify the backend-reported identifiers on each supported release. Treat the logical-system name as customizing, as issue #382 illustrates.",
+      "evaluationFile": "evaluations/8434b58-expected-target-identity.md"
+    },
+    {
+      "number": 381,
+      "state": "open",
+      "date": "2026-10-09",
+      "title": "423 ExceptionResourceInvalidLockHandle on every write — SAP_BASIS 7.40, no `sap-contextid` on stateful ADT requests",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 380,
+      "state": "open",
+      "date": "2026-10-09",
+      "title": "MCP create PROGRAM with source: object created, source write 423 'INCLUDE … is not locked'",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 379,
+      "state": "open",
+      "date": "2026-10-09",
+      "title": "MCP: list and delete ABAP trace requests, warn when a run is traced",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/diagnose.ts exposes trace_requests and trace_cancel; a report execution warning remains out of core under ADR-0009."
+    },
+    {
+      "number": 371,
+      "state": "open",
+      "date": "2026-10-06",
+      "title": "Bug: --disabled-groups GC disables Git and CTS instead of gCTS",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 368,
+      "state": "open",
+      "date": "2026-10-06",
+      "title": "vsp transport commands reject alphanumeric transport request numbers (e.g. DEVK9C0FF3)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/transport.ts and src/adt/transport.ts use ARC-1’s own native CTS routes. Check release and request format before treating the upstream defect as shared."
+    },
+    {
+      "number": 366,
+      "state": "open",
+      "date": "2026-10-06",
+      "title": "Debugger reports two different line numbers for the same stop in a class method",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 365,
+      "state": "open",
+      "date": "2026-10-06",
+      "title": "DebuggerStep `stepContinue` reports an error when the debuggee simply runs to completion",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 364,
+      "state": "open",
+      "date": "2026-10-06",
+      "title": "DebuggerStep: `stepRunToLine` / `stepJumpToLine` never send the `uri` (SAP: \"Parameter uri could not be found\")",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 363,
+      "state": "open",
+      "date": "2026-10-06",
+      "title": "ATC runs into timeout",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/diagnose.ts and docs_page/tools.md describe bounded ATC worklist settlement and incomplete results. The upstream timeout is unverified on ARC-1."
+    },
+    {
+      "number": 357,
+      "state": "open",
+      "date": "2026-10-03",
+      "title": "SAP delete/create: accept the plain \"TYPE NAME\" target like read and edit",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 355,
+      "state": "open",
+      "date": "2026-10-03",
+      "title": "git_import_zip: DATA_LOSS on added table fields has no override",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: Reuse [FEAT-75](../../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
+      "evaluationFile": "evaluations/0a83078-archive-import-cleanup.md"
+    },
+    {
+      "number": 354,
+      "state": "open",
+      "date": "2026-10-03",
+      "title": "No way to read a running job's log (BP_JOBLOG_READ is not remote-enabled)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 353,
+      "state": "open",
+      "date": "2026-10-03",
+      "title": "rfc op job: \"started\": false for a job that SM37 shows as Active",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 291,
+      "state": "open",
+      "date": "2026-10-01",
+      "title": "Extension points: let a separate module add SAP() actions on top of vsp",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: docs_page/extensions.md describes registered extensions and the explicitly gated execution interface."
+    },
+    {
+      "number": 281,
+      "state": "closed",
+      "date": "2026-10-01",
+      "title": "exposedCallers drops a caller whose parent is a package, but a package is also where a standalone program lives",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The VSP report was triaged against ARC-1’s own ADT path. Its exact SAP behavior remains unverified for ARC-1."
+    },
+    {
+      "number": 277,
+      "state": "open",
+      "date": "2026-09-30",
+      "title": "InstallAbapGit --edition dev cannot work: name mismatch (abapgit-dev vs abapgit-full) and an empty abapgit-full.zip",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/git.ts exposes enabled SAP repository backends; VSP’s local/bridge archive workflow is distinct."
+    },
+    {
+      "number": 276,
+      "state": "open",
+      "date": "2026-09-30",
+      "title": "WebSocket client never notices a dead ZADT_VSP session: IsConnected() stays true, every call times out",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 260,
+      "state": "closed",
+      "date": "2026-09-27",
+      "title": "`vsp examples` returns zero callers for function modules that have callers, and discards the server error",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The VSP report was triaged against ARC-1’s own ADT path. Its exact SAP behavior remains unverified for ARC-1."
+    },
+    {
+      "number": 255,
+      "state": "open",
+      "date": "2026-09-24",
+      "title": "`git_export` exists, `git_import` does not: ZADT_VSP's git service answers \"Import not yet implemented\"",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 254,
+      "state": "closed",
+      "date": "2026-09-24",
+      "title": "`create TABL` always adds `key client`, so a field list with MANDT yields a table with two client key fields",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 253,
+      "state": "open",
+      "date": "2026-09-24",
+      "title": "DDIC structures (TABL/DS) cannot be created: `create OBJECT` refuses TABL/DS, `create TABL` can only make a transparent table, and `TableCategory` is an option nothing reaches",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/write/create.ts and docs/dev-guide.md cover TABL/DS structure creation and release gates."
+    },
+    {
+      "number": 252,
+      "state": "open",
+      "date": "2026-09-24",
+      "title": "No way to create or edit an ABAP Messaging Channel (SAMC): `create OBJECT` answers \"unsupported object type: SAMC\", though ADT has a collection for it",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 242,
+      "state": "closed",
+      "date": "2026-09-23",
+      "title": "Writing a class's test include: `edit CLAS` ignores `include`, `UPDATE_SOURCE` appends `/source/main` to include URLs, and the routes that work are not in `help edit`",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The VSP report was triaged against ARC-1’s own ADT path. Its exact SAP behavior remains unverified for ARC-1."
+    },
+    {
+      "number": 241,
+      "state": "open",
+      "date": "2026-09-23",
+      "title": "`create CLASS_WITH_TESTS` leaves a half-made class when the test include upload fails, and the retry then fails with ResourceAlreadyExists",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts and src/handlers/write/create.ts report partial creation outcomes rather than retrying all mutations. The exact upstream failure was not reproduced in ARC-1."
+    },
+    {
+      "number": 240,
+      "state": "closed",
+      "date": "2026-09-23",
+      "title": "Hyperfocused mode: `delete` takes no `<TYPE> <NAME>` target (`delete CLAS X` has no handler)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 239,
+      "state": "open",
+      "date": "2026-09-22",
+      "title": "Freestyle SQL endpoint silently truncates single-line queries at 255 chars (CL_ADT_DP_FREESTYLE_RES=>POST), can silently drop WHERE conditions",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/table-query.ts fits ADT SQL lines before dispatch; docs/dev-guide.md records the 255-character release behavior."
+    },
+    {
+      "number": 238,
+      "state": "closed",
+      "date": "2026-09-22",
+      "title": "delete and the manual lock path still 423 with --allowed-packages: the #225 hop, outside UpdateSource",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 237,
+      "state": "closed",
+      "date": "2026-09-21",
+      "title": "DeployFromFile stack-overflows on abapGit function-module filenames",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/git.ts exposes enabled SAP repository backends; VSP’s local/bridge archive workflow is distinct."
+    },
+    {
+      "number": 236,
+      "state": "open",
+      "date": "2026-09-20",
+      "title": "Add ability to generate an object version (revision)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: No evidence yet of a qualified native mutation contract for creating a revision. Keep current read behavior and revisit only with a documented native entry point and demand.",
+      "evaluationFile": "evaluations/issue-236-version-creation.md"
+    },
+    {
+      "number": 235,
+      "state": "closed",
+      "date": "2026-09-20",
+      "title": "The ExportToFile function needs to be optimized.",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/git.ts exposes enabled SAP repository backends; VSP’s local/bridge archive workflow is distinct."
+    },
+    {
+      "number": 232,
+      "state": "open",
+      "date": "2026-09-16",
+      "title": "can not get TCODE",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/read.ts exposes native TRAN metadata; release behavior remains qualified in docs_page/tools.md."
+    },
+    {
+      "number": 205,
+      "state": "closed",
+      "date": "2026-09-08",
+      "title": "Does terminating the vsp child release its SAP session, or does it hold until timeout?",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 204,
+      "state": "open",
+      "date": "2026-09-08",
+      "title": "Microsoft Defender flags the downloaded file as Trojan/Wacatac.B!ml",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 184,
+      "state": "open",
+      "date": "2026-09-02",
+      "title": "Debugger phases 2-3: a DAP shim, and whether there should be a UI at all",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 181,
+      "state": "closed",
+      "date": "2026-09-02",
+      "title": "--allowed-packages makes every write fail with 423 since v2.42.0",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 177,
+      "state": "open",
+      "date": "2026-09-02",
+      "title": "264 lint findings, revealed by the first run the linter ever completed",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 169,
+      "state": "closed",
+      "date": "2026-09-01",
+      "title": "MCP: a lock handle spans tool calls, and any read between LOCK and write kills it",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 168,
+      "state": "closed",
+      "date": "2026-09-01",
+      "title": "Keep-alive ping has no session affinity and can retire the session holding a lock (on by default)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 166,
+      "state": "open",
+      "date": "2026-09-01",
+      "title": "A failed mutation strands the SAP-side ENQUEUE, and vsp neither reports it nor can clear it",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts reports unlock and mutation outcomes through withLockedMutation. Recovery from an already stranded backend lock is distinct."
+    },
+    {
+      "number": 165,
+      "state": "closed",
+      "date": "2026-08-31",
+      "title": "Report the lock/write problem in object CLASS",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts keeps the lock and mutation in one stateful call; the exact upstream failure and SAP release remain unverified in ARC-1."
+    },
+    {
+      "number": 163,
+      "state": "closed",
+      "date": "2026-08-23",
+      "title": "`query`: `--top 0` returns 100 rows",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The VSP report was triaged against ARC-1’s own ADT path. Its exact SAP behavior remains unverified for ARC-1."
+    },
+    {
+      "number": 162,
+      "state": "open",
+      "date": "2026-08-19",
+      "title": "Hyperfocused mode: message class texts can be read but not written (no `MSAG` target for `edit`)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/write/metadata-update.ts handles MSAG updates."
+    },
+    {
+      "number": 161,
+      "state": "open",
+      "date": "2026-08-19",
+      "title": "No way to delete a single message from a message class",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/write/metadata-update.ts covers message class maintenance; compare message-level removal semantics on the target release first."
+    },
+    {
+      "number": 160,
+      "state": "closed",
+      "date": "2026-08-19",
+      "title": "`WriteMessageClassTexts` builds a PUT body that does not match the ADT message class format",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/write/create.ts and src/handlers/read.ts implement ARC-1’s source and metadata routes; the report concerns a VSP input shape."
+    },
+    {
+      "number": 159,
+      "state": "closed",
+      "date": "2026-08-19",
+      "title": "`WriteMessageClassTexts` is uncallable: the `texts` argument is missing from the tool schema",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The VSP report was triaged against ARC-1’s own ADT path. Its exact SAP behavior remains unverified for ARC-1."
+    },
+    {
+      "number": 158,
+      "state": "open",
+      "date": "2026-08-15",
+      "title": "feat(adt): add read-only DYNP support through the ZADT_VSP bridge",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: The proposed ZADT_VSP helper route falls outside ARC-1 core under ADR-0009."
+    },
+    {
+      "number": 154,
+      "state": "closed",
+      "date": "2026-08-13",
+      "title": "GetFunctionGroup returns HTTP 406 for namespaced function groups (e.g. /SCWM/REPL)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The VSP report was triaged against ARC-1’s own ADT path. Its exact SAP behavior remains unverified for ARC-1."
+    },
+    {
+      "number": 153,
+      "state": "open",
+      "date": "2026-08-13",
+      "title": "GetTypeInfo returns HTTP 406 for data elements — no way to read a DTEL (Accept header, cf. #9)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/read.ts handles dedicated DTEL reads rather than relying on a generic type-info call."
+    },
+    {
+      "number": 151,
+      "state": "open",
+      "date": "2026-07-30",
+      "title": "CallRFC fails with HTTP(400) for FMs with non-elementary table parameters",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 147,
+      "state": "open",
+      "date": "2026-07-10",
+      "title": "GetClassInfo/GetObjectStructure hit unregistered `/sap/bc/adt/cai/objectexplorer/objects` — should use existing `GetClassObjectStructure`",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/client.ts uses getClassStructure and src/adt/class-structure.ts handles release-specific shapes."
+    },
+    {
+      "number": 146,
+      "state": "closed",
+      "date": "2026-07-06",
+      "title": "sap-client is not appended to URL when using --browser-auth for SSO",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: VSP-specific CLI, routing, integration or packaging report. No ARC-1 change identified."
+    },
+    {
+      "number": 144,
+      "state": "closed",
+      "date": "2026-07-02",
+      "title": "edit should auto-reuse an object's existing open transport instead of 409-ing",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/handlers/transport.ts returns current locks/candidates and src/adt/crud.ts passes a supplied transport."
+    },
+    {
+      "number": 143,
+      "state": "open",
+      "date": "2026-07-02",
+      "title": "edit/WriteSource requires 'package' on updates of existing objects — could self-resolve",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/write-helpers.ts enforces the resolved actual package; mutation callers do not provide package as authority."
+    },
+    {
+      "number": 142,
+      "state": "closed",
+      "date": "2026-06-16",
+      "title": "GetCallGraph: 415 Unsupported Media Type - wrong Content-Type sent to /sap/bc/adt/cai/callgraph",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: The upstream call-graph route is distinct from ARC-1’s native relation and source-context implementations."
+    },
+    {
+      "number": 141,
+      "state": "closed",
+      "date": "2026-06-16",
+      "title": "LockObject rejects writable objects over ADT-over-RFC (NoModification guard too strict on NW 75x)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Upstream debugger/RFC/helper surfaces are outside ARC-1 core under ADR-0009; native repository object authoring would require its own contract."
+    },
+    {
+      "number": 140,
+      "state": "open",
+      "date": "2026-06-15",
+      "title": "ListTransports: Wildcard user '*' does not return transports of other users",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/transport.ts lists organizer requests. Exact wildcard behavior still depends on the backend path."
+    },
+    {
+      "number": 137,
+      "state": "closed",
+      "date": "2026-06-03",
+      "title": "feat(adt): ActivateMultiple — activate a set of objects in one request (dependency-aware, like Eclipse ADT)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/activate.ts supports explicit batch activation."
+    },
+    {
+      "number": 136,
+      "state": "closed",
+      "date": "2026-06-03",
+      "title": "fix(adt): parseActivationResult and parseSyntaxCheckResults silently ignore SAP error messages due to XML namespace mismatch",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/devtools.ts parses activation and syntax diagnostics and reports unverified outcomes."
+    },
+    {
+      "number": 135,
+      "state": "closed",
+      "date": "2026-06-01",
+      "title": "When attempting to edit an ABAP program (PROG) via the VSP MCP server, all write operations fail with `Parameter corrNr could not be found` error.",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/crud.ts passes corrNr on lock and source mutation when supplied."
+    },
+    {
+      "number": 133,
+      "state": "closed",
+      "date": "2026-05-26",
+      "title": "GetSource/WriteSource returns 404 for INCL type — parent program not used in ADT URL",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/object-types.ts and src/handlers/write.ts resolve native INCL write targets."
+    },
+    {
+      "number": 132,
+      "state": "closed",
+      "date": "2026-05-26",
+      "title": "LockObject rejects editable objects already in open transport request (regression from #91)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: src/adt/crud.ts checks modification support; the exact release/transport combination still needs separate evidence."
+    },
+    {
+      "number": 131,
+      "state": "closed",
+      "date": "2026-05-21",
+      "title": "Allow opting out of the \"warnings block edits\" gate globally (flag / env / config), not only per-call",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/write/class-surgery.ts and src/adt/devtools.ts distinguish warnings from syntax errors."
+    },
+    {
+      "number": 127,
+      "state": "closed",
+      "date": "2026-05-01",
+      "title": "WebSocket upgrade fails on HTTP/2 systems (501 Not Implemented)",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: The WebSocket helper integration is outside core under ADR-0009."
+    },
     {
       "number": 124,
       "state": "open",
@@ -19,7 +775,7 @@
       "labels": [],
       "status": "evaluated",
       "priority": "high",
-      "relevance": "STRATEGIC (assessment corrected 2026-10-21; upstream state not rechecked): SAP API Policy v.4.2026a and FAQ v1.3 Q33 require clarification for ARC-1's direct ADT development channel. Q56 permits custom MCP under conditions; Q32 does not require Integration Suite. Use reference architecture 137800 as the design/control baseline. BTP hosting or developer-tool framing alone does not establish permission, including dev/test. See the updated evaluation.",
+      "relevance": "STRATEGIC (assessment corrected 2026-10-21; upstream issue remains open on 2026-12-01): SAP API Policy v.4.2026a and FAQ v1.3 Q33 require clarification for ARC-1's direct ADT development channel. Q56 permits custom MCP under conditions; Q32 does not require Integration Suite. Use reference architecture 137800 as the design/control baseline. BTP hosting or developer-tool framing alone does not establish permission, including dev/test. See the updated evaluation.",
       "evaluationFile": "evaluations/issue-124-sap-api-policy-v42026.md"
     },
     {
@@ -34,7 +790,7 @@
     },
     {
       "number": 119,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-23",
       "title": "Bug in CLI vsp search",
       "labels": [],
@@ -54,9 +810,9 @@
     },
     {
       "number": 117,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-20",
-      "title": "vsp advertises support for --allow-transportable-edits, but rejected as unknown on real write commands",
+      "title": "vsp advertises support for --allow-transportable-edits, but in the installed CLI build (2.38.1) the flag is rejected as unknown on real write commands.",
       "labels": [],
       "status": "evaluated",
       "priority": "skip",
@@ -64,13 +820,13 @@
     },
     {
       "number": 116,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-20",
       "title": "WriteSource in the SAP MCP servers does not currently support ABAP include objects (INCL)",
       "labels": [],
       "status": "evaluated",
       "priority": "low",
-      "relevance": "vsp's WriteSource rejects INCL: 'Unsupported object type: INCL (supported: PROG, CLAS, INTF, DDLS, BDEF, SRVD, SRVB)'. ARC-1 already supports INCL in SAPWRITE_TYPES_ONPREM (schemas.ts:220), with case 'INCL' in buildCreateXml + objectBasePath('/sap/bc/adt/programs/includes/'). Win for ARC-1."
+      "relevance": "ALREADY-HAVE: src/handlers/write.ts supports explicit INCL targets; VSP added support in 02e2182."
     },
     {
       "number": 115,
@@ -94,7 +850,7 @@
     },
     {
       "number": 113,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-20",
       "title": "runReport times out in WebSocket/APC context — REPORT_SERVICE uses sync SUBMIT",
       "labels": [],
@@ -104,7 +860,7 @@
     },
     {
       "number": 112,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-19",
       "title": "MCP server does not reload cookies from --cookie-file after external session refresh",
       "labels": [],
@@ -114,7 +870,7 @@
     },
     {
       "number": 111,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-19",
       "title": "get_user_transports returns empty while list_transports returns same data (follow-up to #9)",
       "labels": [],
@@ -124,27 +880,27 @@
     },
     {
       "number": 110,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-19",
-      "title": "Regression v2.32 → v2.36: 423 ExceptionResourceInvalidLockHandle on S/4HANA 758",
+      "title": "Regression v2.32 → v2.36: 423 ExceptionResourceInvalidLockHandle on S/4HANA 758 write path",
       "labels": [],
       "status": "evaluated",
-      "priority": "medium",
-      "relevance": "Lock-handle regression on S/4HANA 758 — vsp v2.36 introduced something that invalidates lock handles. ARC-1 uses withStatefulSession to share cookies/CSRF across lock→update→unlock; cross-check whenever we touch crud.ts."
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/crud.ts keeps lock, mutation and unlock together in one stateful call; it does not prove the same behavior for every route/release."
     },
     {
       "number": 109,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-18",
       "title": "[Feature Request] Support for Creating Domains and Data Elements",
       "labels": [],
       "status": "evaluated",
-      "priority": "skip",
-      "relevance": "ARC-1 already supports DOMA/DTEL create+update via metadata XML writes (ddic-xml.ts). Win over vsp."
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/write/create.ts handles DOMA/DTEL create; VSP also added native create in v2.59.0."
     },
     {
       "number": 105,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-17",
       "title": "ExecuteABAP false-negatively rejects $TMP via CreateObject packageExists() precheck",
       "labels": [],
@@ -154,13 +910,13 @@
     },
     {
       "number": 104,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-15",
       "title": "CSRF token fetch fails (403) on S/4HANA public cloud and some on-premise systems — HEAD not supported by CL_ADT_WB_RES_APP",
       "labels": [],
       "status": "evaluated",
-      "priority": "high",
-      "relevance": "CRITICAL: SAP has CL_ADT_WB_RES_APP handler that returns 403 for HEAD requests (used by all ADT clients to fetch CSRF token). Affects S/4HANA public cloud and some on-premise. Workaround: use GET with X-CSRF-Token: fetch header instead of HEAD. ARC-1 http.ts uses HEAD for CSRF fetch — verify GET fallback exists or add one.",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/http.ts falls back to GET on refused CSRF discovery HEAD requests.",
       "evaluationFile": "evaluations/22517d4-lock-handle-bug-class.md"
     },
     {
@@ -185,13 +941,13 @@
     },
     {
       "number": 98,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-11",
-      "title": "[Bug] 423 'Invalid Lock Handle' when editing DDLS objects — LOCK and UPDATE_SOURCE executed in separate HTTP sessions",
-      "labels": ["bug"],
+      "title": "[Bug] 423 \"Invalid Lock Handle\" when editing DDLS objects — LOCK and UPDATE_SOURCE executed in separate HTTP sessions",
+      "labels": [],
       "status": "evaluated",
-      "priority": "high",
-      "relevance": "Root cause confirmed: 423 errors on DDLS (CDS views) because LOCK and UPDATE happen in different HTTP sessions. ARC-1 uses withStatefulSession() which should prevent this. Verify CDS view update flow uses stateful session.",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/crud.ts keeps lock, mutation and unlock together in one stateful call; it does not prove the same behavior for every route/release.",
       "evaluationFile": "evaluations/22517d4-lock-handle-bug-class.md"
     },
     {
@@ -206,13 +962,13 @@
     },
     {
       "number": 92,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-09",
       "title": "Bug Report: Invalid Lock Handle (Status 423) on Windows when Writing/Updating ABAP Objects",
-      "labels": ["bug"],
+      "labels": [],
       "status": "evaluated",
-      "priority": "high",
-      "relevance": "Another 423 instance — this one on Windows. Likely same root cause as #98 (separate sessions). Cross-platform session handling issue. ARC-1 uses Node 22 + undici — verify cookie jar is not platform-specific.",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/adt/crud.ts keeps lock, mutation and unlock together in one stateful call; it does not prove the same behavior for every route/release.",
       "evaluationFile": "evaluations/22517d4-lock-handle-bug-class.md"
     },
     {
@@ -239,9 +995,9 @@
     },
     {
       "number": 88,
-      "state": "open",
+      "state": "closed",
       "date": "2026-04-05",
-      "title": "ExceptionResourceInvalidLockHandle, EditSource, WriteSource, CloneObject, ImportFromFile",
+      "title": "ExceptionResourceInvalidLockHandle, EditSource, WriteSource, CloneObject, ImportFromFile ..",
       "labels": [],
       "status": "evaluated",
       "priority": "medium",
@@ -293,7 +1049,7 @@
       "number": 75,
       "state": "open",
       "date": "2026-03-23",
-      "title": "InstallZADTVSP is not idempotent on ABAP 758 trial",
+      "title": "InstallZADTVSP is not idempotent on existing $ZADT_VSP, and embedded ZADT_VSP sources fail on ABAP 758 trial",
       "labels": [],
       "status": "evaluated",
       "priority": "skip",
@@ -356,7 +1112,9 @@
       "state": "closed",
       "date": "2026-03-11",
       "title": "Local code behaviour",
-      "labels": ["wontfix"],
+      "labels": [
+        "wontfix"
+      ],
       "status": "evaluated",
       "priority": "skip",
       "relevance": "Local object behavior question. Not relevant."
@@ -376,7 +1134,10 @@
       "state": "open",
       "date": "2026-03-06",
       "title": "Unable to create new program",
-      "labels": ["bug", "question"],
+      "labels": [
+        "bug",
+        "question"
+      ],
       "status": "evaluated",
       "priority": "low",
       "relevance": "Create program issue — likely namespace or transport related. Monitor for patterns."
@@ -386,7 +1147,9 @@
       "state": "open",
       "date": "2026-03-06",
       "title": "[Bug] RunReport fails in APC context — all spool reading mechanisms blocked",
-      "labels": ["bug"],
+      "labels": [
+        "bug"
+      ],
       "status": "evaluated",
       "priority": "skip",
       "relevance": "RunReport spool issue. ARC-1 doesn't have RunReport."
@@ -396,7 +1159,9 @@
       "state": "closed",
       "date": "2026-03-06",
       "title": "[Bug] SAP_ALLOWED_PACKAGES blocks InstallZADTVSP — bootstrap chicken-and-egg problem",
-      "labels": ["bug"],
+      "labels": [
+        "bug"
+      ],
       "status": "evaluated",
       "priority": "low",
       "relevance": "Package filter blocks install tools. ARC-1 has same safety system — verify bootstrap tools aren't blocked.",
@@ -407,7 +1172,9 @@
       "state": "closed",
       "date": "2026-03-06",
       "title": "SyntaxCheck and UpdateClassInclude fail for long namespaced classes",
-      "labels": ["bug"],
+      "labels": [
+        "bug"
+      ],
       "status": "evaluated",
       "priority": "medium",
       "relevance": "Namespace URI handling in syntax check. Verify ARC-1 handles /namespace/class correctly.",
@@ -428,7 +1195,9 @@
       "state": "closed",
       "date": "2026-03-05",
       "title": "Please delete accidentally created PRs #48 and #49",
-      "labels": ["wontfix"],
+      "labels": [
+        "wontfix"
+      ],
       "status": "evaluated",
       "priority": "skip",
       "relevance": "Housekeeping. Not relevant."
@@ -445,7 +1214,7 @@
     },
     {
       "number": 46,
-      "state": "open",
+      "state": "closed",
       "date": "2026-03-02",
       "title": "Enhance sync script: fix oisee references in markdown files",
       "labels": [],
@@ -455,7 +1224,7 @@
     },
     {
       "number": 45,
-      "state": "open",
+      "state": "closed",
       "date": "2026-03-02",
       "title": "Enhance sync script: auto-resolve CLAUDE.md/README.md conflicts",
       "labels": [],
@@ -468,7 +1237,9 @@
       "state": "open",
       "date": "2026-03-01",
       "title": "missing commands",
-      "labels": ["bug"],
+      "labels": [
+        "bug"
+      ],
       "status": "evaluated",
       "priority": "skip",
       "relevance": "Missing CLI commands. ARC-1 is MCP-only."
@@ -478,7 +1249,9 @@
       "state": "open",
       "date": "2026-03-01",
       "title": "[Feature Request] Add translation/i18n tools for multilingual ABAP development",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "medium",
       "relevance": "i18n/translation tools — text elements, OTR texts, message classes. ARC-1 has T100 messages and text elements read. Translation management could be valuable.",
@@ -489,10 +1262,12 @@
       "state": "open",
       "date": "2026-03-01",
       "title": "[Feature Request] Add gCTS (git-enabled Change and Transport System) tools",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
-      "priority": "medium",
-      "relevance": "gCTS integration — Medium #15 in feature matrix. Open in both VSP and ARC-1.",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: src/handlers/git.ts routes native gCTS operations. VSP registrations are currently unreachable, see VSP #410.",
       "evaluationFile": "evaluations/issue-39-gcts-tools.md"
     },
     {
@@ -500,7 +1275,9 @@
       "state": "open",
       "date": "2026-02-23",
       "title": "GetTableContents: add pagination and schema introspection",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "medium",
       "relevance": "Table contents pagination. ARC-1 RunQuery has maxRows but no cursor pagination or schema introspection.",
@@ -511,7 +1288,9 @@
       "state": "closed",
       "date": "2026-02-23",
       "title": "EditSource treats syntax warnings as errors, blocking saves",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "medium",
       "relevance": "Syntax warnings blocking saves. ARC-1 edit_method may have same issue.",
@@ -522,7 +1301,9 @@
       "state": "closed",
       "date": "2026-02-23",
       "title": "401 Unauthorized after idle should auto-retry transparently",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "medium",
       "relevance": "Session timeout auto-retry. Verify ARC-1 handles this.",
@@ -533,7 +1314,9 @@
       "state": "open",
       "date": "2026-02-23",
       "title": "Cookie authentication",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "skip",
       "relevance": "ARC-1 already supports cookie-based auth."
@@ -553,7 +1336,9 @@
       "state": "open",
       "date": "2026-02-20",
       "title": "Supporting of object types",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "low",
       "relevance": "Feature request for more ABAP object types. ARC-1 already supports more types than VSP."
@@ -563,7 +1348,9 @@
       "state": "open",
       "date": "2026-02-18",
       "title": "GetTransport failed: transport not found in response",
-      "labels": ["bug"],
+      "labels": [
+        "bug"
+      ],
       "status": "evaluated",
       "priority": "low",
       "relevance": "Transport parsing bug. Verify ARC-1 transport.ts response parsing is robust."
@@ -583,7 +1370,9 @@
       "state": "open",
       "date": "2026-02-05",
       "title": "Streaming HTTP support",
-      "labels": ["enhancement"],
+      "labels": [
+        "enhancement"
+      ],
       "status": "evaluated",
       "priority": "skip",
       "relevance": "ARC-1 already has HTTP Streamable transport."
@@ -683,7 +1472,7 @@
     },
     {
       "number": 2,
-      "state": "open",
+      "state": "closed",
       "date": "2026-01-05",
       "title": "gui debugger",
       "labels": [],

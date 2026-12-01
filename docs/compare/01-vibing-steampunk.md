@@ -1,229 +1,138 @@
 # oisee/vibing-steampunk (Upstream)
 
-> **Repository**: https://github.com/oisee/vibing-steampunk
-> **Language**: Go 1.24 | **License**: MIT | **Stars**: 242
-> **Status**: Very Active (v2.39.0+, daily commits through April 2026, 495+ total commits)
-> **Relationship**: ARC-1's upstream/origin — forked and rewritten in TypeScript
+> **Repository**: [oisee/vibing-steampunk](https://github.com/oisee/vibing-steampunk)
+> **Language**: Go 1.26 · **License**: MIT · **Stars**: 544 (2026-12-01)
+> **Latest release**: [v2.62.1](https://github.com/oisee/vibing-steampunk/releases/tag/v2.62.1), 2026-11-16 · 80 GitHub releases
+> **Relationship**: ARC-1's upstream, forked and rewritten in TypeScript
 
 ---
 
-## Project Overview
+## Architecture and distribution
 
-The original Go implementation of a SAP ADT-to-MCP bridge. Provides 99 tools in Expert mode (54 in Focused), with a unique "Hyperfocused" single-tool mode (~200 tokens). Includes a native Go ABAP parser/linter (ported from abaplint), Lua scripting engine, DSL/workflow automation, and experimental WASM/LLVM-to-ABAP compilation. Distributed as a single Go binary via GoReleaser (9 platforms).
+Vibing Steampunk (VSP) is a Go ADT client, MCP server and CLI. `cmd/vsp/` wires CLI and MCP startup, `internal/mcp/` registers the server's tools, and `pkg/adt/` implements the ADT client. `pkg/abaplint/` contains the Go lexer/parser, `pkg/ctxcomp/` packs source and dependency contracts, and `pkg/scripting/` and `pkg/dsl/` cover Lua and YAML workflows. Legacy WebSocket integrations use the optional SAP-side ZADT_VSP add-on. The v2.40–v2.44 releases added classic RFC and native debugger routes alongside the add-on. v2.60.0 moved the ABAP transpilers to [ABAPiti](https://github.com/oisee/abapiti).
 
-Community favorite with 242 stars — highest of any SAP MCP server.
+The [v2.62.1 module manifest](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/go.mod) requires Go 1.26 and names the 1.26.8 toolchain. Direct dependencies include mcp-go 1.1.0, Cobra, Viper, Gopher-Lua, chromedp, gorilla/websocket, the CGO-free modernc.org/sqlite driver, open-rfc-go and SAP's go-hdb. The [release workflow](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/.github/workflows/release.yml) builds six VSP binaries with checksums and packages the separate HANA dumper for five targets. The separate utility connects directly to HANA’s SQL port.
 
-## Architecture
+## MCP tool inventory and CLI
 
-- **Monolithic Go binary** with embedded assets (ABAP sources, abapGit ZIP, SQLite)
-- `cmd/vsp/` — CLI (Cobra), `internal/mcp/` — MCP server with 20+ handler files
-- `pkg/adt/` — ADT HTTP client, `pkg/abaplint/` — native Go ABAP lexer/parser (3.5M tokens/sec)
-- `pkg/ctxcomp/` — context compression, `pkg/scripting/` — Lua engine (50+ bindings)
-- `pkg/dsl/` — YAML workflows, `pkg/llvm2abap/` — LLVM IR to ABAP transpiler
-- `embedded/abap/` — ABAP classes deployed to SAP (ZADT_VSP handler)
+| Mode | Registered tools | Exposure |
+|------|-----------------|----------|
+| Hyperfocused | [1](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/internal/mcp/testdata/tools_golden/hyperfocused.json) | One `SAP(action, target, params)` router, with no-argument connection summary |
+| Focused | [98](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/internal/mcp/testdata/tools_golden/focused.json) | Curated named tools plus `SAP` |
+| Expert | [148](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/internal/mcp/testdata/tools_golden/expert.json) | Full named tool registration plus `SAP` |
 
-## Tool Inventory (3 operational modes)
+Counts use the default v2.62.1 configurations before applying disabled groups. Named tools and routed actions share implementations. Some routed actions have no separate named tool. In particular, the gCTS registration function has no caller ([upstream issue #410](https://github.com/oisee/vibing-steampunk/issues/410)). The [CLI](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/README.md#cli-mode) covers source, graph analysis, diagnostics, transports, landscape profiles, and offline utilities. `vsp sweep` checks whether advertised operations have a route and can run read-only probes against a configured SAP system.
 
-| Mode | Tools | Token Cost | Use Case |
-|------|-------|-----------|----------|
-| Hyperfocused | 1 universal `SAP(action, target, params)` | ~200 tokens | Maximum token efficiency |
-| Focused (default) | 54 essential tools | ~14K tokens | Typical development |
-| Expert | 99 tools (full set) | ~40K tokens | Advanced/low-level operations |
+## Authentication and MCP transport
 
-### Focused Mode (54 tools)
-**Unified:** GetSource, WriteSource
-**Search:** SearchObject, GrepObjects
-**Read:** GetFunctionGroup, GetTable, GetTableContents, GetStructure, GetPackage, GetTransaction, GetTypeInfo, GetCDSDependencies, RunQuery
-**System:** GetSystemInfo, GetInstalledComponents
-**Analysis:** GetCallGraph
-**Dev:** SyntaxCheck, ActivatePackage, RunUnitTests, RunATCCheck, CompareSource, CloneObject, GetClassInfo, CreateTable, CreatePackage
-**CRUD:** LockObject, UnlockObject
-**Edit:** EditSource (surgical string replacement with syntax check)
-**File:** ImportFromFile, ExportToFile
-**Code Intel:** FindDefinition, FindReferences
-**Debugging:** GetDumps, GetDump
-**Profiler:** ListTraces, GetTrace
-**SQL Trace:** GetSQLTraceState, ListSQLTraces
-**Git:** GitTypes, GitExport
-**Install:** InstallZADTVSP, InstallAbapGit, ListDependencies
-**Reports:** RunReport, RunReportAsync, GetAsyncResult, GetVariants, GetTextElements, SetTextElements
+| Layer | v2.62.1 behavior |
+|-------|------------------|
+| SAP ADT login | Basic, cookie files, browser sign-in with cookie refresh, and SAML; configured Windows SNC/Kerberos uses the SAP NW RFC SDK |
+| SAP target selection | Local `.vsp.json` profiles select a system at startup; `transport_cmd` delegates ADT requests and authentication to a helper process |
+| MCP ingress | stdio or Streamable HTTP. Off-loopback HTTP requires a shared `VSP_HTTP_API_KEY` (bearer or `X-API-Key`); the server also checks Origin and exposes unprotected `/health` for liveness |
+| Enterprise MCP identity | No XSUAA/OIDC/DCR, per-user MCP authorization scopes or downstream per-user principal propagation in the tagged server |
+| TLS/SSE | The built-in MCP HTTP listener uses plain HTTP. It registers Streamable HTTP and no separate legacy SSE service |
 
-### Expert Mode adds 45 more tools
-GrepObject, GrepPackage, GetProgram, GetClass, GetInterface, GetFunction, GetInclude, GetObjectStructure, GetCallersOf, GetCalleesOf, AnalyzeCallGraph, CompareCallGraphs, TraceExecution, GetATCCustomizing, CreateObject, UpdateSource, DeleteObject, PublishServiceBinding, UnpublishServiceBinding, GetClassInclude, CreateTestInclude, UpdateClassInclude, WriteProgram, WriteClass, CreateAndActivateProgram, CreateClassWithTests, DeployFromFile, SaveToFile, RenameObject, CodeCompletion, PrettyPrint, GetPrettyPrinterSettings, SetPrettyPrinterSettings, GetTypeHierarchy, CreateTransport, GetTransportInfo, ReleaseTransport, GetUserTransports, GetInactiveObjects, ExecuteABAP
+Sources: [connection and authentication guide](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/README.md#system-profiles-vspjson), [MCP HTTP server](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/internal/mcp/server.go).
 
-### CLI Mode (28 non-MCP commands)
-query, grep, graph, deps, lint, parse, compile, plus more — usable without MCP client.
+## Safety and verification
 
-## Authentication
+VSP has read-only, operation and package policies, SQL and transport gates, and a dry-run setting. In v2.59.0 the test suite began checking the read-only policy across named tools and routed actions. v2.60.0 introduced `--expect` for the expected SAP system, client and optional user. [Issue #382](https://github.com/oisee/vibing-steampunk/issues/382) reports a legacy fallback mismatch where a copied system's logical-system name differs from its actual SID. This constrains the feature's reliability on releases without native system-information evidence.
 
-| Method | Supported |
-|--------|-----------|
-| Basic Auth | Yes |
-| Cookie-based (Netscape format) | Yes |
-| OIDC/OAuth/JWT | **No** |
-| BTP Destination Service | **No** |
-| Principal Propagation | **No** |
-| API Key (MCP endpoint) | **No** |
+The [tagged CI](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/.github/workflows/ci.yml) runs Go tests with the race detector and shuffle, a regression-evidence check, incremental lint, leak scanning and advisory fuzzing. An [advisory emulator job](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/.github/workflows/osd-integration.yml) exercises read-only ADT calls. VSP's [development documentation](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/README.md#development) separately describes live-system tests. The workflows select tests by platform and configuration.
 
-## Safety System
+## Where the projects differ
 
-Same architecture as ARC-1 (ARC-1 inherited this design):
-- 13 operation type codes: R, S, Q, F, C, U, D, A, T, L, I, W, X
-- ReadOnly, BlockFreeSQL, AllowedOps/DisallowedOps, AllowedPackages
-- EnableTransports, TransportReadOnly, AllowedTransports, AllowTransportableEdits
-- DryRun mode
-- Pre-configured profiles: Default (read-only), Development, Unrestricted
+| Capability | Classification against ARC-1 main | Evidence and scope |
+|------------|----------------------------------|--------------------|
+| Expected SAP system/client/user pin | **GAP** | VSP [v2.60.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.60.0). ARC-1 reads the SAP logon user, but does not check all configured target attributes against the reached backend. [SEC-25](../../docs_page/roadmap.md#sec-25) |
+| SAP response parser fuzzing | **GAP** | VSP's [v2.59.0 parser work](https://github.com/oisee/vibing-steampunk/commit/13454c3) added fuzz targets and allocation bounds. ARC-1 uses bounded response handling and fixture tests for its parsers. [SEC-26](../../docs_page/roadmap.md#sec-26) |
+| Dump-to-log investigation | **PARTIAL** | VSP groups ST22 dumps and correlates nearby logs. ARC-1 reads [dump detail](../../src/adt/diagnostics.ts) and [saved application logs](../../src/handlers/application-log.ts) by exact log number. Search and wider SAP qualification are tracked in [FEAT-88](../../docs_page/roadmap.md#feat-88) |
+| Generic typed data clusters | **PARTIAL** | VSP decodes BALDAT, INDX and STXL, with named/DDIC layouts and an offline CLI. ARC-1 supports exact-key [stored SAPscript text](../../src/adt/stored-text/) and native application-log reads. [FEAT-89](../../docs_page/roadmap.md#feat-89) covers remaining typed use cases |
+| VSP read summaries and digest conditionals | **PARTIAL** | VSP [v2.60.0](https://github.com/oisee/vibing-steampunk/commit/1939350) uses a caller-supplied digest to suppress unchanged source. ARC-1 checks a digest under lock for edits and revalidates cached reads via SAP ETags. [Editable read](../../src/handlers/editable-source.ts) and [cache](../../src/cache/caching-layer.ts) |
+| Source plug-in authoring | **PARTIAL** | VSP [v2.59.0](https://github.com/oisee/vibing-steampunk/commit/038b439) creates source plug-ins and BAdI implementations. ARC-1 reads both and supports BAdI mutations. [FEAT-03](../../docs_page/roadmap.md#feat-03) tracks remaining authoring |
+| Mass deletion of dependent objects | **GAP** | VSP's [archive-import cleanup](https://github.com/oisee/vibing-steampunk/commit/1b917ee) verifies the expected object version and orders deletions. ARC-1 source hashes protect edits, and [FEAT-75](../../docs_page/roadmap.md#feat-75) covers deletion as a set |
+| ABAP documentation | **PARTIAL** | VSP has ABAP help and SE61/IMG reads. ARC-1 supports knowledge transfer documents and has a separate [FEAT-21](../../docs_page/roadmap.md#feat-21) for F1 help |
+| CTS queue upload, project assignment and transport of copies | **GAP** | VSP v2.59.0 added separate workflows. ARC-1's [SAPTransport](../../src/handlers/transport.ts) covers request creation, scope checks, release and entry removal. A native, release-qualified contract would be needed for additional operations |
+| ABAP/AMDP debugger, DAP, report and arbitrary ABAP execution, direct RFC and installed helpers | **NOT-PLANNED** | VSP exposes local interactive debugging and execution. ARC-1's [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) keeps execution/RFC/helpers outside core |
+| Direct HANA repository extraction | **NOT-PLANNED** | VSP's v2.62.x utilities use a database account and read-only transactions; ARC-1 uses authorized SAP application APIs as described in its [security model](../security-model.md) |
 
-## Transport (MCP Protocol)
+ARC-1 adds enterprise MCP OAuth and scopes, BTP Destination and Cloud Connector, scoped per-user SAP access, audit sinks, elicitation, npm/container packaging and actively wired gCTS operations. See [ARC-1's authorization](../../docs_page/authorization.md), [deployment guide](../../docs_page/btp-overview.md), and [SAPGit implementation](../../src/handlers/git.ts).
 
-| Transport | Supported |
-|-----------|-----------|
-| stdio | Yes |
-| HTTP Streamable | Yes (v2.38.0, mcp-go v0.47.0) |
-| SSE | **No** |
-| TLS | **No** |
+### Closed comparisons
 
-## Supported AI Agents (8)
-
-Gemini CLI, Claude Code, GitHub Copilot, OpenAI Codex, Qwen Code, OpenCode, Goose, Mistral Vibe
-
-## March 2026 Release Sprint
-
-| Version | Date | Key Feature |
-|---------|------|-------------|
-| **v2.39.0+** | Apr 7-8 | Boundary analysis sprint — side effect extraction, LUW classification, package boundary crossing, dead code analysis |
-| **v2.38.0** | Apr 5-6 | Streamable HTTP, graph engine, health analysis, rename preview, dead code analysis, API surface inventory, auth redirect fix |
-| **v2.33-37** | Apr 2-5 | Massive feature sprint — version history, i18n tools (7), gCTS tools (10), API release state, code coverage, CDS impact, table pagination |
-| **v2.32.0** | Mar 22 | "Full Stack ABAP" — Native ABAP parser/linter (91 statements, 8 rules, 100% accuracy), 28 CLI commands, WASM self-host compiler, Lua scripting (50+ bindings) |
-| **v2.30.0** | Mar 20 | WASM-to-ABAP AOT compiler (QuickJS: 1,410 functions → 101K lines ABAP), TS-to-Go transpiler, unified 5-layer code intelligence |
-| **v2.29.0** | Mar 19 | Token efficiency sprint — hyperfocused mode (~200 tokens), context compression (7-30x), method-level surgery (95% reduction) |
-| **v2.27.0** | Mar 1 | Documentation overhaul, 8 AI agent configs, reviewer guide |
-| **v2.26.0** | Feb 4 | Package validation fix for local packages ($TMP) |
-| **v2.24.0** | Feb 3 | Transportable edits safety feature |
-| **v2.22.0** | Feb 1 | Transport fixes, proxy support, MoveObject tool |
-| **v2.21.0** | Jan 6 | Method-level source operations (95% token reduction) |
-
-## Testing
-
-- 222 unit tests
-- Integration tests require live SAP
-- Benchmark tests for context compression
-- GoReleaser CI for 9 platforms
-
-## Dependencies
-
-mcp-go v0.17.0, Cobra, Viper, go-sqlite3, godotenv, yaml.v3, Gopher-Lua, WebSocket library
-
-## Community Presence
-
-- Listed on MCP Store, LobeHub MCP directory
-- SAP Community blog: "Try Vibing Steampunk to generate ABAP" (setup guide)
-- SAP Community: "The Future of SAP ABAP Based Systems with AI: Why MCP Servers Matter"
-- Medium: "Vibe Steam Punk (VSP) for ABAP Cloud, Mac & Claude" (Warren Eiserman, Feb 2026)
-- Referenced in: "Claude Code via MCP: Poor man's Joule, or a practical tool"
-
-## Known Issues
-
-| Issue | Description | Relevant to ARC-1? | Evaluation |
-|-------|-------------|-------------------|------------|
-| #79 | Session not found — needs stateless ADT sessions | Yes — handle session errors gracefully | Monitor |
-| #78 | 423 lock handle errors on ECC 6.0 EHP7 | Medium — ARC-1 targets 7.50+ | [Eval](vibing-steampunk/evaluations/issue-78-lock-handle-ecc.md) |
-| #77 | No browser-based SSO authentication | No — ARC-1 already has OIDC | — |
-| #76 | Call graph fallback broken for namespaced objects | No — ARC-1 doesn't have call graph | — |
-| #75 | InstallZADTVSP not idempotent on ABAP 758 trial | No — ARC-1 doesn't deploy ABAP | — |
-| #74 | Missing CDS metadata extension (DDLX/EX) | No — ARC-1 already has DDLX | — |
-| #56 | Unable to create new programs | Low — verify create operations | Monitor |
-| #9 | Transport API returns 406 — wrong Accept header | High — covered by 415 auto-retry | [Eval](vibing-steampunk/evaluations/issue-9-transport-accept-header.md) |
-
----
-
-## Features ARC-1 Has That Upstream Lacks
-
-| Feature | Notes |
-|---------|-------|
-| HTTP Streamable transport | Multi-user, web-deployable |
-| OIDC/JWT authentication | Enterprise SSO |
-| BTP Destination Service | Cloud-native SAP connectivity |
-| BTP ABAP Environment (OAuth 2.0) | Direct BTP connection |
-| Principal Propagation | Per-user SAP auth |
-| API Key auth | Simple MCP endpoint protection |
-| MCP scope system (OAuth) | Scope-gated tool access |
-| Audit logging | BTP Audit Log sink |
-| MCP elicitation | Interactive parameter collection |
-| npm/Docker distribution | Easy installation |
-| XSUAA OAuth proxy | BTP-native OAuth |
-| Cloud Connector support | On-prem via BTP |
-
-## Features Upstream Has That ARC-1 Lacks
-
-| Feature | Priority | Effort | Notes |
-|---------|----------|--------|-------|
-| **Expected-target pin** (`--expect`: SID, client, user checked after logon; v2.60.0) | Medium | S | Infra safety against a mistyped URL or a target swapped behind a router → [SEC-25](../../docs_page/roadmap.md#sec-25) |
-| **Fuzzed SAP decoders/parsers** (CI; found 3 unbounded allocations, v2.59.0) | Low | S | Hardening for ARC-1's XML/feed parsers → [SEC-26](../../docs_page/roadmap.md#sec-26) |
-| **Native ABAP parser/linter** (Go port, 8 rules) | Low | N/A | ARC-1 uses @abaplint/core (same source) |
-| **ABAP debugger** (8 tools) | Low | 5d | Requires ZADT_VSP deployment |
-| **AMDP/HANA debugger** (7 tools) | Low | 5d | Requires WebSocket + ZADT_VSP |
-| **Lua scripting engine** (50+ bindings) | Low | N/A | Not core MCP value |
-| **WASM-to-ABAP compiler** | Low | N/A | Experimental |
-| **Call graph analysis** (5 tools) | Medium | 3d | Useful for code understanding |
-| **Report execution** (RunReport, async) | Medium | 3d | Requires WebSocket |
-| **ExecuteABAP** | Low | 2d | Security risk, needs safety gating |
-| **UI5/Fiori BSP CRUD** (7 tools) | Medium | 3d | If UI5 feature detected |
-| **Git/abapGit export** | Medium | 2d | If abapGit feature detected |
-| **PrettyPrint** (code formatting) | Medium | 1d | Via ADT API |
-| **CompareSource** (diff) | Medium | 1d | Source comparison |
-| **CloneObject** | Low | 1d | Copy object to new name |
-| **CLI mode** (28 commands, no MCP) | Low | N/A | Different distribution model |
-| **GetAbapHelp** (F1 documentation) | Medium | 0.5d | ABAP keyword help |
-| **Type hierarchy** | Medium | 1d | OO navigation |
-| **CDS dependencies** | Medium | 1d | CDS navigation |
-| **Inactive objects list** | Medium | 0.5d | Development workflow |
-
-### Closed Gaps (ARC-1 now has these)
-
-| Feature | Implemented In |
-|---------|---------------|
-| ~~Hyperfocused mode~~ (1 tool, ~200 tokens) | `src/handlers/hyperfocused.ts` |
-| ~~Method-level surgery~~ (EditSource) | `src/context/method-surgery.ts` |
-| ~~Short dump analysis~~ (ST22) | `src/adt/diagnostics.ts` |
-| ~~ABAP profiler traces~~ | `src/adt/diagnostics.ts` |
-| ~~SQL trace monitoring~~ | `src/adt/diagnostics.ts` |
-| ~~Structures read~~ | `src/adt/client.ts` (getStructure) |
-| ~~Transactions read~~ | `src/adt/client.ts` (getTransaction) |
-
----
+| Capability | ARC-1 evidence |
+|------------|----------------|
+| Actual object package enforcement before mutation | [`enforceAllowedPackageForObjectUrl`](../../src/handlers/write-helpers.ts) and [update/delete gates](../../src/handlers/write/update-delete.ts) |
+| Lock response and release handling | [`lockObject` and `withLockedMutation`](../../src/adt/crud.ts) handle ModificationSupport and keep lock, write and unlock in one call |
+| CSRF discovery fallback | [`src/adt/http.ts`](../../src/adt/http.ts) retries refused HEAD requests with GET |
+| Guarded source updates and class-include writes | [Editable read](../../src/handlers/editable-source.ts) plus [locked source edits](../../src/adt/crud.ts) |
+| Program/FUGR text pools, message classes and DDIC create/write | [Text elements](../../src/adt/text-elements.ts), [MSAG and DDIC write routing](../../src/handlers/write/create.ts) |
+| Activation, syntax, unit coverage and recorded traces | [SAPActivate](../../src/handlers/activate.ts), [syntax and ABAP Unit](../../src/handlers/diagnose.ts), [trace parsing](../../src/adt/diagnostics.ts) |
+| PrettyPrinter, class hierarchy, CDS dependencies/impact and inactive objects | [SAPLint](../../src/handlers/lint.ts), [SAPNavigate](../../src/handlers/navigate.ts), [CDS dependencies](../../src/context/cds-deps.ts) and [SAPRead](../../src/handlers/read.ts) |
+| Version history, UI5 BSP and local CLI | [SAPRead, SAPManage and SAPGit](../../docs_page/tools.md) and [`arc1-cli`](../../src/cli.ts). VSP's particular ZIP round-trip remains distinct from ARC-1's repository-oriented SAPGit |
 
 ## Changelog & Relevance Tracker
 
-| Date | Upstream Change | Relevant? | Decision | Status |
-|------|----------------|-----------|----------|--------|
-| 2026-11-16 | v2.62.0–v2.62.1 — read-only HANA dumper (`vsp hana dump`, `osd-hana-dump` sidecar): ABAP sources and repository rows straight from the HANA SQL port, no ABAP logon; TLS flags | No | Reading the database directly bypasses SAP's own authorization — outside ARC-1's ADT-only, centrally gated model | — |
-| 2026-10-09 | v2.61.0 — **SNC/Kerberos SSO** through `sapnwrfc.dll` (ADT over RFC, Windows only); **`transport_cmd`**: every ADT request through a helper process's stdin/stdout, the helper doing its own signing/auth | Low (infra) | No action: RFC belongs in extensions ([ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)). `transport_cmd` is niche; outbound proxying is already parked as COMPAT-06 | — |
-| 2026-10-02 | v2.59.1–v2.60.0 — **`--expect` pins SAP system, client and user** (checked after logon); releases built by CI on tag push with checksums; leak scan at pre-push and in CI; LTS line `release/2.59`; decoder **fuzzing** (found 3 unbounded allocations); shuffled tests + `-race` | **Med** (infra) | **GAP** expected-target pin → [SEC-25](../../docs_page/roadmap.md#sec-25). **GAP** parser fuzzing → [SEC-26](../../docs_page/roadmap.md#sec-26). ALREADY-HAVE: CI-built releases (release-please, npm provenance, SBOM, image signing), GitHub secret scanning + push protection. LTS line: no demand | Open (roadmap) |
-| 2026-10-01 | v2.59.0 — upload a released transport to the import queue (never import), transport of copies, report as background job, offline abapGit zip import | Low | Import queue is a Basis/STMS step; execution belongs in extensions (ADR-0009) | — |
-| 2026-08-26–09-10 | v2.53.0–v2.57.0 — connection check = CSRF fetch (expired SSO arrives as a logon page under 200); headers kept across redirects, `icmenosession` reset, guard against a proxy dropping the context id | Low | ALREADY-HAVE logon-page detection (`src/adt/http.ts`). Redirect/context-id guards: re-check only if a proxy deployment reports lost sessions | — |
-| 2026-08-20 | v2.40.0–v2.58.0 — debugger (DAP, AMDP), dump/applog post-mortem, cluster tables, SMW0 files (tool features, outside this infra scan) | No (infra) | Debugger/execution not planned (ADR-0009); applog/cluster already parked as FEAT-88/FEAT-89 | — |
-| 2026-04-24 | **Issue #124: SAP API Policy and direct ADT access** | **Strategic** | **Assessment corrected 2026-10-21:** FAQ Q56 supports conditional custom MCP; Q33 requires ADT-channel clarification for ARC-1. Follow ref. 137800; BTP/developer framing does not supply permission. Upstream state not rechecked. | [Eval](vibing-steampunk/evaluations/issue-124-sap-api-policy-v42026.md) |
-| 2026-04-23 | Issue #123: GetRevisions 404 for INTF/DDLS (vsp uses wrong URL `oo/interfaces/{name}/includes/main/versions`) | Medium | Verify — ARC-1's path is `/source/main/versions` for INTF (likely correct). Run integration test against a4h to confirm. | — |
-| 2026-04-21 | Issue #110: Lock-handle regression on S/4HANA 758 (vsp v2.32→v2.36) | Medium | Cross-check whenever ARC-1 touches crud.ts — withStatefulSession should already cover it. | — |
-| 2026-04-20 | Issue #116: vsp's WriteSource rejects INCL | No | ARC-1 already supports INCL in SAPWRITE_TYPES_ONPREM with full case 'INCL' wiring. Win for ARC-1. | — |
-| 2026-04-20 | Issue #114: HANA detection on S/4HANA 758 (COMPONENTS endpoint returns 406, vsp probe doesn't fall back to S4CORE) | Medium | Verify ARC-1 capability detection has a 406-fallback path on 758. | — |
-| 2026-04-18 | Issue #109: vsp lacks DOMA/DTEL create | No | ARC-1 already supports DOMA/DTEL create+update via metadata XML writes (ddic-xml.ts). Win for ARC-1. | — |
-| 2026-04-12 | **CRITICAL: Package safety bypass on mutations (#101)** — `SAP_ALLOWED_PACKAGES` not enforced on update/delete. **ARC-1 has same bug.** | **Critical** | **Fix immediately** — checkPackage() missing on update/delete/edit_method | [Eval](vibing-steampunk/evaluations/0713d75-package-safety-mutations.md) |
-| 2026-04-12 | SAML SSO auth for S/4HANA Public Cloud (#97) — programmatic + browser + credential-cmd | Low | Defer — ARC-1 uses BTP OAuth / Destination Service | [Eval](vibing-steampunk/evaluations/e62c7d5-saml-sso-auth.md) |
-| 2026-04-15 | **Fix lock-handle bug class — modificationSupport guard** (22517d4) | **High** | **Implement**: add modificationSupport parsing to lockObject() in crud.ts. If false, fail early with clear LLM-friendly error (object locked in released transport). Fixes root cause of all 423 errors. | [Eval](vibing-steampunk/evaluations/22517d4-lock-handle-bug-class.md) |
-| 2026-04-15 | Issue #104: CSRF HEAD fails on S/4HANA public cloud (CL_ADT_WB_RES_APP) | **High** | **Verify**: ARC-1 http.ts uses HEAD for CSRF fetch — add GET fallback if HEAD returns 403 | [Eval](vibing-steampunk/evaluations/22517d4-lock-handle-bug-class.md) |
+Published dates are UTC. Issues and standalone commits use their upstream creation or author date.
+The release notes and commit/issue trackers retain details behind the grouped comparisons.
+
+| Date | Upstream change | ARC-1 classification | Evidence and disposition |
+|------|----------------|----------------------|--------------------------|
+| 2026-11-16 | [v2.62.1](https://github.com/oisee/vibing-steampunk/releases/tag/v2.62.1) / [v2.62.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.62.0): direct HANA source/DDIC extraction and separate OSD sidecar; TLS, exact object selection and bounded SQL batches | **NOT-PLANNED** | The HANA feature has a distinct database credential and authorization model. ARC-1's [security model](../security-model.md) uses SAP application authorization via ADT |
+| 2026-11-01 | [#410](https://github.com/oisee/vibing-steampunk/issues/410): gCTS registrations are unreachable | **ALREADY-HAVE** | Tagged VSP [registration](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/internal/mcp/tools_transport.go) is unused; ARC-1's [SAPGit](../../src/handlers/git.ts) calls the backend |
+| 2026-10-19 | [#397](https://github.com/oisee/vibing-steampunk/issues/397): DCLS and DDLX lack named MCP routes | **ALREADY-HAVE** | ARC-1 wires both object types in [type registry](../../src/handlers/tool-registry.ts) and [read handlers](../../src/handlers/read.ts) |
+| 2026-10-13 | [#393](https://github.com/oisee/vibing-steampunk/issues/393): legacy CTS detail response can contain the user's organizer tree | **PARTIAL** | ARC-1 has route-specific parsing in [`src/adt/transport.ts`](../../src/adt/transport.ts); test this particular 7.50 response before asserting parity |
+| 2026-10-11 | [#382](https://github.com/oisee/vibing-steampunk/issues/382): legacy SID fallback can disagree with backend identity | **GAP** | Retain [SEC-25](../../docs_page/roadmap.md#sec-25); verify authoritative SID/client per release and avoid inferring SID from logical-system customizing |
+| 2026-10-09 | [v2.61.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.61.0): Windows SNC/Kerberos, an ADT helper transport, and corrected 7.58 trace list and hit-list parsing | **NOT-PLANNED** for RFC; **ALREADY-HAVE** for trace views | [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md). ARC-1 reads both views in [diagnostics](../../src/adt/diagnostics.ts). Standard outbound proxying remains [COMPAT-06](../../docs_page/roadmap.md#compat-06) |
+| 2026-10-09 | [#379](https://github.com/oisee/vibing-steampunk/issues/379): MCP visibility and cancel for armed traces | **ALREADY-HAVE** for list/cancel; **NOT-PLANNED** for a warning attached to report execution | [`trace_requests` / `trace_cancel`](../../src/handlers/diagnose.ts) and [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-10-02 | [v2.60.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.60.0): target pin, digest-only source reads, DAP and a BAdI creation cleanup fix | **GAP** pin; **PARTIAL** reads/cleanup; **NOT-PLANNED** debugger | [SEC-25](../../docs_page/roadmap.md#sec-25), [editable source](../../src/handlers/editable-source.ts), and [explicit ENHO failure state](../../src/handlers/write/create.ts). ARC-1 reports unconfirmed saves and unlocks; this is not equivalent to deleting an empty implementation |
+| 2026-10-02 | [v2.59.1](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.1): CI release assets, checked package detection, activation diagnostics, import status from TPALOG | **ALREADY-HAVE** CI and activation diagnostics; **GAP** import history | [ARC-1 workflows](../../.github/workflows) and [SAPActivate](../../src/handlers/activate.ts). [SAPTransport](../../src/handlers/transport.ts) reconciles release, not downstream STMS import |
+| 2026-10-02 | [v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0): domains/data elements/structures/message classes, enhancement authoring, syntax-only snippet check and transport organization | **ALREADY-HAVE** DDIC/MSAG; **PARTIAL** enhancements and CTS; **GAP** stand-alone snippet input | [ARC-1 create](../../src/handlers/write/create.ts), [FEAT-03](../../docs_page/roadmap.md#feat-03), [transport handler](../../src/handlers/transport.ts) and [stored-object syntax checks](../../src/handlers/syntax.ts) |
+| 2026-10-02 | [v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0): archive import/status and version-checked cleanup; native-tool authorization hardening, leak scanning and advisory fuzzing | **PARTIAL** repository workflow; **ALREADY-HAVE** package/session gates and GitHub leak protection; **GAP** fuzz tests | [SAPGit](../../src/handlers/git.ts), [FEAT-75](../../docs_page/roadmap.md#feat-75), [ARC-1 security model](../security-model.md), [SEC-26](../../docs_page/roadmap.md#sec-26) |
+| 2026-09-22 | [#239](https://github.com/oisee/vibing-steampunk/issues/239): ADT freestyle SQL can truncate a physical query line | **ALREADY-HAVE** defensive line fitting | [ARC-1 developer guide](../dev-guide.md#sapquery-freestyle-sql-lines-hints--in-list-chunking) documents the shared client boundary and release evidence |
+| 2026-09-14 | [v2.58.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.58.0): typed DDIC fixes, ENHO reads, dependency-aware batch activation, source hashes, IAM objects and SMW0 MIME reads | **ALREADY-HAVE** ENHO, activation and guarded writes; **PARTIAL** typed DDIC; **GAP** direct IAM/MIME surfaces | [FEAT-36](../../docs_page/roadmap.md#feat-36), [ENHO reader](../../src/adt/enhancements.ts), [batch activation](../../src/handlers/activate.ts), [locked source hashes](../../src/adt/crud.ts). API packages in ARC-1 are distinct from VSP's SIA1/SIA6/SIA7 |
+| 2026-09-10 | [v2.57.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.57.0): transport response cache, program text-pool writes and activation, cluster layout names, explicit transport selection and full ST22 explanation | **ALREADY-HAVE** text pools; **PARTIAL** caching, CTS, cluster and post-mortem | [ARC-1 cache](../../src/cache/caching-layer.ts), [text pools](../../src/adt/text-elements.ts), [CTS](../../src/handlers/transport.ts), [diagnostics](../../src/adt/diagnostics.ts), [FEAT-89](../../docs_page/roadmap.md#feat-89) |
+| 2026-09-05 | [v2.56.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.56.0): extended cluster layouts, jobs/spool, saved variant and function-module test parameters, SE61/IMG inspections | **PARTIAL** for stored text and variant metadata; **GAP** job/spool and documentation inspection; **NOT-PLANNED** for RFC dependencies | [ARC-1 stored text and variants](../../docs_page/tools.md), [FEAT-89](../../docs_page/roadmap.md#feat-89), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-09-04 | [v2.55.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.55.0): typed clusters, data read improvements, lock affinity, logical activation/write failures and INCL update | **PARTIAL** clusters; **ALREADY-HAVE** scoped INCL writes, single-call locks and explicit outcomes | [FEAT-89](../../docs_page/roadmap.md#feat-89), [ARC-1 write handlers](../../src/handlers/write.ts), [`withLockedMutation`](../../src/adt/crud.ts), [activation](../../src/handlers/activate.ts) |
+| 2026-08-27 | [v2.54.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.54.0): smaller default MCP responses and explicit truncation reports | **ALREADY-HAVE** bounded output; implementation differs | [ARC-1 large-response limits](../../src/adt/bounded-response.ts) and [context compressor](../../src/context/compressor.ts) |
+| 2026-08-26 | [v2.53.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.53.0): no-argument `SAP()` reports connection status, identity and available tools; CSRF checks for expired sessions | **PARTIAL** health, **ALREADY-HAVE** logon-page detection | [ARC-1 health](../../src/server/http.ts) and [ADT authentication/CSRF](../../src/adt/http.ts) |
+| 2026-08-25 | [v2.52.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.52.0) / [v2.51.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.51.0): reachable i18n/revision actions, route sweep and adapter correctness | **PARTIAL** i18n and sweep; **ALREADY-HAVE** revision reads | [FEAT-34](../../docs_page/roadmap.md#feat-34), [source revision readers](../../src/handlers/read.ts) and [tool definitions](../../tests/fixtures/tool-definitions/) |
+| 2026-08-25 | [v2.50.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.50.0) / [v2.49.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.49.0): caller examples, dependency contracts narrowed to referenced methods, package traversal and bounded parallel reads | **PARTIAL** | [ARC-1 dependency extraction](../../src/context/deps.ts), [compressor](../../src/context/compressor.ts) and [DDIC-aware context](../../docs_page/roadmap.md#feat-79) address related goals. Neither proves usage ranking or full call sites |
+| 2026-08-25 | [v2.48.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.48.0): include resolution, actionable incomplete traversal, faster package boundaries and CLI load graph | **PARTIAL** | [ARC-1 procedural and package reads](../dev-guide.md#package-listing-sapread-typedevc); [FEAT-92](../../docs_page/roadmap.md#feat-92) remains for function-group include expansion |
+| 2026-08-24 | [v2.47.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.47.0) / [v2.46.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.46.0): analysis actions in all modes, compile-time load graph, inactive cross-reference analysis and `sweep`; typed module and table edits | **PARTIAL** | [ARC-1 relations](../../src/adt/repository-relations.ts), [source writes](../../src/handlers/write.ts) and [feature probes](../../src/adt/features.ts) cover parts of the workflow |
+| 2026-08-23 | [v2.45.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.45.0) / [v2.44.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.44.0): source-aware where-used/callee fixes, better activation refusal reporting, native AMDP debugging | **PARTIAL** call graph, **ALREADY-HAVE** activation evidence, **NOT-PLANNED** debugging | [ARC-1 relations](../../src/adt/repository-relations.ts), [activation](../../src/handlers/activate.ts), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-08-22 | [v2.43.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.43.0) / [v2.42.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.42.0): dump/log correlation, local landscape and capability probes, typed function-module writes and debugger replay tests | **PARTIAL** diagnostics/profiles and function-module coverage; **NOT-PLANNED** debugger | [ARC-1 application log](../../src/handlers/application-log.ts), [features](../../src/adt/features.ts), [write creation](../../src/handlers/write/create.ts), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-08-21 | [v2.41.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.41.0): refreshing browser SSO and native ABAP debugging transports | **PARTIAL** on SAP SSO; **NOT-PLANNED** debugging and RFC | [ARC-1 authentication](../../docs_page/enterprise-auth.md), [SEC-23](../../docs_page/roadmap.md#sec-23) and [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-08-20 | [v2.40.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.40.0): classic RFC, API key for Streamable HTTP, CSRF fallback, writable MSAG and Git export paths | **ALREADY-HAVE** MCP authentication, CSRF and MSAG; **PARTIAL** Git export; **NOT-PLANNED** RFC | [ARC-1 HTTP authentication](../../src/server/http.ts), [ADT client](../../src/adt/http.ts), [MSAG write](../../src/handlers/write/create.ts), [SAPGit](../../src/handlers/git.ts), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-07-29 | [`53c9db3`](https://github.com/oisee/vibing-steampunk/commit/53c9db3) extends existing-transport reuse; [#144](https://github.com/oisee/vibing-steampunk/issues/144) tracks the original report | **PARTIAL** | ARC-1 resolves candidates and passes explicit transport context. See [transport preflight and current lock](../../src/handlers/transport.ts) and [source mutation](../../src/adt/crud.ts) |
+| 2026-05-07 | [`68688b9`](https://github.com/oisee/vibing-steampunk/commit/68688b9) includes the selected SAP client in VSP browser sign-in | **NOT-PLANNED** for a local interactive browser bootstrap | ARC-1 uses configured credentials, BTP service keys or per-user SAP identity via [enterprise authentication](../../docs_page/enterprise-auth.md) |
+
+### Earlier comparisons
+
+| Date | Upstream change | Relevance at the time | Current decision | Evidence |
+|------|-----------------|-----------------------|------------------|----------|
+| 2026-04-24 | **[Issue #124](https://github.com/oisee/vibing-steampunk/issues/124): SAP API Policy and direct ADT access** | **Strategic** | **Assessment corrected 2026-10-21:** FAQ Q56 supports conditional custom MCP; Q33 requires ADT-channel clarification for ARC-1. Follow ref. 137800; The ADT channel still needs SAP clarification. Open in the upstream tracker on 2026-12-01. | [Eval](vibing-steampunk/evaluations/issue-124-sap-api-policy-v42026.md) |
+| 2026-04-23 | [Issue #123](https://github.com/oisee/vibing-steampunk/issues/123): GetRevisions 404 for INTF/DDLS (vsp uses wrong URL `oo/interfaces/{name}/includes/main/versions`) | Medium | ARC-1 uses a separate INTF source route in [the ADT client](../../src/adt/client.ts); live comparison of the exact INTF/DDLS pair is still open. | — |
+| 2026-04-19 | [Issue #110](https://github.com/oisee/vibing-steampunk/issues/110): Lock-handle regression on S/4HANA 758 (vsp v2.32→v2.36) | Medium | ARC-1 keeps locks in a single stateful call. [Mutation lifecycle](../../src/adt/crud.ts) | — |
+| 2026-04-20 | [Issue #116](https://github.com/oisee/vibing-steampunk/issues/116): vsp's WriteSource rejects INCL | No | **ALREADY-HAVE**: ARC-1 [INCL routing](../../src/handlers/write.ts); VSP added support in [`02e2182`](https://github.com/oisee/vibing-steampunk/commit/02e2182). | — |
+| 2026-04-20 | [Issue #114](https://github.com/oisee/vibing-steampunk/issues/114): HANA detection on S/4HANA 758 (COMPONENTS endpoint returns 406, vsp probe doesn't fall back to S4CORE) | Medium | ARC-1 negotiates MIME types and retries 406/415 in the [ADT HTTP client](../../src/adt/http.ts). The VSP HANA inference is a separate behavior. | — |
+| 2026-04-18 | [Issue #109](https://github.com/oisee/vibing-steampunk/issues/109): vsp lacks DOMA/DTEL create | No | **ALREADY-HAVE**: ARC-1 [metadata writes](../../src/handlers/write/metadata-update.ts); VSP added create in [v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0). | — |
+| 2026-04-15 | **Fix lock-handle bug class — modificationSupport guard** (22517d4) | **High** | **ALREADY-HAVE**: [lock response](../../src/adt/crud.ts) recognizes ModificationSupport; other causes of 423 remain possible. | [Eval](vibing-steampunk/evaluations/22517d4-lock-handle-bug-class.md) |
+| 2026-04-15 | [Issue #104](https://github.com/oisee/vibing-steampunk/issues/104): CSRF HEAD fails on S/4HANA public cloud (CL_ADT_WB_RES_APP) | **High** | **ALREADY-HAVE**: [CSRF discovery](../../src/adt/http.ts) falls back to GET on refused HEAD. | [Eval](vibing-steampunk/evaluations/22517d4-lock-handle-bug-class.md) |
 | 2026-04-13 | feat: RecoverFailedCreate recovery primitive (f00356a, 3d1353e) | Medium | Consider future — ARC-1's 409 hint already handles most cases | [Eval](vibing-steampunk/evaluations/f00356a-recover-failed-create.md) |
+| 2026-04-12 | **CRITICAL: Package safety bypass on mutations (#101)** — `SAP_ALLOWED_PACKAGES` not enforced on update/delete. Historical finding. | **Critical** | **ALREADY-HAVE**: resolved-package check before mutation in [write helpers](../../src/handlers/write-helpers.ts) | [Eval](vibing-steampunk/evaluations/0713d75-package-safety-mutations.md) |
+| 2026-04-12 | SAML SSO auth for S/4HANA Public Cloud (#97) — programmatic + browser + credential-cmd | Low | Defer — ARC-1 uses BTP OAuth / Destination Service | [Eval](vibing-steampunk/evaluations/e62c7d5-saml-sso-auth.md) |
 | 2026-04-12 to 2026-04-13 | cr-config-audit sprint — CLI governance tooling (DDIC delivery classes, transport change analysis, boundary crossing) | Low | No action — CLI-only governance tools, not MCP | [Eval](vibing-steampunk/evaluations/cr-config-audit-sprint.md) |
-| 2026-04-11 | Issue #98: 423 on DDLS — LOCK and UPDATE_SOURCE in separate HTTP sessions (root cause confirmed) | **High** | **Verify**: ARC-1 withStatefulSession() should cover this — test DDLS update flow specifically | [Eval](vibing-steampunk/evaluations/22517d4-lock-handle-bug-class.md) |
 | 2026-04-12 | HANA database detection from S4CORE component (#100) | Low | Consider — system info enhancement | — |
-| 2026-04-10 | API release state bug fix — C0-C4 structure (#95) | Medium | Verify ARC-1 getApiReleaseState | [Eval](vibing-steampunk/evaluations/a66bcd5-release-state-bugfix.md) |
+| 2026-04-11 | [Issue #98](https://github.com/oisee/vibing-steampunk/issues/98): 423 on DDLS — LOCK and UPDATE_SOURCE in separate HTTP sessions (root cause confirmed) | **High** | **ALREADY-HAVE**: the [locked update](../../src/adt/crud.ts) uses one stateful session. | [Eval](vibing-steampunk/evaluations/22517d4-lock-handle-bug-class.md) |
+| 2026-04-10 | API release state bug fix — C0-C4 structure (#95) | Medium | **ALREADY-HAVE**: [ARC-1 API release state](../../src/adt/api-release.ts). | [Eval](vibing-steampunk/evaluations/a66bcd5-release-state-bugfix.md) |
 | 2026-04-09 | Default mode → hyperfocused (1 tool), transport/CR boundary analysis, batch IN-clause fix | Low | Market signal — validates intent-based approach | — |
 | 2026-04-08 | v2.39.0 — Side effect extraction, LUW classification, boundary crossing | Review | Consider future — novel analysis capabilities | [Eval](vibing-steampunk/evaluations/11c2253-side-effects-luw.md) |
 | 2026-04-07 | v2.38.1 — Auth headers on redirects, stateful lock sessions | Yes | Verify — check ARC-1 http.ts redirect behavior | [Verify](vibing-steampunk/evaluations/27d4d7c-auth-redirect-stateful.md) |
 | 2026-04-06 | v2.38.0 — Health analysis, rename preview, dead code, API surface | Review | Rename: consider (#18). Others: defer. | [Eval](vibing-steampunk/evaluations/dcaa358-rename-refactoring.md) |
 | 2026-04-05 | v2.38.0 — **Streamable HTTP transport** (mcp-go v0.47.0) | Landscape | ARC-1 no longer unique — VSP also has HTTP now | [Eval](vibing-steampunk/evaluations/daedc99-streamable-http.md) |
-| 2026-04-05 | v2.33-37 — i18n (7 tools), gCTS (10 tools), API release state | Yes | **API release state: implement**. i18n/gCTS: consider future. | [Eval](vibing-steampunk/evaluations/7270ad7-api-release-state.md) |
+| 2026-04-05 | v2.33-37 — i18n (7 tools), gCTS (10 tools), API release state | Yes | **ALREADY-HAVE**: [API release](../../src/adt/api-release.ts). Remaining [i18n](../../docs_page/roadmap.md#feat-34) / [gCTS mutations](../../docs_page/roadmap.md#feat-22) are scoped roadmap ideas. | [Eval](vibing-steampunk/evaluations/7270ad7-api-release-state.md) |
 | 2026-04-04 | v2.33-37 — Code coverage, CDS impact, table pagination, version history | Review | All medium priority — enhance existing tools | [Eval](vibing-steampunk/evaluations/dd06202-version-history.md) |
 | 2026-04-02 | Post-v2.32.0 — jseval LLVM improvements | No | N/A — experimental | — |
 | 2026-03-29 | LLVM-to-ABAP transpiler improvements | No | N/A — experimental | — |
@@ -235,6 +144,6 @@ mcp-go v0.17.0, Cobra, Viper, go-sqlite3, godotenv, yaml.v3, Gopher-Lua, WebSock
 | 2026-02-03 | v2.24.0 — Transportable edits safety | No | ARC-1 already has this | — |
 | 2026-02-01 | v2.22.0 — Transport fixes, namespace URL encoding, 401 auto-retry | Yes | Verify — namespace encoding, transport compat, 401 retry | [Verify](vibing-steampunk/evaluations/59b4b90-namespace-url-encoding.md) |
 
-> **Detailed commit-level tracking**: See [`docs/compare/vibing-steampunk/`](vibing-steampunk/) for per-commit and per-issue evaluations.
+The [commit and issue trackers](vibing-steampunk/overview.md) and [tagged changelog](https://github.com/oisee/vibing-steampunk/blob/v2.62.1/CHANGELOG.md) give the supporting history.
 
-_Last updated: 2026-11-24 (infra-focused scan v2.38.1 → v2.62.1: ~23 releases). Net: 2 infra GAPs → SEC-25 (expected-target pin) and SEC-26 (parser fuzzing); SNC/RFC and direct HANA reads stay out of scope._
+_Last updated: 2026-12-01. Scan range: 2026-04-27 through 2026-12-01; 25 GitHub releases, v2.40.0 through v2.62.1. ARC-1 comparisons use `main` at `ba6490079`._
