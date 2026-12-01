@@ -765,7 +765,8 @@ Preserve the existing fallback when the endpoint is unavailable.
 
 **Why it remains.** `SAPWrite type="ENHO"` creates, updates and deletes BAdI implementations
 (`ENHO/XHB`) on-prem and on BTP (C1-released BAdIs with `useInSAPCloudPlatform`), including filter
-values. Hook, class and spot authoring have no proven create/update contract.
+values. `SAPRead type="ENHS"` reads active BAdI spots and their definitions. Hook, class and spot
+authoring have no proven create/update contract.
 
 **Resume with.** For hooks: capture live ADT traffic for one source-code plug-in, then follow the XHB
 pattern (discovery gate, package gate, read-back; evidence:

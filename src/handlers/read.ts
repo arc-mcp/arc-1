@@ -13,6 +13,7 @@ import {
   isEnhancementIncludeName,
   readEnhancementIncludeRevision,
 } from '../adt/enhancement-include.js';
+import { readActiveEnhancementSpot } from '../adt/enhancement-spot.js';
 import { enhancementSourceUnavailable } from '../adt/enhancements.js';
 import { AdtApiError, extractUnknownColumn, formatUnknownColumnHint, isNotFoundError } from '../adt/errors.js';
 import { mapSapReleaseToAbaplintVersion } from '../adt/features.js';
@@ -252,6 +253,8 @@ async function handleSAPReadBase(
   if (methodError) return errorResult(methodError);
 
   if (type === 'SHLP') return handleSearchHelp(client, args);
+
+  if (type === 'ENHS') return textResult(toolJson(await readActiveEnhancementSpot(client.http, client.safety, name)));
 
   const hasLineRange = args.lineStart !== undefined || args.lineEnd !== undefined;
   if (hasLineRange) {

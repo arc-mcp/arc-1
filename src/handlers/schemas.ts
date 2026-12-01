@@ -34,6 +34,7 @@ import { type DataPreviewInput, validateDataPreviewInput } from './data-preview-
 import { CI_PACKAGES_SCHEMA, DIAGNOSE_ADT_ID_SCHEMA, DIAGNOSE_OBJECT_NAME_SCHEMA } from './diagnose-fields.js';
 import { dumpFilters, validateDumpFilterInputs } from './dump-filter-inputs.js';
 import { sourcePreconditionError, supportsEditContent } from './editable-source.js';
+import { enhancementSpotInputIssue } from './enhancement-spot-input.js';
 import { FUNCTION_PROCESSING_TYPES, FUNCTION_UPDATE_TASK_KINDS } from './function-processing.js';
 import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
 import { CLASS_WRITE_INCLUDES, KNOWN_BASE_TYPES } from './object-types.js';
@@ -105,8 +106,8 @@ function validateSapReadInput(
 ): void {
   const methodError = readMethodOptionError(input, input.type);
   if (methodError) ctx.addIssue({ code: 'custom', path: ['method'], message: methodError });
-  if (input.type === 'SHLP') {
-    const issue = searchHelpInputIssue(input);
+  if (input.type === 'SHLP' || input.type === 'ENHS') {
+    const issue = input.type === 'SHLP' ? searchHelpInputIssue(input) : enhancementSpotInputIssue(input);
     if (issue) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
     return;
   }
@@ -339,7 +340,6 @@ export const SAPReadSchemaBtp = z
     lineEnd: z.coerce.number().int().positive().optional(),
     ...extensionReadFields,
     format: z.enum(['text', 'structured', 'editable']).optional(),
-    // Keep this aligned with the on-prem schema; the handler owns the per-type default.
     version: z.enum(['active', 'inactive', 'auto']).optional(),
     force_refresh: looseOptionalBoolean,
     maxRows: z.coerce.number().optional(),
