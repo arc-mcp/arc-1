@@ -176,10 +176,8 @@ While the list is active, these are refused rather than guessed at:
 - classic/generated DDIC views, where complete lineage cannot be proven;
 - `TABLE_CONTENTS` with a `sqlFilter` — use the structured `TABLE_QUERY` `where`/`columns` instead.
 
-Joins, unions, nested subqueries, CTEs, parameterized CDS roots, hierarchy sources and aggregates
-**are** supported.
-This describes caller SQL parsing, not every CDS graph shape: CDS definitions using set operations
-can contain structural `SELECT` nodes and currently fail closed ([COMPAT-10](roadmap.md#compat-10)).
+Caller SQL supports joins, unions, nested subqueries, CTEs, parameterized CDS roots, hierarchy
+sources and aggregates.
 
 ### Impact on ARC-1's own features
 
