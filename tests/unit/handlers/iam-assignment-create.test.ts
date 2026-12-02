@@ -138,14 +138,18 @@ describe('local IAM assignment creation', () => {
     expect(r.isError).toBe(true);
     expect(mockFetch).not.toHaveBeenCalled();
   });
-  it.each([{ catalogPackage: 'ZOTHER' }, { published: true }, { services: '<entry/>' }, { template: false }])(
-    'requires matching real packages, eligible parents and the catalog template before locking',
-    async (v) => {
-      const events = backend(v);
-      expect((await call()).isError).toBe(true);
-      expect(events).toEqual([]);
-    },
-  );
+  it.each([
+    [{ catalogPackage: 'ZOTHER' }, 'share the same verified local package'],
+    [{ published: true }, 'unpublished status'],
+    [{ services: '<entry/>' }, 'empty services, authorizations and restrictions'],
+    [{ template: false }, 'does not advertise the catalog membership resource'],
+  ] as const)('reports the exact failed parent precondition before locking', async (v, message) => {
+    const events = backend(v);
+    const result = await call();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(message);
+    expect(events).toEqual([]);
+  });
   it.each([
     [{ lockFailure: true }, ['LOCK sia1/zcat', 'LOCK sia6/zapp', 'UNLOCK sia1/zcat']],
     [{ corr: true }, ['LOCK sia1/zcat', 'UNLOCK sia1/zcat']],

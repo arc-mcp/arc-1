@@ -83,14 +83,14 @@ async function requireParents(client: AdtClient, http: AdtHttpClient, refs: IamA
     );
   const catData = (parseXml(catalog.definition).sia1 as { content?: Record<string, unknown> }).content;
   const appData = (parseXml(app.definition).sia6 as { content?: Record<string, unknown> }).content;
-  if (
-    catData?.businessCatalogID !== refs.catalogId ||
-    catData.publishStatus !== 'u' ||
-    appData?.appID !== refs.appId ||
-    appData.appType !== 'EXT' ||
-    !['services', 'auths', 'restrictions'].every((k) => appData[k] === '')
-  )
-    throw new AdtSafetyError('SIA7 create requires an unpublished catalog and an empty external IAM app.');
+  if (catData?.businessCatalogID !== refs.catalogId || appData?.appID !== refs.appId)
+    throw new AdtSafetyError('SAP returned different catalog or app content IDs.');
+  if (catData.publishStatus !== 'u')
+    throw new AdtSafetyError('The business catalog must currently report unpublished status to create an assignment.');
+  if (appData.appType !== 'EXT' || !['services', 'auths', 'restrictions'].every((k) => appData[k] === ''))
+    throw new AdtSafetyError(
+      'Assignment creation requires an external IAM app with empty services, authorizations and restrictions.',
+    );
 }
 
 async function withLocalLock<T>(
