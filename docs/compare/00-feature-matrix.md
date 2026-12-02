@@ -294,7 +294,7 @@ Vibing-steampunk reports its schema estimates and class examples in its [tagged 
 
 ## Adoption priorities
 
-The [feature assessment](10-adoption-priorities.md) explains the two workflows selected for implementation. The [idea roadmap](../../docs_page/roadmap.md) records the remaining candidates and the evidence each needs.
+The [feature assessment](10-adoption-priorities.md) records the two December 1 selections that reached main on December 2. SAPContext prioritizes explicit dependency lookups within its existing budget, and SAPRead accepts `TYPE` or `TYPE/DG` for classic type-group declarations. The [idea roadmap](../../docs_page/roadmap.md) records the remaining candidates and the evidence each needs.
 
 ---
 

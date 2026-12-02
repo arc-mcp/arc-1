@@ -11,10 +11,10 @@ December 1, 2026. We selected two read workflows for implementation against ARC-
 
 ### Implementation evidence as of December 2
 
-Both pull requests were open drafts at this review.
+Both changes reached main on December 2. Dependency ranking merged at `7da51a9a3` and type-group reads at `8279928a5`.
 
-- The dependency change returned **five useful class contracts from five attempted candidates**, up from zero at the same limit on both 750 SP02 and 758 SP02. The result held with caching disabled and across cold and warm memory-cache calls. A missing literal function still used its one slot. On 758, `/DMO/CL_FLIGHT_LEGACY` resolved four of five candidates. The remaining name was a local class declared in another include. The wider DDIC resolver and signature dependencies remain open. Live verification used single-target Basic authentication. [Draft PR #1381](https://github.com/arc-mcp/arc-1/pull/1381)
-- Reading the delivered `ABAP` type group returned source **byte-for-byte equal to native ADT** on 750 SP02, 758 SP02, 816 SP01 and BTP 921 SP03. A request for an unavailable inactive version was refused on all four. On 758, a saved inactive draft returned its changed source for `inactive` and `auto`, while `active` returned the activated source. The draft was deleted after the test. The follow-up also verified the search-result alias `TYPE/DG` on 750 and 758. Deployed principal propagation was outside these live checks. [Draft PR #1382](https://github.com/arc-mcp/arc-1/pull/1382)
+- The dependency change returned **five useful class contracts from five attempted candidates**, up from zero at the same limit on both 750 SP02 and 758 SP02. The result held with caching disabled and across cold and warm memory-cache calls. A missing literal function still used its one slot. On 758, `/DMO/CL_FLIGHT_LEGACY` resolved four of five candidates. The remaining name was a local class declared in another include. The wider DDIC resolver and signature dependencies remain open. Live verification used single-target Basic authentication. [Merged PR #1381](https://github.com/arc-mcp/arc-1/pull/1381)
+- Reading the delivered `ABAP` type group returned source **byte-for-byte equal to native ADT** on 750 SP02, 758 SP02, 816 SP01 and BTP 921 SP03. A request for an unavailable inactive version was refused on all four. On 758, a saved inactive draft returned its changed source for `inactive` and `auto`, while `active` returned the activated source. The draft was deleted after the test. The follow-up also verified the search-result alias `TYPE/DG` on 750 and 758. Deployed principal propagation was outside these live checks. [Merged PR #1382](https://github.com/arc-mcp/arc-1/pull/1382)
 
 ## Other worthwhile features
 
