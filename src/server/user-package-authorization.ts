@@ -5,8 +5,8 @@
  */
 
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
+import { normalizePackageName } from '../adt/package-hierarchy.js';
 import { deriveUserSafety, type SafetyConfig } from '../adt/safety.js';
-import { PACKAGE_RULE_PATTERN } from './multi-target-destination-config.js';
 import type { ServerConfig } from './types.js';
 
 export const USER_PACKAGE_ATTRIBUTE = 'arc1_packages';
@@ -17,6 +17,17 @@ export type UserPackageGrant =
   | { status: 'all' }
   | { status: 'valid'; packages: readonly string[] }
   | { status: 'missing' | 'malformed' };
+
+/** One rule: `*`, or a package name (TDEVC syntax) used exact, as prefix `NAME*` or as subtree `NAME/**`. */
+function isPackageRule(entry: string): boolean {
+  if (entry === '*') return true;
+  const root = entry.endsWith('/**') ? entry.slice(0, -3) : entry.endsWith('*') ? entry.slice(0, -1) : entry;
+  try {
+    return root.length > 0 && normalizePackageName(root) === root;
+  } catch {
+    return false;
+  }
+}
 
 function own(value: unknown, key: string): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -41,7 +52,7 @@ export function parseUserPackageGrant(authInfo?: Pick<AuthInfo, 'extra'>): UserP
       return { status: 'malformed' };
     const entry = value.trim().toUpperCase();
     // No comma splitting: `ZA*,ZB*` is one malformed value, not two rules.
-    if (!PACKAGE_RULE_PATTERN.test(entry)) return { status: 'malformed' };
+    if (!isPackageRule(entry)) return { status: 'malformed' };
     packages.add(entry);
   }
   // `*` means no per-user narrowing, but only after every other value proved well-formed.

@@ -161,6 +161,11 @@ describe('per-user package list: attribute parsing is fail-closed', () => {
       status: 'valid',
       packages: ['$TMP', '/NSP/PKG', '/NSP/ROOT/**', 'ZFI*', 'ZMIG/**'],
     });
+    // TDEVC also holds hyphens and namespace-only names.
+    expect(parseUserPackageGrant(auth(['Z-FOO/**', '/NSP/*']))).toEqual({
+      status: 'valid',
+      packages: ['/NSP/*', 'Z-FOO/**'],
+    });
   });
 
   it('treats * as no narrowing only when every other value is well-formed', () => {
@@ -168,10 +173,19 @@ describe('per-user package list: attribute parsing is fail-closed', () => {
     expect(parseUserPackageGrant(auth(['*', 'ZFI*,ZMM*'])).status).toBe('malformed');
   });
 
-  it.each([[['ZFI*,ZMM*']], [['/**']], [['**']], [['Z**']], [['Z*X']], [['ZÄ']], [['']], [[]], [[42]], ['ZFI*']])(
-    'rejects %j',
-    (values) => expect(parseUserPackageGrant(auth(values)).status).toBe('malformed'),
-  );
+  it.each([
+    [['ZFI*,ZMM*']],
+    [['/**']],
+    [['**']],
+    [['Z**']],
+    [['Z*X']],
+    [['ZA_PACKAGE_NAME_LONGER_THAN_30_CHARS/**']],
+    [['ZÄ']],
+    [['']],
+    [[]],
+    [[42]],
+    ['ZFI*'],
+  ])('rejects %j', (values) => expect(parseUserPackageGrant(auth(values)).status).toBe('malformed'));
 
   it('rejects more than 256 values', () => {
     expect(parseUserPackageGrant(auth(Array.from({ length: 257 }, (_, i) => `Z${i}`))).status).toBe('malformed');

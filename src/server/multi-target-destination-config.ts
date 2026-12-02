@@ -41,9 +41,6 @@ export function parseDestinationBoolean(value: string | undefined): boolean | un
   return undefined;
 }
 
-/** One uppercased package rule: `*`, exact (`$TMP`, `/NS/PKG`), prefix (`Z*`) or subtree (`ZPKG/**`). */
-export const PACKAGE_RULE_PATTERN = /^(?:\*|(?:\/[A-Z0-9_]+\/)?[A-Z$][A-Z0-9_$]*(?:\*|\/\*\*)?)$/;
-
 /** Explicit, bounded destination restrictions. Empty never means unrestricted here. */
 export function parseDestinationAllowlist(
   value: string | undefined,
@@ -54,7 +51,8 @@ export function parseDestinationAllowlist(
   const entries = value.split(',').map((entry) => entry.trim().toUpperCase());
   if (entries.length > 128 || entries.some((entry) => !entry || entry.length > 128))
     throw new Error('Invalid destination allowlist');
-  const pattern = kind === 'packages' ? PACKAGE_RULE_PATTERN : /^(?:\*|[A-Z0-9]+\*?)$/;
+  const pattern =
+    kind === 'packages' ? /^(?:\*|(?:\/[A-Z0-9_]+\/)?[A-Z$][A-Z0-9_$]*(?:\*|\/\*\*)?)$/ : /^(?:\*|[A-Z0-9]+\*?)$/;
   if (entries.some((entry) => !pattern.test(entry))) throw new Error('Invalid destination allowlist');
   return Object.freeze([...new Set(entries)].sort());
 }
