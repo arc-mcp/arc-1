@@ -2431,13 +2431,22 @@ Returns the target object's KTD first when available, followed by public API con
 - **Interfaces:** Full interface definition (interfaces are already public contracts).
 - **Function modules:** `FUNCTION` signature block only (`IMPORTING`/`EXPORTING` parameters). Function body is stripped.
 
-**Filtering:** SAP standard objects (`CL_ABAP_*`, `IF_ABAP_*`, `CX_SY_*`) are excluded by default. Custom objects (`Z*`, `Y*`) are prioritized in the output.
+**Filtering and selection.** The ABAP extractor excludes built-ins and selected SAP standard prefixes
+such as `CL_ABAP_*`, `IF_ABAP_*` and `CX_SY_*`. When candidates exceed `maxDeps` for an object,
+it reserves slots for names whose kind is known: literal function names, explicit OO references
+(`INTERFACES`, `INHERITING FROM`, static calls, `RAISING` and `CATCH` classes, qualified types
+`owner=>type`) and type names that follow the class and interface naming convention (`CL_`, `IF_`,
+`CX_`, optionally preceded by `Z` or `Y`, including inside a namespace such as `/DEMO/ZIF_SERVICE`), for example behind `TYPE REF TO`, `NEW` or
+`CAST`. Other bare type names can use the remaining slots. Within each group, custom names (`Z*`,
+`Y*`) come first, then names are selected alphabetically. A failed lookup consumes its slot. A class
+or interface declared in the analyzed source and the variable operand of a dynamic `CALL FUNCTION`
+are not repository names and are never looked up.
 
 **Dependency detection:** Uses `@abaplint/core` AST parsing to find `TYPE REF TO`, `NEW`, `CAST`, `INHERITING FROM`, `INTERFACES`, `CALL FUNCTION`, `RAISING`, `CATCH`, and static method calls (`=>`).
 
 Function-module bodies support classic and ADT inline signatures; parameter types in the signature
-are not dependency candidates. DDIC types referenced in a body may still be tried as classes and
-fail, consuming `maxDeps` before later candidates. Failed lookups do not prove those objects are absent.
+are omitted from dependency extraction. The resolver can still try a class read for a DDIC body type.
+A failed read leaves the object's actual repository type and availability unverified.
 
 **Parameters:**
 

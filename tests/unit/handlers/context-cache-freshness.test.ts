@@ -43,11 +43,12 @@ const run = async (
   cache: CachingLayer,
   options: { depth: number; maxDeps: number },
   perUser = false,
+  rootSource = root,
 ) =>
   (
     await handleSAPContext(
       f.client,
-      { type: 'CLAS', name: 'ZCL_ROOT', source: root, includeKtd: false, ...options },
+      { type: 'CLAS', name: 'ZCL_ROOT', source: rootSource, includeKtd: false, ...options },
       cache,
       { isPerUserClient: perUser, userKey: perUser ? 'verified-user' : undefined },
     )
@@ -137,9 +138,17 @@ describe.each(['memory', 'sqlite'] as const)('SAPContext freshness (%s)', (backe
     const f = fixture(),
       cache = layer(),
       options = { depth: 1, maxDeps: 1 };
-    await run(f, cache, options);
+    const mixed = root.replace('PUBLIC SECTION.', 'PUBLIC SECTION. DATA value TYPE zaaa_guess.');
+    const cold = await run(f, cache, options, false, mixed);
+    expect(cold).toContain('ZCL_A (clas');
+    expect(await run(f, cache, options, false, mixed)).toBe(cold);
+    expect(f.calls).toHaveLength(2);
+    expect(f.calls[1]).toEqual({ conditional: true, bytes: 0 });
     f.denied.set('ZCL_A', 403);
-    expect(await run(f, cache, options, true)).toContain('1 failed');
+    const denied = await run(f, cache, options, true, mixed);
+    expect(denied).toContain('1 failed');
+    expect(denied).not.toContain('CLASS-METHODS');
+    expect(f.calls).toHaveLength(3);
     expect(f.calls.at(-1)?.conditional).toBe(false);
   });
 

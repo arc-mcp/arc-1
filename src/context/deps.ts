@@ -9,13 +9,22 @@
  * Extracted dependency kinds:
  * - inheritance:    CLASS ... INHERITING FROM <name>
  * - interface:      INTERFACES <name>
- * - type_ref:       TYPE REF TO <name>, NEW <name>(), CAST <name>()
- * - static_call:    <name>=>method()
+ * - type_ref:       TYPE <name>, TYPE REF TO <name>, NEW <name>(), CAST <name>()
+ * - class_ref:      Class/interface name in OO syntax: <name>=>method(), <name>=>type, RAISING, CATCH
  * - function_call:  CALL FUNCTION '<name>'
- * - exception:      RAISING <name>, CATCH <name>
  */
 
-import { Comment, type Config, Expressions, MemoryFile, Objects, Registry, Statements, Version } from '@abaplint/core';
+import {
+  ABAPObject,
+  Comment,
+  type Config,
+  Expressions,
+  MemoryFile,
+  Objects,
+  Registry,
+  Statements,
+  Version,
+} from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
 import { detectFilename } from '../lint/lint.js';
 import type { Dependency, DependencyKind } from './types.js';
@@ -167,27 +176,17 @@ export function extractDependencies(
   }
 
   const rawDeps: Dependency[] = [];
+  const localDefinitions = new Set<string>();
 
   for (const obj of reg.getObjects()) {
-    const file = (obj as { getMainABAPFile?: () => unknown }).getMainABAPFile?.() as
-      | { getStructure(): unknown }
-      | undefined;
-    if (!file) continue;
-
-    const structure = file.getStructure() as
-      | {
-          findAllExpressionsRecursive(
-            type: unknown,
-          ): Array<{ concatTokens(): string; getFirstToken(): { getRow(): number } }>;
-          findAllStatements(type: unknown): Array<{
-            concatTokens(): string;
-            getFirstToken(): { getRow(): number };
-            findAllExpressions(type: unknown): Array<{ concatTokens(): string }>;
-            findAllExpressionsRecursive(type: unknown): Array<{ concatTokens(): string }>;
-          }>;
-        }
-      | undefined;
-    if (!structure) continue;
+    if (!(obj instanceof ABAPObject)) continue;
+    const file = obj.getMainABAPFile();
+    const structure = file?.getStructure();
+    if (!file || !structure) continue;
+    const info = file.getInfo();
+    for (const def of [...info.listClassDefinitions(), ...info.listInterfaceDefinitions()]) {
+      if (def.isLocal) localDefinitions.add(def.name.toUpperCase());
+    }
 
     // 1. INHERITING FROM — via SuperClassName expression
     const superClasses = structure.findAllExpressionsRecursive(Expressions.SuperClassName);
@@ -204,11 +203,11 @@ export function extractDependencies(
       }
     }
 
-    // 3. ClassName expressions — covers TYPE REF TO, NEW, CAST, CATCH, RAISING, static calls
+    // 3. ClassName covers static receivers (including CALL METHOD), exception classes and other OO syntax.
     const classNames = structure.findAllExpressionsRecursive(Expressions.ClassName);
     for (const node of classNames) {
       const name = node.concatTokens();
-      addDep(rawDeps, name, 'type_ref', node.getFirstToken().getRow());
+      addDep(rawDeps, name, 'class_ref', node.getFirstToken().getRow());
     }
 
     // 4. TypeName expressions — covers DATA ... TYPE <name>, TYPES ... TYPE <name>
@@ -218,48 +217,28 @@ export function extractDependencies(
       // TypeName can be multi-part (e.g., "zcl_class=>ty_type") — take the first segment
       const firstSegment = name.split('=>')[0].split('->')[0].split('-')[0].split('~')[0].trim();
       if (firstSegment) {
-        addDep(rawDeps, firstSegment, 'type_ref', node.getFirstToken().getRow());
+        const kind = node.getTokens()[1]?.getStr() === '=>' ? 'class_ref' : 'type_ref';
+        addDep(rawDeps, firstSegment, kind, node.getFirstToken().getRow());
       }
     }
 
-    // 5. MethodCallChain — for static calls (ClassName=>method)
-    const chains = structure.findAllExpressionsRecursive(Expressions.MethodCallChain);
-    for (const node of chains) {
-      const text = node.concatTokens();
-      const match = text.match(/^(\w[\w/]*)=>/);
-      if (match) {
-        addDep(rawDeps, match[1], 'static_call', node.getFirstToken().getRow());
-      }
-    }
-
-    // 6. CALL FUNCTION — via CallFunction statement + FunctionName expression
+    // 5. CALL FUNCTION — via CallFunction statement + FunctionName expression
     const callFuncs = structure.findAllStatements(Statements.CallFunction);
     for (const stmt of callFuncs) {
       const funcNames = stmt.findAllExpressions(Expressions.FunctionName);
       for (const node of funcNames) {
-        // Function name is typically in quotes: 'Z_DELIVERY_FM'
-        const name = node.concatTokens().replace(/'/g, '').trim();
-        if (name) {
-          addDep(rawDeps, name, 'function_call', stmt.getFirstToken().getRow());
+        // Only a literal names a function. A variable operand or CUSTOMER-FUNCTION number is not a repository name.
+        const literal = /^(['`])([\w/]+) *\1$/.exec(node.concatTokens());
+        if (literal && stmt.getTokens()[1]?.getStr().toUpperCase() === 'FUNCTION') {
+          addDep(rawDeps, literal[2]!, 'function_call', stmt.getFirstToken().getRow());
         }
       }
     }
 
-    // 7. CATCH — exception classes via ClassName in Catch statements
-    const catches = structure.findAllStatements(Statements.Catch);
-    for (const stmt of catches) {
-      const exNames = stmt.findAllExpressionsRecursive(Expressions.ClassName);
-      for (const node of exNames) {
-        addDep(rawDeps, node.concatTokens(), 'exception', stmt.getFirstToken().getRow());
-      }
-    }
-
-    // 8. NEW and CAST — via dedicated expression types (v7.40+)
+    // 6. NEW and CAST — via dedicated expression types (v7.40+)
     const newObjs = structure.findAllExpressionsRecursive(Expressions.NewObject);
     for (const node of newObjs) {
-      const typeNode = (
-        node as { findFirstExpression?(type: unknown): { concatTokens(): string } | undefined }
-      ).findFirstExpression?.(Expressions.TypeNameOrInfer);
+      const typeNode = node.findFirstExpression(Expressions.TypeNameOrInfer);
       if (typeNode) {
         const name = typeNode.concatTokens();
         if (name !== '#') {
@@ -270,9 +249,7 @@ export function extractDependencies(
 
     const casts = structure.findAllExpressionsRecursive(Expressions.Cast);
     for (const node of casts) {
-      const typeNode = (
-        node as { findFirstExpression?(type: unknown): { concatTokens(): string } | undefined }
-      ).findFirstExpression?.(Expressions.TypeNameOrInfer);
+      const typeNode = node.findFirstExpression(Expressions.TypeNameOrInfer);
       if (typeNode) {
         const name = typeNode.concatTokens();
         if (name !== '#') {
@@ -283,7 +260,7 @@ export function extractDependencies(
   }
 
   // Deduplicate and filter
-  return deduplicateAndFilter(rawDeps, objectName, filterSapStandard);
+  return deduplicateAndFilter(rawDeps, objectName, filterSapStandard, localDefinitions);
 }
 
 /** Add a dependency to the raw list */
@@ -298,9 +275,13 @@ function addDep(deps: Dependency[], name: string, kind: DependencyKind, line: nu
  * Deduplicate dependencies, filter self-references and optionally SAP standard,
  * then sort (custom objects first, alphabetically within each group).
  */
-function deduplicateAndFilter(rawDeps: Dependency[], objectName: string, filterSapStandard: boolean): Dependency[] {
-  const seen = new Set<string>();
-  const result: Dependency[] = [];
+function deduplicateAndFilter(
+  rawDeps: Dependency[],
+  objectName: string,
+  filterSapStandard: boolean,
+  localDefinitions: Set<string>,
+): Dependency[] {
+  const byName = new Map<string, Dependency>();
   const selfName = objectName.toUpperCase();
 
   for (const dep of rawDeps) {
@@ -315,13 +296,17 @@ function deduplicateAndFilter(rawDeps: Dependency[], objectName: string, filterS
     // Skip SAP standard if filtering enabled
     if (filterSapStandard && isSapStandard(dep.name)) continue;
 
-    // Deduplicate — keep the first occurrence (preserves most meaningful kind)
-    if (seen.has(upper)) continue;
-    seen.add(upper);
+    // A class or interface declared in the analyzed source hides a global one of the same name.
+    if (localDefinitions.has(upper) && dep.kind !== 'function_call') continue;
 
-    result.push(dep);
+    // Upgrade a guess, preserving the original route when two explicit uses share a spelling.
+    const previous = byName.get(upper);
+    if (!previous || (!hasExplicitTarget(previous) && hasExplicitTarget(dep))) {
+      byName.set(upper, dep);
+    }
   }
 
+  const result = [...byName.values()];
   // Sort: custom objects (Z*, Y*) first, then others, alphabetically within each group
   result.sort((a, b) => {
     const aCustom = isCustomObject(a.name);
@@ -332,4 +317,19 @@ function deduplicateAndFilter(rawDeps: Dependency[], objectName: string, filterS
   });
 
   return result;
+}
+
+/**
+ * True when the target kind is known: OO or function syntax, or a bare type that follows the
+ * class/interface naming convention (so a custom class held by TYPE REF TO outranks an SAP exception).
+ */
+export function hasExplicitTarget(dep: Dependency): boolean {
+  return dep.kind !== 'type_ref' || conventionalOoType(dep.name) !== undefined;
+}
+
+/** Classify the OO prefix after any namespace and customer prefix. */
+export function conventionalOoType(name: string): 'CLAS' | 'INTF' | undefined {
+  const prefix = /^(?:\/\w+\/)?[zy]?(cl|if|cx)_/i.exec(name)?.[1];
+  if (!prefix) return undefined;
+  return prefix.toUpperCase() === 'IF' ? 'INTF' : 'CLAS';
 }

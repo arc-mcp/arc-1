@@ -155,6 +155,115 @@ ENDCLASS.`;
     expect(result.depsResolved).toBeLessThanOrEqual(2);
   });
 
+  it('reserves the limited slots for literal functions, interface declarations and static calls', async () => {
+    const source = `CLASS zcl_root DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES service_api.
+    DATA a TYPE zaaa_guess.
+    DATA b TYPE /demo/worker.
+    DATA c TYPE module_name.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_root IMPLEMENTATION.
+  METHOD run.
+    CALL FUNCTION z_dynamic.
+    CALL FUNCTION 'MODULE_NAME'.
+    /demo/worker=>go( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const client = mockClient({
+      SERVICE_API: 'INTERFACE service_api PUBLIC. METHODS execute. ENDINTERFACE.',
+      MODULE_NAME: 'FUNCTION module_name.\n*"  IMPORTING request TYPE i\nENDFUNCTION.',
+    });
+    vi.spyOn(client, 'resolveFunctionGroup').mockResolvedValue('GROUP');
+    const result = await compressContext(client, source, 'ZCL_ROOT', 'CLAS', 3);
+
+    // The variable operand of the dynamic call is not a repository name and never becomes a candidate.
+    expect(result).toMatchObject({ depsFound: 4, depsResolved: 2, depsFailed: 1, depsFiltered: 1 });
+    expect(result.output).toContain('METHODS execute');
+    expect(result.output).toContain('IMPORTING request');
+    expect(result.output).toContain('Class /demo/worker not found');
+    expect(vi.mocked(client.getClass).mock.calls.map(([name]) => name)).toEqual(['/demo/worker']);
+    expect(vi.mocked(client.getInterface).mock.calls.map(([name]) => name)).toEqual(['service_api']);
+    expect(vi.mocked(client.resolveFunctionGroup).mock.calls).toEqual([['MODULE_NAME']]);
+    expect(vi.mocked(client.getFunction).mock.calls.map(([group, name]) => [group, name])).toEqual([
+      ['GROUP', 'MODULE_NAME'],
+    ]);
+  });
+
+  it.each(['/demo/zif_service', '/demo/yif_service'])(
+    'fetches %s as an interface with one lookup slot',
+    async (name) => {
+      const source = `REPORT zroot. DATA row TYPE za_guess. DATA ref TYPE REF TO ${name}.`;
+      const client = mockClient({ [name.toUpperCase()]: `INTERFACE ${name} PUBLIC. METHODS run. ENDINTERFACE.` });
+      const result = await compressContext(client, source, 'ZROOT', 'PROG', 1);
+      expect(client.getClass).not.toHaveBeenCalled();
+      expect(vi.mocked(client.getInterface).mock.calls.map(([candidate]) => candidate)).toEqual([name]);
+      expect(result).toMatchObject({ depsFound: 2, depsResolved: 1, depsFailed: 0, depsFiltered: 1 });
+      expect(result.output).toContain('METHODS run');
+    },
+  );
+
+  it('does not look up classes and interfaces declared in the analyzed report', async () => {
+    const source = `REPORT zroot.
+INTERFACE lif_api.
+  CONSTANTS flag TYPE i VALUE 1.
+ENDINTERFACE.
+CLASS lcl_util DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_api.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl_util IMPLEMENTATION.
+  METHOD run. ENDMETHOD.
+ENDCLASS.
+DATA ref TYPE REF TO zcl_remote.
+START-OF-SELECTION.
+  lcl_util=>run( ).`;
+    const client = mockClient({ ZCL_REMOTE: dependencyClassSource('zcl_remote') });
+    const result = await compressContext(client, source, 'ZROOT', 'PROG', 5);
+    expect(result).toMatchObject({ depsFound: 1, depsResolved: 1, depsFailed: 0, depsFiltered: 0 });
+    expect(vi.mocked(client.getClass).mock.calls.map(([name]) => name)).toEqual(['zcl_remote']);
+    expect(client.getInterface).not.toHaveBeenCalled();
+  });
+
+  it('keeps custom collaborators held by reference ahead of SAP exception classes', async () => {
+    const source = `CLASS zcl_root DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS run RAISING cx_static_check.
+  PRIVATE SECTION.
+    DATA mo_repo TYPE REF TO zcl_order_repo.
+    DATA mo_calc TYPE REF TO zif_price_calc.
+    DATA ms_row TYPE zaaa_row.
+ENDCLASS.
+CLASS zcl_root IMPLEMENTATION.
+  METHOD run.
+    TRY. mo_repo->load( ). CATCH cx_root. ENDTRY.
+  ENDMETHOD.
+ENDCLASS.`;
+    const client = mockClient({
+      ZCL_ORDER_REPO: dependencyClassSource('zcl_order_repo'),
+      ZIF_PRICE_CALC: 'INTERFACE zif_price_calc PUBLIC. METHODS price. ENDINTERFACE.',
+    });
+    const result = await compressContext(client, source, 'ZCL_ROOT', 'CLAS', 2);
+    expect(result).toMatchObject({ depsFound: 5, depsResolved: 2, depsFailed: 0, depsFiltered: 3 });
+    expect(vi.mocked(client.getClass).mock.calls.map(([name]) => name)).toEqual(['zcl_order_repo']);
+    expect(vi.mocked(client.getInterface).mock.calls.map(([name]) => name)).toEqual(['zif_price_calc']);
+  });
+
+  it('spends remaining slots on type guesses in the original custom-first order', async () => {
+    const declarations = 'DATA a TYPE alpha. DATA b TYPE zbravo. DATA c TYPE zcharlie.';
+    const client = mockClient({ ZBRAVO: dependencyClassSource('zbravo'), WORKER: dependencyClassSource('worker') });
+    const run = (body: string) => compressContext(client, `REPORT zroot. ${declarations} ${body}`, 'ZROOT', 'PROG', 2);
+    const fetched = () => vi.mocked(client.getClass).mock.calls.map(([name]) => name);
+
+    expect(await run('')).toMatchObject({ depsFound: 3, depsResolved: 1, depsFailed: 1, depsFiltered: 1 });
+    expect(fetched()).toEqual(['zbravo', 'zcharlie']);
+    vi.mocked(client.getClass).mockClear();
+    expect(await run('CALL METHOD worker=>run.')).toMatchObject({ depsFound: 4, depsResolved: 2, depsFailed: 0 });
+    expect(fetched()).toEqual(['zbravo', 'worker']);
+  });
+
   it('starts the next dependency as soon as a worker slot frees up', async () => {
     const mainSource = `CLASS zcl_test DEFINITION PUBLIC.
   PUBLIC SECTION.
@@ -309,8 +418,10 @@ ENDCLASS.`;
   });
 
   it.each([false, true])('expands function bodies at depth 2 (cache=%s)', async (cached) => {
-    const source = "FUNCTION z_root IMPORTING iv_id TYPE string.\nCALL FUNCTION '/DEMO/CHILD'.\nENDFUNCTION.";
-    const childSource = 'FUNCTION /demo/child IMPORTING iv_id TYPE string. " Header\n zcl_leaf=>run( ).\nENDFUNCTION.';
+    const source =
+      "FUNCTION z_root IMPORTING iv_id TYPE string.\nDATA a TYPE zaaa_root.\nCALL FUNCTION '/DEMO/CHILD'.\nENDFUNCTION.";
+    const childSource =
+      'FUNCTION /demo/child IMPORTING iv_id TYPE string. " Header\n DATA b TYPE zaaa_child.\n zcl_leaf=>run( ).\nENDFUNCTION.';
     const client = mockClient({});
     vi.mocked(client.searchObject).mockResolvedValue([
       {
@@ -400,7 +511,7 @@ describe('inferObjectType', () => {
   });
 
   it('infers CLAS from CX_ exception naming', () => {
-    expect(inferObjectType({ name: 'ZCX_NOT_FOUND', kind: 'exception', line: 1 })).toBe('CLAS');
+    expect(inferObjectType({ name: 'ZCX_NOT_FOUND', kind: 'class_ref', line: 1 })).toBe('CLAS');
   });
 
   it('infers INTF from namespaced interface', () => {
