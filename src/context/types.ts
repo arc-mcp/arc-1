@@ -30,9 +30,8 @@ export type DependencyKind =
   | 'inheritance' // INHERITING FROM
   | 'interface' // INTERFACES statement
   | 'type_ref' // TYPE REF TO, NEW, CAST
-  | 'static_call' // ClassName=>method()
-  | 'function_call' // CALL FUNCTION 'name'
-  | 'exception'; // RAISING, CATCH
+  | 'class_ref' // OO name in class-specific syntax (static call, RAISING, CATCH) or owner of a static type
+  | 'function_call'; // CALL FUNCTION 'name'
 
 /** Compressed contract for a single dependency */
 export interface Contract {

@@ -1,3 +1,5 @@
+export const TYPE_GROUP_PATH = 'ddic/typegroups';
+
 /** Live-verified identity adapters, not a registry of everything SAP can display. */
 export const RELATION_OBJECTS = [
   {
@@ -180,7 +182,7 @@ export const RELATION_OBJECTS = [
   {
     type: 'TYPE',
     native: 'TYPE/DG',
-    path: 'ddic/typegroups',
+    path: TYPE_GROUP_PATH,
     metadataRoot: 'abapTypeGroup',
     resolve: 'path',
     nameCase: 'lower',

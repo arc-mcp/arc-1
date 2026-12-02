@@ -1509,17 +1509,16 @@ For the DDIC lookup, abap-adt-api can require an exact name and a usable ADT URI
 - **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Code intelligence
 
-**Remaining gap.** `SAPContext(deps)` extracts body type references, but its resolver guesses CLAS
-for DDIC names. Failed class reads consume `maxDeps` and may exclude later resolvable classes.
-Function-module signature parameter types are also omitted. The parser repair in
-[PR #911](https://github.com/arc-mcp/arc-1/pull/911) deliberately leaves these coverage limits explicit;
-`BAPI_USER_GET_DETAIL` demonstrates the lookup starvation on 750 and 758.
+**Remaining gap.** `SAPContext(deps)` now reserves bounded lookup slots for explicit OO and literal
+function references. At `maxDeps=5`, `SU_USER/BAPI_USER_GET_DETAIL` returns five class contracts
+on SAP_BASIS 750 SP02 and 758 SP02. Bare body types can still reach the class endpoint, and the
+compressor has no DDIC contracts. A local class declared in another include of a global class
+still counts as an explicit reference and fails its lookup. Function-module signature parameter
+types remain outside dependency extraction. [Function-body parser and original reproducer](https://github.com/arc-mcp/arc-1/pull/911)
 
-**Resume with.** Design bounded, permission-respecting object-kind resolution and useful DDIC
-contracts, then verify source/signature type references and lookup limits on both releases. Keep
-failed attempts distinct from absent objects and preserve the existing source/cache identity policy.
-Evaluate prioritizing known function/class candidates ahead of ambiguous type guesses without
-increasing the lookup limit; verify that any ranking change improves useful coverage.
+**Resume with.** Verify bounded object-kind resolution and useful DDIC contracts for ambiguous body
+types, then qualify signature type references on both releases. Recheck attempted candidates and
+contracts at the same limit, including failed reads and per-user source authorization.
 
 <a id="feat-96"></a>
 ### FEAT-96 — Bounded class overview and large-read policy

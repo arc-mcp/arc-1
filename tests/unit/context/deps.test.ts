@@ -2,8 +2,10 @@
  * Unit tests for AST-based ABAP dependency extraction.
  */
 
+import { Version } from '@abaplint/core';
 import { describe, expect, it } from 'vitest';
-import { extractDependencies } from '../../../src/context/deps.js';
+import { inferObjectType } from '../../../src/context/compressor.js';
+import { extractDependencies, hasExplicitTarget } from '../../../src/context/deps.js';
 
 describe('extractDependencies', () => {
   it.each([true, false])('excludes built-in OBJECT with filterSapStandard=%s', (filterSapStandard) => {
@@ -225,6 +227,42 @@ ENDCLASS.`;
   });
 
   // ─── Deduplication ────────────────────────────────────────────────
+
+  it.each(['TRY. CATCH zcx_shared. ENDTRY.', 'RAISE EXCEPTION TYPE zcx_shared.'])(
+    'preserves the class route when both it and a literal function have explicit evidence (%s)',
+    (statement) => {
+      const source = `REPORT zroot. CALL FUNCTION 'ZCX_SHARED'. ${statement}`;
+      const deps = extractDependencies(source, 'ZROOT');
+      expect(deps).toHaveLength(1);
+      expect(inferObjectType(deps[0]!)).toBe('CLAS');
+    },
+  );
+
+  it('recognizes a namespaced static type owner and a quoted function operand', () => {
+    const source = 'REPORT zroot. DATA row TYPE /demo/if_owner=>row. CALL FUNCTION `/DEMO/FUNC`.';
+    expect(
+      extractDependencies(source, 'ZROOT').map((dep) => [dep.name, inferObjectType(dep), hasExplicitTarget(dep)]),
+    ).toEqual([
+      ['/DEMO/FUNC', 'FUNC', true],
+      ['/demo/if_owner', 'INTF', true],
+    ]);
+  });
+
+  it('upgrades a bare type to its explicit owner and keeps a function that shares a local class name', () => {
+    const source =
+      "REPORT zroot. CLASS z_fm DEFINITION. ENDCLASS. DATA a TYPE worker. DATA b TYPE worker=>row. CALL FUNCTION 'Z_FM '.";
+    expect(
+      extractDependencies(source, 'ZROOT').map((dep) => [dep.name, inferObjectType(dep), hasExplicitTarget(dep)]),
+    ).toEqual([
+      ['Z_FM', 'FUNC', true],
+      ['worker', 'CLAS', true],
+    ]);
+  });
+
+  it('ignores function operands that are not literal function names', () => {
+    const source = "REPORT zroot. DATA name TYPE string. CALL FUNCTION name. CALL CUSTOMER-FUNCTION '001'.";
+    expect(extractDependencies(source, 'ZROOT', true, Version.v758)).toEqual([]);
+  });
 
   it('deduplicates by name', () => {
     const source = `CLASS zcl_test DEFINITION.
