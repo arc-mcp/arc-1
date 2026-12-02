@@ -420,7 +420,7 @@ Target grants do not create SAP users, prove PP access, or enable multi-target w
 
 A single-target BTP deployment can narrow writes per user with the XSUAA attribute `arc1_packages`. It is off unless the deployment sets `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`, which requires `SAP_XSUAA_AUTH=true` and is rejected together with `ARC1_MULTI_TARGET_ENDPOINTS=true`.
 
-Each attribute value is one rule in `SAP_ALLOWED_PACKAGES` syntax: exact (`ZMIG`, `$TMP`, `/NS/PKG`), prefix (`ZFI*`) or subtree (`ZMIG/**`). Values are uppercased; a comma inside a value is not a separator but makes the value malformed. Every mutation checks the object's real package against **both** lists: the server `SAP_ALLOWED_PACKAGES` ceiling and the user's rules. Server `ZROOT/**` with user `ZFI*` allows only packages below `ZROOT` that start with `ZFI`. The user list never widens the server list.
+Each attribute value is one rule in `SAP_ALLOWED_PACKAGES` syntax: exact (`ZMIG`, `$TMP`, `/NS/PKG`), prefix (`ZFI*`, `/NS/*`) or subtree (`ZMIG/**`). Package names follow SAP's package name syntax, including hyphens. Values are uppercased; a comma inside a value is not a separator but makes the value malformed. Every mutation checks the object's real package against **both** lists: the server `SAP_ALLOWED_PACKAGES` ceiling and the user's rules. Server `ZROOT/**` with user `ZFI*` allows only packages below `ZROOT` that start with `ZFI`. The user list never widens the server list.
 
 ```text
 write allowed = server ceiling ∩ union of the user's arc1_packages values ∩ SAP authorization
@@ -441,6 +441,8 @@ The shipped `MCPPackageDeveloper` role template supplies `read` and `write` and 
 - **Revocation is not immediate.** The current access token stays valid until it expires (1 hour in the shipped descriptor). A refresh after a role removal can still carry the old values when the removed role contributed only attribute values; with the shipped 30-day refresh-token validity, a narrowed user can keep the old list until a fresh sign-in. If the removed role also contributed a scope, the refresh fails and the user must sign in again.
 - **Not narrowed by the list:** transport actions (`SAPTransport`), FLP mutations and extension tools have no package check. With a valid grant they follow the server flags and scopes; with a missing or malformed grant they are refused like every other mutation.
 - Tool descriptions still list the server's package list, not the user's.
+- The startup line `effective safety: … userPackages=xsuaa-attribute` confirms the mode; `cf env` alone shows only what was requested.
+- Tested with static role values on SAP_BASIS 816 through principal propagation (BTP Cloud Foundry, Cloud Connector) and on SAP_BASIS 758 with basic authentication. Values supplied by the identity provider are untested.
 
 ---
 
