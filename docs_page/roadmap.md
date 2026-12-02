@@ -1,6 +1,6 @@
 # ARC-1 Idea Roadmap
 
-**Last reviewed:** 2026-11-13
+**Last reviewed:** 2026-12-01
 
 This page is ARC-1's idea parking lot. It records worthwhile work that is **not implemented now** so
 it does not disappear, but it is not a delivery schedule and it does not answer "what should we do
@@ -87,26 +87,32 @@ sequence.
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
 | [SEC-17](#sec-17) | Qualify additional abapGit credential echo formats | P3 | M | Revisit on trigger | Security |
 | [SEC-18](#sec-18) | Implicit data reads by SQL and CDS functions | P2 | M | Needs research | Security |
+| [SEC-29](#sec-29) | Fuzz SAP response parsers | P3 | S | Needs research | Security |
 | [SEC-20](#sec-20) | Require dependency and CodeQL security checks on `main` | P1 | XS | Ready | Security |
 | [SEC-21](#sec-21) | Socket policy calibration | P3 | S | Revisit on trigger | Security |
 | [SEC-22](#sec-22) | SBOMs for the Docker image, MCPB bundle and executables | P3 | S | Revisit on trigger | Security |
+| [SEC-28](#sec-28) | Expected SAP target pin (system, client, user) | P3 | S | Needs research | Security |
 | [SEC-19](#sec-19) | Registered agent identity and downstream tool scopes | P2 | L | Needs research | Auth / Security |
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
+| [SEC-30](#sec-30) | Client certificates for direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
 | [COMPAT-22](#compat-22) | Integration Suite remote MCP discovery and cross-user validation | P2 | M | Needs research | Compatibility |
 | [COMPAT-24](#compat-24) | Uniform not-found for reads of deleted objects | P3 | S | Needs research | Compatibility |
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
 | [FEAT-85](#feat-85) | Set the ABAP language version of packages and objects | P1 | M | Needs research | ABAP authoring |
+| [FEAT-108](#feat-108) | Create RAP service definition extensions | P2 | M | Needs research | ABAP authoring |
 | [FEAT-101](#feat-101) | Business configuration generator (`smbc`) | P2 | M | Needs research | ABAP authoring |
 | [FEAT-102](#feat-102) | Generator listing and further SAP generators | P3 | M | Needs research | ABAP authoring |
 | [FEAT-05](#feat-05) | Safe rename and extract refactorings | P3 | L | Needs research | Developer workflow |
 | [FEAT-21](#feat-21) | ABAP F1 documentation | P3 | S | Needs research | Developer workflow |
+| [FEAT-106](#feat-106) | Search text in one BSP application | P2 | S | Needs research | Developer workflow |
 | [FEAT-30](#feat-30) | ABAP cleaner integration | P3 | L | Revisit on trigger | Developer workflow |
 | [FEAT-66](#feat-66) | Interactive confirmation for destructive actions | P3 | L | Blocked | Safety / UX |
 | [FEAT-75](#feat-75) | Delete mutually-referencing objects as one set | P2 | S | Ready | Developer workflow |
 | [FEAT-76](#feat-76) | Parameterized extension service calls | P2 | M | Needs research | Integration |
 | [FEAT-77](#feat-77) | Verified read-only POST operations for extensions | P2 | M | Needs research | Integration |
 | [FEAT-22](#feat-22) | Safe gCTS mutation workflows | P3 | L | Needs research | Integration |
+| [FEAT-107](#feat-107) | Preview a serialized abapGit file before push | P2 | M | Needs research | Integration |
 | [FEAT-34](#feat-34) | Translation workflows beyond text symbols | P3 | L | Needs research | Localization |
 | [FEAT-62](#feat-62) | Transaction definition authoring | P3 | M | Blocked | Object coverage |
 | [FEAT-70](#feat-70) | Additional table technical settings | P3 | S | Needs research | Object coverage |
@@ -192,12 +198,13 @@ document the limits of separate GETs. Qualify other types before enabling them. 
 **Idea.** Offer a supported library API for hosts that need to create isolated ARC-1 server
 instances with per-tenant configuration, lifecycle, and audit context.
 
-**Why it remains.** Experimental read-only multi-target HTTP routing is implemented, but it is not
-an embeddable API and does not generalize to writable tenant instances. Extracting internals now
-would create a public compatibility surface without a known consumer.
+**Why it remains.** Experimental multi-target HTTP routing includes scoped writes on pinned
+principal-propagation routes. Aggregate and shared-Basic routes remain read-only. This routing
+runs inside the managed server, while hosts still lack a supported API to embed isolated tenant
+instances. [Pinned write contract](multi-target-writes.md).
 
 **Resume when.** A concrete embedding customer can define lifecycle, isolation, writable-safety,
-and upgrade requirements. Do not widen the mutation-free multi-target contract as a shortcut.
+and upgrade requirements. Keep the existing multi-target route gates in place.
 
 <a id="feat-93"></a>
 ### FEAT-93 — Broader pinned PP mutation capabilities
@@ -585,6 +592,26 @@ functions in direct SQL. The complete set of backend implicit reads is unproven.
 function subset across representative releases. Keep new or unproven implicit-read functions
 fail-closed; do not infer complete lineage from the present graph or a guessed table list.
 
+<a id="sec-29"></a>
+### SEC-29 — Fuzz SAP response parsers
+
+- **Priority / effort / status:** P3 / S / Needs research
+- **Category:** Security
+
+**Idea.** Property-based or fuzz tests for the parsers that read SAP responses: `src/adt/xml-parser.ts`,
+feed/dump parsers, error-text extraction and bounded-response handling. vibing-steampunk's fuzzing
+found three unbounded allocations in its decoders (v2.59.0).
+
+**Why it remains.** ARC-1 tests live-derived fixtures and targeted malformed, oversized and
+adversarial inputs. The CI suite lacks a bounded fuzzing or property-based parser job.
+[Error and text parser tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/errors.test.ts),
+[response budget tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/http.test.ts),
+[vibing-steampunk v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0).
+
+**Resume with.** Pick a small, maintained library (for example fast-check), bound each run so CI
+time stays flat, start with the XML error and feed parsers, and turn every finding into a fixed
+regression fixture.
+
 <a id="sec-20"></a>
 ### SEC-20 — Require dependency and CodeQL security checks on `main`
 
@@ -641,6 +668,40 @@ Scheduled scans also rebuild the image, so they say nothing about an already pub
 **Resume when.** A customer deploying one of these artifacts needs its inventory. Generate each
 SBOM from the built artifact, keep the release non-gating, and do not reuse the npm SBOM.
 
+<a id="sec-28"></a>
+### SEC-28 — Expected SAP target pin (system, client, user)
+
+- **Priority / effort / status:** P3 / S / Needs research
+- **Category:** Security
+
+**Idea.** Optional settings that state which SAP system ID, client and (for shared Basic) user a
+single-target instance must reach. ARC-1 would verify the reached identity before forwarding the first tool operation
+and repeat the check whenever the authenticated SAP session changes. A mismatch would refuse the call. vibing-steampunk ships this as `--expect` (v2.60.0,
+[compare notes](https://github.com/arc-mcp/arc-1/blob/main/docs/compare/01-vibing-steampunk.md)).
+
+**Why it remains.** Single-target mode trusts `SAP_URL`/destination as configured. `ARC1_IDE_SYSTEM_ID`
+and `ARC1_SYSTEM_LABEL` are labels, not checks, so a mistyped host, a copied `.mtaext` or a
+destination repointed to another system is not detected. Multi-target validates and uses the
+destination's configured `sap-sysid` and `sap-client` for routing and request configuration
+([registry](https://github.com/arc-mcp/arc-1/blob/main/src/server/destination-registry.ts),
+[runtime](https://github.com/arc-mcp/arc-1/blob/main/src/server/multi-target-runtime.ts)).
+It checks the resolved destination against its descriptor. No check compares those configured
+values with an identity reported by the reached SAP backend.
+
+**Resume with.** ARC-1 already reads `userName` from `GET /sap/bc/adt/core/http/systeminformation`
+([helper](https://github.com/arc-mcp/arc-1/blob/main/src/adt/system-information.ts)). The [BTP package-responsible check](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-btp-package-responsible.md)
+verified the username. A separate read-only HTTPS Basic check on SAP_BASIS 7.58 returned a nonempty
+username and both the system ID and client fields. Neither check exercised an identity mismatch.
+Older backends may lack the resource. The [abap-adt-api v10.0.0 implementation](https://github.com/marcellourbani/abap-adt-api/commit/f9ea76f)
+types `systemID` and `client` on this response. Verify that SAP returns both fields and that they
+identify the reached backend on 7.50, 7.58, 8.16 and BTP. Look for another cheap, read-only source
+where needed. [sapcli](https://github.com/jfilak/sapcli/blob/87e7701/sap/adt/system.py) also reads
+`systemID` and uses a separate Atom feed for system metadata. A configured logical-system name can
+retain the original SID after a system copy. Require identity from the reached system. [vibing-steampunk #382](https://github.com/oisee/vibing-steampunk/issues/382)
+documents the mismatch. Define behavior for per-user PP (check SID/client only), scope any cached verification to the
+authenticated SAP session, and fail closed with an error that names the expected and reached values without
+exposing secrets.
+
 <a id="sec-19"></a>
 ### SEC-19 — Registered agent identity and downstream tool scopes
 
@@ -681,6 +742,16 @@ requirement.
 available for an end-to-end test, or another S/4HANA release needs qualification. Any future
 session reuse must remain tied to a verified user and credential lifetime, account for expiry
 and revocation, and never cross users or fall back to `SAP_USER`.
+
+<a id="sec-30"></a>
+### SEC-30 — Client certificates for direct SAP HTTPS
+
+- **Priority / effort / status:** P3 / M / Revisit on trigger
+- **Category:** Auth / Security
+
+sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A client certificate supplied to a direct connection would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
+
+**Resume when.** A direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
 
 <a id="sec-24"></a>
 ### SEC-24 — Certificate pinning for direct SAP connections
@@ -773,6 +844,10 @@ still calls for exact `SAPSearch` corroboration.
 values. `SAPRead type="ENHS"` reads active BAdI spots and their definitions. Hook, class and spot
 authoring have no proven create/update contract.
 
+**Evidence.** SAP publishes an AFF representation for ENHO v2 source-code plug-ins. It supplies
+the file format for source and metadata. The native ADT create and update contract still needs
+qualification. [SAP AFF change](https://github.com/SAP/abap-file-formats/commit/4ad378d8).
+
 **Resume with.** For hooks: capture live ADT traffic for one source-code plug-in, then follow the XHB
 pattern (discovery gate, package gate, read-back; evidence:
 `docs/research/2026-10-07-enho-xhb-write-contract.md`).
@@ -796,6 +871,16 @@ Eclipse (`docs/research/2026-10-07-enho-xhb-write-contract.md`).
 **Resume with.** Capture Eclipse's package and object property saves for a version change, check which
 object types expose `adtcore:abapLanguageVersion` as writable, and refuse a classic version in an ABAP
 Cloud package before any write.
+
+<a id="feat-108"></a>
+### FEAT-108 — Create RAP service definition extensions
+
+- **Priority / effort / status:** P2 / M / Needs research
+- **Category:** ABAP authoring
+
+A developer extending a RAP service needs an extension object that can expose an additional entity. ARC-1 creates ordinary SRVD objects with `srvd:srvdSourceType="S"`. sapcli serializes `X` for extensions and tests its create envelope. ARC-1's live BTP evidence covers the ordinary definition. [ARC-1 create XML](https://github.com/arc-mcp/arc-1/blob/46d969fb4/src/handlers/write-helpers.ts), [live SRVD qualification](https://github.com/arc-mcp/arc-1/blob/46d969fb4/docs/research/2026-06-27-btp-rap-create-verification.md), [sapcli extension change](https://github.com/jfilak/sapcli/commit/79269041d1747e6c2142693860e21ea9e935f847).
+
+**Resume with.** Capture an ADT extension on a disposable, extensible base service. Verify how SAP identifies the base, read back the extension source and type, activate it, and confirm the exposed entity. Record the result for an ineligible base and check cleanup after partial creation before exposing a write.
 
 <a id="feat-05"></a>
 ### FEAT-05 — Safe rename and extract refactorings
@@ -828,9 +913,24 @@ found browser HTML on SAP_BASIS 7.50, 7.58 and 8.16. Keyword misses and position
 also returned HTTP 200, with different page content by release. Native search hits exceeded 64 KiB
 on 7.58 and 8.16. Eclipse uses a separate command for code-element information.
 
+**Evidence.** abap-adt-api v10.1.0 and fr0ster v25.0.0 discover the native keyword documentation
+resource and follow keyword queries and topic links. Their implementations use the HTML surface.
+[abap-adt-api implementation](https://github.com/marcellourbani/abap-adt-api/commit/09a34de),
+[fr0ster implementation](https://github.com/fr0ster/mcp-abap-adt/pull/404).
+
 **Resume with.** Verify a discovery-advertised, structured keyword result on two supported releases,
 including an explicit no-result signal and measured response bounds. Qualify contextual identifier
 documentation separately if SAP exposes a distinct contract.
+
+<a id="feat-106"></a>
+### FEAT-106 — Search text in one BSP application
+
+- **Priority / effort / status:** P2 / S / Needs research
+- **Category:** Developer workflow
+
+A maintainer tracing a component ID or OData service name may know the deployed UI5 app but have no filename. ARC-1 can list folders and read a named file. Dassian searches text files in the app and returns matching paths. Its implementation can stop at a result count and silently skips failed reads, so a no-match result can be incomplete. [ARC-1 BSP read qualification](https://github.com/arc-mcp/arc-1/pull/727), [Dassian implementation](https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/BspHandlers.ts).
+
+**Resume with.** Compare listing and reading manually with a bounded search on one small and one large app. Measure ADT calls, bytes and matches, including a no-match search. Test mixed-case and namespaced paths, nested folders, binary files and an unreadable file. Report partial coverage when a file, byte or time limit is reached.
 
 <a id="feat-30"></a>
 ### FEAT-30 — ABAP cleaner integration
@@ -965,8 +1065,22 @@ support the claim. Do not use a broad URL/prefix or wildcard FM exception to byp
 "gCTS/abapGit integration" item is therefore obsolete. gCTS mutations remain risky because
 backends and asynchronous postconditions vary.
 
+**Evidence.** sapcli verifies that named objects are present in a repository before committing them
+and exposes a preview of the selected set. Backend completion and recovery still need separate
+qualification. [sapcli implementation](https://github.com/jfilak/sapcli/commit/1f113ad).
+
 **Resume with.** Pick one customer-backed operation, capture live contracts on the target release,
 require the existing Git-write gates, and define verifiable postconditions and recovery behavior.
+
+<a id="feat-107"></a>
+### FEAT-107 — Preview a serialized abapGit file before push
+
+- **Priority / effort / status:** P2 / M / Needs research
+- **Category:** Integration
+
+Teams sharing a repository want to see which changes a selected object would commit. ARC-1 can select objects for push. The bridge's file reader accepts a repository key, filename and local or remote version. It reads a file table by basename and converts bytes to text. A missing row can therefore look like an empty text file, and two directories can contain the same basename. [User workflow and 758 bridge check](https://github.com/arc-mcp/arc-1/issues/1316#issuecomment-7325189864), [bridge implementation](https://github.com/abapGit/ADT_Backend/blob/da0c291257f53e88cc821e9d60992525f682cc41/src/zcl_abapgit_res_repo_files.clas.abap).
+
+**Resume with.** On an authorized repository with the bridge installed, verify that each side can be tied to the same selected object and path. Exercise duplicate basenames, new, deleted, empty and binary files, differences in permissions, and bounded downloads. Measure repository work as well as diff size. If either side is ambiguous, report that a preview is unavailable. Stage-by-transport and hunk commits require different bridge capabilities.
 
 <a id="feat-34"></a>
 ### FEAT-34 — Translation workflows beyond text symbols
@@ -1422,6 +1536,8 @@ object and release.
 <a id="feat-79"></a>
 ### FEAT-79 — DDIC-aware dependency context
 
+For the DDIC lookup, abap-adt-api can require an exact name and a usable ADT URI. These options provide a reference for verifying which object a bare type name denotes. [Upstream implementation](https://github.com/marcellourbani/abap-adt-api/commit/dbcccf2).
+
 - **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Code intelligence
 
@@ -1454,6 +1570,8 @@ strict model traces also expose unnecessary follow-up reads after a sufficient m
 wording-only experiment did not improve that sample, and the post-review five-case run still
 failed the implementation-only call budget. Metadata first adds a call when the member
 is already known, and caching alone does not shrink returned source.
+
+SAP's ADT MCP offers a symbol map for one class or interface include. fr0ster also supports program event and routine outlines. Use the single-include case as the comparison baseline and measure both returned text and backend transfers. [SAP tool inventory](https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-mcp-server-major-update-available/bc-p/14509150/highlight/true), [fr0ster partial source reads](https://github.com/fr0ster/mcp-abap-adt/pull/414).
 
 **Resume with.** Compare equal completed unknown-member tasks across representative classes and
 clients, including retries and discovery calls. Demonstrate a useful improvement before adding a

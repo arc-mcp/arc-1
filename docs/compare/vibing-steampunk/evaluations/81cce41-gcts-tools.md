@@ -1,5 +1,7 @@
 # gCTS (git-enabled CTS) Tools
 
+**2026-12-01 update.** ARC-1 now routes [gCTS operations](../../../../src/handlers/git.ts) where SAP advertises them. VSP’s tagged registration has no caller, see [upstream #410](https://github.com/oisee/vibing-steampunk/issues/410). The original registration comparison below is historical.
+
 > **Priority**: Medium
 > **Source**: VSP v2.33.0 — commit 81cce41 (2026-04-05)
 > **ARC-1 component**: `src/handlers/intent.ts`

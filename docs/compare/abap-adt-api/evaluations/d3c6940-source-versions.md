@@ -1,5 +1,7 @@
 # Object Source Version Loading
 
+> **2026-12-01 recheck — ALREADY-HAVE.** ARC-1 now exposes `SAPRead` with `VERSIONS` and `VERSION_SOURCE`, backed by `src/adt/client.ts`, `src/adt/revision-feed.ts` and `src/handlers/read.ts`.
+
 > **Priority**: Medium
 > **Source**: abap-adt-api commit d3c6940 (v6.0.0, 2024-05-07)
 > **ARC-1 component**: `src/adt/client.ts`

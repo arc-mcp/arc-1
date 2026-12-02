@@ -1,5 +1,7 @@
 # DDIC Domain & Data Element Write Operations
 
+> **2026-12-01 recheck — ALREADY-HAVE.** ARC-1 now creates and updates both DOMA and DTEL using `src/adt/ddic-xml.ts` and `src/handlers/write/metadata-update.ts`. The open wrapper PR #25 does not change this assessment.
+
 > **Priority**: High
 > **Source**: abap-adt-api commits 646bb9b + 561cb54 (v7.1.1, 2026-03-03)
 > **ARC-1 component**: `src/adt/client.ts`, `src/adt/crud.ts`

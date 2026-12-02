@@ -7,13 +7,8 @@
 ## What sapcli surfaces
 A transport/package can contain no unit-test-bearing objects. Returning a hard failure code makes CI pipelines brittle and forces log scraping.
 
-## ARC-1 relevance
-High. ARC-1 should distinguish between:
-- execution failure,
-- test failures,
-- and "no testable objects".
+## ARC-1 assessment
 
-## Suggested ARC-1 action
-1. Add explicit status enum for AUnit outcomes in SAPDiagnose output.
-2. Return structured machine-readable metadata for CI consumers.
-3. Cover this behavior with integration tests for transport/package test runs.
+**ALREADY-HAVE**. ARC-1 distinguishes `no_tests`, `failed` and `incomplete` in structured
+AUnit results. CI still requires positive execution evidence to pass.
+[Result model](../../../../src/adt/aunit.ts), [CI handler](../../../../src/handlers/diagnose-ci.ts).
