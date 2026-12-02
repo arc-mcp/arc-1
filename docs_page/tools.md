@@ -1824,6 +1824,8 @@ writes and cleanup.
 
 With the same package and release checks, `type="SIA6"` creates an external IAM app (`EXT`). ARC-1 verifies its stored app ID, type, package, and empty services, authorizations and restrictions. SAP sets the initial publication status.
 
+For `type="SIA7"`, supply a new assignment name and a JSON `source` string such as `{"catalogId":"ZEXAMPLE_BC","appId":"ZEXAMPLE_EXT"}`. The catalog must be unpublished, and the external app must have empty services, authorizations and restrictions. All three objects must share the verified local package. ARC-1 locks both referenced objects, rechecks ownership, then verifies the stored assignment and the catalog's membership list. SAP requires a technical description on create and omits it from the stored assignment. ARC-1 supplies the assignment name and returns the two referenced IDs. SAP can change a catalog’s publication status between calls. If the catalog is already published, ARC-1 refuses this create path. Inspect the catalog and its local publication status in ADT.
+
 ## SAPActivate
 
 Activate ABAP objects. Supports single object or batch activation.

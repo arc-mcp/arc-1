@@ -2,8 +2,10 @@ import type { AdtClient } from './client.js';
 import { postCreate } from './create-request.js';
 import { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError, AdtError, AdtSafetyError, extractExceptionType } from './errors.js';
+import type { AdtHttpClient } from './http.js';
+import { createLocalIamAssignment, parseIamAssignmentInput } from './iam-assignment-create.js';
 import { parseIamResponseXml, readIamDefinition } from './iam-definition.js';
-import type { LocalIamCreateType } from './iam-definition-type.js';
+import { isIamCustomerName, type LocalIamCreateType } from './iam-definition-type.js';
 import { encodeObjectNameSegment } from './path-safety.js';
 import { checkOperation, checkPackage, OperationType } from './safety.js';
 import { getSystemInformationUser } from './system-information.js';
@@ -59,15 +61,16 @@ export async function createLocalIamObject(
   name: string,
   pkg: string,
   description: string,
+  source?: unknown,
 ) {
   checkOperation(client.safety, OperationType.Create, 'CreateLocalIamObject');
   if (client.safety.multiTargetWrite) throw new AdtSafetyError('IAM creation requires a single-target connection.');
-  const customerName = /^(?:[ZY][A-Z0-9_]*|\/[A-Z0-9_]+\/[A-Z0-9_]+)$/;
-  if (name.length > 35 || !customerName.test(name) || pkg.length > 30 || !customerName.test(pkg))
+  if (!isIamCustomerName(name, type === 'SIA7' ? 40 : 35) || !isIamCustomerName(pkg, 30))
     throw new AdtError('Supply an exact uppercase customer object name and an explicit development package.');
   if (description.length > 60 || /[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(description))
     throw new AdtError('IAM description must be single-line XML text of at most 60 characters.');
 
+  const refs = type === 'SIA7' ? parseIamAssignmentInput(source) : undefined;
   const term = type.toLowerCase();
   const collection = `/sap/bc/adt/aps/cloud/iam/${term}`;
   const url = `${collection}/${encodeObjectNameSegment(name.toLowerCase())}`;
@@ -91,25 +94,31 @@ export async function createLocalIamObject(
   const user = await getSystemInformationUser(client.http, client.safety);
   if (!user) throw new AdtSafetyError('SAP did not confirm the current authoring identity.');
   const language = escapeXmlAttr(client.http.language ?? 'EN');
-  const content =
-    type === 'SIA1'
+  const content = refs
+    ? `<sia7:businessCatalogAppAssignmentID>${escapeXmlAttr(name)}</sia7:businessCatalogAppAssignmentID>` +
+      `<sia7:businessCatalogID>${escapeXmlAttr(refs.catalogId)}</sia7:businessCatalogID><sia7:appID>${escapeXmlAttr(refs.appId)}</sia7:appID>`
+    : type === 'SIA1'
       ? `<sia1:businessCatalogID>${escapeXmlAttr(name)}</sia1:businessCatalogID>`
       : `<sia6:appID>${escapeXmlAttr(name)}</sia6:appID><sia6:appType>EXT</sia6:appType>`;
   const body = `<${term}:${term} xmlns:${term}="http://www.sap.com/iam/${term}" xmlns:adtcore="http://www.sap.com/adt/core"
     adtcore:type="${type}" adtcore:name="${escapeXmlAttr(name)}" adtcore:masterLanguage="${language}" adtcore:language="${language}"
-    adtcore:responsible="${escapeXmlAttr(user)}" adtcore:description="${escapeXmlAttr(description)}">
+    adtcore:responsible="${escapeXmlAttr(user)}" adtcore:description="${escapeXmlAttr(refs ? name : description)}">
     <adtcore:packageRef adtcore:name="${escapeXmlAttr(pkg)}"/>
     <${term}:content>${content}</${term}:content>
   </${term}:${term}>`;
-  checkOperation(client.safety, OperationType.Create, 'CreateLocalIamObject');
-  try {
-    await postCreate(client.http, `${collection}?_package=${encodeURIComponent(pkg)}`, body, mime, undefined, {
-      responseBudget: budget(),
-    });
-  } catch (e) {
-    if (e instanceof AdtError && !(e instanceof AdtApiError)) e.creationOutcome = 'unknown';
-    throw e;
-  }
+  const post = async (http: AdtHttpClient) => {
+    checkOperation(client.safety, OperationType.Create, 'CreateLocalIamObject');
+    try {
+      await postCreate(http, `${collection}?_package=${encodeURIComponent(pkg)}`, body, mime, undefined, {
+        responseBudget: budget(),
+      });
+    } catch (e) {
+      if (e instanceof AdtError && !(e instanceof AdtApiError)) e.creationOutcome = 'unknown';
+      throw e;
+    }
+  };
+  if (refs) return createLocalIamAssignment(client, name, pkg, refs, post);
+  await post(client.http);
   try {
     const result = await readIamDefinition(client.http, client.safety, type, name);
     const stored = parseXml(result.definition)[term] as {

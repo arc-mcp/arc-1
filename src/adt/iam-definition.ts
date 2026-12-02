@@ -14,7 +14,13 @@ const MIME = 'application/vnd.sap.adt.blues.v1+xml';
 const RESPONSE_LIMIT = 2 * 1024 * 1024;
 
 type Category = { '@_term'?: string; '@_scheme'?: string };
-type DiscoveryService = { workspace?: { collection?: { '@_href'?: string; category?: Category | Category[] }[] }[] };
+type Template = { '@_rel'?: string; '@_template'?: string };
+type DiscoveryCollection = {
+  '@_href'?: string;
+  category?: Category | Category[];
+  templateLinks?: { templateLink?: Template | Template[] };
+};
+type DiscoveryService = { workspace?: { collection?: DiscoveryCollection[] }[] };
 type IamDefinition = {
   '@_type'?: string;
   '@_name'?: string;
@@ -39,6 +45,7 @@ export async function readIamDefinition(
   safety: SafetyConfig,
   type: IamDefinitionType,
   name: string,
+  requireCatalogMembership = false,
 ) {
   const { label, operation, family } = IAM_DEFINITIONS[type];
   checkOperation(safety, OperationType.Read, operation);
@@ -60,14 +67,25 @@ export async function readIamDefinition(
   );
   const service = parseIamResponseXml(discovery.body, 'ADT discovery').service as DiscoveryService | undefined;
   if (!Array.isArray(service?.workspace)) throw new AdtError(`Could not verify ${type} support from ADT discovery.`);
-  const advertised = service.workspace.some((workspace) =>
-    workspace.collection?.some((collection) => {
+  const available = service.workspace
+    .flatMap((ws) => ws.collection ?? [])
+    .filter((collection) => {
       if (normalizeDiscoveryPath(collection['@_href'] ?? '') !== collectionPath) return false;
       const categories = Array.isArray(collection.category) ? collection.category : [collection.category];
       return categories.some((category) => category?.['@_term'] === term && category['@_scheme'] === CATEGORY_SCHEME);
-    }),
-  );
-  if (!advertised) throw new AdtError(`${type} is unavailable: SAP does not advertise the ${label} collection.`);
+    });
+  if (!available.length) throw new AdtError(`${type} is unavailable: SAP does not advertise the ${label} collection.`);
+  if (
+    requireCatalogMembership &&
+    !available.some((collection) => {
+      const links = collection.templateLinks?.templateLink;
+      return (Array.isArray(links) ? links : [links]).some(
+        (link) =>
+          link?.['@_rel'] === 'bucapps' && link['@_template'] === '/sap/bc/adt/aps/cloud/iam/sia1/$bucapps{?name}',
+      );
+    })
+  )
+    throw new AdtError('SAP does not advertise the catalog membership resource.');
 
   const response = await http.get(
     `${collectionPath}/${encodeObjectNameSegment(name.toLowerCase())}`,

@@ -378,6 +378,7 @@
           "enum": [
             "SIA1",
             "SIA6",
+            "SIA7",
             "PROG",
             "CLAS",
             "INTF",

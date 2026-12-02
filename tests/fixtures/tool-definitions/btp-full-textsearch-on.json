@@ -359,6 +359,7 @@
           "enum": [
             "SIA1",
             "SIA6",
+            "SIA7",
             "CLAS",
             "INTF",
             "DDLS",
