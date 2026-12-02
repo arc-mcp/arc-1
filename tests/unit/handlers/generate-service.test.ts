@@ -64,7 +64,8 @@ function sap(opts: Sap = {}) {
       ran = true;
       return mockResponse(opts.runStatus ?? 200, fixture(`${prefix}-run.xml`), { 'x-csrf-token': 'T' });
     }
-    const object = planned.find((p) => p.uri === path);
+    // Like 8.16: the transport object answers only under its TADIR name <name>T.
+    const object = planned.find((p) => (p.type.startsWith('TOBJ') ? `${p.uri}t` : p.uri) === path);
     if (object) {
       const pkg = ran
         ? opts.afterRun
@@ -406,6 +407,13 @@ describe('SAPWrite action="generate"', () => {
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain(message);
       expect(s.posts()).toHaveLength(0);
+    });
+
+    it('finds an existing transport object under its TADIR name before the run', async () => {
+      const s = sap({ smbc: true, existing: ['TOBJ/TOB ZARC1_CODES'] });
+      const result = await smbc({});
+      expect(json(result.content[0].text).existing).toEqual([{ type: 'TOBJ/TOB', name: 'ZARC1_CODES' }]);
+      expect(s.ran()).toBe(false);
     });
 
     it('passes SAP validation errors through', async () => {
