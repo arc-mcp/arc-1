@@ -111,6 +111,7 @@ sequence.
 | [FEAT-72](#feat-72) | CDS index drafts, lifecycle and XINX reads | P3 | M | Blocked | Object coverage |
 | [FEAT-73](#feat-73) | Additional server-driven object types | P3 | S | Needs research | Object coverage |
 | [FEAT-99](#feat-99) | Schema check for remaining JSON server-driven types | P3 | S | Needs research | Object coverage |
+| [FEAT-109](#feat-109) | IAM publication and additional authoring coverage | P3 | M | Needs research | Object coverage |
 | [FEAT-100](#feat-100) | Value helps for API packages and assignments | P3 | S | Needs research | Object coverage |
 | [FEAT-78](#feat-78) | Preserve and edit table type definitions | P2 | M | Needs research | Object coverage |
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
@@ -1038,6 +1039,16 @@ The remaining types still need individual qualification.
 **Resume with.** Per type, confirm the `objecttypeschema` link and media in the metadata, then test
 an invalid value and an unchanged active-source round trip. Qualify the create schema separately
 if enabling the check for create. Reuse the registry setting when the evidence warrants it.
+
+<a id="feat-109"></a>
+### FEAT-109 — IAM publication and additional authoring coverage
+
+- **Priority / effort / status:** P3 / M / Needs research
+- **Category:** Object coverage
+
+SAP BTP ABAP Environment records SIA1 catalogs, SIA6 apps and SIA7 catalog memberships as repository objects. Eclipse publishes catalogs and apps separately. On SAP_BASIS 921 SP03 a disposable catalog changed from unpublished to published, and an empty external app already reported published on its first read. The catalog member list independently confirmed the assignment. [SAP editor workflow](https://help.sap.com/docs/sap-btp-abap-environment/abap-environment/iam-app-creation-and-settings).
+
+**Resume with.** For publication, identify the full set of generated catalog and role-template artifacts, their package ownership, failure recovery and safe removal using a catalog with no runtime consumers. For service-bearing apps, qualify a disposable service and check every generated authorization artifact. Before extending writes to another release or SAP product, repeat collision, lock, membership preservation and cleanup tests under the native principal. Transport-recorded changes require a separate qualification with a disposable recording package, an owned modifiable request and independent CTS readback. [Catalog creation](https://github.com/arc-mcp/arc-1/issues/1389) · [IAM app creation](https://github.com/arc-mcp/arc-1/issues/1390) · [Assignment creation](https://github.com/arc-mcp/arc-1/issues/1391).
 
 <a id="feat-100"></a>
 ### FEAT-100 — Value helps for API packages and assignments

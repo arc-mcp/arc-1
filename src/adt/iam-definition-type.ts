@@ -8,10 +8,11 @@ export const IAM_DEFINITIONS = {
   },
 } as const;
 
-export type LocalIamCreateType = 'SIA1' | 'SIA6';
+export const LOCAL_IAM_CREATE_TYPES = ['SIA1', 'SIA6', 'SIA7'] as const;
+export type LocalIamCreateType = (typeof LOCAL_IAM_CREATE_TYPES)[number];
 
 export function isLocalIamCreateType(type: string): type is LocalIamCreateType {
-  return type === 'SIA1' || type === 'SIA6';
+  return LOCAL_IAM_CREATE_TYPES.some((candidate) => candidate === type);
 }
 
 export type IamDefinitionType = keyof typeof IAM_DEFINITIONS;
@@ -22,4 +23,8 @@ export function isIamDefinitionType(type: string): type is IamDefinitionType {
 
 export function isIamDefinitionName(name: unknown): name is string {
   return typeof name === 'string' && name.length <= 120 && /^(?:\/[a-z0-9_]+\/)?[a-z0-9_$-]+$/i.test(name);
+}
+
+export function isIamCustomerName(name: unknown, limit: number): name is string {
+  return typeof name === 'string' && name.length <= limit && /^(?:[ZY][A-Z0-9_]*|\/[A-Z0-9_]+\/[A-Z0-9_]+)$/.test(name);
 }
