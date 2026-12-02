@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { applyOverrides } from '../../../src/adt/service-generator.js';
 import { DEFAULT_CONFIG, type ServerConfig } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { AdtClient, mockFetch } from './setup-undici-mock.js';
@@ -394,13 +395,15 @@ describe('SAPWrite action="generate"', () => {
 
     it('adds a child table as a further list entry, like the ADT wizard', async () => {
       const s = sap({ smbc: true });
-      const child = { name: 'ZTRAVELI', entityName: 'Item', draftTableName: 'ZTRAVELI_D' };
+      const child = { draftTableName: 'ZTRAVELI_D', name: 'ZTRAVELI', entityName: 'Item' };
       const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, child] } } });
       expect((await smbc({ dryRun: true, source })).isError).toBeUndefined();
       const tables = JSON.parse(s.posts()[0]!.body).businessObject.dataModel.tables;
       expect(tables).toHaveLength(2);
       expect(tables[0].name).toBe('ZTRAVEL');
       expect(tables[1]).toEqual(child);
+      // SAP's parser is order-sensitive: the added entry follows the keys of SAP's entry.
+      expect(Object.keys(tables[1])).toEqual(['name', 'entityName', 'draftTableName']);
     });
 
     it.each([
@@ -411,7 +414,12 @@ describe('SAPWrite action="generate"', () => {
         { businessObject: { dataModel: { text_tables: [{ name: 'ZOTHERT' }] } } },
         '"businessObject.dataModel.text_tables[0].name" names the table',
       ],
-      ['a shorter table list', { businessObject: { dataModel: { tables: [] } } }, '(at least 1 entries'],
+      ['a shorter table list', { businessObject: { dataModel: { tables: [] } } }, 'takes 1 to 20 entries'],
+      [
+        'more than 20 tables',
+        { businessObject: { dataModel: { tables: [{}, ...Array.from({ length: 20 }, () => ({ name: 'ZCHILD' }))] } } },
+        'takes 1 to 20 entries',
+      ],
       [
         'an added entry with an unknown key',
         { businessObject: { dataModel: { tables: [{}, { name: 'ZCHILD', parent: 'ZTRAVEL' }] } } },
@@ -423,6 +431,21 @@ describe('SAPWrite action="generate"', () => {
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain(message);
       expect(s.posts()).toHaveLength(0);
+    });
+
+    it('lets only the table lists grow; an empty text table list takes the keys of the table list', () => {
+      const proposal = {
+        options: { flags: ['a'] },
+        businessObject: { dataModel: { tables: [{ name: 'ZROOT', entityName: 'Root' }], text_tables: [] } },
+      };
+      expect(() => applyOverrides(proposal, { options: { flags: ['a', 'b'] } })).toThrow('takes 1 entries');
+      const text = { entityName: 'ChildText', name: 'ZCHILDT' };
+      const merged = applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [text] } } });
+      const dataModel = (merged.businessObject as { dataModel: { text_tables: object[] } }).dataModel;
+      expect(Object.keys(dataModel.text_tables[0]!)).toEqual(['name', 'entityName']);
+      expect(() =>
+        applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [{ parent: 'ZROOT' }] } } }),
+      ).toThrow('must be a flat entry');
     });
 
     it('finds an existing transport object under its TADIR name before the run', async () => {

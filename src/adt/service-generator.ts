@@ -264,27 +264,37 @@ const TABLE_NAME_PATH =
 const isSapOwned = (key: string) => key === 'sessionId' || key.endsWith('Orgn');
 const isPlain = (value: unknown) => value === null || typeof value !== 'object';
 
+// smbc's table lists: ADT's wizard takes further tables as added rows; no other list may grow.
+const TABLE_LIST_PATH = /^businessObject\.dataModel\.(tables|text_tables)$/;
+const MAX_TABLE_ENTRIES = 20;
+const firstEntry = (list: unknown) => (Array.isArray(list) && isObject(list[0]) ? list[0] : undefined);
+
 /**
- * One overridden value: objects recurse, plain values replace. Lists merge entry by entry and may
- * grow: smbc takes further tables as added entries, as ADT's wizard does. An added entry is a flat
- * object with keys of SAP's entry, if SAP proposed one.
+ * One overridden value: objects recurse, plain values replace, lists merge entry by entry. Only a
+ * table list may grow; an added entry is flat, takes keys of `template` (SAP's first entry) only and
+ * is sent in their order, because SAP's parser is order-sensitive.
  */
-function mergeValue(proposed: unknown, value: unknown, at: string): unknown {
-  if (Array.isArray(proposed) && Array.isArray(value) && value.length >= proposed.length) {
-    const keys = isObject(proposed[0]) ? Object.keys(proposed[0]) : undefined;
+function mergeValue(proposed: unknown, value: unknown, at: string, template?: Record<string, unknown>): unknown {
+  if (Array.isArray(proposed) && Array.isArray(value)) {
+    const most = template && TABLE_LIST_PATH.test(at) ? MAX_TABLE_ENTRIES : proposed.length;
+    if (value.length < proposed.length || value.length > Math.max(most, proposed.length)) {
+      const range = most > proposed.length ? `${proposed.length} to ${most}` : `${proposed.length}`;
+      throw new AdtSafetyError(
+        `source key "${at}" takes ${range} entries (SAP's proposal: ${proposed.length}); {} keeps one.`,
+      );
+    }
     return value.map((item, i) => {
       if (i < proposed.length) return mergeValue(proposed[i], item, `${at}[${i}]`);
-      const bad = isObject(item)
-        ? Object.entries(item).find(([k, v]) => !isPlain(v) || (keys && !keys.includes(k)))
-        : [];
-      if (bad) throw new AdtSafetyError(`source key "${at}[${i}]" must be a flat entry with the keys of "${at}[0]".`);
-      return item;
+      const keys = Object.keys(template ?? {});
+      if (!isObject(item) || Object.entries(item).some(([k, v]) => !isPlain(v) || !keys.includes(k))) {
+        throw new AdtSafetyError(`source key "${at}[${i}]" must be a flat entry with the keys of SAP's first entry.`);
+      }
+      return Object.fromEntries(keys.filter((k) => Object.hasOwn(item, k)).map((k) => [k, item[k]]));
     });
   }
   if (isObject(proposed) && isObject(value)) return applyOverrides(proposed, value, at);
   if (isPlain(proposed) && isPlain(value)) return value;
-  const list = Array.isArray(proposed) ? ` (at least ${proposed.length} entries; {} keeps one)` : '';
-  throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal${list}.`);
+  throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal.`);
 }
 
 /**
@@ -317,7 +327,8 @@ export function applyOverrides(
     if (isSapOwned(key) && value !== proposed) {
       throw new AdtSafetyError(`source key "${at}" is SAP's own; send only the names you change.`);
     }
-    merged[key] = mergeValue(proposed, value, at);
+    // An empty text table list takes its entries' keys from the data table list.
+    merged[key] = mergeValue(proposed, value, at, firstEntry(proposed) ?? firstEntry(proposal.tables));
   }
   return merged;
 }
