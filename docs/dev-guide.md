@@ -1123,6 +1123,7 @@ Mutating ops gate the object's real package via the module-level `enforceAllowed
 SRVB publish/unpublish is gated the same way since #403: `src/handlers/activate.ts` passes `SERVICEBINDING_V2_ACCEPT` as the Accept override to `enforceAllowedPackageForObjectUrl` (the SRVB URL's default Accept returns JSON without `packageRef`;
 the servicebinding XML renders it). The shared HTTP layer retries v1 XML once when a binding GET rejects v2 without advertising a type (#991;
 `docs/research/2026-10-13-srvb-v1-compatibility.md`).
+Per-user package list (#1307, `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`): `src/server/user-package-authorization.ts` parses the verified XSUAA attribute `arc1_packages` (verifier status before values, each value one rule, roots through `normalizePackageName`) and `userSafetyFromToken` in `src/server/server.ts` sets `SafetyConfig.userAllowedPackages` for token identities, never for API keys. `checkPackage`/`decidePackageAllowed` and the abapGit gate check it as a second list at runtime, like `multiTargetWrite`; never merge it into `allowedPackages` statically, because `covers()` turns server `ZROOT/**` plus user `ZFI*` into deny-all. Early returns on an unrestricted server list must use `hasPackageRestriction`. An empty user list means the grant is missing or malformed: every mutation is refused with `USER_PACKAGE_GRANT_MISSING` (also in `checkTransport`/`checkGit`), not with `allowWrites=false`, so the model does not suggest `SAP_ALLOW_WRITES`.
 
 ### Add feature probe
 
