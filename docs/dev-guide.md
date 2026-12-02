@@ -542,6 +542,17 @@ and the separate relation root unchanged. The two-sibling fixture reuses a filte
 different checks so a flattened result cannot pass. Live 758 SP02, 816 SP01 and BTP 921 SP03
 advertised the collection. Legacy 750 SP02 discovery for the tested identity lacked it.
 
+### TYPE/DG (classic type group) source read
+
+`src/adt/type-group.ts`, `src/handlers/read-object-input.ts`, `src/handlers/bounded-source-result.ts`.
+`SAPRead(type="TYPE")` reads `/sap/bc/adt/ddic/typegroups/{name}` for identity and version, then
+`source/main` as `text/plain`. The name is lower-cased and encoded as one path segment, because a
+delivered 750 group is named by its namespace alone (`/NS/`). **A missing unqualified name of six or
+more characters returns HTTP 500 (`SADT_RESOURCE/028`), not 404**, on 750, 758 and 816, so the reader
+refuses it before SAP I/O; a type pool name has at most five characters. With a saved draft on 758,
+`active` returned the active source and `inactive` and `auto` returned the draft; without one,
+`inactive` reports active metadata and is refused. Evidence: `docs/research/abap-types/types/type.md`.
+
 ### ENHO/XHB (BAdI implementation) write
 
 `src/adt/enhancement-impl.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`, `src/handlers/object-types.ts`
