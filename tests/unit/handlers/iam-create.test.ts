@@ -25,6 +25,7 @@ function sap(
     installed?: string;
     pkg?: string;
     existing?: number;
+    notFoundBody?: string;
     stored?: string;
     post?: number;
   } = {},
@@ -42,7 +43,10 @@ function sap(
     if (path === '/sap/bc/adt/core/discovery') return mockResponse(200, '<service/>', h);
     if (path === url.replace('sia1', term)) {
       const code = posts.length ? 200 : (overrides.existing ?? 404);
-      return mockResponse(code, code === 200 ? (overrides.stored ?? xml) : absent, { 'content-type': mime, ...h });
+      return mockResponse(code, code === 200 ? (overrides.stored ?? xml) : (overrides.notFoundBody ?? absent), {
+        'content-type': mime,
+        ...h,
+      });
     }
     if (path === collection.replace('sia1', term) && options.method === 'POST') {
       posts.push(String(options.body));
@@ -67,6 +71,8 @@ describe('SAPWrite local IAM business catalog create', () => {
   it.each([
     { discovery: '<service><workspace/></service>' },
     { existing: 403 },
+    { notFoundBody: '<html><body>Proxy could not find a route</body></html>' },
+    { notFoundBody: '<exception><type id="ExceptionResourceNotAvailable"/></exception>' },
     { existing: 200 },
     { installed: components.replace('0003', '0002') },
     { installed: components.replace('SAP_CLOUD', 'SAP_ABA') },
@@ -86,6 +92,7 @@ describe('SAPWrite local IAM business catalog create', () => {
       const posts = sap(overrides);
       const r = await handleToolCall(createClient(), config, 'SAPWrite', args);
       expect(r.isError).toBe(true);
+      expect(r.content[0]?.text).toMatch(/unknown|before retrying|before repeating|verify/i);
       expect(posts).toHaveLength(1);
     },
   );
@@ -96,6 +103,7 @@ describe('SAPWrite local IAM business catalog create', () => {
     { source: '<xml/>' },
     { action: 'delete' },
     { name: '../ZCAT' },
+    { name: 'Z'.repeat(36) },
     { description: 'x'.repeat(61) },
   ])('rejects unauthorized or out-of-scope input before SAP I/O', async (extra) => {
     const c = createClient();

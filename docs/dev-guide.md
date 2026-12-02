@@ -1845,5 +1845,10 @@ Migrated from Go to TypeScript on 2026-03-26. Handler monolith split into per-to
 | Integration (+slow/crud) | `npm run test:integration[:slow|:crud]` | `TEST_SAP_URL` creds |
 | BTP (+smoke) | `npm run test:integration:btp[:smoke]` | service key (local only) |
 | E2E (+slow) | `npm run test:e2e[:slow]` | running MCP server |
+| BTP IAM E2E | `npm run test:e2e:btp:iam` | Named-user service key and two caller-owned local development packages |
+
+Run the IAM suite against BTP ABAP Environment SAP_BASIS 921 SP03. Set `TEST_BTP_SERVICE_KEY_FILE`, `TEST_BTP_IAM_PACKAGE` and `TEST_BTP_IAM_OTHER_PACKAGE` to the service-key path and two distinct disposable ZLOCAL development packages with change recording disabled. The named-user browser login can also be supplied through `TEST_BTP_ACCESS_TOKEN`. Running the named npm command opts into fixture writes. For a direct Vitest invocation set `TEST_BTP_IAM_WRITE_TESTS=true`.
+
+The suite starts a loopback Streamable HTTP MCP server, invokes the built CLI and stdio server, and uses independent native ADT reads to verify packages, XML, membership and cleanup. The local author API key uses the admin profile with a server ceiling of the two test packages. The built-in developer profile restricts writes to `$TMP`. The viewer reads the stored definitions. The tests also exercise competing writes, native parent locks and a published disposable catalog. Generated names are logged so a stopped run can be inspected. [SAP’s IAM app and catalog tutorial](https://developers.sap.com/tutorials/abap-environment-authorization)
 
 - Stack: TypeScript 6.0, Node 22+, `@modelcontextprotocol/sdk`, `@abaplint/core`, `undici`, `fast-xml-parser` v5, `better-sqlite3`, `commander`, `ajv` (2020-12), `zod` v4, `vitest`, `biome`.

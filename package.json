@@ -84,6 +84,7 @@
     "test:eval": "node scripts/run-evals.mjs",
     "test:eval:live": "node scripts/run-evals.mjs --backend live",
     "test:e2e": "npm run test:e2e:fixtures && vitest run --config tests/e2e/vitest.e2e.config.ts",
+    "test:e2e:btp:iam": "npm run build && vitest run --config vitest.integration.config.ts tests/integration/iam-workflow.btp.integration.test.ts",
     "test:e2e:slow": "npm run test:e2e:fixtures && vitest run --config tests/e2e/vitest.e2e.slow.config.ts",
     "test:e2e:fixtures": "tsx tests/e2e/sync-fixtures.ts",
     "test:e2e:fixtures:clean": "tsx tests/e2e/sync-fixtures.ts --clean",

@@ -32,6 +32,7 @@ interface Variation {
   catalogPackage?: string;
   lockedAppPackage?: string;
   published?: boolean;
+  publishesUnderLock?: boolean;
   services?: string;
   template?: boolean;
   lockFailure?: boolean;
@@ -79,7 +80,7 @@ function backend(v: Variation = {}) {
           'SIA1',
           catalogId,
           v.catalogPackage ?? pkg,
-          `<businessCatalogID>${catalogId}</businessCatalogID><publishStatus>${v.published ? 'p' : 'u'}</publishStatus>`,
+          `<businessCatalogID>${catalogId}</businessCatalogID><publishStatus>${v.published || (v.publishesUnderLock && events.length > 0) ? 'p' : 'u'}</publishStatus>`,
         ),
         contentMime,
       );
@@ -153,6 +154,7 @@ describe('local IAM assignment creation', () => {
   it.each([
     [{ lockFailure: true }, ['LOCK sia1/zcat', 'LOCK sia6/zapp', 'UNLOCK sia1/zcat']],
     [{ corr: true }, ['LOCK sia1/zcat', 'UNLOCK sia1/zcat']],
+    [{ publishesUnderLock: true }, ['LOCK sia1/zcat', 'LOCK sia6/zapp', 'UNLOCK sia6/zapp', 'UNLOCK sia1/zcat']],
     [{ lockedAppPackage: 'ZOTHER' }, ['LOCK sia1/zcat', 'LOCK sia6/zapp', 'UNLOCK sia6/zapp', 'UNLOCK sia1/zcat']],
     [{ before: '<unrecognized/>' }, ['LOCK sia1/zcat', 'LOCK sia6/zapp', 'UNLOCK sia6/zapp', 'UNLOCK sia1/zcat']],
     [{ before: newRow }, ['LOCK sia1/zcat', 'LOCK sia6/zapp', 'UNLOCK sia6/zapp', 'UNLOCK sia1/zcat']],
@@ -164,6 +166,7 @@ describe('local IAM assignment creation', () => {
   it.each([
     { after: newRow },
     { after: oldRow },
+    { after: oldRow.replace('ZOTHER', 'ZCHANGED') + newRow },
     { wrongAssignment: true },
     { unlockFailure: true },
     { post: 503, unlockFailure: true },
