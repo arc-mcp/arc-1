@@ -358,6 +358,13 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `VARIANTS` | Program variants, only where SAP serves the ADT resource. No tested release does: SAP_BASIS 750, 758 and 816 return an error, not an empty list. ARC-1 adds no table-data alternative. |
 | `INACTIVE_OBJECTS` | List all objects pending activation for the calling user (no `name` needed). Returns rich metadata: `name`, `type`, `uri`, `description?`, `user`, `deleted`, `transport`, `parentTransport`. |
 
+For `DDLX` and `SKTD`/`KTD`, SAPRead checks installed components on the selected SAP connection
+after a matching 404. On-premises systems with SAP_BASIS 758 or 816 can return informational
+absence when the same object's Workbench version list returns an unambiguous WB_VERSIONING/001 with
+`sap-cache-control: +0`. It reports the observed ADT router response as a route error on
+verified on-premises 750. Other 404s leave existence unconfirmed, including when the checks
+are denied or the requested object state cannot be established.
+
 For a global class declaration (`INTERFACES`, `INHERITING FROM`) or its implementation,
 read MAIN: omit `include` or use `include="main"`. `definitions` and `implementations`
 contain **local helper classes**, not the global declaration and implementation split apart.

@@ -69,6 +69,7 @@ import {
   normalizeObjectType,
   objectUrlForType,
 } from './object-types.js';
+import { optionalObjectReadError } from './optional-object-read.js';
 import { readMethodOptionError } from './read-method-options.js';
 import { handleSearchHelp } from './search-help.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
@@ -87,7 +88,6 @@ const BTP_HINTS: Record<string, string> = {
 
 export type SourceVersion = 'active' | 'inactive';
 type RequestedSourceVersion = SourceVersion | 'auto';
-
 const VERSIONED_SOURCE_READ_TYPES = new Set([
   'PROG',
   'CLAS',
@@ -908,12 +908,7 @@ async function handleSAPReadBase(
         if (args.grep) return grepText(source);
         return cachedTextResult(source, cacheHit, revalidated, versionWarning);
       } catch (err) {
-        if (isNotFoundError(err)) {
-          return textResult(
-            `No metadata extension (DDLX) found for "${name}". This means no @UI annotations are defined via DDLX for this view. The view may use inline annotations in the DDLS source, or the Fiori app may configure columns via manifest.json / app descriptor.`,
-          );
-        }
-        throw err;
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'SRVB': {
@@ -952,12 +947,7 @@ async function handleSAPReadBase(
           : markdown;
         return textResult(text);
       } catch (err) {
-        if (isNotFoundError(err)) {
-          return textResult(
-            `No Knowledge Transfer Document (SKTD) found for "${name}". KTD docs are optional Markdown documentation attached to ABAP objects — either one was never created for "${name}", or the name is wrong.`,
-          );
-        }
-        throw err;
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'TABL': {

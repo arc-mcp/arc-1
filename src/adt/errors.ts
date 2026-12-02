@@ -121,6 +121,8 @@ export class AdtApiError extends AdtError {
    * 7.50 omits the header; 7.58 and 8.16 send "+0".
    */
   notFoundMayBeReplayed?: boolean;
+  /** SAP's cache lifetime on a 404, when supplied. */
+  readonly sapCacheControl?: string | null;
 
   constructor(
     message: string,
@@ -145,7 +147,10 @@ export class AdtApiError extends AdtError {
     }
     super(`ADT API error: status ${statusCode} at ${path}: ${clean}`);
     this.name = 'AdtApiError';
-    if (statusCode === 404 && options.sapCache === null) this.notFoundMayBeReplayed = true;
+    if (statusCode === 404) {
+      this.sapCacheControl = options.sapCache;
+      if (options.sapCache === null) this.notFoundMayBeReplayed = true;
+    }
   }
 
   /**

@@ -119,13 +119,15 @@ const parserOptions = {
 };
 const parser = new XMLParser(parserOptions);
 const whitespacePreservingParser = new XMLParser({ ...parserOptions, trimValues: false });
+const namespacePreservingParser = new XMLParser({ ...parserOptions, removeNSPrefix: false, ignoreDeclaration: true });
 
 /**
  * Parse raw XML string to a JS object. Every attribute and text value is entity-DECODED
  * (`R&amp;D` → `R&D`): never decode a parsed value again, and `escapeXmlAttr` it on the way back.
- * Set preserveWhitespace to retain leading/trailing text whitespace, e.g. in quick-fix deltas.
+ * Set preserveWhitespace for exact text or preserveNamespaces for qualified names without the XML declaration.
  */
-export function parseXml(xml: string, preserveWhitespace = false): Record<string, unknown> {
+export function parseXml(xml: string, preserveWhitespace = false, preserveNamespaces = false): Record<string, unknown> {
+  if (preserveNamespaces) return namespacePreservingParser.parse(xml) as Record<string, unknown>;
   return (preserveWhitespace ? whitespacePreservingParser : parser).parse(xml) as Record<string, unknown>;
 }
 
