@@ -14,6 +14,14 @@ const METADATA_TYPES = [
 ];
 const COLLECTION = `/sap/bc/adt/${TYPE_GROUP_PATH}`;
 
+type GroupVersion = 'active' | 'inactive' | 'auto';
+type GroupMetadata = {
+  '@_type'?: string;
+  '@_name'?: string;
+  '@_version'?: string;
+  link?: Record<string, string>[];
+};
+
 function requireRepresentation(response: AdtResponse, types: string[]) {
   const header = response.headers['content-type'] ?? '';
   if (
@@ -30,7 +38,7 @@ export async function readTypeGroupSource(
   http: AdtHttpClient,
   safety: SafetyConfig,
   name: string,
-  version: 'active' | 'inactive' | 'auto',
+  version: GroupVersion,
 ): Promise<string> {
   checkOperation(safety, OperationType.Read, 'ReadTypeGroupSource');
   // A type pool name has at most five characters; SAP answers a longer one with HTTP 500, not 404.
@@ -56,22 +64,38 @@ export async function readTypeGroupSource(
 
   const path = `${COLLECTION}/${encodeObjectNameSegment(name.toLowerCase())}`;
   const options = { responseBudget: new DataResponseBudget(4 * 1024 * 1024, 'type-group', true), signal };
-  const query = version === 'auto' ? '' : `?version=${version}`;
-  const properties = await http.get(path + query, { Accept: METADATA_TYPES.join(', ') }, options);
-  const group = parseXml(requireRepresentation(properties, METADATA_TYPES)).abapTypeGroup as
-    | Record<string, string>
-    | undefined;
-  if (group?.['@_type'] !== 'TYPE/DG' || group['@_name']?.toUpperCase() !== name.toUpperCase())
-    throw new AdtError('SAP did not return the requested TYPE/DG identity.');
-  const actual = group['@_version'];
-  if ((actual !== 'active' && actual !== 'inactive') || (version !== 'auto' && actual !== version))
-    throw new AdtError(`Cannot confirm ${version} version of TYPE ${name}. SAP reported ${actual || 'no version'}.`);
+  async function getMetadata(requested: GroupVersion) {
+    const query = requested === 'auto' ? '' : `?version=${requested}`;
+    const properties = await http.get(path + query, { Accept: METADATA_TYPES.join(', ') }, options);
+    const group = parseXml(requireRepresentation(properties, METADATA_TYPES)).abapTypeGroup as
+      | GroupMetadata
+      | undefined;
+    if (group?.['@_type'] !== 'TYPE/DG' || group['@_name']?.toUpperCase() !== name.toUpperCase())
+      throw new AdtError('SAP did not return the requested TYPE/DG identity.');
+    const actual = group['@_version'];
+    if ((actual !== 'active' && actual !== 'inactive') || (requested !== 'auto' && actual !== requested))
+      throw new AdtError(
+        `Cannot confirm ${requested} version of TYPE ${name}. SAP reported ${actual || 'no version'}.`,
+      );
+    const plainSource = group.link?.find(
+      (link) =>
+        link['@_rel'] === 'http://www.sap.com/adt/relations/source' &&
+        link['@_href'] === 'source/main' &&
+        link['@_type'] === 'text/plain',
+    );
+    return { version: actual, sourceTag: plainSource?.['@_etag'] };
+  }
 
   // The native relative link is source/main under the encoded object path.
+  const metadata = await getMetadata(version);
   const source = await http.get(
-    `${path}/source/main?version=${actual}`,
+    `${path}/source/main?version=${metadata.version}`,
     { Accept: 'text/plain' },
     { ...options, preserveUtf8Bom: true },
   );
-  return requireRepresentation(source, ['text/plain']);
+  const text = requireRepresentation(source, ['text/plain']);
+  // SAP may serve active text for a vanished draft. Compare tags from the same metadata link on both reads.
+  if (metadata.version === 'inactive' && (await getMetadata('inactive')).sourceTag !== metadata.sourceTag)
+    throw new AdtError('The inactive type group source changed during the read. Read it again.');
+  return text;
 }

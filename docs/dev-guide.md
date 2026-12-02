@@ -551,7 +551,9 @@ delivered 750 group is named by its namespace alone (`/NS/`). **A missing unqual
 more characters returns HTTP 500 (`SADT_RESOURCE/028`), not 404**, on 750, 758 and 816, so the reader
 refuses it before SAP I/O; a type pool name has at most five characters. With a saved draft on 758,
 `active` returned the active source and `inactive` and `auto` returned the draft; without one,
-`inactive` reports active metadata and is refused. Evidence: `docs/research/abap-types/types/type.md`.
+`inactive` reports active metadata and is refused. An inactive source GET can return active text after a
+draft disappears. Recheck the inactive identity, version and plain-text source link ETag before returning
+the text, using the same response budget for all three GETs. Evidence: `docs/research/abap-types/types/type.md`.
 
 ### ENHO/XHB (BAdI implementation) write
 

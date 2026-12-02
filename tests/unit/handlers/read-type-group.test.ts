@@ -22,11 +22,11 @@ function discovery(path = collection) {
     { 'content-type': 'application/atomsvc+xml' },
   );
 }
-function metadata({ name = 'ABAP', type = 'TYPE/DG', version = 'active', generation = 3 } = {}) {
+function metadata({ name = 'ABAP', type = 'TYPE/DG', version = 'active', generation = 3, sourceTag = '123' } = {}) {
   return mockResponse(
     200,
     `<abapTypeGroup name="${name}" type="${type}" version="${version}">
-    <link rel="http://www.sap.com/adt/relations/source" href="source/main" type="text/plain" etag="123"/>
+    <link rel="http://www.sap.com/adt/relations/source" href="source/main" type="text/plain" etag="${sourceTag}"/>
   </abapTypeGroup>`,
     { 'content-type': mime(generation) },
   );
@@ -63,13 +63,33 @@ describe('SAPRead TYPE', () => {
     ]);
   });
   it.each(['auto', 'inactive'])('selects the confirmed draft for %s', async (version) => {
-    respond(discovery(), metadata({ version: 'inactive' }), source(body));
+    respond(discovery(), metadata({ version: 'inactive' }), source(body), metadata({ version: 'inactive' }));
     expect((await read({ version })).content[0]?.text).toBe(body);
     expect(mockFetch.mock.calls.slice(1).map(([url]) => new URL(url).searchParams.get('version'))).toEqual([
       version === 'auto' ? null : 'inactive',
       'inactive',
+      'inactive',
     ]);
   });
+  it.each([
+    { version: 'inactive', after: metadata(), message: 'Cannot confirm inactive' },
+    { version: 'auto', after: metadata(), message: 'Cannot confirm inactive' },
+    {
+      version: 'inactive',
+      after: metadata({ version: 'inactive', sourceTag: 'new-draft' }),
+      message: 'changed during the read',
+    },
+    { version: 'inactive', after: mockResponse(403, 'Forbidden'), message: '403' },
+  ])(
+    'withholds the $version source when draft revalidation reports "$message"',
+    async ({ version, after, message }) => {
+      respond(discovery(), metadata({ version: 'inactive' }), source(body), after);
+      const result = await read({ version });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(message);
+      expect(result.content[0]?.text).not.toContain('abap_flag');
+    },
+  );
   it('skips the discovery request when startup discovery lists the collection', async () => {
     const client = readOnlyClient();
     client.http.setDiscoveryMap(new Map([[collection, []]]));
@@ -182,6 +202,16 @@ describe('SAPRead TYPE', () => {
     const r = await read({ lineStart: 1, lineEnd: 1 });
     expect(r.isError).toBe(true);
     expect(r.content[0]?.text).toContain('type-group response exceeded');
+  });
+  it('counts the final draft metadata read against the same transfer limit', async () => {
+    const draft = { version: 'inactive' };
+    const metadataBytes = Buffer.byteLength(await metadata(draft).text());
+    const sourceBytes = 4 * 1024 * 1024 - 2 * metadataBytes + 1;
+    respond(discovery(), metadata(draft), source(' '.repeat(sourceBytes)), metadata(draft));
+    const result = await read({ version: 'inactive', lineStart: 1, lineEnd: 1 });
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('type-group response exceeded');
   });
   it('honors read denials before SAP I/O', async () => {
     const r = await handleToolCall(readOnlyClient(), { ...DEFAULT_CONFIG, denyActions: ['SAPRead.TYPE'] }, 'SAPRead', {
