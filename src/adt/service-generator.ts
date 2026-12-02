@@ -1,6 +1,8 @@
 /**
- * SAP's RAP service generators ("Generate ABAP Repository Objects" in ADT): one database table →
- * a RAP OData UI or Web API service stack. Request sequence, all on endpoints the generator feed links:
+ * SAP's ADT generators ("Generate ABAP Repository Objects" in ADT): one database table → a RAP OData
+ * UI or Web API service stack, or (smbc) a Fiori maintenance app for a customizing table with its
+ * business configuration maintenance object (SMBC) and transport object (TOBJ). Request sequence,
+ * all on endpoints the generator feed links:
  *
  *   GET  /sap/bc/adt/repository/generators?referencedObject=<table uri>  → Atom feed, one entry per generator
  *   GET  <content>?referencedObject=…&package=…        → SAP's proposed input (JSON)
@@ -9,8 +11,9 @@
  *   POST <generator>?referencedObject=…[&corrNr=…]     → creates the objects
  *
  * Ids, paths, media types and response shapes differ per release (7.58: `uiservice` under
- * /businessservices/generators/; 8.16: `ui-service` under /rap/generators/ui/). Contract and evidence:
- * docs/research/2026-11-22-rap-service-generators.md.
+ * /businessservices/generators/; 8.16: `ui-service` under /rap/generators/ui/; smbc under
+ * /bct/generators/ui/ on 8.16 and BTP). Contract and evidence: docs/research/2026-11-22-rap-service-generators.md,
+ * docs/research/2026-12-02-smbc-generator.md.
  */
 import { postCreate } from './create-request.js';
 import { AdtApiError, AdtError, AdtSafetyError } from './errors.js';
@@ -23,15 +26,21 @@ import { parseXml } from './xml-parser.js';
 export const SERVICE_GENERATORS = {
   'ui-service': ['ui-service', 'uiservice'],
   'webapi-service': ['webapi-service', 'webapiservice'],
+  smbc: ['smbc'],
 } as const;
 export type ServiceGeneratorName = keyof typeof SERVICE_GENERATORS;
 
 // Feed hrefs come from SAP; only <prefix><id> (run) and <prefix><id>/<rel> are ever called.
-const PATH_PREFIXES = ['/sap/bc/adt/rap/generators/ui/', '/sap/bc/adt/businessservices/generators/'];
+// smbc: /bct/generators/ui/ on 8.16 and BTP; 7.58 lists it under /bct/generators/ (never run, not allowed).
+const PATH_PREFIXES = [
+  '/sap/bc/adt/rap/generators/ui/',
+  '/sap/bc/adt/businessservices/generators/',
+  '/sap/bc/adt/bct/generators/ui/',
+];
 const REL = 'http://www.sap.com/adt/repository/generator';
 // Both releases advertise exactly these checks on the validation link.
 const VALIDATION_CHECKS = 'package,referencedobject,authorization';
-// A 7.58 run took 34 s; leave headroom over the 120 s default.
+// A 7.58 ui-service run and an 8.16 smbc run took 34 s each; leave headroom over the 120 s default.
 const RUN_TIMEOUT_MS = 300_000;
 
 type Rel = 'content' | 'validation' | 'preview' | 'generator';
@@ -248,14 +257,55 @@ export async function runGenerator(
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// The field naming the table (7.58 / 8.16); SAP's validation does not check it against referencedObject.
-const TABLE_NAME_KEYS = ['referenceObjectName', 'referencedObjectName'];
+// The fields naming a table (7.58 / 8.16 service generators; smbc basis, data and text tables);
+// SAP's validation does not check them against referencedObject.
+const TABLE_NAME_PATH =
+  /(^|\.)(referenceObjectName|referencedObjectName|basisTableName)$|^businessObject\.dataModel\.(tables|text_tables)\[\d+\]\.name$/;
 const isSapOwned = (key: string) => key === 'sessionId' || key.endsWith('Orgn');
+const isPlain = (value: unknown) => value === null || typeof value !== 'object';
+
+// smbc's table lists: ADT's wizard takes further tables as added rows; no other list may grow.
+const TABLE_LIST_PATH = /^businessObject\.dataModel\.(tables|text_tables)$/;
+const MAX_TABLE_ENTRIES = 20;
+const firstEntry = (list: unknown) => (Array.isArray(list) && isObject(list[0]) ? list[0] : undefined);
+// An empty text table list: the data table keys plus textFieldName, which SAP requires on 8.16 text table entries.
+const textTableTemplate = (key: string, dataModel: Record<string, unknown>) => {
+  const table = key === 'text_tables' ? firstEntry(dataModel.tables) : undefined;
+  return table && { ...table, textFieldName: '' };
+};
+
+/**
+ * One overridden value: objects recurse, plain values replace, lists merge entry by entry. Only a
+ * table list may grow; an added entry is flat, takes keys of `template` (SAP's first entry) only and
+ * is sent in their order, because SAP's parser is order-sensitive.
+ */
+function mergeValue(proposed: unknown, value: unknown, at: string, template?: Record<string, unknown>): unknown {
+  if (Array.isArray(proposed) && Array.isArray(value)) {
+    const most = template && TABLE_LIST_PATH.test(at) ? MAX_TABLE_ENTRIES : proposed.length;
+    if (value.length < proposed.length || value.length > Math.max(most, proposed.length)) {
+      const range = most > proposed.length ? `${proposed.length} to ${most}` : `${proposed.length}`;
+      throw new AdtSafetyError(
+        `source key "${at}" takes ${range} entries (SAP's proposal: ${proposed.length}); {} keeps one.`,
+      );
+    }
+    return value.map((item, i) => {
+      if (i < proposed.length) return mergeValue(proposed[i], item, `${at}[${i}]`);
+      const keys = Object.keys(template ?? {});
+      if (!isObject(item) || Object.entries(item).some(([k, v]) => !isPlain(v) || !keys.includes(k))) {
+        throw new AdtSafetyError(`source key "${at}[${i}]" must be a flat entry with the keys of SAP's first entry.`);
+      }
+      return Object.fromEntries(keys.filter((k) => Object.hasOwn(item, k)).map((k) => [k, item[k]]));
+    });
+  }
+  if (isObject(proposed) && isObject(value)) return applyOverrides(proposed, value, at);
+  if (isPlain(proposed) && isPlain(value)) return value;
+  throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal.`);
+}
 
 /**
  * Merge caller overrides into SAP's proposal. Only keys SAP proposed, with the same shape (objects
- * recurse, plain values replace plain values); never `metadata` or the table name. The proposal's
- * key order is kept because SAP's parser is order-sensitive.
+ * recurse, lists merge entry by entry, plain values replace plain values); never `metadata` or a
+ * table name. The proposal's key order is kept because SAP's parser is order-sensitive.
  */
 export function applyOverrides(
   proposal: Record<string, unknown>,
@@ -271,20 +321,24 @@ export function applyOverrides(
       const fix = at === 'input' ? 'remove the outer "input" key' : 'use the keys shown in dryRun "input"';
       throw new AdtSafetyError(`source key "${at}" is not in SAP's proposal; ${fix}.`);
     }
-    if (isObject(proposed) !== isObject(value) || Array.isArray(proposed) || Array.isArray(value)) {
-      throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal.`);
-    }
-    if (TABLE_NAME_KEYS.includes(key) && String(value).toUpperCase() !== String(proposed).toUpperCase()) {
+    if (TABLE_NAME_PATH.test(at) && String(value).toUpperCase() !== String(proposed).toUpperCase()) {
       throw new AdtSafetyError(`source key "${at}" names the table; pass another table as "name" instead.`);
     }
     // 8.16 bookkeeping: sessionId ties the calls together, …Orgn keeps the proposed name SAP renames from.
     if (isSapOwned(key) && value !== proposed) {
       throw new AdtSafetyError(`source key "${at}" is SAP's own; send only the names you change.`);
     }
-    merged[key] = isObject(proposed) ? applyOverrides(proposed, value as Record<string, unknown>, at) : value;
+    merged[key] = mergeValue(proposed, value, at, firstEntry(proposed) ?? textTableTemplate(key, proposal));
   }
   return merged;
 }
+
+// smbc: true would let SAP replace existing objects whose package ARC-1 never checked, whoever set it.
+const overwrites = (node: unknown): boolean =>
+  isObject(node) &&
+  Object.entries(node).some(
+    ([key, value]) => (key === 'overwriteExistingObjects' && value !== false) || overwrites(value),
+  );
 
 /** The input sent to SAP: `metadata` first (SAP's parser expects it first) with ARC-1's package and language. */
 export function buildInput(
@@ -294,5 +348,7 @@ export function buildInput(
   masterLanguage: string,
 ): Record<string, unknown> {
   const { metadata, ...rest } = applyOverrides(proposal, overrides);
+  if (overwrites(rest))
+    throw new AdtSafetyError('overwriteExistingObjects must stay false: ARC-1 only creates new objects.');
   return { metadata: { ...(isObject(metadata) ? metadata : {}), package: packageName, masterLanguage }, ...rest };
 }
