@@ -318,25 +318,10 @@ describe('SAPWrite dryRun on source edits', () => {
       visibility: 'public',
       dryRun: true,
     });
+    expect(result.isError, text(result)).toBeUndefined();
     expect(text(result)).toContain('No change made');
-    expect(summaryOf(result)).toMatchObject({ changed: false, linesAdded: 0, sourceHash: sourceHash(classSource) });
+    expect(text(result)).not.toContain('resultHash');
     expect(mutations(state)).toEqual([]);
-  });
-
-  it('applies the same hashes to a no-op write as to its preview', async () => {
-    const state = backend();
-    const noop = { ...cls, action: 'change_method_visibility', method: 'pub', visibility: 'public' };
-    const { sourceHash: hash, resultHash } = summaryOf(await call({ ...noop, dryRun: true }));
-    const wrong = { expectedSourceHash: hash, expectedResultHash: 'b'.repeat(64) };
-    expect((await call({ ...noop, ...wrong, dryRun: true })).isError).toBe(true);
-    const refused = await call({ ...noop, ...wrong });
-    expect(refused.isError).toBe(true);
-    expect(text(refused)).toContain('differs from the approved dry run');
-    const approved = await call({ ...noop, expectedSourceHash: hash, expectedResultHash: resultHash });
-    expect(approved.isError, text(approved)).toBeUndefined();
-    expect(text(approved)).toContain('No change made');
-    expect(state.sends.some((s) => s.method === 'PUT')).toBe(false);
-    expect(state.locked).toBe(false);
   });
 
   it('returns blocking lint results without writing', async () => {

@@ -1462,9 +1462,9 @@ the type also refuses the preview, because the diff shows the source.
 The response starts with `Dry run for <TYPE> <NAME> — nothing was written.`, followed by
 `{"changed", "linesAdded", "linesRemoved", "sourceHash", "resultHash"}`, any check output, and the
 unified diff. Line endings are normalized and the final line break, which SAP drops on save, is
-settled, so neither alone is a change; both hashes still cover the exact bytes. A refusal is returned
-exactly as the write would return it; a no-op answer (for example a visibility already in place) keeps
-this format with `changed: false`.
+settled, so neither alone is a change; both hashes still cover the exact bytes. A refusal or a
+no-op answer (for example a visibility already in place) is returned exactly as the write would
+return it.
 
 To write exactly the previewed change, repeat the same call without `dryRun`, with
 `expectedSourceHash=sourceHash` and `expectedResultHash=resultHash`. Under the SAP lock the write

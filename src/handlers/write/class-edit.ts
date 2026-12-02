@@ -30,7 +30,6 @@ export async function withClassEdit(
   return client.http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, client.safety, objectUrl, 'MODIFY', getCachedFeatures()?.abapRelease);
     let writeAttempted = false;
-    let mainSource: string | undefined;
     const read = async (url: string, checkSource = true) => {
       checkOperation(client.safety, OperationType.Read, 'GetSource');
       // SAP returns the editable draft (active when none exists). Both endpoints must use
@@ -40,12 +39,11 @@ export async function withClassEdit(
       return source;
     };
     try {
-      const result = await edit({
+      return await edit({
         http: session,
         read,
         async readMainAndStructure() {
           const main = await read(srcUrl);
-          mainSource = main;
           const structure = parseClassStructure(await read(`${objectUrl}/objectstructure`, false), name);
           return { main, structure };
         },
@@ -63,11 +61,6 @@ export async function withClassEdit(
           );
         },
       });
-      // A no-op answer is success only when the unchanged source is the result the dry run approved.
-      if (!result.isError && !writeAttempted && mainSource !== undefined) {
-        assertResultHash(mainSource, ctx.args.expectedResultHash as string | undefined, srcUrl);
-      }
-      return result;
     } finally {
       try {
         await unlockObject(session, objectUrl, lock.lockHandle);
@@ -118,16 +111,8 @@ async function previewClassEdit(
       planned = { url, source, notes };
     },
   });
-  // Refusals and lint blocks are returned exactly as the write would return them.
-  if (result.isError) return result;
-  const expectedResultHash = args.expectedResultHash as string | undefined;
-  if (!planned) {
-    // A no-op answer (e.g. visibility already in place) keeps the preview format with changed=false.
-    const current = reads.get(srcUrl);
-    if (current === undefined) return result;
-    const notes = result.content[0]?.text;
-    return sourcePreviewResult({ type, name, current, proposed: current, notes, expectedResultHash });
-  }
+  // Refusals, lint blocks and no-op answers are returned exactly as the write would return them.
+  if (result.isError || !planned) return result;
   const include = planned.url === srcUrl ? undefined : planned.url.split('/').pop();
   return sourcePreviewResult({
     type,
@@ -136,6 +121,6 @@ async function previewClassEdit(
     current: reads.get(planned.url) as string,
     proposed: planned.source,
     notes: planned.notes,
-    expectedResultHash,
+    expectedResultHash: args.expectedResultHash as string | undefined,
   });
 }
