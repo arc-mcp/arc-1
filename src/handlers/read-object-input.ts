@@ -1,4 +1,4 @@
-import { isIamAppName } from '../adt/iam-app-name.js';
+import { IAM_DEFINITION_LABELS, isIamDefinitionName, isIamDefinitionType } from '../adt/iam-definition-type.js';
 import { enhancementSpotInputIssue } from './enhancement-spot-input.js';
 import { pcfnReadInputIssue } from './object-types.js';
 import { searchHelpInputIssue } from './search-help-input.js';
@@ -35,8 +35,8 @@ export const SAPREAD_INPUT_CHECKS = new Map([
 ]);
 
 export function readObjectNameIssue(type: string, name: string | undefined) {
-  if (type === 'SIA6' && !isIamAppName(name)) {
-    return { key: 'name', message: 'SIA6 requires an exact IAM app name.' };
+  if (isIamDefinitionType(type) && !isIamDefinitionName(name)) {
+    return { key: 'name', message: `${type} requires an exact ${IAM_DEFINITION_LABELS[type]} name.` };
   }
   return pcfnReadInputIssue(type, name);
 }

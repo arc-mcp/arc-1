@@ -239,6 +239,10 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
     return `${message} Inspect the predefined field enabling in SAP ADT.`;
   }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-catalog-discovery')
+    return `${message} No business catalog definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-catalog-definition')
+    return `${message} Inspect the business catalog in SAP ADT. No partial definition was returned.`;
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-discovery') {
     return `${message} No IAM app definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
   }
