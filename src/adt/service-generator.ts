@@ -1,6 +1,8 @@
 /**
- * SAP's RAP service generators ("Generate ABAP Repository Objects" in ADT): one database table →
- * a RAP OData UI or Web API service stack. Request sequence, all on endpoints the generator feed links:
+ * SAP's ADT generators ("Generate ABAP Repository Objects" in ADT): one database table → a RAP OData
+ * UI or Web API service stack, or (smbc) a Fiori maintenance app for a customizing table with its
+ * business configuration maintenance object (SMBC) and transport object (TOBJ). Request sequence,
+ * all on endpoints the generator feed links:
  *
  *   GET  /sap/bc/adt/repository/generators?referencedObject=<table uri>  → Atom feed, one entry per generator
  *   GET  <content>?referencedObject=…&package=…        → SAP's proposed input (JSON)
@@ -9,8 +11,9 @@
  *   POST <generator>?referencedObject=…[&corrNr=…]     → creates the objects
  *
  * Ids, paths, media types and response shapes differ per release (7.58: `uiservice` under
- * /businessservices/generators/; 8.16: `ui-service` under /rap/generators/ui/). Contract and evidence:
- * docs/research/2026-11-22-rap-service-generators.md.
+ * /businessservices/generators/; 8.16: `ui-service` under /rap/generators/ui/; smbc under
+ * /bct/generators/ui/ on 8.16 and BTP). Contract and evidence: docs/research/2026-11-22-rap-service-generators.md,
+ * docs/research/2026-12-02-smbc-generator.md.
  */
 import { postCreate } from './create-request.js';
 import { AdtApiError, AdtError, AdtSafetyError } from './errors.js';
@@ -23,15 +26,21 @@ import { parseXml } from './xml-parser.js';
 export const SERVICE_GENERATORS = {
   'ui-service': ['ui-service', 'uiservice'],
   'webapi-service': ['webapi-service', 'webapiservice'],
+  smbc: ['smbc'],
 } as const;
 export type ServiceGeneratorName = keyof typeof SERVICE_GENERATORS;
 
 // Feed hrefs come from SAP; only <prefix><id> (run) and <prefix><id>/<rel> are ever called.
-const PATH_PREFIXES = ['/sap/bc/adt/rap/generators/ui/', '/sap/bc/adt/businessservices/generators/'];
+// smbc: /bct/generators/ui/ on 8.16 and BTP; 7.58 lists it under /bct/generators/ (never run, not allowed).
+const PATH_PREFIXES = [
+  '/sap/bc/adt/rap/generators/ui/',
+  '/sap/bc/adt/businessservices/generators/',
+  '/sap/bc/adt/bct/generators/ui/',
+];
 const REL = 'http://www.sap.com/adt/repository/generator';
 // Both releases advertise exactly these checks on the validation link.
 const VALIDATION_CHECKS = 'package,referencedobject,authorization';
-// A 7.58 run took 34 s; leave headroom over the 120 s default.
+// A 7.58 ui-service run and an 8.16 smbc run took 34 s each; leave headroom over the 120 s default.
 const RUN_TIMEOUT_MS = 300_000;
 
 type Rel = 'content' | 'validation' | 'preview' | 'generator';
@@ -248,14 +257,28 @@ export async function runGenerator(
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// The field naming the table (7.58 / 8.16); SAP's validation does not check it against referencedObject.
-const TABLE_NAME_KEYS = ['referenceObjectName', 'referencedObjectName'];
+// The fields naming a table (7.58 / 8.16 service generators; smbc basis, data and text tables);
+// SAP's validation does not check them against referencedObject.
+const TABLE_NAME_PATH =
+  /(^|\.)(referenceObjectName|referencedObjectName|basisTableName)$|^businessObject\.dataModel\.(tables|text_tables)\[\d+\]\.name$/;
 const isSapOwned = (key: string) => key === 'sessionId' || key.endsWith('Orgn');
+const isPlain = (value: unknown) => value === null || typeof value !== 'object';
+
+/** One overridden value: lists keep SAP's length and merge entry by entry, objects recurse, plain values replace. */
+function mergeValue(proposed: unknown, value: unknown, at: string): unknown {
+  if (Array.isArray(proposed) && Array.isArray(value) && value.length === proposed.length) {
+    return proposed.map((item, i) => mergeValue(item, value[i], `${at}[${i}]`));
+  }
+  if (isObject(proposed) && isObject(value)) return applyOverrides(proposed, value, at);
+  if (isPlain(proposed) && isPlain(value)) return value;
+  const list = Array.isArray(proposed) ? ` (a list of ${proposed.length}; {} keeps an entry)` : '';
+  throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal${list}.`);
+}
 
 /**
  * Merge caller overrides into SAP's proposal. Only keys SAP proposed, with the same shape (objects
- * recurse, plain values replace plain values); never `metadata` or the table name. The proposal's
- * key order is kept because SAP's parser is order-sensitive.
+ * recurse, lists merge entry by entry, plain values replace plain values); never `metadata`, a table
+ * name or `overwriteExistingObjects`. The proposal's key order is kept because SAP's parser is order-sensitive.
  */
 export function applyOverrides(
   proposal: Record<string, unknown>,
@@ -271,17 +294,18 @@ export function applyOverrides(
       const fix = at === 'input' ? 'remove the outer "input" key' : 'use the keys shown in dryRun "input"';
       throw new AdtSafetyError(`source key "${at}" is not in SAP's proposal; ${fix}.`);
     }
-    if (isObject(proposed) !== isObject(value) || Array.isArray(proposed) || Array.isArray(value)) {
-      throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal.`);
-    }
-    if (TABLE_NAME_KEYS.includes(key) && String(value).toUpperCase() !== String(proposed).toUpperCase()) {
+    if (TABLE_NAME_PATH.test(at) && String(value).toUpperCase() !== String(proposed).toUpperCase()) {
       throw new AdtSafetyError(`source key "${at}" names the table; pass another table as "name" instead.`);
+    }
+    // smbc: true would let SAP replace existing objects whose package ARC-1 never checked.
+    if (key === 'overwriteExistingObjects' && value !== false) {
+      throw new AdtSafetyError(`source key "${at}" must stay false: ARC-1 only creates new objects.`);
     }
     // 8.16 bookkeeping: sessionId ties the calls together, …Orgn keeps the proposed name SAP renames from.
     if (isSapOwned(key) && value !== proposed) {
       throw new AdtSafetyError(`source key "${at}" is SAP's own; send only the names you change.`);
     }
-    merged[key] = isObject(proposed) ? applyOverrides(proposed, value as Record<string, unknown>, at) : value;
+    merged[key] = mergeValue(proposed, value, at);
   }
   return merged;
 }

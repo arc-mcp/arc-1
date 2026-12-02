@@ -1,5 +1,5 @@
 /**
- * SAPWrite action="generate": run SAP's RAP service generator on a table. Order: ARC-1's own
+ * SAPWrite action="generate": run SAP's RAP service or smbc generator on a table. Order: ARC-1's own
  * refusals (writes, package allowlist, arguments) before any SAP request → package and request
  * checks → generator from the feed → SAP's proposal + caller overrides → validation (only OK passes) → preview → every planned
  * object must be new → dryRun stops here → one run → read every planned object back.
@@ -51,6 +51,8 @@ async function readOrMissing(client: AdtClient, path: string): Promise<string | 
 const exists = async (client: AdtClient, path: string) => (await readOrMissing(client, path)) !== undefined;
 // Every generated type (7.58, 8.16, BTP; NONT/RONT included) carries adtcore:packageRef in its metadata.
 const packageOf = (metadata: string) => /packageRef\b[^>]*\bname="([^"]*)"/.exec(metadata)?.[1]?.toUpperCase() ?? '';
+// smbc's transport object is TOBJ <name> in the preview and TOBJ <name>T on the request (8.16).
+const requestNames = (type: string, name: string) => (type === 'TOBJ' ? [name, `${name}T`] : [name]);
 
 /**
  * SAP checks neither package nor request. Local packages ($-packages, BTP ZLOCAL) take no request;
@@ -90,10 +92,11 @@ async function checkTarget(client: AdtClient, table: string, packageName: string
 
 /** A rename example in this release's key names: the path to the service binding name. */
 function renameExample(input: Record<string, unknown>): string {
+  // 7.58 serviceBinding.name, 8.16 serviceBinding.serviceBindingName, smbc businessService.serviceBindingName.
   const find = (node: unknown, path: string): Record<string, unknown> | undefined => {
     if (!node || typeof node !== 'object') return undefined;
     for (const [key, value] of Object.entries(node)) {
-      if (typeof value === 'string' && /servicebinding\.(name|servicebindingname)$/i.test(`${path}.${key}`)) {
+      if (typeof value === 'string' && /(servicebinding\.name|servicebindingname)$/i.test(`${path}.${key}`)) {
         return { [key]: `${value}_NEW` };
       }
       const inner = find(value, `${path}.${key}`);
@@ -122,7 +125,7 @@ export async function writeActionGenerate(
   const packageName = upper(args.package) || LOCAL; // like create: no package means $TMP
   const transport = upper(args.transport) || undefined;
   const dryRun = args.dryRun === true;
-  if (!generator) return errorResult('"generator" is required: "ui-service" or "webapi-service".');
+  if (!generator) return errorResult('"generator" is required: "ui-service", "webapi-service" or "smbc".');
   if (args.type !== 'TABL') {
     return errorResult(
       'action="generate" needs type="TABL" and the name of an active database table (not a structure, view or CDS entity).',
@@ -258,7 +261,10 @@ export async function writeActionGenerate(
     else if (metadata === undefined) state = 'missing';
     else if (packageOf(metadata) !== packageName) state = 'wrong_package';
     else if (transport && !onRequest) state = 'unknown';
-    else if (onRequest && !onRequest.has(`${object.type.split('/')[0]} ${object.name}`)) state = 'wrong_transport';
+    else if (onRequest) {
+      const type = object.type.split('/')[0] ?? '';
+      if (!requestNames(type, object.name).some((name) => onRequest.has(`${type} ${name}`))) state = 'wrong_transport';
+    }
     results.push({ type: object.type, name: object.name, state });
   }
   const result = { ...report, objects: results };
