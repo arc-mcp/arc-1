@@ -44,6 +44,7 @@ import { multiTargetInvocationDecision } from '../server/multi-target-tools.js';
 import { formatClientInfo } from '../server/trace-context.js';
 import type { ServerConfig } from '../server/types.js';
 import { handleSAPActivate } from './activate.js';
+import { atcProposalBinding } from './atc-proposal-runs.js';
 import { buildCacheSecurityContext, invalidateInactiveList } from './cache-security.js';
 import { handleSAPContext } from './context.js';
 import { handleSAPDiagnose } from './diagnose.js';
@@ -232,9 +233,22 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'search-help-metadata') {
     return `${message} SHLP metadata cannot be narrowed or paged here. Inspect the search help in SAP. No partial metadata was returned.`;
   }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
+    return `${message} Inspect the predefined field enabling in SAP ADT.`;
+  }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-discovery') {
+    return `${message} No IAM app definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
+  }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-definition') {
+    return `${message} Inspect the IAM app in SAP ADT. No partial definition was returned.`;
+  }
   if (err instanceof AdtResponseLimitError) {
     const mebibytes = err.limitBytes / (1024 * 1024);
     const displayLimit = Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${err.limitBytes}-byte`;
+    const schemaMessage =
+      err.endpointFamily === 'object-schema'
+        ? `The SAP object schema response exceeded the ${displayLimit} limit. Nothing was written.`
+        : undefined;
     const hint =
       err.endpointFamily === 'syntax-batch'
         ? 'Check fewer objects or use single-object SYNTAX.'
@@ -245,11 +259,18 @@ function buildBaseErrorMessage(
             : undefined;
     return toolJson({
       error: err.code,
-      message: hint
-        ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
-        : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
-          'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
-          'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.',
+      message:
+        schemaMessage ??
+        (err.endpointFamily === 'trace-statements'
+          ? `The SAP trace statement read exceeded its ${displayLimit} decoded-byte budget across attempts, including retry responses. ` +
+            'Use analysis="hitlist" for hot spots or open the call sequence in SAP ADT.'
+          : err.endpointFamily === 'transformation'
+            ? `The SAP transformation response exceeded the ${displayLimit} limit. Inspect the full transformation in SAP ADT.`
+            : hint
+              ? `The SAP diagnostic response exceeded the ${displayLimit} limit. ${hint}`
+              : `The SAP data-preview result exceeded the ${displayLimit} server limit. ` +
+                'Submit a new request with lower maxRows, fewer columns, or a restrictive non-overlapping key-range WHERE clause. ' +
+                'For UNION, maxRows may not reduce the transfer; narrow each branch with WHERE.'),
       limitBytes: err.limitBytes,
       retryable: false,
       requestId: err.requestId ?? getCurrentContext()?.requestId,
@@ -306,6 +327,9 @@ function buildBaseErrorMessage(
     }
 
     if (err.isNotFound) {
+      if (tool === 'SAPRead' && argType === 'SRVC' && err.path === '/sap/bc/adt/discovery') {
+        return `${enriched}\n\nHint: The SRVC read stopped at ADT discovery. Check that the discovery endpoint is reachable on the configured SAP connection.`;
+      }
       if (err.creationOutcome === 'confirmed') return enriched;
       if (err.resourceExistenceAfterDelete === 'exists') {
         return (
@@ -722,7 +746,15 @@ export function getToolRegistry(): ToolRegistry {
     r.register({ name, source: 'builtin', policy, invoke });
   };
   reg('SAPRead', (ctx) =>
-    handleSAPRead(ctx.client, ctx.args, ctx.cache, ctx.cacheSecurity, ctx.config.minimalErrors, ctx.config.abapRelease),
+    handleSAPRead(
+      ctx.client,
+      ctx.args,
+      ctx.cache,
+      ctx.cacheSecurity,
+      ctx.config.minimalErrors,
+      ctx.config,
+      !ctx.config.ppEnabled && !ctx.config.targetId && !ctx.cacheSecurity.isPerUserClient,
+    ),
   );
   reg('SAPSearch', (ctx) => handleSAPSearch(ctx.client, ctx.args, ctx.config.minimalErrors));
   reg('SAPQuery', (ctx) => handleSAPQuery(ctx.client, ctx.args, ctx.config.minimalErrors));
@@ -748,6 +780,7 @@ export function getToolRegistry(): ToolRegistry {
       configuredAbapRelease:
         ctx.config.multiTargetEndpoints || ctx.config.targetId ? undefined : ctx.config.abapRelease,
       configuredSystemType: ctx.config.systemType === 'auto' ? undefined : ctx.config.systemType,
+      atcProposalBinding: atcProposalBinding(ctx.config, ctx.authInfo),
     }),
   );
   reg('SAPTransport', (ctx) => handleSAPTransport(ctx.client, ctx.args, ctx.config));

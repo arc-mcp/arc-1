@@ -132,6 +132,20 @@ const CDS_VIEW_KINDS = ['CDS_VIEW', 'CDS_VIEW_ENTITY', 'CDS_PROJECTION_VIEW'] as
 export const SQL_NODE_KINDS = [...CDS_VIEW_KINDS, 'TABLE', 'CDS_TABLE_FUNCTION'] as const;
 export type SqlNodeKind = (typeof SQL_NODE_KINDS)[number] | 'TABLE_ENTITY';
 
+// SAP emits these operands without a repository identity. NODE_NAME is only a display label.
+const SET_OPERAND_LABELS = new Map([
+  ['SELECT', 'SELECT'],
+  ['UNION', 'UNION'],
+  ['UNION_ALL', 'UNION ALL'],
+  ['EXCEPT', 'EXCEPT'],
+  ['INTERSECT', 'INTERSECT'],
+]);
+type SetOperandLayout = 'flat' | 'binary';
+const SET_OPERAND_LAYOUTS: Partial<Record<SqlNodeKind, SetOperandLayout>> = {
+  CDS_VIEW: 'flat',
+  CDS_VIEW_ENTITY: 'binary',
+};
+
 /** Internal proof request; an empty TYPE is never an authorization. */
 class TableEntityCandidate extends DataSourceLineageError {
   constructor(readonly entity: string) {
@@ -542,10 +556,9 @@ function parseProperties(node: Record<string, unknown>): Map<string, string> {
  * Parse SAP dependency-analyzer XML (750 element-info and 758/816 SQLDependencyModel v3) into one
  * bounded, explicitly classified tree.
  *
- * Every node is classified before it can influence a decision. SQL nodes enter lineage; the verified
- * auxiliary access-control chain is validated and dropped; anything else fails closed. Explicit kind
- * classification is the primary boundary here — a later failed table-source read is defence in depth,
- * not the protection.
+ * Every node is classified before it can influence a decision. SQL sources enter lineage, including
+ * the sources inside validated set operands. The verified auxiliary access-control chain is validated
+ * and dropped. Unrecognized kinds fail closed.
  */
 export function parseCdsDependencyGraph(xml: string, provenTableEntities?: ReadonlySet<string>): CdsDependencyNode {
   if (xml.length > MAX_GRAPH_XML_CHARS) {
@@ -608,10 +621,52 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
     for (const child of rawChildren(raw)) visitAuxiliary(child, nextExpected, depth + 1);
   };
 
-  const visit = (raw: Record<string, unknown>, depth: number): CdsDependencyNode => {
+  type GraphElement = { raw: Record<string, unknown>; properties: Map<string, string> };
+  const graphElement = (raw: Record<string, unknown>): GraphElement => ({ raw, properties: parseProperties(raw) });
+
+  const visitSources = (sources: GraphElement[], depth: number, layout?: SetOperandLayout): CdsDependencyNode[] => {
+    const kinds = sources.map(({ properties }) => properties.get('TYPE') ?? '');
+    if (!kinds.some((kind) => SET_OPERAND_LABELS.has(kind))) {
+      return sources.map((source) => visit(source, depth));
+    }
+
+    // Classic CDS emits a flat SELECT/UNION list. View entities emit binary pairs and
+    // either operand can hold another pair. A partial or mixed group proves no lineage.
+    if (
+      !layout ||
+      kinds[0] !== 'SELECT' ||
+      kinds.length < 2 ||
+      (layout === 'binary' && kinds.length !== 2) ||
+      kinds.slice(1).some((kind) => kind === 'SELECT' || !SET_OPERAND_LABELS.has(kind)) ||
+      (layout === 'flat' && kinds.slice(1).some((kind) => kind !== 'UNION' && kind !== 'UNION_ALL'))
+    ) {
+      throw new DataSourceLineageError('CDS dependency graph has an unsupported set-operand group');
+    }
+
+    return sources.flatMap(({ raw, properties }, index) => {
+      countNode(depth);
+      const kind = kinds[index]!;
+      const entries = asRecord(raw.properties)?.entry;
+      if (
+        Object.keys(raw).some((key) => key !== 'properties' && key !== 'elementInfo') ||
+        !Array.isArray(entries) ||
+        entries.length !== (properties.has('AC_STATE') ? 5 : 4) ||
+        properties.get('RELATION') !== kind ||
+        properties.get('ENTITY_NAME') !== '' ||
+        properties.get('NODE_NAME') !== SET_OPERAND_LABELS.get(kind) ||
+        (properties.get('AC_STATE') ?? 'NA') !== 'NA'
+      ) {
+        throw new DataSourceLineageError('CDS dependency graph has an invalid set operand');
+      }
+      const children = rawChildren(raw);
+      if (children.length === 0) throw new DataSourceLineageError('CDS dependency graph has an empty set operand');
+      return visitSources(children.map(graphElement), depth + 1, layout === 'binary' ? layout : undefined);
+    });
+  };
+
+  const visit = ({ raw, properties }: GraphElement, depth: number): CdsDependencyNode => {
     countNode(depth);
 
-    const properties = parseProperties(raw);
     let declared = properties.get('TYPE')?.trim().toUpperCase();
     let provenName: string | undefined;
     if (
@@ -664,19 +719,20 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
     const hasDcl = properties.get('HAS_DCL')?.trim().toUpperCase() === 'X';
     let accessControlled = hasDcl || (accessState !== undefined && !['NA', 'NONE', ''].includes(accessState));
 
-    const children: CdsDependencyNode[] = [];
-    for (const child of rawChildren(raw)) {
-      const childType = parseProperties(child).get('TYPE')?.trim().toUpperCase();
+    const sources: GraphElement[] = [];
+    for (const child of rawChildren(raw).map(graphElement)) {
+      const childType = child.properties.get('TYPE')?.trim().toUpperCase();
       if (childType !== undefined && childType in AUXILIARY_CHILD_KIND) {
         // A recognized auxiliary branch: validate its exact shape, record that access control is
         // present, and drop it. It contributes no application data and must never enter lineage.
-        visitAuxiliary(child, childType, depth + 1);
+        visitAuxiliary(child.raw, childType, depth + 1);
         accessControlled = true;
         continue;
       }
-      children.push(visit(child, depth + 1));
+      sources.push(child);
     }
 
+    const children = visitSources(sources, depth + 1, SET_OPERAND_LAYOUTS[kind]);
     // Deterministic ordering so the same graph always reports the same first blocked path,
     // regardless of the order SAP happens to serialize siblings in.
     children.sort((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
@@ -694,7 +750,7 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
   };
 
   try {
-    return visit(root, 0);
+    return visit(graphElement(root), 0);
   } catch (error) {
     if (error instanceof DataSourceNameError) {
       throw new DataSourceLineageError('CDS dependency graph contains an invalid technical name');

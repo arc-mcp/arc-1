@@ -53,6 +53,16 @@ export async function fetchDiscoveryDocument(
   }
 }
 
+/** The legacy structure service serves both TABL subtypes on SAP_BASIS 750 SP02. */
+export function prefersLegacyTablSource(discoveryMap: ReadonlyMap<string, string[]>): boolean {
+  const structureTypes = discoveryMap.get('/sap/bc/adt/ddic/structures');
+  return (
+    !discoveryMap.has('/sap/bc/adt/ddic/tables') &&
+    structureTypes?.length === 1 &&
+    structureTypes[0] === 'application/vnd.sap.adt.blues.v1+xml'
+  );
+}
+
 /** Resolve best matching Accept type for a request path. */
 export function resolveAcceptType(discoveryMap: DiscoveryMap, path: string): string | undefined {
   const types = resolveTypesForPath(discoveryMap, path);
@@ -83,7 +93,8 @@ function resolveTypesForPath(discoveryMap: DiscoveryMap, rawPath: string): strin
   return matchedPath ? discoveryMap.get(matchedPath) : undefined;
 }
 
-function normalizeRequestPath(rawPath: string): string {
+/** Compare an ADT URI by path without using its authority or URL parameters. */
+export function normalizeRequestPath(rawPath: string): string {
   if (!rawPath) return '';
 
   let path = rawPath.trim();

@@ -9,6 +9,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError } from './errors.js';
 import { type FeedFilter, prepareDumpFilterQuery } from './feed-schema.js';
 import type { AdtHttpClient } from './http.js';
@@ -403,7 +404,7 @@ export async function listTraces(http: AdtHttpClient, safety: SafetyConfig): Pro
 /**
  * Get trace hitlist (execution hot spots).
  *
- * Returns the most expensive procedures sorted by gross time.
+ * Returns the most expensive procedures; SAP orders them by net time.
  */
 export async function getTraceHitlist(
   http: AdtHttpClient,
@@ -420,11 +421,12 @@ export async function getTraceHitlist(
   return parseTraceHitlist(resp.body);
 }
 
-/**
- * Get trace call tree (statements).
- *
- * Returns the hierarchical call tree with timing data.
- */
+// The flat statements XML can be more than an order of magnitude larger than the trace file. Keep this
+// download cap alongside the capture size so short traces stay readable.
+const NON_AGGREGATED_TRACE_FILE_KB = 256;
+const TRACE_STATEMENTS_MAX_BYTES = 4 * 1024 * 1024;
+
+/** Get the flat call sequence and timing data from a non-aggregated trace. */
 export async function getTraceStatements(
   http: AdtHttpClient,
   safety: SafetyConfig,
@@ -433,9 +435,11 @@ export async function getTraceStatements(
   checkOperation(safety, OperationType.Read, 'GetTraceStatements');
 
   const safeTraceId = encodeAdtIdSegment(traceId);
-  const resp = await http.get(`/sap/bc/adt/runtime/traces/abaptraces/${safeTraceId}/statements`, {
-    Accept: 'application/xml',
-  });
+  const resp = await http.get(
+    `/sap/bc/adt/runtime/traces/abaptraces/${safeTraceId}/statements`,
+    { Accept: 'application/xml' },
+    { responseBudget: new DataResponseBudget(TRACE_STATEMENTS_MAX_BYTES, 'trace-statements', true) },
+  );
 
   return parseTraceStatements(resp.body);
 }
@@ -508,7 +512,7 @@ function buildTraceParametersXml(p: { description: string; aggregate: boolean; s
   <trc:allSystemKernelEvents value="false"/>
   <trc:sqlTrace value="${p.sqlTrace}"/>
   <trc:allDbEvents value="${p.sqlTrace}"/>
-  <trc:maxSizeForTraceFile value="100"/>
+  <trc:maxSizeForTraceFile value="${p.aggregate ? 100 : NON_AGGREGATED_TRACE_FILE_KB}"/>
   <trc:maxTimeForTracing value="600"/>
 </trc:parameters>`;
 }
@@ -991,11 +995,12 @@ function parseGatewayErrorDetailHtml(html: string): GatewayErrorDetail {
   };
 }
 
-/**
- * Parse trace listing Atom feed.
- *
- * Trace entries may contain extended attributes in a trc: namespace.
- */
+/** Trace XML carries times, program references and trace metadata as child elements, not attributes. */
+function childAttr(node: Record<string, unknown>, child: string, attr: string): string {
+  return String((node[child] as Record<string, unknown> | undefined)?.[`@_${attr}`] ?? '');
+}
+
+/** Parse trace listing Atom feed. */
 export function parseTraceList(xml: string): TraceEntry[] {
   const parsed = parseXml(xml);
   const entryNodes = findDeepNodes(parsed, 'entry');
@@ -1012,77 +1017,54 @@ export function parseTraceList(xml: string): TraceEntry[] {
       const traceMatch = href.match(/\/sap\/bc\/adt\/runtime\/traces\/abaptraces\/([^"]*)/);
       const id = traceMatch?.[1] || '';
 
-      // Extended trace data (namespace-prefixed attributes are stripped by removeNSPrefix)
-      const state = entry['@_state'] != null ? String(entry['@_state']) : undefined;
-      const objectName = entry['@_objectName'] != null ? String(entry['@_objectName']) : undefined;
-      const runtimeStr = entry['@_runtime'] != null ? String(entry['@_runtime']) : undefined;
-
-      return { id, title, timestamp, state, objectName, runtime: runtimeStr ? Number(runtimeStr) : undefined };
+      const ext = (entry.extendedData ?? {}) as Record<string, unknown>;
+      return {
+        id,
+        title,
+        timestamp,
+        state: childAttr(ext, 'state', 'text') || undefined,
+        objectName: String(ext.objectName ?? '') || undefined,
+        runtime: ext.runtime ? Number(ext.runtime) : undefined,
+        isAggregated: ext.isAggregated ? ext.isAggregated === 'true' : undefined,
+      };
     })
     .filter((e) => e.id || e.title);
 }
 
-/**
- * Parse trace hitlist XML.
- *
- * Hitlist entries contain procedure names and timing data.
- */
+/** Parse trace hitlist XML. */
 export function parseTraceHitlist(xml: string): TraceHitlistEntry[] {
-  const parsed = parseXml(xml);
-  const nodes = findDeepNodes(parsed, 'hitListEntry');
-
-  return nodes.map((node) => ({
-    callingProgram: String(node['@_callingProgram'] ?? ''),
-    calledProgram: String(node['@_calledProgram'] ?? ''),
+  return findDeepNodes(parseXml(xml).hitlist, 'entry').map((node) => ({
+    description: String(node['@_description'] ?? ''),
+    callingProgram: childAttr(node, 'callingProgram', 'context'),
+    // SAT program entries carry only adtcore:name (issue #1299 excerpt).
+    calledProgram: childAttr(node, 'calledProgram', 'context') || childAttr(node, 'calledProgram', 'name'),
     hitCount: Number(node['@_hitCount'] ?? 0),
-    grossTime: Number(node['@_grossTime'] ?? 0),
-    netTime: Number(node['@_traceEventNetTime'] ?? node['@_netTime'] ?? 0),
+    grossTime: Number(childAttr(node, 'grossTime', 'time')),
+    netTime: Number(childAttr(node, 'traceEventNetTime', 'time')),
   }));
 }
 
-/**
- * Parse trace statements (call tree) XML.
- */
+/** Parse the flat call sequence SAP returns for `Accept: application/xml`; it has no hit counts. */
 export function parseTraceStatements(xml: string): TraceStatement[] {
-  const parsed = parseXml(xml);
-  // Try both tag names: traceStatement and statement
-  let nodes = findDeepNodes(parsed, 'traceStatement');
-  if (nodes.length === 0) {
-    nodes = findDeepNodes(parsed, 'statement');
-  }
-
-  return nodes
-    .filter((node) => node['@_callLevel'] != null)
-    .map((node) => ({
-      callLevel: Number(node['@_callLevel'] ?? 0),
-      hitCount: Number(node['@_hitCount'] ?? 0),
-      isProceduralUnit: String(node['@_isProceduralUnit'] ?? '') === 'true',
-      grossTime: Number(node['@_grossTime'] ?? 0),
-      description: String(node['@_description'] ?? node['@_name'] ?? ''),
-    }));
+  return findDeepNodes(parseXml(xml), 'statement').map((node) => ({
+    callLevel: Number(node['@_callLevel'] ?? 0),
+    isProceduralUnit: node['@_isProcedureLike'] === 'true',
+    grossTime: Number(childAttr(node, 'grossTime', 'time')),
+    description: [node['@_text'], node['@_variable']].filter(Boolean).join(' '),
+  }));
 }
 
-/**
- * Parse trace database accesses XML.
- */
+/** Parse trace database accesses XML. */
 export function parseTraceDbAccesses(xml: string): TraceDbAccess[] {
-  const parsed = parseXml(xml);
-  // Try both tag names: dbAccess and access
-  let nodes = findDeepNodes(parsed, 'dbAccess');
-  if (nodes.length === 0) {
-    nodes = findDeepNodes(parsed, 'access');
-  }
-
-  return nodes
-    .filter((node) => node['@_tableName'] != null)
-    .map((node) => ({
-      tableName: String(node['@_tableName'] ?? ''),
-      statement: String(node['@_statement'] ?? ''),
-      type: String(node['@_type'] ?? ''),
-      totalCount: Number(node['@_totalCount'] ?? 0),
-      bufferedCount: Number(node['@_bufferedCount'] ?? 0),
-      accessTime: Number(node['@_accessTime'] ?? 0),
-    }));
+  return findDeepNodes(parseXml(xml), 'dbAccess').map((node) => ({
+    tableName: String(node['@_tableName'] ?? ''),
+    statement: String(node['@_statement'] ?? ''),
+    type: String(node['@_type'] ?? ''),
+    totalCount: Number(node['@_totalCount'] ?? 0),
+    bufferedCount: Number(node['@_bufferedCount'] ?? 0),
+    accessTime: Number(childAttr(node, 'accessTime', 'total')),
+    callingProgram: childAttr(node, 'callingProgram', 'context'),
+  }));
 }
 
 // ─── OData performance probe (sap-statistics) ───────────────────────
@@ -1132,7 +1114,7 @@ export function verdictFromStatistics(m: Record<string, number>): ODataPerfResul
     [
       'app',
       Math.max((m.gwapp ?? 0) - db, 0),
-      'ABAP/SADL-bound: application logic dominates, not the DB (an $expand N+1 is the classic cause) — do not ST05-hunt for a slow query. Find the OData implementation (the CDS behind a V4/RAP binding, or the SEGW Gateway DPC class) and arm a profiler trace via SAPDiagnose(action="trace_start"), then read it with action="traces" analysis="dbAccesses". Note: for HTTP/OData traces the ABAP hitlist/statements are usually empty — use ST12/SAT in SAP GUI for the call tree.',
+      'ABAP/SADL-bound: application logic dominates, not the DB (an $expand N+1 is the classic cause) — do not ST05-hunt for a slow query. Find the OData implementation (the CDS behind a V4/RAP binding, or the SEGW Gateway DPC class) and arm a profiler trace via SAPDiagnose(action="trace_start"), then read it with action="traces" analysis="hitlist" (ABAP hot spots) and analysis="dbAccesses".',
     ],
     [
       // gwfw (GW framework) and gwhub (GW hub processing) both measure framework time; older

@@ -254,3 +254,31 @@ describe('SAPRead type=SOD2', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
+
+describe('SAPRead API catalog on BTP', () => {
+  const config = { ...DEFAULT_CONFIG, systemType: 'btp' } as const;
+
+  it('reads a SOD2 resource definition through dispatch', async () => {
+    const requests = backend(swaggerFile('{"openapi":"3.0.0"}', ''));
+    const client = readOnlyClient();
+    client.http.setDiscoveryMap(new Map([[BASE, ['application/vnd.sap.adt.blues.v1+xml']]]));
+
+    const result = await handleToolCall(client, config, 'SAPRead', { type: 'SOD2', name: NAME, include: 'openapi' });
+    expect(result.isError, text(result)).toBeUndefined();
+    expect(JSON.parse(text(result))).toEqual({ openapi: '3.0.0' });
+    expect(requests.map((request) => request.url.pathname)).toEqual([`${BASE}/$swaggerfile`]);
+  });
+
+  it.each([
+    ['SOD1', 'Z_DEMO_API_PACKAGE'],
+    ['SOD2', NAME],
+  ])('refuses %s before an object request if its collection is missing from discovery', async (type, name) => {
+    const client = readOnlyClient();
+    client.http.setDiscoveryMap(new Map([['/sap/bc/adt/oo/classes', []]]));
+
+    const result = await handleToolCall(client, config, 'SAPRead', { type, name });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('ADT discovery does not list');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});

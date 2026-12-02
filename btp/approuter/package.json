@@ -10,9 +10,12 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@sap/approuter": "23.4.0"
+    "@sap/approuter": "23.5.0"
   },
   "overrides": {
+    "@sap/approuter@23.5.0": {
+      "ws": "8.23.0"
+    },
     "@sap/logging": "9.2.3",
     "axios": "1.20.0",
     "body-parser": "2.4.0"

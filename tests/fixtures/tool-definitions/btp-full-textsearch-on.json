@@ -1,7 +1,7 @@
 [
   {
     "name": "SAPRead",
-    "description": "Read SAP ABAP source, metadata or syntax-check results (BTP ABAP Environment). For purpose, explanations, specs, reviews or pre-change context, prefer SAPContext first. DDIC metadata: omit format (default text); structured is CLAS-only for ordinary reads. Types: CLAS, INTF, FUNC (released/custom only), FUGR (released/custom only), DDLS (primary data model on BTP), DCLS, DDLX, BDEF, SRVD, SRVB, SKTD/KTD (KTD aliases SKTD), TABL (custom tables AND structures — no separate STRU type), TABL/DTT (technical settings), TTYP, DOMA, DTEL, TABLE_CONTENTS (custom tables + released CDS only; standard tables blocked), TABLE_QUERY (multi-column WHERE on custom tables + released CDS; needs SAP_BASIS 752+), DEVC, SYSTEM, COMPONENTS, MSAG (custom only), BSP, BSP_DEPLOY, API_STATE (contract states C0-C4; objectType for non-class), INACTIVE_OBJECTS (no name; pending-activation list), ENHO. PROG/INCL/VIEW/TRAN/TEXT_ELEMENTS/VARIANTS and VERSIONS/VERSION_SOURCE are not available on BTP (use CLAS with IF_OO_ADT_CLASSRUN for console apps, DDLS for data models). SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers. grep: case-insensitive regex; returns matching lines, context and line numbers, with owning class/method for CLAS.",
+    "description": "Read ABAP source, metadata and syntax on BTP. For specs, reviews or pre-change context, prefer SAPContext first. DDIC metadata: omit format. Structured source reads: CLAS only. Types: CLAS, INTF, FUNC (released/custom only), FUGR (released/custom only), DDLS (primary data model on BTP), DCLS, DDLX, BDEF, SRVD, SRVB, XSLT, SKTD/KTD (KTD aliases SKTD), TABL (custom tables AND structures — no separate STRU type), TABL/DTT (technical settings), TTYP, DOMA, DTEL, TABLE_CONTENTS (custom tables + released CDS only; standard tables blocked), TABLE_QUERY (multi-column WHERE on custom tables + released CDS; needs SAP_BASIS 752+), DEVC, SYSTEM, COMPONENTS, MSAG (custom only), BSP, BSP_DEPLOY, API_STATE (contract states C0-C4; objectType for non-class), INACTIVE_OBJECTS (no name; pending-activation list), ENHO, ENHS (active BAdI spots), TRAN (native definition only). PROG/INCL/VIEW/TEXT_ELEMENTS/VARIANTS and VERSIONS/VERSION_SOURCE are unavailable on BTP. Use CLAS/IF_OO_ADT_CLASSRUN for console apps. SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers. grep: case-insensitive regex; returns matching lines, context and line numbers, with owning class/method for CLAS.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -18,12 +18,20 @@
             "BDEF",
             "SRVD",
             "SRVB",
+            "SRVC",
+            "XSLT",
+            "SOD1",
+            "SOD2",
             "SKTD",
             "KTD",
             "TABL",
             "TABL/DTT",
+            "DTIX/DF",
             "DOMA",
             "DTEL",
+            "SIA6",
+            "ENHS",
+            "TRAN",
             "TTYP",
             "ENQU",
             "TABLE_CONTENTS",
@@ -39,6 +47,7 @@
             "INACTIVE_OBJECTS",
             "SYNTAX",
             "ENHO",
+            "PCFN",
             "DESD",
             "DTSC",
             "CSNM",
@@ -48,6 +57,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -55,20 +65,21 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
-          "description": "Repository or metadata type. TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TABL/DTI: TABLE~INDEX, prefers pending JSON. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type."
+          "description": "TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields."
         },
         "name": {
           "type": "string",
-          "description": "Object name (e.g., ZTEST_PROGRAM, ZCL_ORDER, MARA)"
+          "description": "Repository object name"
         },
         "action": {
           "type": "string",
           "enum": [
             "diff"
           ],
-          "description": "Set to \"diff\" for a unified diff between two source versions (uses from/to) — cheaper than fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL."
+          "description": "Unified diff (from/to) saves fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL."
         },
         "from": {
           "type": "string",
@@ -80,15 +91,15 @@
         },
         "fromLabel": {
           "type": "string",
-          "description": "Diff OLD-side display label; does not change source resolution."
+          "description": "Old version display label only."
         },
         "toLabel": {
           "type": "string",
-          "description": "Diff NEW-side display label; does not change source resolution."
+          "description": "New version display label only."
         },
         "include": {
           "type": "string",
-          "description": "SRVB: service_info = URL, entity sets. TABL: indexes. CLAS: omit include or use main for global class; definitions/implementations are local helpers; macros/testclasses as named. Explicit include wins. DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path."
+          "description": "SRVB: service_info = URL, entity sets. TABL: indexes. CLAS: omit include or use main for global class; definitions/implementations are local helpers; macros/testclasses as named. Explicit include wins. DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path. TRAN: transaction_definition = active native JSON. Send only type, name, include."
         },
         "group": {
           "type": "string",
@@ -169,7 +180,7 @@
             "inactive",
             "auto"
           ],
-          "description": "Source defaults active; inactive requests a draft (SAP may return active if none); auto selects developer view. DTEL/ENQU/server-driven types default to developer view. Server-driven types return an error if SAP cannot confirm an explicit version (e.g. no draft)."
+          "description": "Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT."
         },
         "includeSignature": {
           "type": "boolean",
@@ -316,7 +327,7 @@
   },
   {
     "name": "SAPWrite",
-    "description": "Change ABAP objects in the SAP system: create, update, delete, and targeted source edits. Use it when the request is to PERSIST a change — write, add, implement, refactor, or remove ABAP code or DDIC metadata. Reading is SAPRead; searching is SAPSearch; dependency analysis is SAPContext; local lint/formatting is SAPLint; SAP syntax checks use SAPRead(type=\"SYNTAX\"). BTP: handles lock/modify/unlock automatically. ABAP Cloud language only; Z*/Y* names. Type aliases are normalized. Source objects (CLAS/INTF/DDLS/DCLS/DDLX/BDEF/SRVD/TABL) write via /source/main. CLAS update: pass include=definitions|implementations|macros|testclasses for a local include; omit for source/main. TABL/DTT: update technical settings with partial JSON source {dataClass,sizeCategory,loggingEnabled:boolean,buffering:{allowed:N/A/X,type:P/G/X/empty,areaKeyFields}}. Omitted fields and existing drafts are preserved. Activate separately; a new table needs TABL activation first. TABL/DTI: secondary index name=TABLE~INDEX. Create inherits the parent table package; source is the complete source object from SAPRead. Update replaces the pending definition; activate separately. No automatic database conversion. Metadata-XML writes (not /source/main): DOMA/DTEL (dataType, length, fixedValues, typeKind, labels, searchHelp; deactivateInputHistory=true disables input history); MSAG (messages array of {number, shortText}); SRVB (serviceDefinition, odataVersion V2/V4, optional category 0=UI/1=Web API). SKTD/KTD (Markdown docs on a KTD-capable object; KTD aliases SKTD): create needs refObjectType (e.g. \"DDLS/DF\"); \"name\" MUST equal the parent name; update takes Markdown in source; then SAPActivate(type=\"SKTD\"). edit_method: replace one CLAS method body via source. Local-class methods use the qualified specifier (e.g. \"lhc_project~approve_project\"); auto-routing lhc_*/lcl_* → implementations, ltc_* → testclasses (override with include=). batch_create: preflight all objects, then create+activate in dependency order; failures report per-object persistence. scaffold_rap_handlers / generate_behavior_implementation: derive RAP behavior-pool handlers from the BDEF (the latter auto-discovers via rootEntityRef and activates by default). Whole RAP OData service for an existing table: action=\"generate\", dryRun=true first. ENQU: SAPRead JSON in source; create needs primaryTable. Entries need explicit lockMode/parameterWanted; update refuses lockParameters=[]. Then SAPActivate. ENHO (BAdI impl): as ENQU; create needs enhancementSpot + badiImplementations[{name,badiDefinition,implementingClass,filter?}]; C1 BAdIs only; update replaces the list. Server-driven objects (discovery-gated): AFF JSON source (DTSC/DSFD/DTDC/DRTY: DDL); create/update/delete. APLO/UIAD save active; others need SAPActivate. SAJC/SAJT create require source.generalInformation.className/catalogName. Full per-type field reference: docs_page SAPWrite. MINIMAL PAYLOAD: send only required fields; omit unrelated empty, null, or placeholder values. Do NOT send `include` unless type=CLAS. Delete needs only {action, type, name} (plus optional transport).  Write access is restricted to packages: ZBTP.",
+    "description": "Change ABAP objects in the SAP system: create, update, delete, and targeted source edits. Use it when the request is to PERSIST a change — write, add, implement, refactor, or remove ABAP code or DDIC metadata. Reading is SAPRead; searching is SAPSearch; dependency analysis is SAPContext; local lint/formatting is SAPLint; SAP syntax checks use SAPRead(type=\"SYNTAX\"). BTP: handles lock/modify/unlock automatically. ABAP Cloud language only; Z*/Y* names. Type aliases are normalized. Source objects (CLAS/INTF/DDLS/DCLS/DDLX/BDEF/SRVD/TABL) write via /source/main. CLAS update: pass include=definitions|implementations|macros|testclasses for a local include; omit for source/main. TABL/DTT: partial JSON source {dataClass,sizeCategory,loggingEnabled:boolean,loadUnit:P,buffering:{allowed:N/A/X,type:P/G/X/empty,areaKeyFields}}. loadUnit P = Page Preferred, only on an activated column-store table. Preserves omitted fields and drafts. Activate separately (TABL first for a new table). TABL/DTI: secondary index name=TABLE~INDEX. Create inherits the parent table package; source is the complete source object from SAPRead. Update replaces the pending definition; activate separately. No automatic database conversion. Metadata-XML writes (not /source/main): DOMA/DTEL (dataType, length, fixedValues, typeKind, labels, searchHelp; deactivateInputHistory=true disables input history); MSAG (messages array of {number, shortText}); SRVB (serviceDefinition, odataVersion V2/V4, optional category 0=UI/1=Web API). SKTD/KTD (Markdown docs on a KTD-capable object; KTD aliases SKTD): create needs refObjectType (e.g. \"DDLS/DF\"); \"name\" MUST equal the parent name; update takes Markdown in source; then SAPActivate(type=\"SKTD\"). edit_method: replace one CLAS method body via source. Local-class methods use the qualified specifier (e.g. \"lhc_project~approve_project\"); auto-routing lhc_*/lcl_* → implementations, ltc_* → testclasses (override with include=). batch_create: preflight all objects, then create+activate in dependency order; failures report per-object persistence. scaffold_rap_handlers / generate_behavior_implementation: derive RAP behavior-pool handlers from the BDEF (the latter auto-discovers via rootEntityRef and activates by default). Whole RAP OData service for an existing table: action=\"generate\", dryRun=true first. ENQU: SAPRead JSON in source; create needs primaryTable. Entries need explicit lockMode/parameterWanted; update refuses lockParameters=[]. Then SAPActivate. ENHO (BAdI impl): as ENQU; create needs enhancementSpot + badiImplementations[{name,badiDefinition,implementingClass,filter?}]; C1 BAdIs only; update replaces the list. Server-driven objects (discovery-gated): AFF JSON source (DTSC/DSFD/DTDC/DRTY: DDL); create/update/delete. APLO/UIAD save active; others need SAPActivate. SAJC/SAJT create require source.generalInformation.className/catalogName. Full per-type field reference: docs_page SAPWrite. MINIMAL PAYLOAD: send only required fields; omit unrelated empty, null, or placeholder values. Do NOT send `include` unless type=CLAS. Delete needs only {action, type, name} (plus optional transport).  Write access is restricted to packages: ZBTP.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -372,6 +383,7 @@
             "DSFD",
             "DTDC",
             "UIAD",
+            "UIST",
             "DRTY",
             "APLO",
             "SAJC",
@@ -379,7 +391,8 @@
             "RONT",
             "NONT",
             "TABL/DTI",
-            "SMBC"
+            "SMBC",
+            "UIPG"
           ],
           "description": "Object type. Class-section surgery actions require type=CLAS. UIAD: checks AFF JSON; create honors header.abapLanguageVersion. Manual cloudDevelopment items are editable; generated items may be read-only."
         },
@@ -468,11 +481,11 @@
         },
         "package": {
           "type": "string",
-          "description": "Package for new objects (default $TMP). Non-$TMP packages require a transport number."
+          "description": "Package for new objects (default $TMP)."
         },
         "transport": {
           "type": "string",
-          "description": "Transport request number. Required for non-$TMP packages. Use SAPTransport(action=\"list\") to find or SAPTransport(action=\"create\") to create one."
+          "description": "Required for non-$TMP packages. Find or create a request with SAPTransport (list/create)."
         },
         "group": {
           "type": "string",
@@ -1378,7 +1391,7 @@
         },
         "source": {
           "type": "string",
-          "description": "Current source code (required for quickfix/apply_quickfix)."
+          "description": "Source required for quickfix/apply_quickfix."
         },
         "sourceUri": {
           "type": "string",
@@ -1402,11 +1415,11 @@
         },
         "proposalUri": {
           "type": "string",
-          "description": "Quickfix proposal URI from quickfix action (required for apply_quickfix)."
+          "description": "apply_quickfix: proposal URI from quickfix (required)."
         },
         "proposalUserContent": {
           "type": "string",
-          "description": "Opaque userContent from quickfix action (required for apply_quickfix). May be an empty string; pass through exactly."
+          "description": "apply_quickfix: pass quickfix userContent unchanged, including an empty string (required)."
         },
         "proposalAffectedObjects": {
           "type": "array",
@@ -1504,7 +1517,7 @@
         },
         "maxResults": {
           "type": "number",
-          "description": "Result limit (default 50; authorization_trace 100). Caps: dumps 500, system_messages/gateway_errors 200, authorization_trace 10000."
+          "description": "Result limit (default 50; authorization_trace and traces hitlist 100). Caps: dumps 500, system_messages/gateway_errors 200, hitlist 5000, authorization_trace 10000."
         },
         "sections": {
           "type": "array",
@@ -1773,7 +1786,7 @@
         },
         "responsible": {
           "type": "string",
-          "description": "Person-responsible: an existing ABAP user (XUBNAME, max 12 chars); an email is rejected. Defaults to the connection user; pass explicitly under principal propagation. BTP: auto-resolved from prior creates."
+          "description": "Person-responsible: an existing ABAP user (XUBNAME, max 12 chars). BTP defaults to the current ADT user; on-prem defaults to the connection user. Pass an ABAP user if it cannot be resolved."
         },
         "transportLayer": {
           "type": "string",

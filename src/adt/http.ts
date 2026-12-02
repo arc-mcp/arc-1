@@ -12,7 +12,7 @@ import { getCurrentContext } from '../server/context.js';
 import { logger } from '../server/logger.js';
 import { traceHeaders } from '../server/trace-context.js';
 import { acceptFallback } from './accept-fallback.js';
-import { connectivityProxyResponse, prepareBoundedResponse } from './bounded-response.js';
+import { connectivityProxyResponse, prepareBoundedResponse, readResponseText } from './bounded-response.js';
 import { loadCookiesFromFile, parseCookieString } from './cookies.js';
 import { resolveAcceptType, resolveContentType } from './discovery.js';
 import {
@@ -22,6 +22,7 @@ import {
   AdtResponseLimitError,
   AdtSafetyError,
 } from './errors.js';
+import { createForwardProxyDispatcher, rethrowProxyConnectError } from './forward-proxy.js';
 import {
   type AdtRequestOptions,
   awaitWithinRequestBudget,
@@ -131,6 +132,7 @@ export interface AdtHttpConfig {
   sessionType?: SessionType;
   /** BTP Connectivity proxy (Cloud Connector) */
   btpProxy?: BTPProxyConfig;
+  forwardProxyFromEnv?: boolean;
   /**
    * Per-user SAP-Connectivity-Authentication header value.
    * Set when using BTP Cloud Connector principal propagation.
@@ -192,7 +194,7 @@ export class AdtHttpClient {
   private negotiatedHeaders: Map<string, { accept?: string; contentType?: string }> = new Map();
   private readonly userAgent: string;
   private csrfToken = '';
-  private dispatcher: Dispatcher | undefined;
+  private readonly dispatcher: Dispatcher | undefined;
   private longOperationDispatcher: Dispatcher | undefined;
   private statefulProxyClient: Client | undefined;
   // Owned only by a withStatefulSession clone, including its final stateless close request.
@@ -220,17 +222,18 @@ export class AdtHttpClient {
   private readonly securitySessionGate = new SecuritySessionGate();
   /** Shared by stateful clones so one rejected Basic credential cannot fan out internally. */
   private readonly authenticationAttemptState: AuthenticationAttemptState;
-  constructor(config: AdtHttpConfig, authenticationAttemptState?: AuthenticationAttemptState) {
+  constructor(config: AdtHttpConfig, authenticationAttemptState?: AuthenticationAttemptState, dispatcher?: Dispatcher) {
     this.config = config;
     this.userAgent = resolveSapUserAgent(config.userAgent);
     this.authenticationAttemptState = authenticationAttemptState ?? { rejected: false, tail: Promise.resolve() };
 
-    // Set up undici dispatcher for TLS configuration (non-proxy mode only).
-    // Proxy requests use a dedicated Client connected to the connectivity proxy
-    // (see doProxyRequest()) — undici 8.x ProxyAgent always uses CONNECT tunneling,
-    // which BTP's connectivity proxy doesn't support (HTTP 405).
-    if (!config.btpProxy && config.insecure) {
-      this.dispatcher = new Agent({ connect: { rejectUnauthorized: false }, headersTimeout: 0, bodyTimeout: 0 });
+    // Connectivity uses its own client, headers and routing.
+    if (!config.btpProxy) {
+      this.dispatcher =
+        dispatcher ?? (config.forwardProxyFromEnv ? createForwardProxyDispatcher(config.insecure) : undefined);
+      this.dispatcher ??= config.insecure
+        ? new Agent({ connect: { rejectUnauthorized: false }, headersTimeout: 0, bodyTimeout: 0 })
+        : undefined;
     }
   }
 
@@ -318,7 +321,8 @@ export class AdtHttpClient {
       ...this.config,
       sessionType: 'stateful',
     };
-    const sessionClient = new AdtHttpClient(sessionConfig, this.authenticationAttemptState);
+    // Share the connection pool while keeping the SAP session state separate.
+    const sessionClient = new AdtHttpClient(sessionConfig, this.authenticationAttemptState, this.dispatcher);
     // Share CSRF token and cookies so we don't need to re-fetch
     sessionClient.csrfToken = this.csrfToken;
     sessionClient.cookieJar = new Map(this.cookieJar);
@@ -516,6 +520,7 @@ export class AdtHttpClient {
     options?: AdtRequestOptions,
   ): Promise<AdtResponse> {
     throwIfRequestCancelled(options);
+    const auditPath = options?.auditPath ?? path;
     const expectBody = method !== 'HEAD';
     // Auto-fetch CSRF token for modifying requests
     if (isModifyingMethod(method) && !this.csrfToken) {
@@ -634,7 +639,7 @@ export class AdtHttpClient {
         options,
         this.config.retryUnauthorized !== false && options?.noReplay !== true,
       );
-      let responseBody = await response.text();
+      let responseBody = await readResponseText(response, options);
 
       // Detect broken DB connection on the assigned work process.
       // SAP's ICM routes all requests with the same session cookie to the same
@@ -654,7 +659,7 @@ export class AdtHttpClient {
             level: 'warn',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: response.status,
             durationMs: Date.now() - httpStart,
             errorBody: 'DB connection broken — resetting session and retrying',
@@ -681,15 +686,21 @@ export class AdtHttpClient {
           }
 
           const retryResp = await this.doFetch(url, method, headers, wireBody, options);
-          const retryBody = await retryResp.text();
-          const retryResult = this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+          const retryBody = await readResponseText(retryResp, options);
+          const retryResult = this.handleResponse(
+            retryResp.status,
+            retryResp.headers,
+            retryBody,
+            auditPath,
+            expectBody,
+          );
 
           logger.emitAudit({
             timestamp: new Date().toISOString(),
             level: 'info',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: retryResp.status,
             durationMs: Date.now() - httpStart,
             errorBody: 'DB connection retry succeeded',
@@ -714,7 +725,7 @@ export class AdtHttpClient {
           level: 'warn',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: 503,
           durationMs: Date.now() - httpStart,
           errorBody: `503 Service Unavailable — retrying in ${Math.round(jitterMs)}ms (${source})`,
@@ -724,20 +735,20 @@ export class AdtHttpClient {
 
         this.refreshSessionHeaders(method, headers);
         const retryResp = await this.doFetch(url, method, headers, wireBody, options);
-        const retryBody = await retryResp.text();
+        const retryBody = await readResponseText(retryResp, options);
 
         logger.emitAudit({
           timestamp: new Date().toISOString(),
           level: retryResp.status === 503 ? 'warn' : 'info',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: retryResp.status,
           durationMs: Date.now() - httpStart,
           errorBody: `503 retry completed (${retryResp.status})`,
         });
 
-        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, auditPath, expectBody);
       }
 
       // Handle 429 Too Many Requests — emitted by SAP Web Dispatcher, BTP API
@@ -754,7 +765,7 @@ export class AdtHttpClient {
           level: 'warn',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: 429,
           durationMs: Date.now() - httpStart,
           errorBody: `429 Too Many Requests — retrying in ${Math.round(jitterMs)}ms (${source})`,
@@ -764,20 +775,20 @@ export class AdtHttpClient {
 
         this.refreshSessionHeaders(method, headers);
         const retryResp = await this.doFetch(url, method, headers, wireBody, options);
-        const retryBody = await retryResp.text();
+        const retryBody = await readResponseText(retryResp, options);
 
         logger.emitAudit({
           timestamp: new Date().toISOString(),
           level: retryResp.status === 429 ? 'warn' : 'info',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: retryResp.status,
           durationMs: Date.now() - httpStart,
           errorBody: `429 retry completed (${retryResp.status})`,
         });
 
-        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+        return this.handleResponse(retryResp.status, retryResp.headers, retryBody, auditPath, expectBody);
       }
 
       // Handle 401 session timeout — reset session and retry once.
@@ -797,7 +808,7 @@ export class AdtHttpClient {
           level: 'warn',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: 401,
           durationMs: Date.now() - httpStart,
           errorBody: '401 session expired — resetting session and retrying',
@@ -833,14 +844,14 @@ export class AdtHttpClient {
         }
 
         response = await this.doFetch(url, method, headers, wireBody, options);
-        responseBody = await response.text();
+        responseBody = await readResponseText(response, options);
 
         logger.emitAudit({
           timestamp: new Date().toISOString(),
           level: 'info',
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: response.status,
           durationMs: Date.now() - httpStart,
           errorBody: '401 session retry completed',
@@ -875,7 +886,7 @@ export class AdtHttpClient {
           headers.Cookie = csrfRefreshedCookieHeader;
         }
         response = await this.doFetch(url, method, headers, wireBody, options);
-        responseBody = await response.text();
+        responseBody = await readResponseText(response, options);
         // A refreshed session can still need legacy content negotiation below (#996).
       }
 
@@ -930,7 +941,7 @@ export class AdtHttpClient {
             level: 'warn',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: response.status,
             durationMs: Date.now() - httpStart,
             errorBody: `Content negotiation ${response.status} — retrying with fallback headers`,
@@ -938,9 +949,15 @@ export class AdtHttpClient {
 
           this.refreshSessionHeaders(method, fallbackHeaders);
           const retryResp = await this.doFetch(url, method, fallbackHeaders, wireBody, options);
-          const retryBody = await retryResp.text();
+          const retryBody = await readResponseText(retryResp, options);
 
-          const retryResult = this.handleResponse(retryResp.status, retryResp.headers, retryBody, path, expectBody);
+          const retryResult = this.handleResponse(
+            retryResp.status,
+            retryResp.headers,
+            retryBody,
+            auditPath,
+            expectBody,
+          );
 
           const currentContentType = contentType ?? headers['Content-Type'];
           const negotiated: { accept?: string; contentType?: string } = {};
@@ -960,7 +977,7 @@ export class AdtHttpClient {
             level: 'info',
             event: 'http_request',
             method,
-            path,
+            path: auditPath,
             statusCode: retryResp.status,
             durationMs: Date.now() - httpStart,
             errorBody: `Content negotiation retry succeeded (${response.status} → ${retryResp.status})`,
@@ -971,17 +988,17 @@ export class AdtHttpClient {
         // No meaningful header change — fall through to normal error handling
       }
 
-      const result = this.handleResponse(response.status, response.headers, responseBody, path, expectBody);
+      const result = this.handleResponse(response.status, response.headers, responseBody, auditPath, expectBody);
 
       logger.emitAudit({
         timestamp: new Date().toISOString(),
         level: 'debug',
         event: 'http_request',
         method,
-        path,
+        path: auditPath,
         statusCode: response.status,
         durationMs: Date.now() - httpStart,
-        ...buildHttpDebugFields(headers, body, response.headers, responseBody),
+        ...(options?.auditPath ? {} : buildHttpDebugFields(headers, body, response.headers, responseBody)),
       });
 
       return result;
@@ -1004,11 +1021,11 @@ export class AdtHttpClient {
           level,
           event: 'http_request',
           method,
-          path,
+          path: auditPath,
           statusCode: err.statusCode,
           durationMs,
           errorBody: suppressAuthBody ? undefined : err.responseBody?.slice(0, 200),
-          ...(process.env.ARC1_LOG_HTTP_DEBUG === 'true'
+          ...(!options?.auditPath && process.env.ARC1_LOG_HTTP_DEBUG === 'true'
             ? {
                 requestHeaders: redactDebugHeaders(headers),
                 requestBody: truncateBody(body),
@@ -1429,12 +1446,9 @@ export class AdtHttpClient {
   /**
    * Execute a fetch request with the configured dispatcher and timeout.
    *
-   * For BTP Connectivity proxy: uses doProxyRequest() which sends standard
-   * HTTP proxy requests via undici.Client. This is necessary because undici 8.x
-   * ProxyAgent always uses HTTP CONNECT tunneling, but the BTP connectivity
-   * proxy only supports standard HTTP proxy protocol (returns 405 on CONNECT).
+   * BTP Connectivity uses its own absolute-form requests and proxy headers.
    *
-   * For non-proxy: uses undici's own fetch rather than the global fetch because
+   * For direct SAP transport, uses undici's fetch rather than the global fetch because
    * Node 22's built-in fetch embeds an older undici version whose dispatcher
    * interface is incompatible with npm undici@8 Agent/ProxyAgent instances.
    */
@@ -1513,7 +1527,7 @@ export class AdtHttpClient {
           ...(dispatcher ? { dispatcher } : {}),
         },
         options?.attemptBudget,
-      )) as Response;
+      ).catch((error: unknown) => rethrowProxyConnectError(error, dispatcher))) as Response;
     }
     return response;
   }
@@ -1527,7 +1541,6 @@ export class AdtHttpClient {
    *   Host: target:port
    *   Proxy-Authorization: Bearer <token>
    *
-   * This is different from CONNECT tunneling (which undici 8.x ProxyAgent uses).
    * The BTP connectivity proxy (Cloud Connector) only supports standard proxying
    * for HTTP targets, returning 405 Method Not Allowed for CONNECT requests.
    *

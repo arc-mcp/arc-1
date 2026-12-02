@@ -100,9 +100,11 @@ const mutations = (calls: Call[]) =>
 beforeEach(() => vi.resetAllMocks());
 
 describe('SAPRead type=SOD1', () => {
-  it('returns the API package with its assignments', async () => {
+  it.each(['onprem', 'btp'] as const)('returns the API package with its assignments on %s', async (systemType) => {
     const calls = mockSap();
-    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+    const client = createClient();
+    client.http.setDiscoveryMap(new Map([['/sap/bc/adt/aps/com/sod1', ['application/vnd.sap.adt.blues.v1+xml']]]));
+    const result = await handleToolCall(client, { ...DEFAULT_CONFIG, systemType }, 'SAPRead', {
       type: 'SOD1',
       name: 'Z_DEMO_API_PACKAGE',
     });
@@ -428,7 +430,8 @@ describe('SAPWrite type=SKTD on SOD1/SOD2 parents', () => {
   it.each(['btp', 'onprem'] as const)('refuses unavailable catalog parents on %s before create', async (systemType) => {
     const calls = mockSap();
     const client = createClient();
-    if (systemType === 'onprem') client.http.setDiscoveryMap(new Map([['/sap/bc/adt/oo/classes', []]]));
+    const collection = systemType === 'btp' ? '/sap/bc/adt/aps/com/sod2' : '/sap/bc/adt/oo/classes';
+    client.http.setDiscoveryMap(new Map([[collection, []]]));
     const result = await handleToolCall(client, { ...DEFAULT_CONFIG, systemType }, 'SAPWrite', {
       type: 'SKTD',
       action: 'create',
@@ -437,18 +440,17 @@ describe('SAPWrite type=SKTD on SOD1/SOD2 parents', () => {
       refObjectType: 'SOD2',
     });
     expect(result.isError).toBe(true);
-    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(text(result)).toContain(systemType === 'btp' ? 'supported only on-premise' : 'ADT discovery does not list');
     if (systemType === 'btp') {
-      for (const tool of ['SAPRead', 'SAPWrite']) {
-        const denied = await handleToolCall(client, { ...DEFAULT_CONFIG, systemType }, tool, {
-          type: 'SOD2',
-          name: 'ZTEST',
-          ...(tool === 'SAPWrite' ? { action: 'delete' } : {}),
-        });
-        expect(denied.isError).toBe(true);
-      }
-      expect(calls).toHaveLength(0);
+      const denied = await handleToolCall(client, { ...DEFAULT_CONFIG, systemType }, 'SAPWrite', {
+        type: 'SOD2',
+        name: 'ZTEST',
+        action: 'delete',
+      });
+      expect(denied.isError).toBe(true);
+      expect(text(denied)).toContain('Invalid arguments for SAPWrite');
     }
+    expect(calls).toHaveLength(0);
   });
   it.each([
     ['SOD1', 'Z_DEMO_API_PACKAGE', SOD1_URL],

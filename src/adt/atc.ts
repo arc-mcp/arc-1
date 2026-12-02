@@ -86,6 +86,8 @@ export interface AtcRunResult {
 }
 
 export interface AtcPollOptions {
+  /** Internal observation of a terminal, structurally complete asynchronous run. */
+  onCompletedRun?: (runId: string, result: AtcRunResult) => void;
   timeoutMs?: number;
   initialDelayMs?: number;
   maxDelayMs?: number;
@@ -353,7 +355,11 @@ export async function runAtcWorklist(
               { Accept: 'application/atc.worklist.v1+xml' },
               requestOptions,
             );
-            return parseAtcRunResult(resultResp.body, completedContext);
+            const result = parseAtcRunResult(resultResp.body, completedContext);
+            if (result.complete) {
+              pollOptions.onCompletedRun?.(runStatusPath.slice(ATC_RUN_STATUS_PREFIX.length), result);
+            }
+            return result;
           } catch (error) {
             if (isAtcDeadlineFailure(error)) {
               return incompleteAtcResult(

@@ -85,7 +85,8 @@ export interface SapErrorClassification {
     | 'include-not-initialized'
     | 'data-view-not-authorized'
     | 'package-create-invalid'
-    | 'ddls-view-extend-restriction';
+    | 'ddls-view-extend-restriction'
+    | 'trace-aggregated';
   hint: string;
   transaction?: string;
   details?: Record<string, string>;
@@ -120,6 +121,8 @@ export class AdtApiError extends AdtError {
    * 7.50 omits the header; 7.58 and 8.16 send "+0".
    */
   notFoundMayBeReplayed?: boolean;
+  /** SAP's cache lifetime on a 404, when supplied. */
+  readonly sapCacheControl?: string | null;
 
   constructor(
     message: string,
@@ -144,7 +147,10 @@ export class AdtApiError extends AdtError {
     }
     super(`ADT API error: status ${statusCode} at ${path}: ${clean}`);
     this.name = 'AdtApiError';
-    if (statusCode === 404 && options.sapCache === null) this.notFoundMayBeReplayed = true;
+    if (statusCode === 404) {
+      this.sapCacheControl = options.sapCache;
+      if (options.sapCache === null) this.notFoundMayBeReplayed = true;
+    }
   }
 
   /**
@@ -695,6 +701,21 @@ export function classifySapDomainError(
       hint:
         'On the ABAP Environment a new package must nest under a structure package. Pass `superPackage` ' +
         '(e.g. "ZLOCAL") so the package is created inside it, rather than as a root package.',
+      details: { exceptionType: typeId },
+    };
+  }
+
+  // Statements of an aggregated profiler trace: only this subtype identifies it (7.50 sends no T100 key).
+  if (
+    typeId === 'ExceptionInvalidData' &&
+    AdtApiError.extractProperties(bodyRaw)['com.sap.adt.communicationFramework.subType'] ===
+      'invalidRequestForAggregatedTraces'
+  ) {
+    return {
+      category: 'trace-aggregated',
+      hint:
+        'This trace was recorded with aggregation, which keeps no call sequence, so analysis="statements" is ' +
+        'not available for it. Use analysis="hitlist" (hot spots with call counts) or analysis="dbAccesses".',
       details: { exceptionType: typeId },
     };
   }

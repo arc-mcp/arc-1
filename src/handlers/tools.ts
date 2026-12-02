@@ -1,4 +1,5 @@
 import { extensionReadProperties } from './extension-input.js';
+
 /** Intent-based tool schemas; BTP omits classic object types and adjusts descriptions. */
 
 import {
@@ -7,6 +8,7 @@ import {
   ATC_BATCH_NAME_PATTERN,
   ATC_BATCH_TYPES,
 } from '../adt/atc-batch.js';
+import { ATC_MARKER_PATTERN, ATC_PROPOSAL_ACTION, ATC_WORKLIST_ID_PATTERN } from '../adt/atc-exemption-proposal.js';
 import { KTD_SHORT_TEXT_MAX_LENGTH } from '../adt/ddic-xml.js';
 import { TEXT_ELEMENT_PARTS } from '../adt/text-elements.js';
 import type { ResolvedFeatures } from '../adt/types.js';
@@ -94,14 +96,14 @@ function isBtpMode(config: ServerConfig): boolean {
 
 const SAPREAD_DESC_ONPREM =
   'Read SAP ABAP source/metadata. DDIC metadata: omit format. ' +
-  'SHLP: active partial interface metadata; missing headers/assignments/appends are explicit. No drafts or source formats. ' +
+  'ENHS: active BAdI spot definitions, interfaces and filters. SHLP: active partial interface metadata; missing headers/assignments/appends are explicit. No drafts or source formats. ' +
   'For specs, reviews or pre-change context, prefer SAPContext first. ' +
   'TABLE_QUERY: filter with where, data preview required; CDS needs SAP_BASIS 752+. TABLE_CONTENTS: unfiltered preview. INACTIVE_OBJECTS: no name. TABL/DTT: technical settings. ' +
   'SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers.';
 
 const SAPREAD_DESC_BTP =
-  'Read SAP ABAP source, metadata or syntax-check results (BTP ABAP Environment). For purpose, explanations, specs, reviews or pre-change context, prefer SAPContext first. DDIC metadata: omit format (default text); structured is CLAS-only for ordinary reads. ' +
-  'Types: CLAS, INTF, FUNC (released/custom only), FUGR (released/custom only), DDLS (primary data model on BTP), DCLS, DDLX, BDEF, SRVD, SRVB, SKTD/KTD (KTD aliases SKTD), TABL (custom tables AND structures — no separate STRU type), TABL/DTT (technical settings), TTYP, DOMA, DTEL, TABLE_CONTENTS (custom tables + released CDS only; standard tables blocked), TABLE_QUERY (multi-column WHERE on custom tables + released CDS; needs SAP_BASIS 752+), DEVC, SYSTEM, COMPONENTS, MSAG (custom only), BSP, BSP_DEPLOY, API_STATE (contract states C0-C4; objectType for non-class), INACTIVE_OBJECTS (no name; pending-activation list), ENHO. PROG/INCL/VIEW/TRAN/TEXT_ELEMENTS/VARIANTS and VERSIONS/VERSION_SOURCE are not available on BTP (use CLAS with IF_OO_ADT_CLASSRUN for console apps, DDLS for data models). ' +
+  'Read ABAP source, metadata and syntax on BTP. For specs, reviews or pre-change context, prefer SAPContext first. DDIC metadata: omit format. Structured source reads: CLAS only. ' +
+  'Types: CLAS, INTF, FUNC (released/custom only), FUGR (released/custom only), DDLS (primary data model on BTP), DCLS, DDLX, BDEF, SRVD, SRVB, XSLT, SKTD/KTD (KTD aliases SKTD), TABL (custom tables AND structures — no separate STRU type), TABL/DTT (technical settings), TTYP, DOMA, DTEL, TABLE_CONTENTS (custom tables + released CDS only; standard tables blocked), TABLE_QUERY (multi-column WHERE on custom tables + released CDS; needs SAP_BASIS 752+), DEVC, SYSTEM, COMPONENTS, MSAG (custom only), BSP, BSP_DEPLOY, API_STATE (contract states C0-C4; objectType for non-class), INACTIVE_OBJECTS (no name; pending-activation list), ENHO, ENHS (active BAdI spots), TRAN (native definition only). PROG/INCL/VIEW/TEXT_ELEMENTS/VARIANTS and VERSIONS/VERSION_SOURCE are unavailable on BTP. Use CLAS/IF_OO_ADT_CLASSRUN for console apps. ' +
   'SYNTAX: read-only check (objectType+name, optional source). Global class declaration/implementation: MAIN (omit include). definitions/implementations contain local helpers. ' +
   'grep: case-insensitive regex; returns matching lines, context and line numbers, with owning class/method for CLAS.';
 
@@ -377,6 +379,14 @@ function withStrictSchemas(tools: ToolDefinition[]): ToolDefinition[] {
   return tools;
 }
 
+export const ATC_CHECK_GUIDANCE =
+  '- "atc": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. "atc_variants": read variants/default, optional variant name filter.\n' +
+  '- "atc_ci": BTP-only package ATC CI; on-prem: atc type DEVC.\n';
+export const ATC_PROPOSAL_GUIDANCE =
+  '- "atc": name+type (DEVC tree) or objects[] (max 20). Variant defaults; unknown fails. "atc_variants": read/filter by name.\n' +
+  '- "atc_exemption_proposal": worklistId + quickfixInfo as markerId.\n' +
+  '- "atc_ci": BTP only.\n';
+
 export function getToolDefinitions(
   config: ServerConfig,
   textSearchAvailable?: boolean,
@@ -399,17 +409,17 @@ export function getToolDefinitions(
             type: 'string',
             enum: btp ? SAPREAD_TYPES_BTP : SAPREAD_TYPES_ONPREM,
             description:
-              'Repository or metadata type. TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. ' +
+              'TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. ' +
               (btp ? '' : 'FTG2 aliases FEATURE_TOGGLE. ') +
-              'SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TABL/DTI: TABLE~INDEX, prefers pending JSON. ' +
-              'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type.',
+              'SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. ' +
+              'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields.',
           },
-          name: { type: 'string', description: 'Object name (e.g., ZTEST_PROGRAM, ZCL_ORDER, MARA)' },
+          name: { type: 'string', description: 'Repository object name' },
           action: {
             type: 'string',
             enum: ['diff'],
             description:
-              'Set to "diff" for a unified diff between two source versions (uses from/to) — cheaper than fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL.',
+              'Unified diff (from/to) saves fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL.',
           },
           from: {
             type: 'string',
@@ -423,18 +433,18 @@ export function getToolDefinitions(
           },
           fromLabel: {
             type: 'string',
-            description: 'Diff OLD-side display label; does not change source resolution.',
+            description: 'Old version display label only.',
           },
           toLabel: {
             type: 'string',
-            description: 'Diff NEW-side display label; does not change source resolution.',
+            description: 'New version display label only.',
           },
           include: {
             type: 'string',
             description:
               'SRVB: service_info = URL, entity sets. TABL: indexes. CLAS: omit include or use main for global class; definitions/implementations are local helpers; macros/testclasses as named. Explicit include wins. ' +
               'DDLS: elements returns field catalog (keys, aliases, associations, types). VERSIONS CLAS: selects include history. BSP: case-sensitive path; name also accepts APP/path.' +
-              // TEXT_ELEMENTS does not exist on BTP — keep the BTP surface byte-identical.
+              ' TRAN: transaction_definition = active native JSON. Send only type, name, include.' +
               (btp ? '' : ' TEXT_ELEMENTS: symbols|selections|headings; omit for pool (CLAS: symbols).'),
           },
           group: {
@@ -497,7 +507,7 @@ export function getToolDefinitions(
             type: 'string',
             enum: ['active', 'inactive', 'auto'],
             description:
-              'Source defaults active; inactive requests a draft (SAP may return active if none); auto selects developer view. DTEL/ENQU/server-driven types default to developer view. Server-driven types return an error if SAP cannot confirm an explicit version (e.g. no draft).',
+              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT.',
           },
           includeSignature: {
             type: 'boolean',
@@ -734,12 +744,11 @@ export function getToolDefinitions(
           },
           package: {
             type: 'string',
-            description: 'Package for new objects (default $TMP). Non-$TMP packages require a transport number.',
+            description: 'Package for new objects (default $TMP).',
           },
           transport: {
             type: 'string',
-            description:
-              'Transport request number. Required for non-$TMP packages. Use SAPTransport(action="list") to find or SAPTransport(action="create") to create one.',
+            description: 'Required for non-$TMP packages. Find or create a request with SAPTransport (list/create).',
           },
           group: {
             type: 'string',
@@ -1151,8 +1160,7 @@ export function getToolDefinitions(
         '- "syntax": check objects[] (CLAS/INTF/PROG/DDLS; version active/inactive). Single: prefer SAPRead SYNTAX.\n' +
         '- "unittest": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n' +
         '- "unittest_ci": harmless package tests with source reconciliation; empty/incomplete runs fail.\n' +
-        '- "atc": ATC (name+type/DEVC tree or objects [{type,name}], max 20). Omit variant for system default; unknown variant errors. "atc_variants": read variants/default, optional variant name filter.\n' +
-        '- "atc_ci": BTP-only package ATC CI; on-prem: atc type DEVC.\n' +
+        (btp ? ATC_CHECK_GUIDANCE : ATC_PROPOSAL_GUIDANCE) +
         '- "cds_testcases": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n' +
         '- "object_state": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n' +
         '- "quickfix": proposals: name+type+source+line; optional column/sourceUri.\n' +
@@ -1178,6 +1186,7 @@ export function getToolDefinitions(
               'unittest',
               'unittest_ci',
               'atc',
+              ...(btp ? [] : [ATC_PROPOSAL_ACTION]),
               'atc_ci',
               'atc_variants',
               'cds_testcases',
@@ -1200,6 +1209,12 @@ export function getToolDefinitions(
               'authorization_trace',
             ],
           },
+          ...(btp
+            ? {}
+            : {
+                worklistId: { type: 'string', pattern: ATC_WORKLIST_ID_PATTERN },
+                markerId: { type: 'string', pattern: ATC_MARKER_PATTERN },
+              }),
           name: {
             type: 'string',
             description: 'syntax/unittest/atc/object_state object name; cds_testcases/cds_sql CDS entity or DDLS name.',
@@ -1236,7 +1251,7 @@ export function getToolDefinitions(
           },
           source: {
             type: 'string',
-            description: 'Current source code (required for quickfix/apply_quickfix).',
+            description: 'Source required for quickfix/apply_quickfix.',
           },
           sourceUri: {
             type: 'string',
@@ -1258,12 +1273,11 @@ export function getToolDefinitions(
           },
           proposalUri: {
             type: 'string',
-            description: 'Quickfix proposal URI from quickfix action (required for apply_quickfix).',
+            description: 'apply_quickfix: proposal URI from quickfix (required).',
           },
           proposalUserContent: {
             type: 'string',
-            description:
-              'Opaque userContent from quickfix action (required for apply_quickfix). May be an empty string; pass through exactly.',
+            description: 'apply_quickfix: pass quickfix userContent unchanged, including an empty string (required).',
           },
           proposalAffectedObjects: {
             type: 'array',
@@ -1310,7 +1324,7 @@ export function getToolDefinitions(
           maxResults: {
             type: 'number',
             description:
-              'Result limit (default 50; authorization_trace 100). Caps: dumps 500, system_messages/gateway_errors 200, authorization_trace 10000.',
+              'Result limit (default 50; authorization_trace and traces hitlist 100). Caps: dumps 500, system_messages/gateway_errors 200, hitlist 5000, authorization_trace 10000.',
           },
           sections: {
             type: 'array',
@@ -1502,7 +1516,7 @@ export function getToolDefinitions(
         responsible: {
           type: 'string',
           description:
-            'Person-responsible: an existing ABAP user (XUBNAME, max 12 chars); an email is rejected. Defaults to the connection user; pass explicitly under principal propagation. BTP: auto-resolved from prior creates.',
+            'Person-responsible: an existing ABAP user (XUBNAME, max 12 chars). BTP defaults to the current ADT user; on-prem defaults to the connection user. Pass an ABAP user if it cannot be resolved.',
         },
         transportLayer: {
           type: 'string',

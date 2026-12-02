@@ -43,8 +43,8 @@ const BUDGETS = {
   // +4: parent function group for SAPTransport check/history.
   // SAPQuery action-dependent schemas now live in query-tool.ts; lower the ratchet after extraction.
   // +references packages/detail: keep two small parameter definitions beside SAPNavigate.
-  'src/handlers/tools.ts': 1801, // MSAG message deletion (#1248), CTS request categories (#1047), SAPWrite generate, dryRun expectedResultHash.
-  'src/handlers/schemas.ts': 1634, // Canonical SAPManage objectUri schema, dryRun expectedResultHash; prior budget covered MSAG/CTS/SRVB/generate.
+  'src/handlers/tools.ts': 1816, // The proposal-only ATC action and its input fields (#990).
+  'src/handlers/schemas.ts': 1671, // ATC proposal input bounds and action-specific validation (#990).
   // +shared parseNamedItems relocated here from transport.ts (now used by ATC variants too) +
   // parseAtcSystemCheckVariant (FEAT-68 ATC variant listing) + parseFunctionModuleProperties and
   // the pre-7.52 projectexplorer function-group parser.
@@ -76,7 +76,7 @@ const BUDGETS = {
   // -5 after removing the forwarding-only guard factory and its extra import/configuration lines.
   // TABL write-route cache removed (never cache subtype routes for mutations); +9 for refusing TABL
   // mutations whose subtype cannot be verified on 7.50/7.51 (the resolver's error text).
-  'src/adt/client.ts': 1690, // Validate object URI before package metadata GET; prior budget covered TABL subtype search.
+  'src/adt/client.ts': 1607, // Function-group expansion, repository URI parsing and package metadata reads use shared modules.
   // The single live ADT integration suite covers every read/write surface against a real system;
   // it passed the 3000-line default test budget with the ATC check-variant binding cases
   // (docs/research/2026-08-19-atc-default-check-variant.md). Split by domain before raising again.
@@ -88,10 +88,10 @@ const BUDGETS = {
   // +50: bounded same-cookie local-SAML security-session logoff stays beside the owning cookie jar
   // and stateful clone lifecycle; no separate transport or cross-user session pool is introduced.
   // +28: ADR-0011 pinned write barrier (no transient retry, CSRF-only 403 resend, dual request ceiling on corrNr).
-  'src/adt/http.ts': 1645, // Final request-path dot-segment guard for alternate object URL builders.
+  'src/adt/http.ts': 1658, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3008, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
-  'src/adt/transport.ts': 1489, // Includes best-effort ABAP task-owner resolution for newrequest.
+  'src/adt/transport.ts': 1479, // ABAP task-owner resolution shares the system-information helper.
   // Target-authorization helpers are extracted; retain shared transport renewal and fail-closed
   // XSUAA startup from main.
   // PP pool wiring and secret-free reuse audit status; logic lives in per-user-transport.ts (#1085).
@@ -154,6 +154,16 @@ if (offenders.length > 0) {
     '\nSplit the file (see docs/plans/completed/2026-06-11-architecture-consolidation-plan.md), or — if justified —\n' +
       'raise its budget in scripts/ci/check-file-sizes.mjs (a deliberate, reviewed change).',
   );
+  process.exit(1);
+}
+
+// AGENTS.md is loaded into every agent session and Codex reads only its first 32 KiB (discussion #1206).
+// Move detail to docs/dev-guide.md instead of raising this; lower it in the commit that shrinks the file.
+// How a cut was checked for agent quality: docs/research/2026-11-24-agents-md-eval-process.md.
+const AGENTS_MD_MAX_BYTES = 26_000;
+const agentsBytes = readFileSync('AGENTS.md').length;
+if (agentsBytes > AGENTS_MD_MAX_BYTES) {
+  console.error(`✗ AGENTS.md is ${agentsBytes} bytes (budget ${AGENTS_MD_MAX_BYTES}); move detail to docs/dev-guide.md.`);
   process.exit(1);
 }
 

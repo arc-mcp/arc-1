@@ -15,8 +15,8 @@ import { delimiter, dirname, isAbsolute, join, parse, resolve, win32 } from 'nod
 import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
 import { config as loadDotEnv } from 'dotenv';
+import { isRunAsProgram } from './run-as-program.js';
 
 type BrowserChoice = 'chrome' | 'firefox' | 'edge';
 
@@ -579,7 +579,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isRunAsProgram(import.meta)) {
   // No top-level await: the single-executable bundle is CommonJS, which cannot contain one.
   run().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);

@@ -18,6 +18,40 @@ beforeEach(() => {
   resetCachedFeatures();
 });
 
+describe('FUNC read without a group', () => {
+  it.each(['/', '/source/main', '?version=active', '#start=1,0'])(
+    'uses the first exact function-module URI before %s',
+    async (suffix) => {
+      const functions = '/sap/bc/adt/functions/groups';
+      const modulePath = `${functions}/%2fns%2fgroup/fmodules/%2fns%2fmodule`;
+      mockFetch.mockResolvedValueOnce(
+        mockResponse(
+          200,
+          `<objectReferences>
+            <objectReference type="FUGR/FF" name="/NS/MODULE" uri="${functions}/wrong/fmodules/other"/>
+            <objectReference type="FUGR/I" name="/NS/MODULE" uri="${functions}/wrong/includes/%2fns%2fmodule"/>
+            <objectReference type="FUGR/I" name="LZGROUPU01" uri="${modulePath}${suffix}"/>
+            <objectReference type="FUGR/FF" name="/NS/MODULE" uri="${functions}/second/fmodules/%2fns%2fmodule"/>
+          </objectReferences>`,
+        ),
+      );
+      const source = 'FUNCTION /ns/module.\nENDFUNCTION.';
+      mockFetch.mockResolvedValueOnce(mockResponse(200, source));
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+        type: 'FUNC',
+        name: '/ns/module',
+        version: 'active',
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0]?.text).toBe(source);
+      expect(String(mockFetch.mock.calls[0]?.[0])).toContain('query=%2FNS%2FMODULE');
+      expect(String(mockFetch.mock.calls[1]?.[0]).toLowerCase()).toContain(`${modulePath}/source/main`);
+    },
+  );
+});
+
 describe('FUGR read given a function module name (A25)', () => {
   const notFound = (status: number, path: string) => new AdtApiError('not found', status, path);
 
@@ -116,7 +150,7 @@ describe('FUGR read given a function module name (A25)', () => {
   it('does not resolve a module after a non-API error', async () => {
     const client = createClient();
     const error = new Error('Connection unavailable');
-    vi.spyOn(client, 'getFunctionGroupExpanded').mockRejectedValue(error);
+    vi.spyOn(client, 'getFunctionGroupSource').mockRejectedValue(error);
     const lookup = vi.spyOn(client, 'resolveFunctionGroup');
 
     await expect(read(client, { expand_includes: true })).rejects.toBe(error);
