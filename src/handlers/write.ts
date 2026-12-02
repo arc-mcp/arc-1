@@ -10,6 +10,7 @@
 
 import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
+import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
@@ -43,6 +44,7 @@ import {
 import type { SapWriteContext } from './write/context.js';
 import { writeActionBatchCreate, writeActionCreate } from './write/create.js';
 import { writeActionGenerate } from './write/generate.js';
+import { writeLocalIamObject } from './write/iam.js';
 import { writeActionGenerateBehaviorImplementation, writeActionScaffoldRapHandlers } from './write/rap.js';
 import { writeTableSettings } from './write/table-settings.js';
 import { writeUiad } from './write/uiad.js';
@@ -83,6 +85,7 @@ export async function handleSAPWrite(
   if (action !== 'batch_create' && (!type || !name)) {
     return errorResult('"type" and "name" are required for this action.');
   }
+  if (isLocalIamCreateType(type)) return writeLocalIamObject(client, type, name, args, cachingLayer, cacheSecurity);
   // Before any table resolution: generate refuses without a single SAP request when writes are off.
   if (action === 'generate') return writeActionGenerate(client, args, config, cachingLayer, cacheSecurity);
 
@@ -117,14 +120,7 @@ export async function handleSAPWrite(
   // mutation (resolveTablObjectUrlForWrite). For 'create' the default /tables/ URL is correct (we only
   // create transparent tables today; structure creation is out of scope).
   //
-  // For FUNC, the URL has the parent function group baked into the path:
-  //   /sap/bc/adt/functions/groups/{group_lc}/fmodules/{name_lc}
-  // `objectBasePath('FUNC')` deliberately throws (PR #223 — generic URL builders
-  // must fail loudly for FM since they can't know the parent group). Issue #250:
-  // we pre-resolve the URL here from `args.group` (required for create; auto-
-  // resolved via search for update/delete) so the action switch downstream uses
-  // the correct URL. We also mirror the resolved group back onto args so
-  // `buildCreateXml('FUNC', …, properties)` finds it.
+  // FUNC URLs include the parent group, resolved below and passed to the create XML builder (#250).
   let objectUrl: string;
   let srcUrl: string;
   if (type === 'INCL' && ['update', 'edit_unit', 'add_unit', 'edit_content'].includes(action)) {

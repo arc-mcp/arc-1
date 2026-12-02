@@ -8,6 +8,10 @@ export const IAM_DEFINITIONS = {
   },
 } as const;
 
+export function isLocalIamCreateType(type: string): type is 'SIA1' {
+  return type === 'SIA1';
+}
+
 export type IamDefinitionType = keyof typeof IAM_DEFINITIONS;
 
 export function isIamDefinitionType(type: string): type is IamDefinitionType {

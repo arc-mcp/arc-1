@@ -1773,6 +1773,10 @@ writes and cleanup.
 
 ---
 
+### Local IAM business catalog creation
+
+`SAPWrite(action="create", type="SIA1", name="ZEXAMPLE_BC", package="ZLOCAL_DEMO", description="Demo catalog")` creates one business catalog on a single-target BTP ABAP Environment connection. ARC-1 verifies SAP_BASIS 921 SP03 and a development package in software component `ZLOCAL` with change recording disabled. SAPRead verifies the new catalog ID and package before SAPWrite returns success. Use SAP ADT for local publication and deletion.
+
 ## SAPActivate
 
 Activate ABAP objects. Supports single object or batch activation.

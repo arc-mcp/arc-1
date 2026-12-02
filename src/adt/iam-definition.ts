@@ -22,7 +22,7 @@ type IamDefinition = {
   content?: { appType?: string; businessCatalogAppAssignmentID?: string; businessCatalogID?: string; appID?: string };
 };
 
-function parseResponseXml(body: string, subject: string): Record<string, unknown> {
+export function parseIamResponseXml(body: string, subject: string): Record<string, unknown> {
   if (/<!DOCTYPE|<!ENTITY/i.test(body) || XMLValidator.validate(body) !== true) {
     throw new AdtError(`Invalid XML in ${subject}.`);
   }
@@ -58,7 +58,7 @@ export async function readIamDefinition(
     { Accept: 'application/atomsvc+xml' },
     { ...request, responseBudget: new DataResponseBudget(RESPONSE_LIMIT, `${family}-discovery`, true) },
   );
-  const service = parseResponseXml(discovery.body, 'ADT discovery').service as DiscoveryService | undefined;
+  const service = parseIamResponseXml(discovery.body, 'ADT discovery').service as DiscoveryService | undefined;
   if (!Array.isArray(service?.workspace)) throw new AdtError(`Could not verify ${type} support from ADT discovery.`);
   const advertised = service.workspace.some((workspace) =>
     workspace.collection?.some((collection) => {
@@ -77,7 +77,7 @@ export async function readIamDefinition(
   if (response.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase() !== MIME) {
     throw new AdtError(`Unexpected media type for the ${type} definition.`);
   }
-  const object = parseResponseXml(response.body, `the ${type} definition`)[term] as IamDefinition | undefined;
+  const object = parseIamResponseXml(response.body, `the ${type} definition`)[term] as IamDefinition | undefined;
   if (object?.['@_type'] !== type || stringOrNull(object['@_name'])?.toUpperCase() !== name.toUpperCase()) {
     throw new AdtError(`${type} definition identity does not match the requested name and type.`);
   }

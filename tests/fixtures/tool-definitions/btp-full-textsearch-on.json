@@ -357,6 +357,7 @@
         "type": {
           "type": "string",
           "enum": [
+            "SIA1",
             "CLAS",
             "INTF",
             "DDLS",
