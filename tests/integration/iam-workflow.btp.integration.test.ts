@@ -59,7 +59,8 @@ const triple = (f: Fixture, c: Fixture, a: Fixture) => ({
   appID: a.name,
 });
 
-describe.skipIf(!enabled)('BTP IAM through authenticated Streamable HTTP MCP', () => {
+const describeIam = enabled ? describe : describe.skip;
+describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
   let server: Server;
   let fixtures: IamFixtures;
   let connection: { url: string; client: string; token: () => Promise<string> };
