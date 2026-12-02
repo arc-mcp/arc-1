@@ -53,8 +53,15 @@ const exists = async (client: AdtClient, path: string) => (await readOrMissing(c
 const packageOf = (metadata: string) => /packageRef\b[^>]*\bname="([^"]*)"/.exec(metadata)?.[1]?.toUpperCase() ?? '';
 // smbc's transport object is TOBJ <name> in the preview and TOBJ <name>T on the request (8.16).
 const requestNames = (type: string, name: string) => (type === 'TOBJ' ? [name, `${name}T`] : [name]);
-// Its preview URI answers 404 even after the run; ADT serves it under the TADIR name (8.16).
-const repositoryUri = (object: PlannedObject) => (object.type.startsWith('TOBJ') ? `${object.uri}t` : object.uri);
+// Its preview URI answers 404 even after the run; ADT serves it under the TADIR name (8.16). Other
+// releases are unverified, so both URIs are asked: an object found under either exists.
+async function readPlanned(client: AdtClient, object: PlannedObject): Promise<string | undefined> {
+  for (const uri of object.type.startsWith('TOBJ') ? [`${object.uri}t`, object.uri] : [object.uri]) {
+    const metadata = await readOrMissing(client, uri);
+    if (metadata !== undefined) return metadata;
+  }
+  return undefined;
+}
 
 /**
  * SAP checks neither package nor request. Local packages ($-packages, BTP ZLOCAL) take no request;
@@ -218,7 +225,7 @@ export async function writeActionGenerate(
     );
   }
   const existing: PlannedObject[] = [];
-  for (const object of planned) if (await exists(client, repositoryUri(object))) existing.push(object);
+  for (const object of planned) if ((await readPlanned(client, object)) !== undefined) existing.push(object);
   if (existing.length) {
     return errorResult(
       toolJson({
@@ -257,7 +264,7 @@ export async function writeActionGenerate(
   const onRequest = transport ? await requestKeys(client, transport).catch(() => undefined) : undefined;
   const results: Array<{ type: string; name: string; state: State }> = [];
   for (const object of planned) {
-    const metadata = await readOrMissing(client, repositoryUri(object)).catch(() => null);
+    const metadata = await readPlanned(client, object).catch(() => null);
     let state: State = 'found';
     if (metadata === null || metadata === '') state = 'unknown';
     else if (metadata === undefined) state = 'missing';

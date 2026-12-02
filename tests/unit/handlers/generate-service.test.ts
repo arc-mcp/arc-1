@@ -22,6 +22,7 @@ const SMBC = { id: 'smbc', root: '/sap/bc/adt/bct/generators/ui/smbc', count: 24
 interface Sap {
   release?: Release;
   smbc?: boolean;
+  tobjUnderPreviewUri?: boolean; // serve the transport object under its preview URI instead of <uri>t
   existing?: string[]; // planned "TYPE NAME" that already exist before the run
   afterRun?: (name: string) => string | undefined; // package of a planned object after the run; undefined = missing
   validation?: 'ok' | 'error' | 'empty';
@@ -66,7 +67,9 @@ function sap(opts: Sap = {}) {
       return mockResponse(opts.runStatus ?? 200, fixture(`${prefix}-run.xml`), { 'x-csrf-token': 'T' });
     }
     // Like 8.16: the transport object answers only under its TADIR name <name>T.
-    const object = planned.find((p) => (p.type.startsWith('TOBJ') ? `${p.uri}t` : p.uri) === path);
+    const served = (p: { type: string; uri: string }) =>
+      p.type.startsWith('TOBJ') && !opts.tobjUnderPreviewUri ? `${p.uri}t` : p.uri;
+    const object = planned.find((p) => served(p) === path);
     if (object) {
       const pkg = ran
         ? opts.afterRun
@@ -448,8 +451,11 @@ describe('SAPWrite action="generate"', () => {
       ).toThrow('must be a flat entry');
     });
 
-    it('finds an existing transport object under its TADIR name before the run', async () => {
-      const s = sap({ smbc: true, existing: ['TOBJ/TOB ZARC1_CODES'] });
+    it.each([
+      ['its TADIR name', false],
+      ['its preview URI', true],
+    ])('finds an existing transport object under %s before the run', async (_label, tobjUnderPreviewUri) => {
+      const s = sap({ smbc: true, tobjUnderPreviewUri, existing: ['TOBJ/TOB ZARC1_CODES'] });
       const result = await smbc({});
       expect(json(result.content[0].text).existing).toEqual([{ type: 'TOBJ/TOB', name: 'ZARC1_CODES' }]);
       expect(s.ran()).toBe(false);
