@@ -1426,15 +1426,30 @@ SAPWrite(action="generate", generator="smbc", type="TABL", name="ZCODES", packag
 # Rename inside the table lists: one entry per proposed table, {} keeps an entry
 SAPWrite(action="generate", generator="smbc", type="TABL", name="ZCODES", package="ZCONFIG",
   transport="A4HK900001", source='{"businessObject":{"dataModel":{"tables":[{"entityName":"Codes"}]}}}')
+# Add a child table: {} keeps the proposed entry, the added entry names everything
+source='{"businessObject":{"dataModel":{"tables":[{},{"name":"ZCODEITEM","entityName":"CodeItem",
+  "entityLabel":"Code item","draftTableName":"ZCODEITEM_D","cdsInterfaceViewName":"ZI_CodeItem",
+  "cdsProjectionViewName":"ZC_CodeItem"}]}}}'
 ```
 
-- Lists in `source` keep the length of SAP's proposal. Table names (`basisTableName`, `name` in
-  `tables` and `text_tables`) and `options.overwriteExistingObjects=true` are refused.
+- SAP proposes the referenced table and its text table only. Further tables go in as added list
+  entries, as in ADT's wizard: `tables` takes child tables, `text_tables` their text tables. An
+  added entry is flat and uses the keys of the list's first entry; give every name, SAP fills none.
+  Lists may grow but not shrink. The proposed table names (`basisTableName`, `name` of the proposed
+  entries) and `options.overwriteExistingObjects=true` are refused.
+- SAP's validation requires a client-specific table with delivery class `C`, a domain on every
+  character-like key field, and for each added table a key foreign key to the referenced table
+  (a grandchild needs one to the referenced table as well as to its parent). DDIC allows one text
+  table per table.
 - The preview names the transport object `<name>`; ADT serves it and the request records it as
   `<name>T`, which the existence check and the read-back follow. Like the service generators, the run
   also records a `G4BA` and a `SUSH` object.
 - SAP's validation reports missing table prerequisites, for example the field a deprecate action needs.
-- Run on 8.16 (about 40 s for 24 objects). BTP ABAP Environment lists `smbc` under the same path;
+- Objects on 8.16: 12 for a table without text table, 23 with one, one more with `addCopyAction`;
+  `createProjectionLayer=false` drops the projection layer (16). Each added table adds two CDS views,
+  two access controls, a metadata extension and a draft table.
+- Run on 8.16 (about 40 s for 24 objects; also with a child, a grandchild and two text tables,
+  41 objects). BTP ABAP Environment lists `smbc` under the same path;
   7.58 lists it under another path, which ARC-1 refuses.
 
 ### Source preconditions

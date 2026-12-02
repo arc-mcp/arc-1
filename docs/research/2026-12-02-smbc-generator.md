@@ -51,6 +51,32 @@ On 2026-12-02 a test build (v1.11.0 plus this change) ran on a single-target wri
 - A second run on the same names and a dry run reusing only the transport object name were refused by SAP's validation ("… already exists") before ARC-1's existence check.
 - `SAPActivate publish_srvb` on the generated binding was refused by SAP in that client: local publishing is not allowed in a customizing client.
 
+## Table variants and options (8.16, 2026-12-02)
+
+Dry runs on purpose-built tables, then one run:
+
+| Input | Result |
+|---|---|
+| Delivery class `A` | `valid: false`: "Please set delivery class of database table … to C." |
+| No client field | `valid: false`: "Please define database table … as client-specific. Add client key field." |
+| Character-like key field without domain (built-in type or data element without domain) | `valid: false`: "Table …, Field …: use domain for character-like key fields" |
+| Table without text table | valid, 12 objects (no projection layer proposed) |
+| Text table as referenced table | valid, treated as a plain table, 12 objects |
+| Table with one text table | valid, 23 objects; on one table SAP's own proposal gave root and text entity the same name ("Entity name … is used more than once"), fixed by renaming through `source` |
+| Second text table for the same table | not possible in DDIC ("text foreign key … already defined") |
+| Child table added to `tables` (key foreign key to the root) | valid, +12 objects (2 DDLS, 1 DDLX, 2 DCLS, draft table for the child and its text table) |
+| Grandchild with a foreign key only to its parent | `valid: false`: "Please define foreign key in table … for check table <root>." |
+| Grandchild with foreign keys to the root and to its parent | valid; run with child, grandchild and two text tables: 41 objects, all found and active |
+| Unrelated table added | `valid: false`: foreign key to the root required |
+| Added entry with only `name` | `valid: false`: SAP fills no names ("Der Objektname fehlt") |
+| `createProjectionLayer=false` | 16 objects; metadata extensions move to the interface views |
+| `addCopyAction=true` | +1 DDLS (copy parameter entity) |
+| `addDeprecateAction`, `addInputCheck`, `addIbnToExportApp`, `transportSelectionType`, `showTransportSelectionStrip` | no change to the object list; `addDeprecateAction` is proposed `true` when the table has `CONFIGDEPRECATIONCODE` |
+| `transportSelectionType="invalidValue"`, a 57-character description, a 17-character draft table name, a maintenance object ID outside the customer namespace | validation answered OK; not run |
+| Service binding name longer than 26 characters | HTTP 400 from SAP's JSON parser on the validation POST, before any validation message |
+
+SAP derives no child tables from foreign keys: the proposal lists only the referenced table and its text table, and ADT's wizard shows both lists as editable tables with a value help on database tables (`sap.adt.types: DTAB` in the UI configuration). ARC-1 therefore lets lists grow; added entries are flat and use the keys of the first entry.
+
 ## Not verified
 
 - Any run on BTP or 7.58.
