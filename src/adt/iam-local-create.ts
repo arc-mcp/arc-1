@@ -3,6 +3,7 @@ import { postCreate } from './create-request.js';
 import { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError, AdtError, AdtSafetyError, extractExceptionType } from './errors.js';
 import { parseIamResponseXml, readIamDefinition } from './iam-definition.js';
+import type { LocalIamCreateType } from './iam-definition-type.js';
 import { encodeObjectNameSegment } from './path-safety.js';
 import { checkOperation, checkPackage, OperationType } from './safety.js';
 import { getSystemInformationUser } from './system-information.js';
@@ -52,7 +53,13 @@ async function requireQualifiedRelease(client: AdtClient) {
 }
 
 /** No user-provided XML, transport, publish action or implicit retry of a failed create. */
-export async function createLocalIamObject(client: AdtClient, name: string, pkg: string, description: string) {
+export async function createLocalIamObject(
+  client: AdtClient,
+  type: LocalIamCreateType,
+  name: string,
+  pkg: string,
+  description: string,
+) {
   checkOperation(client.safety, OperationType.Create, 'CreateLocalIamObject');
   if (client.safety.multiTargetWrite) throw new AdtSafetyError('IAM creation requires a single-target connection.');
   const customerName = /^(?:[ZY][A-Z0-9_]*|\/[A-Z0-9_]+\/[A-Z0-9_]+)$/;
@@ -61,8 +68,8 @@ export async function createLocalIamObject(client: AdtClient, name: string, pkg:
   if (description.length > 60 || /[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(description))
     throw new AdtError('IAM description must be single-line XML text of at most 60 characters.');
 
-  const type = 'SIA1';
-  const collection = '/sap/bc/adt/aps/cloud/iam/sia1';
+  const term = type.toLowerCase();
+  const collection = `/sap/bc/adt/aps/cloud/iam/${term}`;
   const url = `${collection}/${encodeObjectNameSegment(name.toLowerCase())}`;
   await checkPackage(client.safety, pkg, client.getPackageHierarchyResolver());
   try {
@@ -84,12 +91,16 @@ export async function createLocalIamObject(client: AdtClient, name: string, pkg:
   const user = await getSystemInformationUser(client.http, client.safety);
   if (!user) throw new AdtSafetyError('SAP did not confirm the current authoring identity.');
   const language = escapeXmlAttr(client.http.language ?? 'EN');
-  const body = `<sia1:sia1 xmlns:sia1="http://www.sap.com/iam/sia1" xmlns:adtcore="http://www.sap.com/adt/core"
-    adtcore:type="SIA1" adtcore:name="${escapeXmlAttr(name)}" adtcore:masterLanguage="${language}" adtcore:language="${language}"
+  const content =
+    type === 'SIA1'
+      ? `<sia1:businessCatalogID>${escapeXmlAttr(name)}</sia1:businessCatalogID>`
+      : `<sia6:appID>${escapeXmlAttr(name)}</sia6:appID><sia6:appType>EXT</sia6:appType>`;
+  const body = `<${term}:${term} xmlns:${term}="http://www.sap.com/iam/${term}" xmlns:adtcore="http://www.sap.com/adt/core"
+    adtcore:type="${type}" adtcore:name="${escapeXmlAttr(name)}" adtcore:masterLanguage="${language}" adtcore:language="${language}"
     adtcore:responsible="${escapeXmlAttr(user)}" adtcore:description="${escapeXmlAttr(description)}">
     <adtcore:packageRef adtcore:name="${escapeXmlAttr(pkg)}"/>
-    <sia1:content><sia1:businessCatalogID>${escapeXmlAttr(name)}</sia1:businessCatalogID></sia1:content>
-  </sia1:sia1>`;
+    <${term}:content>${content}</${term}:content>
+  </${term}:${term}>`;
   checkOperation(client.safety, OperationType.Create, 'CreateLocalIamObject');
   try {
     await postCreate(client.http, `${collection}?_package=${encodeURIComponent(pkg)}`, body, mime, undefined, {
@@ -101,16 +112,19 @@ export async function createLocalIamObject(client: AdtClient, name: string, pkg:
   }
   try {
     const result = await readIamDefinition(client.http, client.safety, type, name);
-    const catalog = parseXml(result.definition).sia1 as {
+    const stored = parseXml(result.definition)[term] as {
       '@_description'?: string;
-      content?: { businessCatalogID?: string };
+      content?: Record<string, unknown>;
     };
-    if (
-      result.package !== pkg ||
-      catalog.content?.businessCatalogID !== name ||
-      (description && catalog['@_description'] !== description)
-    )
-      throw new AdtError('The stored business catalog differs from the requested identity, package or description.');
+    const content = stored.content;
+    const matches =
+      type === 'SIA1'
+        ? content?.businessCatalogID === name
+        : content?.appID === name &&
+          content.appType === 'EXT' &&
+          ['services', 'auths', 'restrictions'].every((key) => content[key] === '');
+    if (result.package !== pkg || !matches || (description && stored['@_description'] !== description))
+      throw new AdtError(`The stored ${type} definition differs from the requested identity, package or content.`);
     return { type, name, package: pkg };
   } catch (cause) {
     const error = cause instanceof AdtError ? cause : new AdtError('IAM object verification failed.');

@@ -8,8 +8,10 @@ export const IAM_DEFINITIONS = {
   },
 } as const;
 
-export function isLocalIamCreateType(type: string): type is 'SIA1' {
-  return type === 'SIA1';
+export type LocalIamCreateType = 'SIA1' | 'SIA6';
+
+export function isLocalIamCreateType(type: string): type is LocalIamCreateType {
+  return type === 'SIA1' || type === 'SIA6';
 }
 
 export type IamDefinitionType = keyof typeof IAM_DEFINITIONS;

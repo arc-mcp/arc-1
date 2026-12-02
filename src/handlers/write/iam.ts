@@ -1,4 +1,5 @@
 import type { AdtClient } from '../../adt/client.js';
+import type { LocalIamCreateType } from '../../adt/iam-definition-type.js';
 import { createLocalIamObject } from '../../adt/iam-local-create.js';
 import type { CachingLayer } from '../../cache/caching-layer.js';
 import { type CacheSecurityContext, invalidateInactiveList } from '../cache-security.js';
@@ -6,7 +7,7 @@ import { errorResult, textResult } from '../shared.js';
 
 export async function writeLocalIamObject(
   client: AdtClient,
-  type: 'SIA1',
+  type: LocalIamCreateType,
   name: string,
   args: Record<string, unknown>,
   cachingLayer: CachingLayer | undefined,
@@ -18,7 +19,13 @@ export async function writeLocalIamObject(
   const extra = Object.keys(args).find((key) => args[key] !== undefined && !supported.has(key));
   if (extra) return errorResult(`${type} create does not support ${extra}.`);
   try {
-    const result = await createLocalIamObject(client, name, String(args.package ?? ''), String(args.description ?? ''));
+    const result = await createLocalIamObject(
+      client,
+      type,
+      name,
+      String(args.package ?? ''),
+      String(args.description ?? ''),
+    );
     return textResult(JSON.stringify(result));
   } finally {
     cachingLayer?.invalidate(type, name, 'all');

@@ -20,6 +20,7 @@ const pack = `<package name="${pkg}"><attributes recordChanges="false" packageTy
 const xml = `<sia1 type="SIA1" name="${name}" description="A &amp; B"><packageRef name="${pkg}"/><content><businessCatalogID>${name}</businessCatalogID></content></sia1>`;
 function sap(
   overrides: {
+    type?: 'SIA1' | 'SIA6';
     discovery?: string;
     installed?: string;
     pkg?: string;
@@ -29,19 +30,21 @@ function sap(
   } = {},
 ) {
   const posts: string[] = [];
+  const term = (overrides.type ?? 'SIA1').toLowerCase();
   mockFetch.mockImplementation(async (arg, options) => {
     const path = new URL(String(arg)).pathname;
     const h = { 'x-csrf-token': 'test' };
-    if (path === '/sap/bc/adt/discovery') return mockResponse(200, overrides.discovery ?? discovery, h);
+    if (path === '/sap/bc/adt/discovery')
+      return mockResponse(200, overrides.discovery ?? discovery.replaceAll('sia1', term), h);
     if (path === '/sap/bc/adt/system/components') return mockResponse(200, overrides.installed ?? components, h);
     if (path === '/sap/bc/adt/packages/zdemo') return mockResponse(200, overrides.pkg ?? pack, h);
     if (path === '/sap/bc/adt/core/http/systeminformation') return mockResponse(200, '{"userName":"TEST_USER"}', h);
     if (path === '/sap/bc/adt/core/discovery') return mockResponse(200, '<service/>', h);
-    if (path === url) {
+    if (path === url.replace('sia1', term)) {
       const code = posts.length ? 200 : (overrides.existing ?? 404);
       return mockResponse(code, code === 200 ? (overrides.stored ?? xml) : absent, { 'content-type': mime, ...h });
     }
-    if (path === collection && options.method === 'POST') {
+    if (path === collection.replace('sia1', term) && options.method === 'POST') {
       posts.push(String(options.body));
       return mockResponse(overrides.post ?? 201, '', h);
     }
@@ -118,5 +121,32 @@ describe('SAPWrite local IAM business catalog create', () => {
         },
       }),
     ).toBe(false);
+  });
+});
+
+const appXml = xml
+  .replaceAll('sia1', 'sia6')
+  .replaceAll('SIA1', 'SIA6')
+  .replaceAll('businessCatalogID', 'appID')
+  .replace('</content>', '<appType>EXT</appType><services/><auths/><restrictions/></content>');
+
+describe('SAPWrite local external IAM app', () => {
+  it('creates only the empty EXT definition and verifies it', async () => {
+    const posts = sap({ type: 'SIA6', stored: appXml });
+    const r = await handleToolCall(createClient(), config, 'SAPWrite', { ...args, type: 'SIA6' });
+    expect(r.isError, r.content[0]?.text).toBeUndefined();
+    expect(JSON.parse(r.content[0]!.text)).toEqual({ type: 'SIA6', name, package: pkg });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain(`<sia6:appID>${name}</sia6:appID><sia6:appType>EXT</sia6:appType>`);
+  });
+  it.each([
+    appXml.replace('>EXT<', '>IBS<'),
+    appXml.replace('<services/>', '<services><service/></services>'),
+    appXml.replace('<auths/>', ''),
+  ])('rejects unexpected native app content', async (stored) => {
+    const posts = sap({ type: 'SIA6', stored });
+    const r = await handleToolCall(createClient(), config, 'SAPWrite', { ...args, type: 'SIA6' });
+    expect(r.isError).toBe(true);
+    expect(posts).toHaveLength(1);
   });
 });

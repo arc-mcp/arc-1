@@ -183,11 +183,13 @@ describe('SAPRead SIA6', () => {
     { action: 'update', type: 'SIA6', name, source: definition },
     { action: 'delete', type: 'SIA6', name },
     { action: 'batch_create', package: '$TMP', objects: [{ type: 'SIA6', name, source: definition }] },
-  ])('keeps SIA6 out of SAPWrite ($action)', async (args) => {
+  ])('rejects unsupported IAM app writes before SAP I/O ($action)', async (args) => {
     const result = await handleToolCall(createClient(), config, 'SAPWrite', args);
 
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('Invalid arguments for SAPWrite');
+    expect(result.content[0]?.text).toMatch(
+      /Invalid arguments for SAPWrite|single-object create only|does not support source/,
+    );
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
