@@ -105,12 +105,12 @@ the complete inherited API.
 | `include` | string | No | For CLAS: `main`, `testclasses`, `definitions`, `implementations`, `macros`. With `method=`, an explicit include selects that exact source (including `main`) before method extraction. For DDLS: `elements` (extract CDS view elements). For TEXT_ELEMENTS: `symbols`, `selections`, or `headings` — one part of the text pool; omit for the whole PROG/FUGR pool or CLAS symbols. |
 | `method` | string | No | For CLAS: method name to read (e.g., `get_name`), a qualified local-class method (e.g., `lhc_travel~accept`), or `*` to list methods. With no `include=`, `lhc_*`/`lcl_*` automatically read `implementations`, `ltc_*` reads `testclasses`, and other names read MAIN. |
 | `methodView` | string | No | `"signature"`: return one method declaration owned by the global CLAS MAIN source, including parameter and exception clauses. Requires a bare `method` name; omit for the existing implementation-body read. No `method="*"`, locals, interface-qualified or inherited signatures; only omitted/`main` include and plain text format. Incompatible with grep, ranges, diff and editable reads. |
-| `grep` | string | No | Case-insensitive regex; returns only matching source lines (+3 lines of context, with line numbers) instead of the full object — token-efficient search over source-bearing types (`PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, VIEW`). For CLAS, matches are annotated with the owning class/method; combine with `include=` to scope a section, but not with `method=`. For FUGR, `grep` implies `expand_includes` and searches each include on its own: matches are grouped under `=== <include> ===` with line numbers counted within that include. For PROG and INCL, `grep` searches the object itself unless `expand_includes=true`; the response then names the includes that the expansion would also search. Falls back to a literal search when the pattern is not valid regex. |
+| `grep` | string | No | Case-insensitive regex; returns only matching source lines (+3 lines of context, with line numbers) instead of the full object — token-efficient search over source-bearing types (`PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, VIEW, TYPE`). For CLAS, matches are annotated with the owning class/method; combine with `include=` to scope a section, but not with `method=`. For FUGR, `grep` implies `expand_includes` and searches each include on its own: matches are grouped under `=== <include> ===` with line numbers counted within that include. For PROG and INCL, `grep` searches the object itself unless `expand_includes=true`; the response then names the includes that the expansion would also search. Falls back to a literal search when the pattern is not valid regex. |
 | `extensions` | string | No | `none`, `summary`, or `sources`. Full TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF and BDEF source reads default to a bounded summary; partial reads default to none. Sources adds separate labelled extension bodies and a bounded graph. Interface coverage is limited. See [Extension discovery](#extension-discovery). |
 | `enhancementContext` | object | No | Standalone INCL only: `{type: "PROG"\|"FUGR"\|"CLAS", name: "..."}` identifies the owning main object. Required for standalone include plug-in discovery; actual child includes inherit their root context. |
-| `lineStart` | integer | No | First source line (1-based, inclusive); requires `lineEnd`. Supports PROG, CLAS, INTF, FUNC, INCL, DDLS, DCLS, BDEF, SRVD, DDLX and TABL. CLAS `include` selects one source section. Plain text only: do not combine with grep, method, diff, structured/editable output, signature or element extraction. Draft/version notices precede the numbered source. |
+| `lineStart` | integer | No | First source line (1-based, inclusive); requires `lineEnd`. Supports PROG, CLAS, INTF, FUNC, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL and TYPE. CLAS `include` selects one source section. Plain text only: do not combine with grep, method, diff, structured/editable output, signature or element extraction. Draft/version notices precede the numbered source. |
 | `lineEnd` | integer | No | Last source line (inclusive); requires `lineStart`. Clamped to the source end; a start beyond the source is an error. |
-| `expand_includes` | boolean | No | For FUGR: expand include source inline, up to 80 source blocks (including main) and five include levels. `grep` implies this expansion; see [Function-group source search](#function-group-source-search). For PROG and INCL: read the program with every include it names, recursively, in one bounded call, or search them all with `grep`; see [Program include expansion](#program-include-expansion). |
+| `expand_includes` | boolean | No | For PROG, INCL and FUGR, walk the INCLUDE statements recursively in one bounded call. Combine with `grep` to search the expanded sources. For FUGR, `grep` implies expansion. See [Program include expansion](#program-include-expansion) and [Function-group source search](#function-group-source-search). |
 | `group` | string | No | For FUNC, and for VERSIONS or API_STATE with `objectType="FUNC"`: function group name; resolved through search when omitted, including namespaced functions and SAP_BASIS 750's decorated search names. |
 | `versionUri` | string | No | For VERSION_SOURCE: canonical source/revision URI from a VERSIONS response (`revisions[].uri`). Only known source endpoint shapes are accepted; unrelated ADT endpoints, absolute URLs, authority changes, dot segments, queries, fragments, controls, encoded backslashes, and ambiguous nested encodings are rejected. Encoded slashes remain valid inside namespaced ABAP object names. |
 | `maxRows` | number | No | For TABLE_CONTENTS/TABLE_QUERY: requested row cap (default 100, clamped to 10,000). Wide results can hit the server's cumulative byte ceiling at fewer rows. ARC-1 caps returned rows even when SAP includes a lookahead row. |
@@ -306,6 +306,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `SRVB` | Service binding (structured JSON: OData version, binding type, publish status) |
 | `SIA6` | IAM app repository definition where SAP advertises the `sia6` category. Returns JSON with `type`, `name`, `package`, `appType` and `definition`. `definition` holds the SAP XML verbatim, including `content/services/service`, `content/auths/auth` and its nested authorization items, and `content/restrictions/restriction`. Empty elements and omitted elements stay distinct. Omit `version` or use `active` or `auto`. Explicit `inactive` is rejected. If ADT discovery exceeds the response limit, ARC-1 stops before requesting the definition and directs you to check the discovery response with your SAP administrator. |
 | `SRVC` | Service consumption model properties (`SRVC/SVM` accepted). Returns JSON with identity, package, actual repository version, and available consumer and source descriptors. Omitted version or `auto` uses SAP's developer view. Explicit `active` or `inactive` must match the returned version. Requires the SRVC discovery collection and a v6 properties response. When SAP lists the collection without POST media types, the v6 GET determines availability. |
+| `TYPE` / `TYPE/DG` | Read the ABAP declarations behind a classic `TYPE-POOLS` statement. For example, `SAPRead({"type":"TYPE","name":"ABAP","grep":"abap_bool"})` searches the delivered type group. Omit `version` for active source. `auto` selects the version SAP reports for the caller. An explicit `active` or `inactive` must match the native `TYPE/DG` metadata. When SAP selects a draft, ARC-1 rechecks its metadata after fetching the source. If the draft disappears or its source link reports a changed ETag, the read returns an error. A type group name has at most five characters unless it is namespaced; a longer name is refused before SAP is called, so read a Dictionary type with `TABL`, `TTYP`, `DTEL` or `DOMA`. The read allows 4 MiB across metadata and source. For source above 100,000 characters, use `grep` or `lineStart` and `lineEnd`. |
 | `XSLT` / `XSLT/VT` | XSLT programs and Simple Transformations where SAP exposes the ADT transformation collection. Returns JSON with `name`, native `type`, `version`, `package`, `description` and `transformationType`. A complete ADT `text/plain` response supplies the verbatim XML in `source`. An explicit version must match SAP's metadata. Omitted `version` or `auto` uses SAP's developer view. This read-only operation allows up to 8 MiB of combined ADT metadata and source. |
 | `SMBC` | Business Configuration Maintenance Object: native JSON, available on 758/816 and BTP. `SMBC/TYP` is accepted. Omitted/`auto` uses SAP’s developer view; explicit versions are verified. Transport `check` and `history` are supported. For create, update and delete, see [Server-driven object writes](#server-driven-object-writes). |
 | `SOD1` | Discovery-gated API package read, including on BTP ABAP Environment. Returns `{name, description, package, abbreviation, alias, namespace, type, isScopeDependent, tags, urls, assignments}`. The `assignments` array lists the API package assignments (SOD2) that point to the package. For on-premise writes, see [API package writes](#api-package-writes-sod1-sod2). |
@@ -357,6 +358,13 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `TEXT_ELEMENTS` | Text elements for `PROG`, `CLAS`, or `FUGR`, selected with `objectType`; see [Text elements](#text-elements). |
 | `VARIANTS` | Program variants, only where SAP serves the ADT resource. No tested release does: SAP_BASIS 750, 758 and 816 return an error, not an empty list. ARC-1 adds no table-data alternative. |
 | `INACTIVE_OBJECTS` | List all objects pending activation for the calling user (no `name` needed). Returns rich metadata: `name`, `type`, `uri`, `description?`, `user`, `deleted`, `transport`, `parentTransport`. |
+
+For `DDLX` and `SKTD`/`KTD`, SAPRead checks installed components on the selected SAP connection
+after a matching 404. On-premises systems with SAP_BASIS 758 or 816 can return informational
+absence when the same object's Workbench version list returns an unambiguous WB_VERSIONING/001 with
+`sap-cache-control: +0`. It reports the observed ADT router response as a route error on
+verified on-premises 750. Other 404s leave existence unconfirmed, including when the checks
+are denied or the requested object state cannot be established.
 
 For a global class declaration (`INTERFACES`, `INHERITING FROM`) or its implementation,
 read MAIN: omit `include` or use `include="main"`. `definitions` and `implementations`
@@ -521,19 +529,22 @@ existing optional program lookup. On BTP, the explicit native selector is requir
 
 `SAPRead(type="FUGR", name="ZUTILS", grep="ENQUEUE_|AUTHORITY-CHECK")` reads the group
 and its nested includes, then returns matching lines with context. `expand_includes=true`
-is optional when using `grep`. Each source has its own heading and local line numbers;
-the response shows up to 100 matching lines across all sources and counts all matches
-in the sources searched.
+without `grep` displays the expanded source. Both use the [shared walker](#program-include-expansion)
+with the function pool as the root, for example `SAPLZUTILS`. Customer includes come first. A
+customer function pool lists SAP includes such as `LSVIMTDT` in the closing `[include expansion]`
+note. Each include heading names the parent and line of its INCLUDE statement. Grep match lines
+are numbered within the matching source, with up to 100 displayed across sources.
 
-If `SAP_DENY_ACTIONS` denies `SAPRead.INCL`, both explicit include expansion and FUGR `grep`
-are refused before reading sources. Plain FUGR metadata reads remain available.
+The shared limits apply, including 20 seconds for the source reads and 40,000 source characters
+for expanded text. A partial search can omit function-module bodies. Read a known function module
+with `SAPRead(type="FUNC", group="ZUTILS", name="Z_UTIL", grep="...")`. On premises you can
+also read the include directly with `SAPRead(type="INCL", name="LZUTILSU01", grep="...")`.
+The group's effective version applies to every source. If `SAP_DENY_ACTIONS` denies
+`SAPRead.INCL`, both explicit expansion and FUGR `grep` are refused before reading sources.
+Plain FUGR metadata reads remain available.
 
-Expansion stops at 80 source blocks (main included) or five include levels. The response
-warns when either limit leaves includes unsearched and names includes that could not be
-read. A partial search cannot establish that the whole group has no matches: large groups
-can hit the limit before reaching function-module bodies. Follow up with a known include,
-`SAPRead(type="INCL", name="LZUTILSU01", grep="...")`, or a function module,
-`SAPRead(type="FUNC", group="ZUTILS", name="Z_UTIL", grep="...")`.
+The BTP tool schema accepts FUGR `grep`. Explicit `expand_includes` and standalone `INCL`
+reads are on-premises options. Nested FUGR source retrieval has been verified on premises.
 
 ### Program include expansion
 
@@ -560,15 +571,18 @@ program, and under an SAP program it is read with the SAP includes, after the cu
 A customer's own namespace under a `Z` program is listed, not read. Enhancement implementations are
 not INCLUDE statements and are not part of the expansion.
 
-A read stops at five include levels, 80 sources (the program included; an `IF FOUND` include that
-does not exist counts as one), 20 seconds for reading the program and its includes, and 40,000
-characters of source for text output; grep reads up to 4,000,000 characters but returns only
-matches. The lookup of inactive objects that source reads
+A read stops at five include levels, 80 sources (the program included, with missing `IF FOUND`
+includes counting toward the limit) and 20 seconds for reading the program and its includes.
+Text output has a 40,000-source-character budget. Grep searches the entire source block that
+brings the total to 4,000,000 characters or more, then fetches no further includes. It returns
+matches with context. The lookup of inactive objects that source reads
 make first, to detect drafts, is not part of the 20 seconds. The 40,000 characters keep a
 response inline in MCP clients: comment-heavy SAP code tokenizes far below four characters per
 token, and a client with a 25,000-token result limit refused an 81,000-character expansion of
-`SAPMV45A` and saved a 62 KB one to a file. The source that crosses the character limit ends
-with `[... lines N-M not shown (character limit)]`.
+`SAPMV45A` and saved a 62 KB one to a file. A block shortened to fit the text budget ends with
+`[... lines N-M not shown (character limit)]`. If only trailing blank lines push a block over
+the budget, ARC-1 displays the whole block without a shortening marker and skips further
+include reads.
 
 A closing `=== [include expansion] ===` note names every include that is not shown in full,
 with the line of its INCLUDE statement, customer code first: includes a limit left unread,
@@ -748,6 +762,11 @@ keep their separate behavior.
 > don't honor, so writes fail with `423 invalid lock handle` until the `abapfs_extensions`
 > enhancement is installed on the SAP system. This is *not* SAP Note 2727890 (a separate
 > narrow bug). See [SAP trial setup → Writes fail with 423](sap-trial-setup.md) (423 troubleshooting section). S/4HANA (≥ 7.51) is unaffected.
+
+On SAP_BASIS 7.50, an earlier 404 can linger when ARC-1 checks the package of a newly created
+`PROG` for a write or activation. If SAP repository search finds the program, ARC-1 can
+verify its package from the inactive metadata. If the lookup cannot verify the package,
+the operation stops.
 
 **Parameters:**
 
@@ -2420,13 +2439,22 @@ Returns the target object's KTD first when available, followed by public API con
 - **Interfaces:** Full interface definition (interfaces are already public contracts).
 - **Function modules:** `FUNCTION` signature block only (`IMPORTING`/`EXPORTING` parameters). Function body is stripped.
 
-**Filtering:** SAP standard objects (`CL_ABAP_*`, `IF_ABAP_*`, `CX_SY_*`) are excluded by default. Custom objects (`Z*`, `Y*`) are prioritized in the output.
+**Filtering and selection.** The ABAP extractor excludes built-ins and selected SAP standard prefixes
+such as `CL_ABAP_*`, `IF_ABAP_*` and `CX_SY_*`. When candidates exceed `maxDeps` for an object,
+it reserves slots for names whose kind is known: literal function names, explicit OO references
+(`INTERFACES`, `INHERITING FROM`, static calls, `RAISING` and `CATCH` classes, qualified types
+`owner=>type`) and type names that follow the class and interface naming convention (`CL_`, `IF_`,
+`CX_`, optionally preceded by `Z` or `Y`, including inside a namespace such as `/DEMO/ZIF_SERVICE`), for example behind `TYPE REF TO`, `NEW` or
+`CAST`. Other bare type names can use the remaining slots. Within each group, custom names (`Z*`,
+`Y*`) come first, then names are selected alphabetically. A failed lookup consumes its slot. A class
+or interface declared in the analyzed source and the variable operand of a dynamic `CALL FUNCTION`
+are not repository names and are never looked up.
 
 **Dependency detection:** Uses `@abaplint/core` AST parsing to find `TYPE REF TO`, `NEW`, `CAST`, `INHERITING FROM`, `INTERFACES`, `CALL FUNCTION`, `RAISING`, `CATCH`, and static method calls (`=>`).
 
 Function-module bodies support classic and ADT inline signatures; parameter types in the signature
-are not dependency candidates. DDIC types referenced in a body may still be tried as classes and
-fail, consuming `maxDeps` before later candidates. Failed lookups do not prove those objects are absent.
+are omitted from dependency extraction. The resolver can still try a class read for a DDIC body type.
+A failed read leaves the object's actual repository type and availability unverified.
 
 **Parameters:**
 

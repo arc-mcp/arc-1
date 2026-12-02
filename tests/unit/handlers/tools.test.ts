@@ -366,7 +366,9 @@ describe('Tool Definitions', () => {
     const schema = sapRead.inputSchema as Record<string, any>;
     expect(schema.properties.version.enum).toEqual(['active', 'inactive', 'auto']);
     expect(schema.properties.force_refresh.type).toBe('boolean');
-    expect(schema.properties.version.description).toContain('Server-driven types return an error');
+    expect(schema.properties.version.description).toContain(
+      'TYPE, XSLT and server-driven types reject unconfirmed explicit versions',
+    );
   });
 
   it('SAPRead schema exposes includeSignature flag for FUNC (issue #252)', () => {

@@ -483,17 +483,15 @@ describe('SAPRead handler', () => {
       expect(result.isError).toBeUndefined();
     });
 
-    it('returns soft informational message when DDLX is not found (404)', async () => {
+    it('leaves object existence unconfirmed on an unqualified DDLX 404', async () => {
       mockFetch.mockReset();
       mockFetch.mockResolvedValueOnce(mockResponse(404, 'Not Found', { 'x-csrf-token': 'mock-csrf-token' }));
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
         type: 'DDLX',
         name: 'ZC_TRAVEL',
       });
-      expect(result.isError).toBeUndefined();
-      expect(result.content[0]?.text).toContain('No metadata extension (DDLX) found for "ZC_TRAVEL"');
-      expect(result.content[0]?.text).toContain('inline annotations');
-      expect(result.content[0]?.text).toContain('manifest.json');
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
     });
 
     it('reads Knowledge Transfer Document (SKTD), decodes base64 text from the <sktd:docu> envelope, and lowercases the name in the URL', async () => {
@@ -693,15 +691,15 @@ describe('SAPRead handler', () => {
       expect(result.content[0]?.text).not.toContain('<!-- arc1:ktd-meta');
     });
 
-    it('returns soft informational message when SKTD is not found (404)', async () => {
+    it('leaves object existence unconfirmed on an unqualified SKTD 404', async () => {
       mockFetch.mockReset();
       mockFetch.mockResolvedValueOnce(mockResponse(404, 'Not Found', { 'x-csrf-token': 'mock-csrf-token' }));
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
         type: 'SKTD',
         name: 'ZDOES_NOT_EXIST',
       });
-      expect(result.isError).toBeUndefined();
-      expect(result.content[0]?.text).toContain('No Knowledge Transfer Document (SKTD) found for "ZDOES_NOT_EXIST"');
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('could not confirm whether the object exists');
     });
 
     it('reads service binding (SRVB) and returns parsed JSON', async () => {
@@ -2616,9 +2614,9 @@ ENDCLASS.`;
       });
       expect(result.isError).toBeUndefined();
       expect(result.content[0]?.text).toContain('=== FUGR Z_TEST (main) ===');
-      expect(result.content[0]?.text).toContain('=== LZ_TESTTOP ===');
+      expect(result.content[0]?.text).toContain('=== LZ_TESTTOP (SAPLZ_TEST line 1) ===');
       expect(result.content[0]?.text).toContain('DATA: gv_test');
-      expect(result.content[0]?.text).toContain('=== LZ_TESTI01 ===');
+      expect(result.content[0]?.text).toContain('=== LZ_TESTI01 (SAPLZ_TEST line 2) ===');
     });
 
     it('handles failed includes gracefully', async () => {

@@ -6,7 +6,7 @@ import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
-const { SOD2_MAX_DOCUMENT_CHARS } = await import('../../../src/handlers/api-package-assignment-read.js');
+const { MAX_SOURCE_CHARS: SOD2_MAX_DOCUMENT_CHARS } = await import('../../../src/handlers/bounded-source-result.js');
 
 // Anonymized Eclipse ADT 3.60 captures (SAP_BASIS 8.16), see docs/research/abap-types/types/sod2.md.
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/xml/${name}`, import.meta.url), 'utf8');
