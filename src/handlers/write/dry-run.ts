@@ -15,8 +15,7 @@ import { canonicalTablType } from '../object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
 import type { SapWriteContext } from './context.js';
 
-/** Preview bounds (invariant I5): input size, diff work, and displayed diff. */
-const MAX_PREVIEW_SOURCE_BYTES = 1024 * 1024;
+/** Preview bounds (invariant I5): diff work, as in the transport diff, and displayed diff. */
 const DIFF_WORK = { timeout: 100, maxEditLength: 20_000 };
 const MAX_DIFF_LINES = 1000;
 const MAX_DIFF_BYTES = 64 * 1024;
@@ -95,11 +94,7 @@ export function sourcePreviewResult(preview: SourcePreview): ToolResult {
   const target = `${type} ${name}${include ? ` include ${include}` : ''}`;
   assertResultHash(proposed, preview.expectedResultHash, target);
   const header = `Dry run for ${target} — nothing was written.`;
-  if (Buffer.byteLength(current) > MAX_PREVIEW_SOURCE_BYTES || Buffer.byteLength(proposed) > MAX_PREVIEW_SOURCE_BYTES) {
-    return incompletePreview(header, 'the source exceeds the 1-MiB preview limit');
-  }
-  // SAP drops the final line break on save (verified on SAP_BASIS 754 and 758), so it is not shown
-  // as a change. Both hashes still cover the exact bytes.
+  // SAP drops the final line break on save, so it is not shown as a change. Both hashes cover the exact bytes.
   const settle = (text: string) => (text && !text.endsWith('\n') ? `${text}\n` : text);
   let diff: ReturnType<typeof unifiedDiff>;
   try {

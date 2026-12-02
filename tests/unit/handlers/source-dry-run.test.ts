@@ -481,12 +481,13 @@ describe('SAPWrite dryRun on source edits', () => {
     expect(text(result)).not.toContain('resultHash');
   });
 
-  it('marks a source over the preview size limit as incomplete', async () => {
+  it('marks a megabyte-sized replacement as incomplete through the diff bounds', async () => {
     backend();
     const huge = `REPORT zdryp.\n${'* x\n'.repeat(300_000)}`;
     const result = await call({ ...prog, action: 'update', source: huge, dryRun: true });
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain('1-MiB preview limit');
+    expect(text(result)).toContain('The preview is incomplete');
+    expect(text(result)).not.toContain('resultHash');
   });
 
   it('reads outside the package allowlist like SAPRead; the write still enforces it', async () => {

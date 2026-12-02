@@ -1482,8 +1482,8 @@ SAPWrite(action="edit_method", type="CLAS", name="ZCL_ORDER", method="validate",
 ```
 
 **Limits:** a preview cannot approve the creation of a missing class include (the write would
-create it without a precondition), so it is refused. Sources over 1 MiB, a diff that exceeds its
-work budget, or a diff over 1,000 lines / 64 KiB make the preview incomplete: it is refused without
+create it without a precondition), so it is refused. A diff that exceeds its work budget, or one
+over 1,000 lines / 64 KiB, makes the preview incomplete: it is refused without
 hashes, and the change should be split. The response does not include the resulting source; the diff
 and the editable read determine it, and `resultHash` pins the bytes ARC-1 sends. On save SAP
 converts line endings to CRLF, removes trailing blanks and drops the final line break, so after a
