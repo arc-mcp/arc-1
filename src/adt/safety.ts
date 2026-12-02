@@ -304,7 +304,8 @@ export async function checkPackage(
         resolver,
       );
     } catch (err) {
-      if (!(err instanceof AdtSafetyError)) throw err;
+      // Only a list refusal is the grant's doing; a failed hierarchy lookup keeps its own text.
+      if (!(err instanceof AdtSafetyError) || !err.message.includes(BLOCKED_BY_SAFETY)) throw err;
       const refusal = err.message.replace(BLOCKED_BY_SAFETY, 'blocked by your per-user package grant (arc1_packages)');
       throw new AdtSafetyError(
         `${refusal}. Only an administrator can widen it with a role whose arc1_packages value covers this package.`,

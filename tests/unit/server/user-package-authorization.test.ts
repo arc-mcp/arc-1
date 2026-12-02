@@ -100,6 +100,17 @@ describe('per-user package list: two-list runtime check', () => {
     await expect(checkPackage(cfg, 'ZFI_OUTSIDE', resolver)).rejects.not.toThrow(/arc1_packages/);
   });
 
+  it('does not blame the grant when the hierarchy lookup for a user subtree rule fails', async () => {
+    const failing: PackageHierarchyResolver = {
+      isDescendantOrSelf: async () => Promise.reject(new Error('network down')),
+      invalidate() {},
+    };
+    const mixed = { ...server(['Z*']), userAllowedPackages: ['ZROOT/**'] };
+    const refusal = checkPackage(mixed, 'ZMM_CORE', failing);
+    await expect(refusal).rejects.toThrow(/hierarchy resolution failed \(ZROOT\/\*\*: network down\)/);
+    await expect(refusal).rejects.not.toThrow(/administrator|arc1_packages/);
+  });
+
   it('survives the per-request scope derivation, also for admin', () => {
     expect(deriveUserSafety(cfg, ['write']).userAllowedPackages).toEqual(['ZFI*']);
     expect(deriveUserSafety(cfg, ['admin']).userAllowedPackages).toEqual(['ZFI*']);
