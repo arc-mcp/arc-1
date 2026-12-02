@@ -91,6 +91,9 @@ sequence.
 | [SEC-19](#sec-19) | Registered agent identity and downstream tool scopes | P2 | L | Needs research | Auth / Security |
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
+| [SEC-25](#sec-25) | Per-user package list for OIDC identities | P3 | M | Revisit on trigger | Auth / Security |
+| [SEC-26](#sec-26) | Per-user action restrictions from an XSUAA attribute | P2 | M | Needs research | Auth / Security |
+| [SEC-27](#sec-27) | Tool descriptions that show the caller's package list | P3 | S | Revisit on trigger | Auth / Security |
 | [COMPAT-22](#compat-22) | Integration Suite remote MCP discovery and cross-user validation | P2 | M | Needs research | Compatibility |
 | [COMPAT-24](#compat-24) | Uniform not-found for reads of deleted objects | P3 | S | Needs research | Compatibility |
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
@@ -673,6 +676,42 @@ Local probes with undici 8.12.4 on Node 22 found two traps for an implementation
 
 **Resume when.** Users report that neither a trusted certificate nor a hosts entry is possible in
 their environment.
+
+<a id="sec-25"></a>
+### SEC-25 — Per-user package list for OIDC identities
+
+- **Priority / effort / status:** P3 / M / Revisit on trigger
+- **Category:** Auth / Security
+
+**Idea.** Read the per-user package list from a verified OIDC claim (for example an Entra ID group or app-role mapping) as well as from the XSUAA attribute `arc1_packages`.
+
+**Why it remains.** The first version ([#1307](https://github.com/arc-mcp/arc-1/issues/1307)) is XSUAA only. With `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`, OIDC users carry no attribute and cannot write. A claim source needs its own contract for claim names, union across groups, size limits and revocation, and live evidence from at least one identity provider.
+
+**Resume when.** A deployment that authenticates through OIDC needs package narrowing per user.
+
+<a id="sec-26"></a>
+### SEC-26 — Per-user action restrictions from an XSUAA attribute
+
+- **Priority / effort / status:** P2 / M / Needs research
+- **Category:** Auth / Security
+
+**Idea.** Narrow `SAP_DENY_ACTIONS` per user from a verified XSUAA attribute, so that one group on a shared instance gets fewer tool actions than another (for example no deletion or no transport actions) without a second instance.
+
+**Why it remains.** Deferred from [#1307](https://github.com/arc-mcp/arc-1/issues/1307), which covers packages only. Scopes are too coarse for this, and XSUAA unions attribute values across roles, so a deny list from one role is cancelled by a role without it. The design must decide between allow and deny semantics under that union and how tool listings reflect the result.
+
+**Resume when.** A deployment needs different action sets per user group on one instance and an allow-list design survives the union semantics.
+
+<a id="sec-27"></a>
+### SEC-27 — Tool descriptions that show the caller's package list
+
+- **Priority / effort / status:** P3 / S / Revisit on trigger
+- **Category:** Auth / Security
+
+**Idea.** With the per-user package list active, show the caller's effective packages in the `SAPWrite` description instead of the server list, so the model does not propose packages that the user's grant refuses.
+
+**Why it remains.** Deferred from [#1307](https://github.com/arc-mcp/arc-1/issues/1307). Tool descriptions are built from the server configuration and frozen by the tool-definition snapshots; per-user descriptions also cost schema budget per session.
+
+**Resume when.** Users with narrowed grants report repeated refused writes caused by the description.
 
 <a id="compat-22"></a>
 ### COMPAT-22 — Integration Suite remote MCP discovery and cross-user validation
