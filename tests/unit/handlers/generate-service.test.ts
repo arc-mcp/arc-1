@@ -451,16 +451,16 @@ describe('SAPWrite action="generate"', () => {
       expect(s.posts()).toHaveLength(0);
     });
 
-    it('lets only the table lists grow; an empty text table list takes the keys of the table list', () => {
+    it('lets only the table lists grow; an empty text table list takes the table keys and textFieldName', () => {
       const proposal = {
         options: { flags: ['a'] },
         businessObject: { dataModel: { tables: [{ name: 'ZROOT', entityName: 'Root' }], text_tables: [] } },
       };
       expect(() => applyOverrides(proposal, { options: { flags: ['a', 'b'] } })).toThrow('takes 1 entries');
-      const text = { entityName: 'ChildText', name: 'ZCHILDT' };
+      const text = { textFieldName: 'DESCRIPTION', entityName: 'ChildText', name: 'ZCHILDT' };
       const merged = applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [text] } } });
       const dataModel = (merged.businessObject as { dataModel: { text_tables: object[] } }).dataModel;
-      expect(Object.keys(dataModel.text_tables[0]!)).toEqual(['name', 'entityName']);
+      expect(Object.keys(dataModel.text_tables[0]!)).toEqual(['name', 'entityName', 'textFieldName']);
       expect(() =>
         applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [{ parent: 'ZROOT' }] } } }),
       ).toThrow('must be a flat entry');

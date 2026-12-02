@@ -268,6 +268,11 @@ const isPlain = (value: unknown) => value === null || typeof value !== 'object';
 const TABLE_LIST_PATH = /^businessObject\.dataModel\.(tables|text_tables)$/;
 const MAX_TABLE_ENTRIES = 20;
 const firstEntry = (list: unknown) => (Array.isArray(list) && isObject(list[0]) ? list[0] : undefined);
+// An empty text table list: the data table keys plus textFieldName, which SAP requires on 8.16 text table entries.
+const textTableTemplate = (key: string, dataModel: Record<string, unknown>) => {
+  const table = key === 'text_tables' ? firstEntry(dataModel.tables) : undefined;
+  return table && { ...table, textFieldName: '' };
+};
 
 /**
  * One overridden value: objects recurse, plain values replace, lists merge entry by entry. Only a
@@ -323,8 +328,7 @@ export function applyOverrides(
     if (isSapOwned(key) && value !== proposed) {
       throw new AdtSafetyError(`source key "${at}" is SAP's own; send only the names you change.`);
     }
-    // An empty text table list takes its entries' keys from the data table list.
-    merged[key] = mergeValue(proposed, value, at, firstEntry(proposed) ?? firstEntry(proposal.tables));
+    merged[key] = mergeValue(proposed, value, at, firstEntry(proposed) ?? textTableTemplate(key, proposal));
   }
   return merged;
 }
