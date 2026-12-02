@@ -1422,8 +1422,9 @@ object and release.
 **Remaining gap.** `SAPContext(deps)` now reserves bounded lookup slots for explicit OO and literal
 function references. At `maxDeps=5`, `SU_USER/BAPI_USER_GET_DETAIL` returns five class contracts
 on SAP_BASIS 750 SP02 and 758 SP02. Bare body types can still reach the class endpoint, and the
-compressor has no DDIC contracts. Function-module signature parameter types remain outside
-dependency extraction. [Function-body parser and original reproducer](https://github.com/arc-mcp/arc-1/pull/911)
+compressor has no DDIC contracts. A local class declared in another include of a global class
+still counts as an explicit reference and fails its lookup. Function-module signature parameter
+types remain outside dependency extraction. [Function-body parser and original reproducer](https://github.com/arc-mcp/arc-1/pull/911)
 
 **Resume with.** Verify bounded object-kind resolution and useful DDIC contracts for ambiguous body
 types, then qualify signature type references on both releases. Recheck attempted candidates and

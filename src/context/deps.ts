@@ -228,11 +228,11 @@ export function extractDependencies(
     for (const stmt of callFuncs) {
       const funcNames = stmt.findAllExpressions(Expressions.FunctionName);
       for (const node of funcNames) {
-        const operand = node.concatTokens();
-        const literal = /^(['`])([\w/]+)\1$/.exec(operand);
-        const direct = literal && stmt.getTokens()[1]?.getStr().toUpperCase() === 'FUNCTION';
-        const name = direct ? literal[2]! : operand.replace(/'/g, '').trim();
-        addDep(rawDeps, name, direct ? 'function_call' : 'indirect_function_call', stmt.getFirstToken().getRow());
+        // Only a literal names a function. A variable operand or CUSTOMER-FUNCTION number is not a repository name.
+        const literal = /^(['`])([\w/]+)\1$/.exec(node.concatTokens());
+        if (literal && stmt.getTokens()[1]?.getStr().toUpperCase() === 'FUNCTION') {
+          addDep(rawDeps, literal[2]!, 'function_call', stmt.getFirstToken().getRow());
+        }
       }
     }
 
@@ -306,9 +306,9 @@ function deduplicateAndFilter(
     // Skip SAP standard if filtering enabled
     if (filterSapStandard && isSapStandard(dep.name)) continue;
 
-    if (localDefinitions.has(upper) && dep.kind !== 'function_call' && dep.kind !== 'indirect_function_call') {
-      dep.declaredLocally = true;
-    }
+    // A class or interface declared in the analyzed source hides a global one of the same name.
+    if (localDefinitions.has(upper) && dep.kind !== 'function_call') continue;
+
     // Upgrade a guess, preserving the original route when two explicit uses share a spelling.
     const previous = byName.get(upper);
     if (!previous || (!hasExplicitTarget(previous) && hasExplicitTarget(dep))) {
@@ -331,5 +331,5 @@ function deduplicateAndFilter(
 
 /** Identifies source syntax that names an OO owner, exception, interface or function. */
 export function hasExplicitTarget(dep: Dependency): boolean {
-  return !dep.declaredLocally && dep.kind !== 'type_ref' && dep.kind !== 'indirect_function_call';
+  return dep.kind !== 'type_ref';
 }

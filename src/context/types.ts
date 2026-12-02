@@ -21,8 +21,6 @@ export interface Dependency {
   name: string;
   /** How the dependency is used */
   kind: DependencyKind;
-  /** OO definition in the analyzed source, ineligible for a reserved lookup slot. */
-  declaredLocally?: true;
   /** Source line where the reference was found (1-based) */
   line: number;
 }
@@ -34,7 +32,6 @@ export type DependencyKind =
   | 'type_ref' // TYPE REF TO, NEW, CAST
   | 'class_ref' // OO name in class-specific syntax or owner of a static type
   | 'function_call' // CALL FUNCTION 'name'
-  | 'indirect_function_call' // Function operand does not name a literal target
   | 'exception'; // RAISING, CATCH
 
 /** Compressed contract for a single dependency */

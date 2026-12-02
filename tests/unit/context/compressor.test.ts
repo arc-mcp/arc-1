@@ -178,7 +178,8 @@ ENDCLASS.`;
     vi.spyOn(client, 'resolveFunctionGroup').mockResolvedValue('GROUP');
     const result = await compressContext(client, source, 'ZCL_ROOT', 'CLAS', 3);
 
-    expect(result).toMatchObject({ depsFound: 5, depsResolved: 2, depsFailed: 1, depsFiltered: 2 });
+    // The variable operand of the dynamic call is not a repository name and never becomes a candidate.
+    expect(result).toMatchObject({ depsFound: 4, depsResolved: 2, depsFailed: 1, depsFiltered: 1 });
     expect(result.output).toContain('METHODS execute');
     expect(result.output).toContain('IMPORTING request');
     expect(result.output).toContain('Class /demo/worker not found');
@@ -190,7 +191,7 @@ ENDCLASS.`;
     ]);
   });
 
-  it('keeps calls to classes and interfaces declared in the report out of the reserved slots', async () => {
+  it('does not look up classes and interfaces declared in the analyzed report', async () => {
     const source = `REPORT zroot.
 INTERFACE lif_api.
   CONSTANTS flag TYPE i VALUE 1.
@@ -207,8 +208,8 @@ DATA ref TYPE REF TO zcl_remote.
 START-OF-SELECTION.
   lcl_util=>run( ).`;
     const client = mockClient({ ZCL_REMOTE: dependencyClassSource('zcl_remote') });
-    const result = await compressContext(client, source, 'ZROOT', 'PROG', 1);
-    expect(result).toMatchObject({ depsFound: 3, depsResolved: 1, depsFailed: 0, depsFiltered: 2 });
+    const result = await compressContext(client, source, 'ZROOT', 'PROG', 5);
+    expect(result).toMatchObject({ depsFound: 1, depsResolved: 1, depsFailed: 0, depsFiltered: 0 });
     expect(vi.mocked(client.getClass).mock.calls.map(([name]) => name)).toEqual(['zcl_remote']);
     expect(client.getInterface).not.toHaveBeenCalled();
   });

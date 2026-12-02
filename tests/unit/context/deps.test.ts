@@ -2,6 +2,7 @@
  * Unit tests for AST-based ABAP dependency extraction.
  */
 
+import { Version } from '@abaplint/core';
 import { describe, expect, it } from 'vitest';
 import { inferObjectType } from '../../../src/context/compressor.js';
 import { extractDependencies, hasExplicitTarget } from '../../../src/context/deps.js';
@@ -245,6 +246,11 @@ ENDCLASS.`;
       ['/DEMO/FUNC', 'FUNC', true],
       ['/demo/if_owner', 'INTF', true],
     ]);
+  });
+
+  it('ignores function operands that are not literal function names', () => {
+    const source = "REPORT zroot. DATA name TYPE string. CALL FUNCTION name. CALL CUSTOMER-FUNCTION '001'.";
+    expect(extractDependencies(source, 'ZROOT', true, Version.v758)).toEqual([]);
   });
 
   it('deduplicates by name', () => {

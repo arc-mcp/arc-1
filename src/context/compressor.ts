@@ -89,10 +89,8 @@ export async function compressContext(
 /** Reserve slots before I/O, retaining the existing output and recursion order for selected names. */
 function selectDependencies(deps: Dependency[], maxDeps: number): Dependency[] {
   if (deps.length <= maxDeps) return deps;
-  const explicit = deps.filter(hasExplicitTarget);
-  if (explicit.length >= maxDeps) return explicit.slice(0, maxDeps);
-  const guesses = deps.filter((dep) => !hasExplicitTarget(dep));
-  const selected = new Set([...explicit, ...guesses].slice(0, maxDeps));
+  const ranked = [...deps.filter(hasExplicitTarget), ...deps.filter((dep) => !hasExplicitTarget(dep))];
+  const selected = new Set(ranked.slice(0, maxDeps));
   return deps.filter((dep) => selected.has(dep));
 }
 
@@ -197,7 +195,7 @@ async function fetchSingleContract(
  */
 export function inferObjectType(dep: Dependency): 'CLAS' | 'INTF' | 'FUNC' | 'UNKNOWN' {
   // Function calls are always function modules
-  if (dep.kind === 'function_call' || dep.kind === 'indirect_function_call') return 'FUNC';
+  if (dep.kind === 'function_call') return 'FUNC';
 
   // Interface usage → interface
   if (dep.kind === 'interface') return 'INTF';
