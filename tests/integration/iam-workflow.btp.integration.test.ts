@@ -261,6 +261,7 @@ describe.skipIf(!enabled)('BTP IAM through authenticated Streamable HTTP MCP', (
     const n = nonce(),
       app = await fixtures.reserve('SIA6', `${n}_EXT`),
       cat = await fixtures.reserve('SIA1', `${n}_BC`);
+    const outsideApp = await fixtures.reserve('SIA6', `${n}_OTHER_EXT`, [other]);
     const link = await fixtures.reserve('SIA7', `${n}_BC_0001`, [pkg, other]);
     const list = await reader.listTools();
     expect(list.tools.map((t) => t.name)).not.toContain('SAPWrite');
@@ -275,12 +276,15 @@ describe.skipIf(!enabled)('BTP IAM through authenticated Streamable HTTP MCP', (
     expect(outsideProfile.error).toBe(true);
     expect(outsideProfile.text).toContain('blocked by safety configuration');
     expect(await fixtures.read(app)).toBeNull();
+    await success(author, 'SAPWrite', writeArgs(outsideApp, other, { description: 'Second local package' }));
     for (const f of [app, cat])
       await success(author, 'SAPWrite', writeArgs(f, pkg, { description: 'ARC-1 disposable IAM test' }));
     const args = writeArgs(link, pkg, ids(cat, app));
-    const wrong = await response(author, 'SAPWrite', { ...args, package: other });
+    const wrong = await response(author, 'SAPWrite', writeArgs(link, pkg, ids(cat, outsideApp)));
     expect(wrong.error).toBe(true);
     expect(wrong.text).toContain('share the same verified local package');
+    expect(await fixtures.read(link)).toBeNull();
+    expect(await fixtures.members(cat)).toEqual([]);
     await fixtures.locked(app, async () => {
       const blocked = await response(concurrent, 'SAPWrite', args);
       expect(blocked.error).toBe(true);
