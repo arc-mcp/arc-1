@@ -11,7 +11,7 @@ describe('SAPActivate type admission', () => {
     mockFetch.mockImplementation(() => Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' })));
   });
 
-  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA1', 'SIA6'])(
+  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA1', 'SIA6', 'SIA7'])(
     'refuses single activation of %s before ADT I/O',
     async (type) => {
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', { type, name: 'ZTEST' });
@@ -22,7 +22,7 @@ describe('SAPActivate type admission', () => {
     },
   );
 
-  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA1', 'SIA6'])(
+  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA1', 'SIA6', 'SIA7'])(
     'refuses a batch containing %s before discovery or lookup',
     async (type) => {
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', {

@@ -410,8 +410,8 @@ export function getToolDefinitions(
             enum: btp ? SAPREAD_TYPES_BTP : SAPREAD_TYPES_ONPREM,
             description:
               'TABL includes structures. KTD=SKTD; MESSAGES=MSAG. ' +
-              (btp ? '' : 'FTG2 aliases FEATURE_TOGGLE. ') +
-              'SRVC: JSON model properties. SYNTAX: objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TYPE: classic TYPE-POOLS source. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA1/SIA6: active catalog/app XML. ' +
+              (btp ? '' : 'FTG2=FEATURE_TOGGLE. ') +
+              'SRVC: JSON model properties. SYNTAX: objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TYPE: classic TYPE-POOLS source. XSLT/VT: metadata + verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA1/6/7: active catalog/app/assignment XML. ' +
               'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields.',
           },
           name: { type: 'string', description: 'Repository object name' },

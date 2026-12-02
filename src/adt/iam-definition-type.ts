@@ -1,12 +1,17 @@
-export const IAM_DEFINITION_LABELS = {
-  SIA1: 'business catalog',
-  SIA6: 'IAM app',
+export const IAM_DEFINITIONS = {
+  SIA1: { label: 'business catalog', operation: 'ReadBusinessCatalogDefinition', family: 'iam-catalog' },
+  SIA6: { label: 'IAM app', operation: 'ReadIamAppDefinition', family: 'iam-app' },
+  SIA7: {
+    label: 'business catalog IAM app assignment',
+    operation: 'ReadIamAssignmentDefinition',
+    family: 'iam-assignment',
+  },
 } as const;
 
-export type IamDefinitionType = keyof typeof IAM_DEFINITION_LABELS;
+export type IamDefinitionType = keyof typeof IAM_DEFINITIONS;
 
 export function isIamDefinitionType(type: string): type is IamDefinitionType {
-  return Object.hasOwn(IAM_DEFINITION_LABELS, type);
+  return Object.hasOwn(IAM_DEFINITIONS, type);
 }
 
 export function isIamDefinitionName(name: unknown): name is string {
