@@ -35,6 +35,7 @@ describe('additive XSUAA target-grant descriptor contract', () => {
       'MCPTargetReadAccess',
       'MCPAllTargetReadAccess',
       'MCPTargetDeveloper',
+      'MCPPackageDeveloper',
     ]);
   });
 
@@ -49,6 +50,13 @@ describe('additive XSUAA target-grant descriptor contract', () => {
       {
         name: 'arc1_write_targets',
         description: 'Exact ARC-1 public target IDs permitted for pinned PP writes; no wildcard',
+        valueType: 'string',
+        valueRequired: true,
+      },
+      {
+        name: 'arc1_packages',
+        description:
+          'Packages a user may change, in SAP_ALLOWED_PACKAGES syntax (exact, Z*, ZPKG/**), one rule per value, or * for no narrowing',
         valueType: 'string',
         valueRequired: true,
       },
@@ -68,6 +76,11 @@ describe('additive XSUAA target-grant descriptor contract', () => {
     expect(templates.find((entry: { name: string }) => entry.name === 'MCPTargetDeveloper')).toMatchObject({
       'scope-references': ['$XSAPPNAME.read', '$XSAPPNAME.write'],
       'attribute-references': ['arc1_targets', 'arc1_write_targets'],
+    });
+    // One template for the per-user package grant: read + write only, no default value.
+    expect(templates.find((entry: { name: string }) => entry.name === 'MCPPackageDeveloper')).toMatchObject({
+      'scope-references': ['$XSAPPNAME.read', '$XSAPPNAME.write'],
+      'attribute-references': ['arc1_packages'],
     });
     expect(security).not.toHaveProperty('role-collections');
     expect(security['oauth2-configuration']).not.toHaveProperty('scopes');
