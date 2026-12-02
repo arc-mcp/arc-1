@@ -274,7 +274,9 @@ export async function buildCdsDeleteDependencyHint(
   lines.push(
     'If the listed dependents were just deleted, wait briefly and retry; SAP active dependency/index state can lag in the same cleanup session.',
   );
-  lines.push('If source was already stripped, activate first — delete checks active version dependencies.');
+  lines.push(
+    'If source was already stripped, activate first — delete checks active version dependencies. If SAP refuses that activation (RAP composition tree), delete the members together instead.',
+  );
 
   return lines.join('\n');
 }
