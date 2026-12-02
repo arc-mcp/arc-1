@@ -191,6 +191,19 @@ ENDCLASS.`;
     ]);
   });
 
+  it.each(['/demo/zif_service', '/demo/yif_service'])(
+    'fetches %s as an interface with one lookup slot',
+    async (name) => {
+      const source = `REPORT zroot. DATA row TYPE za_guess. DATA ref TYPE REF TO ${name}.`;
+      const client = mockClient({ [name.toUpperCase()]: `INTERFACE ${name} PUBLIC. METHODS run. ENDINTERFACE.` });
+      const result = await compressContext(client, source, 'ZROOT', 'PROG', 1);
+      expect(client.getClass).not.toHaveBeenCalled();
+      expect(vi.mocked(client.getInterface).mock.calls.map(([candidate]) => candidate)).toEqual([name]);
+      expect(result).toMatchObject({ depsFound: 2, depsResolved: 1, depsFailed: 0, depsFiltered: 1 });
+      expect(result.output).toContain('METHODS run');
+    },
+  );
+
   it('does not look up classes and interfaces declared in the analyzed report', async () => {
     const source = `REPORT zroot.
 INTERFACE lif_api.

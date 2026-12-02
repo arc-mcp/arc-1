@@ -324,5 +324,12 @@ function deduplicateAndFilter(
  * class/interface naming convention (so a custom class held by TYPE REF TO outranks an SAP exception).
  */
 export function hasExplicitTarget(dep: Dependency): boolean {
-  return dep.kind !== 'type_ref' || /^(?:\/\w+\/)?[zy]?(?:cl|if|cx)_/i.test(dep.name);
+  return dep.kind !== 'type_ref' || conventionalOoType(dep.name) !== undefined;
+}
+
+/** Classify the OO prefix after any namespace and customer prefix. */
+export function conventionalOoType(name: string): 'CLAS' | 'INTF' | undefined {
+  const prefix = /^(?:\/\w+\/)?[zy]?(cl|if|cx)_/i.exec(name)?.[1];
+  if (!prefix) return undefined;
+  return prefix.toUpperCase() === 'IF' ? 'INTF' : 'CLAS';
 }

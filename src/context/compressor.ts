@@ -17,7 +17,7 @@ import type { Version } from '@abaplint/core';
 import type { AdtClient, SourceReadResult } from '../adt/client.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsDependencies } from './cds-deps.js';
-import { hasExplicitTarget } from './deps.js';
+import { conventionalOoType, hasExplicitTarget } from './deps.js';
 import { parseContract, parseDependencies } from './parse-cache.js';
 import type { CdsDependency, ContextResult, Contract, Dependency } from './types.js';
 
@@ -200,18 +200,7 @@ export function inferObjectType(dep: Dependency): 'CLAS' | 'INTF' | 'FUNC' | 'UN
   // Interface usage → interface
   if (dep.kind === 'interface') return 'INTF';
 
-  const upper = dep.name.toUpperCase();
-
-  // Naming conventions
-  if (/^[ZY]?IF_/i.test(upper) || /^IF_/i.test(upper)) return 'INTF';
-  if (/^\/\w+\/IF_/i.test(upper)) return 'INTF'; // Namespaced interface like /DMO/IF_*
-  if (/^[ZY]?CL_/i.test(upper) || /^CL_/i.test(upper)) return 'CLAS';
-  if (/^\/\w+\/CL_/i.test(upper)) return 'CLAS'; // Namespaced class
-  if (/^[ZY]?CX_/i.test(upper) || /^CX_/i.test(upper)) return 'CLAS'; // Exception classes
-  if (/^\/\w+\/CX_/i.test(upper)) return 'CLAS'; // Namespaced exception
-
-  // Default: assume class
-  return 'CLAS';
+  return conventionalOoType(dep.name) ?? 'CLAS';
 }
 
 /**

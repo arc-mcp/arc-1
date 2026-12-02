@@ -2418,7 +2418,7 @@ such as `CL_ABAP_*`, `IF_ABAP_*` and `CX_SY_*`. When candidates exceed `maxDeps`
 it reserves slots for names whose kind is known: literal function names, explicit OO references
 (`INTERFACES`, `INHERITING FROM`, static calls, `RAISING` and `CATCH` classes, qualified types
 `owner=>type`) and type names that follow the class and interface naming convention (`CL_`, `IF_`,
-`CX_`, with an optional `Z`, `Y` or namespace prefix), for example behind `TYPE REF TO`, `NEW` or
+`CX_`, optionally preceded by `Z` or `Y`, including inside a namespace such as `/DEMO/ZIF_SERVICE`), for example behind `TYPE REF TO`, `NEW` or
 `CAST`. Other bare type names can use the remaining slots. Within each group, custom names (`Z*`,
 `Y*`) come first, then names are selected alphabetically. A failed lookup consumes its slot. A class
 or interface declared in the analyzed source and the variable operand of a dynamic `CALL FUNCTION`
