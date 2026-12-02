@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
-import { applyOverrides } from '../../../src/adt/service-generator.js';
+import { applyOverrides, buildInput } from '../../../src/adt/service-generator.js';
 import { DEFAULT_CONFIG, type ServerConfig } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { AdtClient, mockFetch } from './setup-undici-mock.js';
@@ -481,6 +481,13 @@ describe('SAPWrite action="generate"', () => {
       const result = await smbc({ dryRun: true });
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain('CONFIGDEPRECATIONCODE');
+    });
+
+    it('refuses overwriteExistingObjects=true also when SAP proposes it', () => {
+      const proposal = { metadata: {}, options: { overwriteExistingObjects: true } };
+      expect(() => buildInput(proposal, {}, '$TMP', 'EN')).toThrow('must stay false');
+      const off = buildInput(proposal, { options: { overwriteExistingObjects: false } }, '$TMP', 'EN');
+      expect(off.options).toEqual({ overwriteExistingObjects: false });
     });
 
     it('finds the transport object on the request under its TADIR name <name>T', async () => {

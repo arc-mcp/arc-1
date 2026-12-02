@@ -299,8 +299,8 @@ function mergeValue(proposed: unknown, value: unknown, at: string, template?: Re
 
 /**
  * Merge caller overrides into SAP's proposal. Only keys SAP proposed, with the same shape (objects
- * recurse, lists merge entry by entry, plain values replace plain values); never `metadata`, a table
- * name or `overwriteExistingObjects`. The proposal's key order is kept because SAP's parser is order-sensitive.
+ * recurse, lists merge entry by entry, plain values replace plain values); never `metadata` or a
+ * table name. The proposal's key order is kept because SAP's parser is order-sensitive.
  */
 export function applyOverrides(
   proposal: Record<string, unknown>,
@@ -319,10 +319,6 @@ export function applyOverrides(
     if (TABLE_NAME_PATH.test(at) && String(value).toUpperCase() !== String(proposed).toUpperCase()) {
       throw new AdtSafetyError(`source key "${at}" names the table; pass another table as "name" instead.`);
     }
-    // smbc: true would let SAP replace existing objects whose package ARC-1 never checked.
-    if (key === 'overwriteExistingObjects' && value !== false) {
-      throw new AdtSafetyError(`source key "${at}" must stay false: ARC-1 only creates new objects.`);
-    }
     // 8.16 bookkeeping: sessionId ties the calls together, …Orgn keeps the proposed name SAP renames from.
     if (isSapOwned(key) && value !== proposed) {
       throw new AdtSafetyError(`source key "${at}" is SAP's own; send only the names you change.`);
@@ -333,6 +329,13 @@ export function applyOverrides(
   return merged;
 }
 
+// smbc: true would let SAP replace existing objects whose package ARC-1 never checked, whoever set it.
+const overwrites = (node: unknown): boolean =>
+  isObject(node) &&
+  Object.entries(node).some(
+    ([key, value]) => (key === 'overwriteExistingObjects' && value !== false) || overwrites(value),
+  );
+
 /** The input sent to SAP: `metadata` first (SAP's parser expects it first) with ARC-1's package and language. */
 export function buildInput(
   proposal: Record<string, unknown>,
@@ -341,5 +344,7 @@ export function buildInput(
   masterLanguage: string,
 ): Record<string, unknown> {
   const { metadata, ...rest } = applyOverrides(proposal, overrides);
+  if (overwrites(rest))
+    throw new AdtSafetyError('overwriteExistingObjects must stay false: ARC-1 only creates new objects.');
   return { metadata: { ...(isObject(metadata) ? metadata : {}), package: packageName, masterLanguage }, ...rest };
 }
