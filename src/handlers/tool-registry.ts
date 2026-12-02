@@ -86,6 +86,7 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'DOMA', btp: true },
   { type: 'DTEL', btp: true },
   { type: 'SHLP', btp: false },
+  { type: 'SIA1', btp: true },
   { type: 'SIA6', btp: true },
   { type: 'ENHS', btp: true },
   { type: 'TRAN', btp: true }, // BTP admits only the explicit native definition selector.

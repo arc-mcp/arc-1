@@ -191,3 +191,53 @@ describe('SAPRead SIA6', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
+
+describe('SAPRead SIA1', () => {
+  const cat = '/EXAMPLE/CAT_A';
+  const catCollection = collection.replace('sia6', 'sia1');
+  const catDiscovery = discovery.replaceAll('sia6', 'sia1');
+  const xml = `<sia1:sia1 xmlns:sia1="http://www.sap.com/iam/sia1" xmlns:adtcore="http://www.sap.com/adt/core"
+    adtcore:type="SIA1" adtcore:name="${cat}"><adtcore:packageRef adtcore:name="ZCAT"/>
+    <sia1:content><sia1:businessCatalogID>${cat}</sia1:businessCatalogID><sia1:restrictions/>
+    <sia1:publishStatus>u</sia1:publishStatus></sia1:content></sia1:sia1>`;
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each([undefined, 'auto', 'active'])('reads one catalog definition, version=%s', async (version) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, catDiscovery)).mockResolvedValueOnce(definitionResponse(xml));
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA1', name: cat, version });
+    expect(r.isError).toBeUndefined();
+    expect(JSON.parse(r.content[0]!.text)).toEqual({ type: 'SIA1', name: cat, package: 'ZCAT', definition: xml });
+    expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/sap/bc/adt/discovery',
+      `${catCollection}/%2Fexample%2Fcat_a`,
+    ]);
+    expect(new URL(String(mockFetch.mock.calls[1]![0])).searchParams.has('version')).toBe(false);
+  });
+
+  it.each([
+    [discovery, undefined, 'does not advertise the business catalog'],
+    [catDiscovery, definition, 'identity does not match'],
+    [catDiscovery, xml.replace(cat, 'OTHER'), 'identity does not match'],
+  ])('refuses a different collection or object', async (body, object, reason) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, body));
+    if (object) mockFetch.mockResolvedValueOnce(definitionResponse(object));
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA1', name: cat });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain(reason);
+    expect(mockFetch).toHaveBeenCalledTimes(object ? 2 : 1);
+  });
+
+  it.each([
+    ['SAPRead', { version: 'inactive' }],
+    ['SAPRead', { name: '../CAT' }],
+    ['SAPRead', { action: 'diff' }],
+    ['SAPWrite', { action: 'create', package: '$TMP' }],
+    ['SAPWrite', { action: 'update', source: xml }],
+    ['SAPWrite', { action: 'delete' }],
+    ['SAPWrite', { action: 'batch_create', package: '$TMP', objects: [{ type: 'SIA1', name: cat }] }],
+  ] as const)('rejects %s %j before SAP I/O', async (tool, args) => {
+    const r = await handleToolCall(createClient(), config, tool, { type: 'SIA1', name: cat, ...args });
+    expect(r.isError).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});

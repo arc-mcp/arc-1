@@ -11,15 +11,18 @@ describe('SAPActivate type admission', () => {
     mockFetch.mockImplementation(() => Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' })));
   });
 
-  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA6'])('refuses single activation of %s before ADT I/O', async (type) => {
-    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', { type, name: 'ZTEST' });
+  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA1', 'SIA6'])(
+    'refuses single activation of %s before ADT I/O',
+    async (type) => {
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', { type, name: 'ZTEST' });
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('does not support object type');
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('does not support object type');
+      expect(mockFetch).not.toHaveBeenCalled();
+    },
+  );
 
-  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA6'])(
+  it.each(['XSLT', 'XSLT/VT', 'SHLP/DH', 'SIA1', 'SIA6'])(
     'refuses a batch containing %s before discovery or lookup',
     async (type) => {
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPActivate', {
