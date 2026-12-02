@@ -735,7 +735,7 @@ export function getToolDefinitions(
           dryRun: {
             type: 'boolean',
             description:
-              'Preview, no write. Source update/class/procedural edits: no lock; returns diff, checks, sourceHash, resultHash; to write that, repeat without dryRun with expectedSourceHash, expectedResultHash. generate_behavior_implementation: report. SKTD: changed nodes.',
+              'Preview, no write. Source update/class/procedural edits: no lock; returns diff, checks, sourceHash, resultHash; to write it, repeat without dryRun plus expectedSourceHash, expectedResultHash. RAP generation, SKTD: report only.',
           },
           generator: { type: 'string', enum: ['ui-service', 'webapi-service'] }, // generate
           description: {
