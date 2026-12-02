@@ -94,14 +94,14 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       config,
       checkOverride,
     );
+    const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     if (!write) {
-      const notes = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
       return sourcePreviewResult({
         type,
         name,
         current: currentSource,
         proposed: spliced.newSource,
-        notes,
+        notes: extras,
         expectedResultHash: args.expectedResultHash as string | undefined,
       });
     }
@@ -115,7 +115,6 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
     const message = editingContent
       ? `Successfully ${args.newContent === '' ? 'removed' : 'replaced'} the matching text in ${type} ${name}.${activationHint}`
       : `Successfully ${adding ? 'added' : 'updated'} ${kind} "${unit}" in ${type} ${name}.${activationHint}`;
-    const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     return extras ? textResult(`${message}\n\n${extras}`) : textResult(message);
   };
   const expectedHash = args.expectedSourceHash as string | undefined;
