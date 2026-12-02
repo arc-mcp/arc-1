@@ -33,6 +33,7 @@ interface Sap {
   transport?: string; // CTS document for GET /transportrequests/<id>
   local?: boolean; // SAP's transport check reports the package as local
   table?: 'missing' | 'never-activated';
+  tables?: Record<string, 'missing' | 'never-activated'>; // other tables by lower-case name; default active
   ctsResult?: string;
 }
 
@@ -82,9 +83,11 @@ function sap(opts: Sap = {}) {
         ? mockResponse(404, 'not found')
         : ok(`<x adtcore:name="${object.name}"><adtcore:packageRef adtcore:name="${pkg}"/></x>`);
     }
-    if (path === '/sap/bc/adt/ddic/tables/ztravel') {
-      if (opts.table === 'missing') return mockResponse(404, 'not found');
-      return ok(`<blue:blueSource adtcore:version="${opts.table === 'never-activated' ? 'new' : 'active'}"/>`);
+    if (path.startsWith('/sap/bc/adt/ddic/tables/')) {
+      const name = path.slice('/sap/bc/adt/ddic/tables/'.length);
+      const state = name === 'ztravel' ? opts.table : opts.tables?.[name];
+      if (state === 'missing') return mockResponse(404, 'not found');
+      return ok(`<blue:blueSource adtcore:version="${state === 'never-activated' ? 'new' : 'active'}"/>`);
     }
     if (path.startsWith('/sap/bc/adt/packages/')) return ok('<pak:package/>');
     if (path === '/sap/bc/adt/cts/transportchecks') {
@@ -407,6 +410,18 @@ describe('SAPWrite action="generate"', () => {
       expect(tables[1]).toEqual(child);
       // SAP's parser is order-sensitive: the added entry follows the keys of SAP's entry.
       expect(Object.keys(tables[1])).toEqual(['name', 'entityName', 'draftTableName']);
+    });
+
+    it.each([
+      ['missing', 'ZTRAVELI is not a database table'],
+      ['never-activated', 'Table ZTRAVELI was never activated'],
+    ] as const)('refuses an added table that is %s before validation', async (state, message) => {
+      const s = sap({ smbc: true, tables: { ztraveli: state } });
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, { name: 'ZTRAVELI' }] } } });
+      const result = await smbc({ dryRun: true, source });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(message);
+      expect(s.posts()).toHaveLength(0);
     });
 
     it.each([

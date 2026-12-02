@@ -63,6 +63,28 @@ async function readPlanned(client: AdtClient, object: PlannedObject): Promise<st
   return undefined;
 }
 
+/** Why `table` cannot be generated from: missing (7.58 plans a stack anyway) or never activated (8.16 validation dumps). */
+async function tableError(client: AdtClient, table: string): Promise<string | undefined> {
+  const metadata = await readOrMissing(client, tableUri(table));
+  if (metadata === undefined) {
+    return `${table} is not a database table: pass the name of an active database table (not a structure, view or CDS entity).`;
+  }
+  // Never activated: version "new" (7.58, 8.16).
+  if (/\badtcore:version="new"/.test(metadata)) {
+    return `Table ${table} was never activated. Activate it first: SAPActivate type="TABL" name="${table}".`;
+  }
+  return undefined;
+}
+
+/** The `name` of every entry in smbc's table lists (none for the service generators). */
+function listedTables(input: Record<string, unknown>): unknown[] {
+  const dataModel = (input.businessObject as { dataModel?: Record<string, unknown> } | undefined)?.dataModel;
+  return ['tables', 'text_tables'].flatMap((key) => {
+    const list = dataModel?.[key];
+    return Array.isArray(list) ? list.map((entry) => (entry as { name?: unknown } | null)?.name) : [];
+  });
+}
+
 /**
  * SAP checks neither package nor request. Local packages ($-packages, BTP ZLOCAL) take no request;
  * recording packages need an open request (not a task). SAP's transport check decides which.
@@ -173,18 +195,8 @@ export async function writeActionGenerate(
     );
   }
   // Checked after the feed: 7.50 has neither generators nor /ddic/tables. 7.58 previews a stack for a missing table.
-  const tableMetadata = await readOrMissing(client, tableUri(table));
-  if (tableMetadata === undefined) {
-    return errorResult(
-      `${table} is not a database table: pass the name of an active database table (not a structure, view or CDS entity).`,
-    );
-  }
-  // Never activated: version "new" (7.58, 8.16). 7.58 then plans a stack anyway; 8.16 validation dumps (HTTP 500).
-  if (/\badtcore:version="new"/.test(tableMetadata)) {
-    return errorResult(
-      `Table ${table} was never activated. Activate it first: SAPActivate type="TABL" name="${table}".`,
-    );
-  }
+  const rootError = await tableError(client, table);
+  if (rootError) return errorResult(rootError);
 
   // 3.–4. Proposal + overrides, SAP's validation, preview.
   const proposal = await proposeInput(client.http, client.safety, gen, table, packageName);
@@ -194,6 +206,15 @@ export async function writeActionGenerate(
     packageName,
     normalizeAdtLanguage(config.language),
   );
+  // smbc: tables added to its lists get the referenced table's checks.
+  const proposedTables = new Set(listedTables(proposal).map((name) => String(name).toUpperCase()));
+  for (const name of listedTables(input)) {
+    if (name === undefined || proposedTables.has(String(name).toUpperCase())) continue; // SAP reports a missing name
+    if (typeof name !== 'string' || !name.trim())
+      return errorResult(`Added table ${JSON.stringify(name)} is no table name.`);
+    const addedError = await tableError(client, name.trim().toUpperCase());
+    if (addedError) return errorResult(addedError);
+  }
   const messages = await validateInput(client.http, client.safety, gen, table, input, packageName);
   const report = { generator, table, package: packageName, ...(transport ? { transport } : {}), dryRun };
   if (!validationPassed(messages)) {
