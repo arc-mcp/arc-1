@@ -16,6 +16,7 @@
  */
 
 import { parseReleaseNumber, STATEFUL_SESSION_MIN_RELEASE } from './release.js';
+import type { SystemType } from './types.js';
 import { decodeXmlEntities } from './xml-entities.js';
 
 /** Base error for all ADT-related errors */
@@ -626,6 +627,7 @@ export function classifySapDomainError(
   responseBody?: string,
   path?: string,
   abapRelease?: string,
+  systemType?: SystemType,
 ): SapErrorClassification | undefined {
   const bodyRaw = responseBody ?? '';
   const bodyLower = bodyRaw.toLowerCase();
@@ -784,10 +786,14 @@ export function classifySapDomainError(
       lockHintParts.push('by another user/session');
     }
 
+    const guidance =
+      systemType === 'onprem'
+        ? 'Check SM12 in SAP GUI for lock entries, or wait for the lock to be released.'
+        : 'Close the object in the ADT editor holding the lock, or ask the lock owner to release it before retrying.';
     return {
       category: 'lock-conflict',
-      hint: `${lockHintParts.join(' ')}. Check SM12 in SAP GUI for lock entries, or wait for the lock to be released.`,
-      transaction: 'SM12',
+      hint: `${lockHintParts.join(' ')}. ${guidance}`,
+      transaction: systemType === 'onprem' ? 'SM12' : undefined,
       details: {
         ...(typeId ? { exceptionType: typeId } : {}),
         ...(owner?.user ? { user: owner.user } : {}),

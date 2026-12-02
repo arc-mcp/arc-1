@@ -478,9 +478,10 @@ export function convertHtmlConflictToProperError(
   }
 
   if (typeId === 'ExceptionResourceNoAccess' || typeId === 'ExceptionResourceLockedByAnotherUser') {
-    const releaseHint = cloud
-      ? 'Close the object in any open editor (e.g. Eclipse ADT) and retry.'
-      : 'Close the editor (Eclipse, SE80) or release the lock in SM12, then retry.';
+    const releaseHint =
+      opts.systemType === 'onprem'
+        ? 'Close the editor (Eclipse, SE80) or release the lock in SM12, then retry.'
+        : 'Close the object in the ADT editor holding the lock, or wait for the lock owner to release it.';
     return new AdtApiError(`Object ${name} is locked by another session. ${releaseHint}`, 409, objectUrl, body);
   }
 
