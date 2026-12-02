@@ -146,6 +146,8 @@ roles before assigning users.
 
 **Want a restricted developer** (can write code but cannot transport or push to Git)? Define your own role template in `xs-security.json` with just `[read, write]` scopes, redeploy, and assign it — or use `SAP_DENY_ACTIONS` on the server.
 
+**Want a developer limited to certain packages**? Set `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute` on a single-target instance, create a role from the shipped `MCPPackageDeveloper` template with static `arc1_packages` values (for example `ZMIG/**`), and assign it instead of a broader developer role. Administrators need a role with the value `*`. Scopes and attribute values are unioned across roles, so a user who also holds a `*` role is not narrowed. See [Per-user package allowlist](authorization.md#per-user-package-allowlist) for the revocation delay.
+
 Role collections are only the user-permission gate. Server flags still have to allow the capability: for example, a user in `ARC-1 Developer` still cannot create transports unless the ARC-1 instance also has `SAP_ALLOW_WRITES=true` and `SAP_ALLOW_TRANSPORT_WRITES=true`.
 
 For optional per-user target filtering—most useful when a shared gateway serves different teams—follow the
@@ -175,7 +177,7 @@ See [authorization.md](authorization.md) for the full three-layer authorization 
 
 ### Target attributes and OAuth scopes
 
-`arc1_targets` and `arc1_write_targets` are XSUAA role attributes, not OAuth scopes. The unqualified `user_attributes`
+`arc1_targets`, `arc1_write_targets` and `arc1_packages` are XSUAA role attributes, not OAuth scopes. The unqualified `user_attributes`
 does exist as a separate [Cloud Foundry UAA scope](https://docs.cloudfoundry.org/api/uaa/version/78.11.0/),
 but ARC-1 does not require it to obtain these XSUAA role attributes. Do not add either name to
 ARC-1's requested scopes or invent `$XSAPPNAME.user_attributes`; that application-qualified scope

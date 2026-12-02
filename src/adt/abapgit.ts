@@ -9,7 +9,15 @@ import { AdtApiError, AdtSafetyError, classifyAbapgitError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import type { PackageHierarchyResolver } from './package-hierarchy.js';
 import { assertCanonicalHostRelativeAdtPath } from './path-safety.js';
-import { checkGit, checkOperation, checkPackage, OperationType, type SafetyConfig } from './safety.js';
+import {
+  asUserGrantRefusal,
+  checkGit,
+  checkOperation,
+  checkPackage,
+  OperationType,
+  type SafetyConfig,
+  USER_PACKAGE_GRANT_MISSING,
+} from './safety.js';
 import type {
   AbapGitBranch,
   AbapGitExternalInfo,
@@ -886,6 +894,27 @@ export async function enforceRepoPackageAllowed(
   resolver: PackageHierarchyResolver | null | undefined,
   label = 'AbapGitRepo',
 ): Promise<void> {
+  if (safety.userAllowedPackages) {
+    // The subtree-only rule below holds for the per-user list too: an exact or prefix user grant
+    // must not authorize a pull that can create subpackages.
+    const { userAllowedPackages, ...server } = safety;
+    if (!userAllowedPackages.length) throw new AdtSafetyError(`${label}: ${USER_PACKAGE_GRANT_MISSING}.`);
+    await enforceRepoPackageAllowed(server, repoPackage, resolver, label);
+    try {
+      await enforceRepoPackageAllowed(
+        { ...server, allowedPackages: [...userAllowedPackages] },
+        repoPackage,
+        resolver,
+        label,
+      );
+    } catch (err) {
+      if (!(err instanceof AdtSafetyError)) throw err;
+      throw new AdtSafetyError(
+        asUserGrantRefusal(err.message) ?? `${err.message} (per-user package grant, XSUAA attribute arc1_packages)`,
+      );
+    }
+    return;
+  }
   if (safety.allowedPackages.length === 0) return;
   if (!repoPackage) {
     throw new AdtSafetyError(

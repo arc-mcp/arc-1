@@ -40,7 +40,7 @@ import {
 } from '../adt/lock-object.js';
 import { checkAgainstObjectSchema, getObjectSchema } from '../adt/object-schema.js';
 import { formatRapPreflightFindings, validateRapSource } from '../adt/rap-preflight.js';
-import { checkPackage } from '../adt/safety.js';
+import { checkPackage, hasPackageRestriction } from '../adt/safety.js';
 import {
   createServerDrivenObject,
   deleteServerDrivenObject,
@@ -958,7 +958,7 @@ export async function enforceAllowedPackageForObjectUrl(
   accept?: string,
   options?: import('../adt/http.js').AdtRequestOptions & { includeGroupHint?: boolean },
 ): Promise<string | undefined> {
-  if (client.safety.allowedPackages.length === 0 && !client.safety.multiTargetWrite) return undefined;
+  if (!hasPackageRestriction(client.safety)) return undefined;
   const { includeGroupHint, ...requestOptions } = options ?? {};
   const pkg = await client.resolveObjectPackage(objectUrl, accept, options ? requestOptions : undefined);
   if (!pkg) {

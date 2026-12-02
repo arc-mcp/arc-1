@@ -60,6 +60,7 @@ import { VERSION } from './server.js';
 import { sanitizeClientAgent, validateTraceparent, validateTracestate } from './trace-context.js';
 import type { ServerConfig } from './types.js';
 import { mountUiRoutes, type UiServerDeps } from './ui.js';
+import { USER_PACKAGE_ATTRIBUTE } from './user-package-authorization.js';
 
 // ─── API Key Entry Mapping ───────────────────────────────────────────
 
@@ -525,7 +526,14 @@ export async function startHttpServer(
     });
     // Inject ARC-1's scope-expansion policy + logger so the verifier emits the
     // same expanded AuthInfo.scopes ARC-1 produced before the extraction.
-    const xsuaaVerifier = createXsuaaTokenVerifier(xsuaaCredentials, { expandScopes, logger: authLibLogger });
+    const xsuaaVerifier = createXsuaaTokenVerifier(xsuaaCredentials, {
+      expandScopes,
+      logger: authLibLogger,
+      // Status and values of the per-user package grant; the gate reads the status first.
+      ...(config.userPackageAuthorization === 'xsuaa-attribute'
+        ? { userAttributeNames: [USER_PACKAGE_ATTRIBUTE] }
+        : {}),
+    });
     const enforcedTargets = config.multiTargetAuthorization === 'xsuaa-attribute';
     const rawMultiXsuaaVerifier = enforcedTargets
       ? createXsuaaTokenVerifier(xsuaaCredentials, {
