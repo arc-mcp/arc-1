@@ -18,7 +18,7 @@ release counts. The [adoption assessment](10-adoption-priorities.md) identifies 
 | 3 | [mario-andreschak/mcp-abap-adt](03-mcp-abap-adt.md) | Read-only ADT MCP server | TypeScript | TLS, pagination and MCP SDK changes in 2026 |
 | 4 | [AWS ABAP Accelerator](04-aws-abap-accelerator.md) | ADT MCP server for Amazon Q Developer | Python | Deprecated 2026-10-13. See the successor assessment |
 | 5 | [fr0ster/mcp-abap-adt](05-fr0ster-mcp-abap-adt.md) | ADT MCP server with core and compact variants | TypeScript | Active, v26.0.0 |
-| 6 | [lemaiwo/btp-sap-odata-to-mcp-server](06-btp-odata-mcp.md) | OData-to-MCP bridge | TypeScript | OData V4 discovery merged in May 2026 |
+| 6 | [lemaiwo/btp-sap-odata-to-mcp-server](06-btp-odata-mcp.md) | OData-to-MCP bridge | TypeScript | Dual destinations and V4 discovery fixes merged in May 2026 |
 | 7 | [DassianInc/dassian-adt and albanleong/abap-mcpb](07-dassian-adt.md) | ADT MCP server and desktop bundle | TypeScript | Dassian changed its Entra, health and OAuth routes in October 2026 |
 | 8 | [Dassian ADT Gap Analysis](08-dassian-adt-feature-gap.md) | Comparison of specific developer workflows | — | Rechecked 2026-12-01 |
 | 9 | [jfilak/sapcli](09-sapcli.md) | ADT CLI for developer and CI workflows | Python | Active, rolling `latest` |

@@ -24,8 +24,8 @@ Release groups use Git tag ancestry. Per-commit dates are Git author dates. Issu
 
 | Area | Classification | Evidence and ARC-1 follow-up |
 |------|----------------|-----------------------------|
-| Expected backend identity | **GAP** | [v2.60.0 identity pin and legacy SID caveat](evaluations/8434b58-expected-target-identity.md). [SEC-25](../../../docs_page/roadmap.md#sec-25) |
-| SAP parser fuzzing | **GAP** | [v2.59.0 advisory fuzz targets](evaluations/13454c3-parser-fuzzing.md). [SEC-26](../../../docs_page/roadmap.md#sec-26) |
+| Expected backend identity | **GAP** | [v2.60.0 identity pin and legacy SID caveat](evaluations/8434b58-expected-target-identity.md). [SEC-28](../../../docs_page/roadmap.md#sec-28) |
+| SAP parser fuzzing | **GAP** | [v2.59.0 advisory fuzz targets](evaluations/13454c3-parser-fuzzing.md). [SEC-29](../../../docs_page/roadmap.md#sec-29) |
 | Digest-only source reads | **PARTIAL** | [Read-side conditional checks](evaluations/1939350-digest-only-source-reads.md) complement ARC-1’s locked write hash and server-side cache. [FEAT-96](../../../docs_page/roadmap.md#feat-96) covers bounded reads |
 | Transport organizer, queue and import evidence | **PARTIAL** | [CTS organizer comparison](evaluations/e45e142-cts-organizer-workflows.md). Existing native ARC-1 paths and specific SAP releases require separate qualification |
 | Archive import and guarded cleanup | **PARTIAL** | [ZIP import comparison](evaluations/0a83078-archive-import-cleanup.md). [FEAT-75](../../../docs_page/roadmap.md#feat-75) covers dependent deletion |
@@ -33,7 +33,7 @@ Release groups use Git tag ancestry. Per-commit dates are Git author dates. Issu
 | Dump-to-log discovery and typed clusters | **PARTIAL** | [Log/cluster evaluation](evaluations/64d1734-log-discovery-and-data-clusters.md). [FEAT-88](../../../docs_page/roadmap.md#feat-88) and [FEAT-89](../../../docs_page/roadmap.md#feat-89) |
 | Caller-aware dependency contracts | **PARTIAL** | [Callers, source contracts and load graph](evaluations/ee5a239-caller-aware-context.md). [FEAT-79](../../../docs_page/roadmap.md#feat-79) is related |
 | Syntax-only snippets | **GAP** | [Stand-alone snippet check](evaluations/38876f2-standalone-snippet-syntax.md). Existing ARC-1 targets are repository objects or candidate edits |
-| IAM catalogs and assignments | **GAP** | [SIA1/SIA6/SIA7](evaluations/d394d88-iam-object-workflow.md). An ARC-1 scope would require a demand case and qualified native endpoints |
+| IAM catalogs, apps and assignments | **PARTIAL** | ARC-1 reads active SIA6 apps. The separate [follow-up](evaluations/d394d88-iam-object-workflow.md) covers SIA1 catalogs, SIA6 creation and SIA7 assignments. |
 | Explicit version creation | **PARTIAL** | [Issue #236](evaluations/issue-236-version-creation.md). ARC-1 version reads are available; an explicit create operation needs native evidence |
 
 The [VSP API-policy issue](evaluations/issue-124-sap-api-policy-v42026.md) remains open upstream. Its previous assessment records the unresolved SAP policy question. Execution, RFC, debuggers and custom ABAP helper installs remain outside ARC-1 core under [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md).

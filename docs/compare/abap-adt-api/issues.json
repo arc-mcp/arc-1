@@ -173,7 +173,7 @@
       "labels": [],
       "status": "evaluated",
       "priority": "medium",
-      "relevance": "ALREADY-HAVE: ARC-1 now returns SAP quick-fix proposals and replacement deltas through `src/adt/devtools.ts` and `src/handlers/diagnose.ts`. See [the exact-URI qualification](../../../research/2026-10-13-quickfix-exact-uri.md).",
+      "relevance": "ALREADY-HAVE: ARC-1 now returns SAP quick-fix proposals and replacement deltas through `src/adt/devtools.ts` and `src/handlers/diagnose.ts`. See [the exact-URI qualification](../../research/2026-10-13-quickfix-exact-uri.md).",
       "evaluationFile": "evaluations/issue-37-quickfix.md"
     },
     {

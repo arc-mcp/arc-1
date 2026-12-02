@@ -202,7 +202,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "verify",
-          "relevance": "PARTIAL: ARC-1 already reads userName from this resource in src/adt/system-information.ts. The library declares systemID and client as candidate fields; live availability and expected-target binding remain SEC-25.",
+          "relevance": "PARTIAL: ARC-1 already reads userName from this resource in src/adt/system-information.ts. The library declares systemID and client as candidate fields; live availability and expected-target binding remain SEC-28.",
           "evaluationFile": "evaluations/f9ea76f-system-information.md"
         },
         {
@@ -612,7 +612,7 @@
           "status": "evaluated",
           "priority": "low",
           "decision": "no-action",
-          "relevance": "ALREADY-HAVE: ARC-1 now reads and edits text pools for the qualified PROG, CLAS and FUGR parts. See `src/adt/text-elements.ts` and `src/handlers/write/update-delete.ts`. Broader translation is [FEAT-34](../../../../docs_page/roadmap.md#feat-34).",
+          "relevance": "ALREADY-HAVE: ARC-1 now reads and edits text pools for the qualified PROG, CLAS and FUGR parts. See `src/adt/text-elements.ts` and `src/handlers/write/update-delete.ts`. Broader translation is [FEAT-34](../../../docs_page/roadmap.md#feat-34).",
           "evaluationFile": "evaluations/text-element-support.md"
         }
       ]
@@ -947,7 +947,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "no-action",
-          "relevance": "ALREADY-HAVE: ARC-1 now supports package reassignment through `SAPManage.change_package`, backed by `src/adt/refactoring.ts` and `src/handlers/manage.ts`. Rename and extract are the remaining [FEAT-05](../../../../docs_page/roadmap.md#feat-05) work.",
+          "relevance": "ALREADY-HAVE: ARC-1 now supports package reassignment through `SAPManage.change_package`, backed by `src/adt/refactoring.ts` and `src/handlers/manage.ts`. Rename and extract are the remaining [FEAT-05](../../../docs_page/roadmap.md#feat-05) work.",
           "evaluationFile": "evaluations/a55c8f8-change-package.md"
         }
       ]

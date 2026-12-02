@@ -21,7 +21,7 @@
 
 - **Partial** BSP filestore reads overlap. Cross-file search and UI5 app-index lookup remain
   separate features. [BSP evaluation](evaluations/baa4488-bsp-ui5-read.md).
-- **Partial** The current FUGR bulk workflow is relevant to FEAT-92's bounded traversal.
+- **Partial** Dassian follows object-structure links. ARC-1's shared walker follows INCLUDE statements from the function pool.
   [Function-group evaluation](evaluations/fugr-bulk-fetch-pattern.md).
 - **Partial** The in-app Entra gate is an optional browser step in Dassian's OAuth flow. ARC-1
   supports incoming enterprise identity and configured BTP target routing.

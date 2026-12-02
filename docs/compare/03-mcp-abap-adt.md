@@ -4,7 +4,7 @@
 >
 > **Snapshot** TypeScript · MIT · 210 stars on 2026-12-01 · 0 GitHub releases or tags
 >
-> **Version and activity** Package and MCP Registry metadata say 1.2.0. The September TLS and MCP SDK changes are on main, which last changed on 2026-10-25 at `11346da`. In November the maintainer said no further enhancements were planned at the time. [Package metadata](https://github.com/mario-andreschak/mcp-abap-adt/blob/11346da/package.json), [MCP Registry descriptor](https://github.com/mario-andreschak/mcp-abap-adt/blob/11346da/server.json), [maintainer reply](https://github.com/mario-andreschak/mcp-abap-adt/issues/20)
+> **Version and activity** The [published 1.2.0 manifest](https://registry.npmjs.org/mcp-abap-adt/1.2.0) depends on MCP SDK `^1.29.0`. The September TLS and MCP SDK changes are on main, which last changed on 2026-10-25 at `11346da`. In November the maintainer said no further enhancements were planned at the time. [Package metadata](https://github.com/mario-andreschak/mcp-abap-adt/blob/11346da/package.json), [MCP Registry descriptor](https://github.com/mario-andreschak/mcp-abap-adt/blob/11346da/server.json), [maintainer reply](https://github.com/mario-andreschak/mcp-abap-adt/issues/20)
 
 ## Architecture and tool inventory
 

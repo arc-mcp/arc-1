@@ -28,7 +28,7 @@ _Last updated: 2026-12-01. The comparison covers 2026-06-24 through v26.0.0. The
 | Upstream source | ARC-1 relevance | Evaluation |
 |---|---|---|
 | v25.0.0 `4ce2af4` | GAP, FEAT-21 | [ABAP keyword documentation](evaluations/4ce2af4-keyword-documentation.md) |
-| v25.0.0 `80935f8` | GAP, demand needed for public type-group API | [Native `TYPE/DG`](evaluations/80935f8-type-group-native-adt.md) |
+| v25.0.0 `80935f8` | GAP on the scan baseline. Source read selected for [#1382](https://github.com/arc-mcp/arc-1/pull/1382), revisions and writes deferred | [Native `TYPE/DG`](evaluations/80935f8-type-group-native-adt.md) |
 | v25.0.0 `25f7d59`, v26.0.0 `abbab30` | PARTIAL | [Source outlines and partial reads](evaluations/25f7d59-source-parts-and-outlines.md) |
 | v24.2.0 `fa1a694` | PARTIAL | [abapGit package loop](evaluations/fa1a694-abapgit-package-loop.md) |
 | v23.1.0 `898541d`, v15.0.0 `98cc129` | PARTIAL | [ATC and Unit result lifecycle](evaluations/898541d-atc-and-unit-result-lifecycles.md) |

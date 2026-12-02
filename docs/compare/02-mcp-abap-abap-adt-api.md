@@ -4,7 +4,7 @@
 >
 > **Language**: TypeScript | **License**: MIT | **Stars**: 215 as of 2026-12-01
 >
-> **Version**: npm and MCP Registry 0.1.1, published in July. Main last changed on 2026-09-16 ([`1602da7`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/1602da7)) and still reports 0.1.1. GitHub has zero releases and zero tags. The September runtime is available from source. [Publication record](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/17), [main README](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/README.md)
+> **Version**: npm and MCP Registry 0.1.1, published in July. Main last changed on 2026-09-16 ([`1602da7`](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/commit/1602da7)) and still reports 0.1.1. GitHub has zero releases and zero tags. The [published 0.1.1 manifest](https://registry.npmjs.org/mcp-abap-abap-adt-api/0.1.1) depends on MCP SDK `^1.4.1`. The September SDK 2 runtime is available from source. [Publication record](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/issues/17), [main README](https://github.com/mario-andreschak/mcp-abap-abap-adt-api/blob/1602da7/README.md)
 
 ## Architecture and tool inventory
 

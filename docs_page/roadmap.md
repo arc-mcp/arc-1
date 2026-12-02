@@ -85,15 +85,15 @@ sequence.
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
 | [SEC-17](#sec-17) | Qualify additional abapGit credential echo formats | P3 | M | Revisit on trigger | Security |
 | [SEC-18](#sec-18) | Implicit CDS conversion dependencies | P3 | M | Revisit on trigger | Security |
+| [SEC-29](#sec-29) | Fuzz SAP response parsers | P3 | S | Needs research | Security |
 | [SEC-20](#sec-20) | Require dependency and CodeQL security checks on `main` | P1 | XS | Ready | Security |
 | [SEC-21](#sec-21) | Socket policy calibration | P3 | S | Revisit on trigger | Security |
 | [SEC-22](#sec-22) | SBOMs for the Docker image, MCPB bundle and executables | P3 | S | Revisit on trigger | Security |
+| [SEC-28](#sec-28) | Expected SAP target pin (system, client, user) | P3 | S | Needs research | Security |
 | [SEC-19](#sec-19) | Registered agent identity and downstream tool scopes | P2 | L | Needs research | Auth / Security |
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
+| [SEC-30](#sec-30) | Client certificates for direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
-| [SEC-27](#sec-27) | Client certificates for direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
-| [SEC-25](#sec-25) | Expected SAP target pin (system, client, user) | P3 | S | Needs research | Security |
-| [SEC-26](#sec-26) | Fuzz SAP response parsers | P3 | S | Needs research | Security |
 | [COMPAT-22](#compat-22) | Integration Suite remote MCP discovery and cross-user validation | P2 | M | Needs research | Compatibility |
 | [COMPAT-24](#compat-24) | Uniform not-found for reads of deleted objects | P3 | S | Needs research | Compatibility |
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
@@ -560,6 +560,26 @@ SAP metadata for implicit dependencies and test representative releases. Choose 
 explicit refusal for affected functions; do not infer full lineage from the present graph or add a
 hard-coded table list without proving its completeness.
 
+<a id="sec-29"></a>
+### SEC-29 — Fuzz SAP response parsers
+
+- **Priority / effort / status:** P3 / S / Needs research
+- **Category:** Security
+
+**Idea.** Property-based or fuzz tests for the parsers that read SAP responses: `src/adt/xml-parser.ts`,
+feed/dump parsers, error-text extraction and bounded-response handling. vibing-steampunk's fuzzing
+found three unbounded allocations in its decoders (v2.59.0).
+
+**Why it remains.** ARC-1 tests live-derived fixtures and targeted malformed, oversized and
+adversarial inputs. The CI suite lacks a bounded fuzzing or property-based parser job.
+[Error and text parser tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/errors.test.ts),
+[response budget tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/http.test.ts),
+[vibing-steampunk v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0).
+
+**Resume with.** Pick a small, maintained library (for example fast-check), bound each run so CI
+time stays flat, start with the XML error and feed parsers, and turn every finding into a fixed
+regression fixture.
+
 <a id="sec-20"></a>
 ### SEC-20 — Require dependency and CodeQL security checks on `main`
 
@@ -616,6 +636,40 @@ Scheduled scans also rebuild the image, so they say nothing about an already pub
 **Resume when.** A customer deploying one of these artifacts needs its inventory. Generate each
 SBOM from the built artifact, keep the release non-gating, and do not reuse the npm SBOM.
 
+<a id="sec-28"></a>
+### SEC-28 — Expected SAP target pin (system, client, user)
+
+- **Priority / effort / status:** P3 / S / Needs research
+- **Category:** Security
+
+**Idea.** Optional settings that state which SAP system ID, client and (for shared Basic) user a
+single-target instance must reach. ARC-1 would verify the reached identity before forwarding the first tool operation
+and repeat the check whenever the authenticated SAP session changes. A mismatch would refuse the call. vibing-steampunk ships this as `--expect` (v2.60.0,
+[compare notes](https://github.com/arc-mcp/arc-1/blob/main/docs/compare/01-vibing-steampunk.md)).
+
+**Why it remains.** Single-target mode trusts `SAP_URL`/destination as configured. `ARC1_IDE_SYSTEM_ID`
+and `ARC1_SYSTEM_LABEL` are labels, not checks, so a mistyped host, a copied `.mtaext` or a
+destination repointed to another system is not detected. Multi-target validates and uses the
+destination's configured `sap-sysid` and `sap-client` for routing and request configuration
+([registry](https://github.com/arc-mcp/arc-1/blob/main/src/server/destination-registry.ts),
+[runtime](https://github.com/arc-mcp/arc-1/blob/main/src/server/multi-target-runtime.ts)).
+It checks the resolved destination against its descriptor. No check compares those configured
+values with an identity reported by the reached SAP backend.
+
+**Resume with.** ARC-1 already reads `userName` from `GET /sap/bc/adt/core/http/systeminformation`
+([helper](https://github.com/arc-mcp/arc-1/blob/main/src/adt/system-information.ts)). The [BTP package-responsible check](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-btp-package-responsible.md)
+verified the username. A separate read-only HTTPS Basic check on SAP_BASIS 7.58 returned a nonempty
+username and both the system ID and client fields. Neither check exercised an identity mismatch.
+Older backends may lack the resource. The [abap-adt-api v10.0.0 implementation](https://github.com/marcellourbani/abap-adt-api/commit/f9ea76f)
+types `systemID` and `client` on this response. Verify that SAP returns both fields and that they
+identify the reached backend on 7.50, 7.58, 8.16 and BTP. Look for another cheap, read-only source
+where needed. [sapcli](https://github.com/jfilak/sapcli/blob/87e7701/sap/adt/system.py) also reads
+`systemID` and uses a separate Atom feed for system metadata. A configured logical-system name can
+retain the original SID after a system copy. Require identity from the reached system. [vibing-steampunk #382](https://github.com/oisee/vibing-steampunk/issues/382)
+documents the mismatch. Define behavior for per-user PP (check SID/client only), scope any cached verification to the
+authenticated SAP session, and fail closed with an error that names the expected and reached values without
+exposing secrets.
+
 <a id="sec-19"></a>
 ### SEC-19 — Registered agent identity and downstream tool scopes
 
@@ -657,6 +711,16 @@ available for an end-to-end test, or another S/4HANA release needs qualification
 session reuse must remain tied to a verified user and credential lifetime, account for expiry
 and revocation, and never cross users or fall back to `SAP_USER`.
 
+<a id="sec-30"></a>
+### SEC-30 — Client certificates for direct SAP HTTPS
+
+- **Priority / effort / status:** P3 / M / Revisit on trigger
+- **Category:** Auth / Security
+
+sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A client certificate supplied to a direct connection would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
+
+**Resume when.** A direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
+
 <a id="sec-24"></a>
 ### SEC-24 — Certificate pinning for direct SAP connections
 
@@ -680,69 +744,6 @@ Local probes with undici 8.12.4 on Node 22 found two traps for an implementation
 
 **Resume when.** Users report that neither a trusted certificate nor a hosts entry is possible in
 their environment.
-
-<a id="sec-27"></a>
-### SEC-27 — Client certificates for direct SAP HTTPS
-
-- **Priority / effort / status:** P3 / M / Revisit on trigger
-- **Category:** Auth / Security
-
-sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A client certificate supplied to a direct connection would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
-
-**Resume when.** A direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
-
-<a id="sec-25"></a>
-### SEC-25 — Expected SAP target pin (system, client, user)
-
-- **Priority / effort / status:** P3 / S / Needs research
-- **Category:** Security
-
-**Idea.** Optional settings that state which SAP system ID, client and (for shared Basic) user a
-single-target instance must reach. ARC-1 checks them on the first successful SAP response and
-refuses every tool call on a mismatch. vibing-steampunk ships this as `--expect` (v2.60.0,
-[compare notes](https://github.com/arc-mcp/arc-1/blob/main/docs/compare/01-vibing-steampunk.md)).
-
-**Why it remains.** Single-target mode trusts `SAP_URL`/destination as configured. `ARC1_IDE_SYSTEM_ID`
-and `ARC1_SYSTEM_LABEL` are labels, not checks, so a mistyped host, a copied `.mtaext` or a
-destination repointed to another system is not detected. Multi-target validates and uses the
-destination's configured `sap-sysid` and `sap-client` for routing and request configuration
-([registry](https://github.com/arc-mcp/arc-1/blob/main/src/server/destination-registry.ts),
-[runtime](https://github.com/arc-mcp/arc-1/blob/main/src/server/multi-target-runtime.ts)).
-It checks the resolved destination against its descriptor. No check compares those configured
-values with an identity reported by the reached SAP backend.
-
-**Resume with.** ARC-1 already reads `userName` from `GET /sap/bc/adt/core/http/systeminformation`
-([helper](https://github.com/arc-mcp/arc-1/blob/main/src/adt/system-information.ts)). The user read
-is [live-verified on BTP](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-btp-package-responsible.md).
-Older backends may lack the resource. The [abap-adt-api v10.0.0 implementation](https://github.com/marcellourbani/abap-adt-api/commit/f9ea76f)
-types `systemID` and `client` on this response. Verify that SAP returns both fields and that they
-identify the reached backend on 7.50, 7.58, 8.16 and BTP. Look for another cheap, read-only source
-where needed. [sapcli](https://github.com/jfilak/sapcli/blob/87e7701/sap/adt/system.py) also reads
-`systemID` and uses a separate Atom feed for system metadata. A configured logical-system name can
-retain the original SID after a system copy. Require identity from the reached system. [vibing-steampunk #382](https://github.com/oisee/vibing-steampunk/issues/382)
-documents the mismatch. Define behavior for per-user PP (check SID/client only), cache the result per
-transport, and fail closed with an error that names the expected and reached values without
-exposing secrets.
-
-<a id="sec-26"></a>
-### SEC-26 — Fuzz SAP response parsers
-
-- **Priority / effort / status:** P3 / S / Needs research
-- **Category:** Security
-
-**Idea.** Property-based or fuzz tests for the parsers that read SAP responses: `src/adt/xml-parser.ts`,
-feed/dump parsers, error-text extraction and bounded-response handling. vibing-steampunk's fuzzing
-found three unbounded allocations in its decoders (v2.59.0).
-
-**Why it remains.** ARC-1 tests live-derived fixtures and targeted malformed, oversized and
-adversarial inputs. The CI suite lacks a bounded fuzzing or property-based parser job.
-[Error and text parser tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/errors.test.ts),
-[response budget tests](https://github.com/arc-mcp/arc-1/blob/main/tests/unit/adt/http.test.ts),
-[vibing-steampunk v2.59.0](https://github.com/oisee/vibing-steampunk/releases/tag/v2.59.0).
-
-**Resume with.** Pick a small, maintained library (for example fast-check), bound each run so CI
-time stays flat, start with the XML error and feed parsers, and turn every finding into a fixed
-regression fixture.
 
 <a id="compat-22"></a>
 ### COMPAT-22 — Integration Suite remote MCP discovery and cross-user validation

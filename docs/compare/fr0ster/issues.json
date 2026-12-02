@@ -734,7 +734,7 @@
       "labels": [],
       "status": "evaluated",
       "priority": "low",
-      "relevance": "ALREADY-HAVE: Upstream moved full-code reads to separate include operations. ARC-1 has bounded PROG/INCL walking; FUGR unification remains FEAT-92 (docs/dev-guide.md).",
+      "relevance": "ALREADY-HAVE: Upstream moved full-code reads to separate include operations. ARC-1 uses the same bounded walker for PROG, INCL and FUGR on premises (docs_page/tools.md).",
       "evaluationFile": null
     },
     {

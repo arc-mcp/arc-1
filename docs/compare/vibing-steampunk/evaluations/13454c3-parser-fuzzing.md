@@ -14,4 +14,4 @@ ARC-1 has [bounded response reads](../../../../src/adt/bounded-response.ts) and 
 
 ## Assessment and decision
 
-GAP. Keep [SEC-26](../../../../docs_page/roadmap.md#sec-26). Treat adversarial input as test-only and verify ARC-1’s parser contracts and resource budgets.
+GAP. Keep [SEC-29](../../../../docs_page/roadmap.md#sec-29). Treat adversarial input as test-only and verify ARC-1’s parser contracts and resource budgets.

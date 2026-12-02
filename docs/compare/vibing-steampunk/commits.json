@@ -416,7 +416,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "GAP: Keep [SEC-25](../../../../docs_page/roadmap.md#sec-25). Qualify the backend-reported identifiers on each supported release. Treat the logical-system name as customizing, as issue #382 illustrates.",
+          "relevance": "GAP: Keep [SEC-28](../../../docs_page/roadmap.md#sec-28). Qualify the backend-reported identifiers on each supported release. Treat the logical-system name as customizing, as issue #382 illustrates.",
           "evaluationFile": "evaluations/8434b58-expected-target-identity.md"
         },
         {
@@ -427,7 +427,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: [FEAT-03](../../../../docs_page/roadmap.md#feat-03) already covers authoring beyond BAdIs. A rollback would need proof of object identity, safe reauthorization, and a known failed rather than unconfirmed save.",
+          "relevance": "PARTIAL: [FEAT-03](../../../docs_page/roadmap.md#feat-03) already covers authoring beyond BAdIs. A rollback would need proof of object identity, safe reauthorization, and a known failed rather than unconfirmed save.",
           "evaluationFile": "evaluations/038b439-enhancement-authoring.md"
         },
         {
@@ -447,7 +447,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: [FEAT-96](../../../../docs_page/roadmap.md#feat-96) already covers bounded class overviews and read budgets. Consider a fresh caller-visible digest only if the workflow needs to retain or re-read content across tool calls.",
+          "relevance": "PARTIAL: [FEAT-96](../../../docs_page/roadmap.md#feat-96) already covers bounded class overviews and read budgets. Consider a fresh caller-visible digest only if the workflow needs to retain or re-read content across tool calls.",
           "evaluationFile": "evaluations/1939350-digest-only-source-reads.md"
         },
         {
@@ -559,7 +559,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -649,7 +649,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Reuse [FEAT-75](../../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
+          "relevance": "PARTIAL: Reuse [FEAT-75](../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
           "evaluationFile": "evaluations/0a83078-archive-import-cleanup.md"
         },
         {
@@ -669,7 +669,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Reuse [FEAT-75](../../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
+          "relevance": "PARTIAL: Reuse [FEAT-75](../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
           "evaluationFile": "evaluations/0a83078-archive-import-cleanup.md"
         },
         {
@@ -842,7 +842,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Reuse [FEAT-75](../../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
+          "relevance": "PARTIAL: Reuse [FEAT-75](../../../docs_page/roadmap.md#feat-75) for dependency-aware deletion. Version evidence is useful input to its design. Do not copy the job/bridge implementation into core ([ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md)).",
           "evaluationFile": "evaluations/0a83078-archive-import-cleanup.md"
         },
         {
@@ -863,7 +863,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "GAP: Retain the current stored-object surface unless a concrete caller workflow justifies a new target-bound request contract. [FEAT-69](../../../../docs_page/roadmap.md#feat-69) concerns stored-object batches and does not promise snippet support.",
+          "relevance": "GAP: Retain the current stored-object surface unless a concrete caller workflow justifies a new target-bound request contract. [FEAT-69](../../../docs_page/roadmap.md#feat-69) concerns stored-object batches and does not promise snippet support.",
           "evaluationFile": "evaluations/38876f2-standalone-snippet-syntax.md"
         },
         {
@@ -894,7 +894,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -905,7 +905,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -965,7 +965,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "GAP: Keep [SEC-26](../../../../docs_page/roadmap.md#sec-26). Treat adversarial input as test-only and verify ARC-1’s parser contracts and resource budgets.",
+          "relevance": "GAP: Keep [SEC-29](../../../docs_page/roadmap.md#sec-29). Treat adversarial input as test-only and verify ARC-1’s parser contracts and resource budgets.",
           "evaluationFile": "evaluations/13454c3-parser-fuzzing.md"
         },
         {
@@ -1032,7 +1032,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: [FEAT-03](../../../../docs_page/roadmap.md#feat-03) already covers authoring beyond BAdIs. A rollback would need proof of object identity, safe reauthorization, and a known failed rather than unconfirmed save.",
+          "relevance": "PARTIAL: [FEAT-03](../../../docs_page/roadmap.md#feat-03) already covers authoring beyond BAdIs. A rollback would need proof of object identity, safe reauthorization, and a known failed rather than unconfirmed save.",
           "evaluationFile": "evaluations/038b439-enhancement-authoring.md"
         },
         {
@@ -1063,7 +1063,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -1223,7 +1223,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -1535,7 +1535,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "GAP: Keep as object coverage evidence. Establish a demand case, target-specific endpoint discovery, package authorization and lifecycle evidence before adding a roadmap item.",
+          "relevance": "PARTIAL: ARC-1 reads active SIA6 definitions (#1339, #1365). At the scan, SIA1 catalogs, SIA6 creation and SIA7 assignments remained gaps. Separate follow-up requested on December 2.",
           "evaluationFile": "evaluations/d394d88-iam-object-workflow.md"
         },
         {
@@ -1682,7 +1682,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -1742,7 +1742,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -1781,7 +1781,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
+          "relevance": "PARTIAL: Qualify 7.50 get-by-request handling and FUNC transport selection before changing outgoing requests. A concrete operator workflow and a native ADT contract would be needed for new Basis-facing operations. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) excludes the bridge from core.",
           "evaluationFile": "evaluations/e45e142-cts-organizer-workflows.md"
         },
         {
@@ -1857,7 +1857,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -2006,7 +2006,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -2026,7 +2026,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -2046,7 +2046,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -2099,7 +2099,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -4559,7 +4559,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {
@@ -4570,7 +4570,7 @@
           "status": "evaluated",
           "priority": "medium",
           "decision": "consider-future",
-          "relevance": "PARTIAL: Use [FEAT-88](../../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
+          "relevance": "PARTIAL: Use [FEAT-88](../../../docs_page/roadmap.md#feat-88) for native discovery and [FEAT-89](../../../docs_page/roadmap.md#feat-89) for additional typed cases. Preserve restricted-user authorization and allocation budgets.",
           "evaluationFile": "evaluations/64d1734-log-discovery-and-data-clusters.md"
         },
         {

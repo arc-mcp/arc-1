@@ -18,4 +18,4 @@ trust roots and managed principal propagation through BTP and Cloud Connector.
 
 ## Decision
 
-Revisit direct client certificates when a deployment requires them and can exercise SAP user mapping, key rotation and expiry. The roadmap tracks direct client identity in [SEC-27](../../../../docs_page/roadmap.md#sec-27) and server certificate fingerprint pinning in [SEC-24](../../../../docs_page/roadmap.md#sec-24).
+Revisit direct client certificates when a deployment requires them and can exercise SAP user mapping, key rotation and expiry. The roadmap tracks direct client identity in [SEC-30](../../../../docs_page/roadmap.md#sec-30) and server certificate fingerprint pinning in [SEC-24](../../../../docs_page/roadmap.md#sec-24).

@@ -14,4 +14,4 @@ The ADT [system-information reader](../../../../src/adt/system-information.ts) e
 
 ## Assessment and decision
 
-GAP. Keep [SEC-25](../../../../docs_page/roadmap.md#sec-25). Qualify the backend-reported identifiers on each supported release. Treat the logical-system name as customizing, as issue #382 illustrates.
+GAP. Keep [SEC-28](../../../../docs_page/roadmap.md#sec-28). Qualify the backend-reported identifiers on each supported release. Treat the logical-system name as customizing, as issue #382 illustrates.
