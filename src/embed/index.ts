@@ -36,6 +36,8 @@ export interface AdtToolHostOptions {
   label?: string;
   toolMode?: ServerConfig['toolMode'];
   maxConcurrent?: number;
+  /** Skip TLS certificate verification, for a system whose certificate the process does not trust. */
+  insecure?: boolean;
   /** The calling user's own SAP authentication, resolved before every SAP send. */
   requestHeaders: (caller: { user: string }) => Promise<Record<string, string>>;
 }
@@ -65,6 +67,7 @@ function embeddedConfig(options: AdtToolHostOptions): ServerConfig {
     destinationName: options.id,
     toolMode: options.toolMode ?? DEFAULT_CONFIG.toolMode,
     maxConcurrent: options.maxConcurrent ?? DEFAULT_CONFIG.maxConcurrent,
+    insecure: options.insecure ?? false,
     allowWrites: false,
     allowTransportWrites: false,
     allowGitWrites: false,

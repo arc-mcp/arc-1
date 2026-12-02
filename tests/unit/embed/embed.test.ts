@@ -3,16 +3,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 
 const mockFetch = vi.fn();
+const agentOptions: unknown[] = [];
 
 vi.mock('undici', async (importOriginal) => {
   const actual = await importOriginal<typeof import('undici')>();
-  return { ...actual, fetch: mockFetch };
+  class RecordingAgent extends actual.Agent {
+    constructor(options?: ConstructorParameters<typeof actual.Agent>[0]) {
+      super(options);
+      agentOptions.push(options);
+    }
+  }
+  return { ...actual, fetch: mockFetch, Agent: RecordingAgent };
 });
 
 const { AdtHttpClient } = await import('../../../src/adt/http.js');
 const { createAdtToolHost, EMBED_API_VERSION } = await import('../../../src/embed/index.js');
 
 const BASE_URL = 'http://sap.example.com:8000';
+type AgentOptions = { connect?: { rejectUnauthorized?: boolean } };
 const READ_ZHELLO = { type: 'PROG', name: 'ZHELLO' };
 
 function sentHeaders(callIndex: number): Record<string, string> {
@@ -132,6 +140,28 @@ describe('createAdtToolHost', () => {
     } finally {
       await host.close();
     }
+  });
+
+  it('skips TLS certificate verification only when the host asks for it', async () => {
+    mockFetch.mockImplementation(async (url: string) => sapStub(url));
+    const skipsVerification = async (insecure?: boolean) => {
+      agentOptions.length = 0;
+      const host = await createAdtToolHost({
+        id: `p9-system-tls-${insecure}`,
+        url: BASE_URL,
+        insecure,
+        requestHeaders: async () => ({}),
+      });
+      try {
+        await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      } finally {
+        await host.close();
+      }
+      return agentOptions.some((options) => (options as AgentOptions)?.connect?.rejectUnauthorized === false);
+    };
+
+    expect(await skipsVerification(true)).toBe(true);
+    expect(await skipsVerification(undefined)).toBe(false);
   });
 
   it('refuses a call without a user before any SAP request', async () => {
