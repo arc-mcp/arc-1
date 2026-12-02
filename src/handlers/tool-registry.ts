@@ -28,6 +28,7 @@
  */
 
 import { ATC_BATCH_TYPES } from '../adt/atc-batch.js';
+import { isLocalIamCreateType, LOCAL_IAM_CREATE_TYPES } from '../adt/iam-definition-type.js';
 import { isServerDrivenObjectType, SDO_TYPES } from '../adt/server-driven.js';
 import type { ResolvedFeatures } from '../adt/types.js';
 import type { ServerConfig } from '../server/types.js';
@@ -74,8 +75,8 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'SRVC', btp: true },
   { type: 'XSLT', btp: true },
   // API package (SOD1) and API package assignment (SOD2, with ORD document and resource definitions). Discovery-gated.
-  { type: 'SOD1', btp: false },
-  { type: 'SOD2', btp: false },
+  { type: 'SOD1', btp: true },
+  { type: 'SOD2', btp: true },
   { type: 'SKTD', btp: true },
   // Friendly alias for Knowledge Transfer Documents; normalized to canonical SKTD at dispatch.
   { type: 'KTD', btp: true },
@@ -86,9 +87,12 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'DOMA', btp: true },
   { type: 'DTEL', btp: true },
   { type: 'SHLP', btp: false },
+  { type: 'SIA1', btp: true },
   { type: 'SIA6', btp: true },
+  { type: 'SIA7', btp: true },
   { type: 'ENHS', btp: true },
   { type: 'TRAN', btp: true }, // BTP admits only the explicit native definition selector.
+  { type: 'TYPE', btp: true },
   { type: 'TTYP', btp: true },
   // DDIC lock objects: one XML metadata document, returned as JSON. Live-verified on-prem 8.16 + BTP trial.
   { type: 'ENQU', btp: true },
@@ -140,6 +144,7 @@ export const ATC_BATCH_TYPES_BTP = ATC_BATCH_TYPES.filter((type) =>
 // ─── SAPWrite ───────────────────────────────────────────────────────
 
 const SAPWRITE_TYPE_TABLE = [
+  ...LOCAL_IAM_CREATE_TYPES.map((type) => ({ type, btp: true })),
   { type: 'PROG', btp: false },
   { type: 'CLAS', btp: true },
   { type: 'INTF', btp: true },
@@ -181,7 +186,8 @@ export const SAPWRITE_TYPES_ONPREM = sapWriteTypes.onprem;
 export const SAPWRITE_TYPES_BTP = sapWriteTypes.btp;
 export const SAPWRITE_BATCH_TYPES = deriveTypeArrays(
   SAPWRITE_TYPE_TABLE.filter(
-    ({ type }) => !['TABL/DTT', 'SOD1', 'SOD2'].includes(type) && !isServerDrivenObjectType(type),
+    ({ type }) =>
+      !['TABL/DTT', 'SOD1', 'SOD2'].includes(type) && !isLocalIamCreateType(type) && !isServerDrivenObjectType(type),
   ),
 );
 

@@ -48,6 +48,23 @@ export const OperationType = {
 
 export type OperationTypeCode = (typeof OperationType)[keyof typeof OperationType];
 
+/** Reason used whenever a missing or malformed per-user package grant blocks a mutation. */
+export const USER_PACKAGE_GRANT_MISSING =
+  'your per-user package grant (XSUAA attribute arc1_packages) is missing or malformed. ' +
+  'An administrator must assign a role with arc1_packages values; SAP_ALLOW_WRITES and SAP_ALLOWED_PACKAGES do not change it';
+
+const BLOCKED_BY_SAFETY = 'blocked by safety configuration';
+
+/** A package-list refusal reworded to name the per-user grant; undefined when `message` is no list refusal. */
+export function asUserGrantRefusal(message: string): string | undefined {
+  if (!message.includes(BLOCKED_BY_SAFETY)) return undefined;
+  return message.replace(BLOCKED_BY_SAFETY, 'blocked by your per-user package grant (arc1_packages)');
+}
+
+function userGrantMissing(config: SafetyConfig): boolean {
+  return config.userAllowedPackages?.length === 0;
+}
+
 /** Mutating operation types — blocked when `allowWrites=false`. */
 const MUTATING_OPS = 'CDUAWX';
 const DENY_ALL_LIST_ENTRY = '__ARC1_DENY_ALL__';
@@ -71,6 +88,12 @@ export interface MultiTargetWritePolicy {
 export interface SafetyConfig {
   /** Present on every multi-target runtime, including read-only routes. */
   multiTargetWrite?: MultiTargetWritePolicy;
+  /**
+   * Per-user package list from the verified XSUAA attribute `arc1_packages`, checked in addition
+   * to `allowedPackages`. Absent = no per-user narrowing; empty = grant missing or malformed, so
+   * every mutation is refused.
+   */
+  userAllowedPackages?: readonly string[];
   allowWrites: boolean;
   allowDataPreview: boolean;
   allowFreeSQL: boolean;
@@ -121,7 +144,11 @@ export function unrestrictedSafetyConfig(): SafetyConfig {
 /** Check if an operation type is allowed by the safety config. */
 export function isOperationAllowed(config: SafetyConfig, op: OperationTypeCode): boolean {
   // Mutating ops (Create/Update/Delete/Activate/Workflow/Transport) require allowWrites
-  if (MUTATING_OPS.includes(op) && (!config.allowWrites || config.multiTargetWrite?.enabled === false)) return false;
+  if (
+    MUTATING_OPS.includes(op) &&
+    (!config.allowWrites || config.multiTargetWrite?.enabled === false || userGrantMissing(config))
+  )
+    return false;
 
   // Transport mutation has an additional gate
   if (op === OperationType.Transport && !config.allowTransportWrites) return false;
@@ -150,6 +177,7 @@ export function checkOperation(config: SafetyConfig, op: OperationTypeCode, opNa
 function explainOperationBlock(config: SafetyConfig, op: OperationTypeCode): string {
   if (MUTATING_OPS.includes(op) && !config.allowWrites)
     return 'reason: allowWrites=false blocks mutations (C/D/U/A/W/X)';
+  if (MUTATING_OPS.includes(op) && userGrantMissing(config)) return `reason: ${USER_PACKAGE_GRANT_MISSING}`;
   if (op === OperationType.Transport && !config.allowTransportWrites) return 'reason: allowTransportWrites=false';
   if (op === OperationType.Query && !config.allowDataPreview) return 'reason: allowDataPreview=false';
   if (op === OperationType.FreeSQL && !config.allowFreeSQL) return 'reason: allowFreeSQL=false';
@@ -175,6 +203,17 @@ export type PackageAllowDecision = 'allowed' | 'denied' | 'needs-hierarchy';
  * is reported as 'needs-hierarchy'.
  */
 export function decidePackageAllowed(config: SafetyConfig, pkg: string): PackageAllowDecision {
+  if (config.userAllowedPackages) {
+    const { userAllowedPackages, ...server } = config;
+    if (!userAllowedPackages.length) return 'denied';
+    const a = decidePackageAllowed(server, pkg);
+    const b = decidePackageAllowed(
+      { ...server, multiTargetWrite: undefined, allowedPackages: [...userAllowedPackages] },
+      pkg,
+    );
+    if (a === 'denied' || b === 'denied') return 'denied';
+    return a === 'needs-hierarchy' || b === 'needs-hierarchy' ? 'needs-hierarchy' : 'allowed';
+  }
   if (config.multiTargetWrite) {
     const global = decidePackageAllowed({ ...config, multiTargetWrite: undefined }, pkg);
     const destination = decidePackageAllowed(
@@ -213,6 +252,11 @@ export function decidePackageAllowed(config: SafetyConfig, pkg: string): Package
   }
 
   return hasSubtreeRule ? 'needs-hierarchy' : 'denied';
+}
+
+/** True when a server, destination or per-user package list restricts mutations. */
+export function hasPackageRestriction(config: SafetyConfig): boolean {
+  return config.allowedPackages.length > 0 || !!config.multiTargetWrite || !!config.userAllowedPackages;
 }
 
 /**
@@ -254,6 +298,27 @@ export async function checkPackage(
   pkg: string,
   resolver?: PackageHierarchyResolver | null,
 ): Promise<void> {
+  if (config.userAllowedPackages) {
+    const { userAllowedPackages, ...server } = config;
+    if (!userAllowedPackages.length)
+      throw new AdtSafetyError(`Operations on package '${pkg}' are blocked: ${USER_PACKAGE_GRANT_MISSING}.`);
+    await checkPackage(server, pkg, resolver);
+    try {
+      await checkPackage(
+        { ...server, multiTargetWrite: undefined, allowedPackages: [...userAllowedPackages] },
+        pkg,
+        resolver,
+      );
+    } catch (err) {
+      // Only a list refusal is the grant's doing; a failed hierarchy lookup keeps its own text.
+      const refusal = err instanceof AdtSafetyError ? asUserGrantRefusal(err.message) : undefined;
+      if (!refusal) throw err;
+      throw new AdtSafetyError(
+        `${refusal}. Only an administrator can widen it with a role whose arc1_packages value covers this package.`,
+      );
+    }
+    return;
+  }
   if (config.multiTargetWrite) {
     if (!config.multiTargetWrite.allowedPackages.length)
       throw new AdtSafetyError('Destination package restriction is missing.');
@@ -269,7 +334,7 @@ export async function checkPackage(
   if (decision === 'allowed') return;
   if (decision === 'denied') {
     throw new AdtSafetyError(
-      `Operations on package '${pkg}' are blocked by safety configuration (allowed: ${displayAllowList(config.allowedPackages)})`,
+      `Operations on package '${pkg}' are ${BLOCKED_BY_SAFETY} (allowed: ${displayAllowList(config.allowedPackages)})`,
     );
   }
 
@@ -305,7 +370,7 @@ export async function checkPackage(
   }
   if (matched) return;
   throw new AdtSafetyError(
-    `Operations on package '${pkg}' are blocked by safety configuration (allowed: ${displayAllowList(config.allowedPackages)})`,
+    `Operations on package '${pkg}' are ${BLOCKED_BY_SAFETY} (allowed: ${displayAllowList(config.allowedPackages)})`,
   );
 }
 
@@ -354,6 +419,9 @@ export function checkTransport(config: SafetyConfig, transport: string, opName: 
         `Transport write '${opName}' is blocked: allowWrites=false. Set SAP_ALLOW_WRITES=true to enable writes.`,
       );
     }
+    if (userGrantMissing(config)) {
+      throw new AdtSafetyError(`Transport write '${opName}' is blocked: ${USER_PACKAGE_GRANT_MISSING}.`);
+    }
     if (!config.allowTransportWrites) {
       throw new AdtSafetyError(
         `Transport write '${opName}' is blocked: allowTransportWrites=false. Set SAP_ALLOW_TRANSPORT_WRITES=true to enable transport mutations.`,
@@ -381,6 +449,9 @@ export function checkGit(config: SafetyConfig, operation: string, isWrite = true
     throw new AdtSafetyError(
       `Git write '${operation}' is blocked: allowWrites=false. Set SAP_ALLOW_WRITES=true to enable writes.`,
     );
+  }
+  if (userGrantMissing(config)) {
+    throw new AdtSafetyError(`Git write '${operation}' is blocked: ${USER_PACKAGE_GRANT_MISSING}.`);
   }
   if (!config.allowGitWrites) {
     throw new AdtSafetyError(

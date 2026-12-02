@@ -1,379 +1,94 @@
-# SAP ABAP MCP Server & ADT for VS Code — Strategic Analysis
-
-> **Products**: ABAP Cloud Extension for VS Code + ABAP MCP Server + ABAP Language Server
-> **Vendor**: SAP SE
-> **Status**: **Shipping** — `SAPSE.adt-vscode` **v1.0.0** now bundles the ABAP MCP server (GA Q2 2026). Disabled-by-default + "experimental"; part of commercial Joule for Developers.
-> **Impact**: High — this is SAP's official entry into the MCP/agentic ABAP development space
-> **Last updated**: 2026-06-02
-
-> **Update 2026-06-02 (verified teardown):** The ABAP MCP server is real and now examined on a live install. It runs inside a bundled **headless Eclipse/Equinox app** (`adt-ls/`, SAP Machine JRE 21, full ADT toolset + JCo for RFC), transport is **Streamable HTTP at `http://localhost:2236/mcp`** using the **Anthropic MCP Java SDK 1.0.1**, secured by a localhost-only **static bearer token** + DNS-rebinding filter (no scopes/package-gates/audit). It exposes **14 built-in tools** (`abap_list_destinations`, `abap_activate_objects`, `abap_run_unit_tests`, `abap_creation-*` ×4, `abap_business_services-*` ×2, `abap_generators-*` ×3, `abap_transport-{get,create}`) **plus dynamic per-destination tools** sourced from backend "IDE Actions" (`com.sap.adt.ideactions`). Tool descriptions are heavily agent-prompt-engineered. Now tracked as the **"SAP ABAP MCP" column** in [00-feature-matrix.md](../00-feature-matrix.md). The pre-GA inference below remains as the original strategic analysis.
-
----
-
-## Executive Summary
-
-SAP is shipping three interconnected components in Q2 2026, **all targeting VS Code** (not Eclipse — J4D for Eclipse is a separate product, see [01-joule-for-developers.md](01-joule-for-developers.md)):
-
-1. **ABAP Cloud Extension for VS Code** — a first-party VS Code extension with IDE capabilities for ABAP development
-2. **ABAP Language Server** — an LSP server wrapping 2.9M lines of Eclipse ADT client logic, repackaged for VS Code
-3. **ABAP MCP Server** — an MCP server exposing ABAP development capabilities to AI agents
-
-**Key differences from J4D (Eclipse):**
-- The **VS Code extension (non-AI development tooling)** reuses the same Eclipse ADT client code with compatibility back to **NW 7.3 EHP1 SP04**. SAP has explicitly confirmed: *"We plan to support all releases down to SAP NetWeaver 7.3 EHP1 SP04"* and *"users can connect to any ABAP server release supported by Eclipse through the VS Code extension."*
-- However, the focus is **ABAP Cloud development model only** — no Dynpro, Web Dynpro, classic programming models.
-- The **ABAP MCP Server** exposes capabilities *"both with and without embedded AI"*. AI capabilities require BTP/AI Core. Whether non-AI MCP tools work on older systems is not explicitly stated.
-- The **ABAP MCP Server starts in VS Code, with Eclipse to follow** — SAP's roadmap says *"The initial scope focuses on VS Code for ABAP, with ABAP Development Tools for Eclipse to follow."*
-
-**Unresolved tension in SAP's messaging:** NW 7.3 systems don't support the ABAP Cloud development model (which requires at minimum S/4HANA 2020 or BTP ABAP). The NW 7.3 compatibility likely covers basic operations (reading code, navigating, editing classes) but not Cloud-model-specific workflows (RAP, clean core).
-
-This represents both a **competitive threat** (SAP's official MCP server competes directly with ARC-1) and a **strategic opportunity** (the broader development tooling support could benefit the ecosystem).
-
----
-
-## Architecture Deep-Dive
-
-### How SAP Built ADT for VS Code
-
-SAP faced a massive challenge: their Eclipse ADT plugin contains **2.9 million lines of Java client code** built over 16 years. Rather than rewriting, they adopted the same approach as the **Java VS Code extension (JDT LS)**:
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    VS Code                               │
-│  ┌──────────────┐  ┌─────────────┐  ┌────────────────┐ │
-│  │ ABAP Cloud   │  │   Joule     │  │  AI Agents     │ │
-│  │ Extension    │  │   (native)  │  │  (Claude, etc.)│ │
-│  └──────┬───────┘  └──────┬──────┘  └───────┬────────┘ │
-│         │                  │                  │          │
-│         │ LSP              │ Internal         │ MCP      │
-│         ▼                  ▼                  ▼          │
-│  ┌─────────────────────────────────────────────────────┐│
-│  │           ABAP Language Server (Java)                ││
-│  │  ┌──────────────────────────────────────────────┐   ││
-│  │  │  Wrapped Eclipse ADT Client Code (2.9M LOC)  │   ││
-│  │  │  - ADT REST API wrappers                     │   ││
-│  │  │  - Debugger, ATC, test runner logic          │   ││
-│  │  │  - Compatibility: NW 7.3 EHP1 SP04+          │   ││
-│  │  └──────────────────────────────────────────────┘   ││
-│  └─────────────────────┬───────────────────────────────┘│
-└────────────────────────┼────────────────────────────────┘
-                         │ ADT REST APIs (/sap/bc/adt/*)
-                         ▼
-              ┌──────────────────────┐
-              │   SAP ABAP Backend   │
-              │  (BTP / S/4HANA)     │
-              └──────────────────────┘
-```
-
-**Key insight**: The Language Server is NOT a thin REST wrapper. It embeds the full Eclipse ADT client — all the complex logic for editor behaviors, debugging, ATC, refactoring, etc. that has been built over 16 years. However, it still communicates with the ABAP backend via the **same `/sap/bc/adt/` REST APIs** that ARC-1 uses.
-
-### Server-Driven Development Framework
-
-Since 2020, SAP has been building new ADT object type editors using a "server-driven development" pattern:
-- The **ABAP backend sends UI model definitions** (similar to Fiori Elements / Dynpro)
-- The client only needs **two renderer types**: form-based editors and source-based editors
-- This means new object types can be added without client-side development
-- This pattern is what makes the VS Code port feasible — the same renderers work in both Eclipse and VS Code
-
-### Virtual Workspace
-
-- ABAP development objects remain **stored on the ABAP server** (no local files by default)
-- VS Code uses **virtual workspace technology** to present them as local files
-- SAP plans to offer **local sync** for git integration without abapGit
-- **Critical limitation**: Not all AI coding assistants support virtual workspaces — may limit compatibility with Copilot, Cursor, etc.
-
-### ABAP File Formats
-
-- SAP has an open-source specification: [github.com/SAP/abap-file-formats](https://github.com/SAP/abap-file-formats)
-- Defines how ABAP objects are represented as files (for serialization/deserialization)
-- Used by the VS Code extension for local sync
-- Could be useful for ARC-1 if we want to support file-based workflows
-
----
-
-## System Compatibility — What SAP Has Actually Said
-
-This is the most important section for competitive analysis. SAP's messaging has layers that must be separated:
-
-### VS Code Extension (Development Tooling — Non-AI)
-
-| SAP Statement | Source |
-|---------------|--------|
-| *"We plan to support all releases down to SAP NetWeaver 7.3 EHP1 SP04"* | [Everything You Need to Know](https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-for-vs-code-everything-you-need-to-know/ba-p/14258129) |
-| *"Users can connect to any ABAP server release supported by Eclipse through the VS Code extension"* | [Behind the Design](https://community.sap.com/t5/technology-blog-posts-by-sap/behind-the-design-how-we-transformed-the-abap-development-tools/ba-p/14258121) |
-| *"Primary focus will be support for the ABAP Cloud Development Model"* | [Everything You Need to Know](https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-for-vs-code-everything-you-need-to-know/ba-p/14258129) |
-| *"It is not planned to support classic programming models such as Dynpro or Web Dynpro"* | [Everything You Need to Know](https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-for-vs-code-everything-you-need-to-know/ba-p/14258129) |
-| *"Eclipse for ABAP will remain our flagship IDE for full-fledged ABAP development"* | [Introducing the Next Era](https://community.sap.com/t5/technology-blog-posts-by-sap/introducing-the-next-era-of-abap-development/ba-p/14260522) |
-
-**Interpretation:** You CAN connect VS Code to an ECC 7.4 or on-prem S/4HANA system for basic operations (code reading, navigation, editing). But the ABAP Cloud development model features (RAP workflows, clean core) won't be available on systems that don't support it (pre-S/4HANA 2020). Classic programming models (Dynpro, Web Dynpro) are explicitly excluded.
-
-### AI Capabilities (Joule / J4D)
-
-| System | J4D Availability |
-|--------|-----------------|
-| BTP ABAP Environment | ✅ Available |
-| S/4HANA Cloud Public Edition | ✅ Available |
-| S/4HANA Cloud Private Edition 2025 (RISE) | ✅ Available |
-| S/4HANA Cloud Private Edition 2021–2023 (RISE) | ⏳ Planned Q2 2026 |
-| S/4HANA on-premise (non-RISE) | ❌ Not available / not on roadmap |
-| ECC / NetWeaver 7.x | ❌ Not available |
-
-**Note:** The ABAP AI SDK (for calling LLMs from ABAP code) is available for S/4HANA on-premise 2025 (standard delivery) and 2021+ (via SAP Note 3513374 TCI). But this is the runtime SDK, not J4D IDE features.
-
-### ABAP MCP Server
-
-SAP has stated it exposes capabilities *"both with and without embedded AI"* but has **never explicitly mapped** which capabilities work on which system types. The key unknown: do the non-AI MCP tools (code read/write, ATC, syntax check) work independently on older systems, while AI tools require BTP/AI Core?
-
-**ARC-1's advantage here is clarity**: ARC-1 works on any system with ADT REST APIs enabled, period. No ambiguity.
-
----
-
-## SAP's Two-Pillar AI Strategy
-
-SAP organizes ABAP GenAI use cases into two pillars (from internal presentation):
-
-**Pillar 1: Developer Efficiency** (target: developers)
-- Joule Chat
-- Intelligent Code Completion
-- Code Explanation (ABAP, CDS, Report)
-- Unit Test + ABAP Cloud App Generation
-- ABAP AI SDK with ISLM (calling LLMs from ABAP runtime — separate scope)
-
-**Pillar 2: Custom Code Migration** (target: developers + project managers)
-- Joule Chat
-- Documentation Chat
-- Legacy Code + ATC Finding Explanation
-- Code Proposals (for adaptations)
-- Custom Code Migration App Integration
-
-This segmentation is important: **Pillar 2 targets project managers** too, not just developers. ARC-1 currently focuses exclusively on developer workflows. Enterprise Custom Code Migration is a high-value area where ARC-1 could expand (via `SAPDiagnose(atc)` + readiness check variants + `mcp-sap-docs` simplification notes).
-
----
-
-## The ABAP MCP Server
-
-### What SAP Has Said
-
-From the blog post ["Introducing the Next Era of ABAP Development"](https://community.sap.com/t5/technology-blog-posts-by-sap/introducing-the-next-era-of-abap-development/ba-p/14260522):
-
-> "A new ABAP MCP server will expose ABAP development capabilities, both with and without embedded AI, to agents."
-
-From ["2025 set the pace, 2026 wins the race"](https://community.sap.com/t5/technology-blog-posts-by-sap/2025-set-the-pace-2026-wins-the-race-abap-ai-with-joule-vs-code-and-ccm/ba-p/14302433):
-
-> The VS Code extension will include "ABAP language server, ABAP MCP server, native Joule for Developers"
-
-From the 2026 roadmap:
-
-> "The transition from independent AI skills to full-scale Agentic AI"
-
-### What We Can Infer
-
-Based on the architecture and statements, SAP's ABAP MCP Server will likely:
-
-1. **Expose existing Joule AI skills as MCP tools:**
-   - Code explanation
-   - Unit test generation (with all sub-features: dep analysis, test doubles, splitting, refactoring)
-   - CDS test generation
-   - OData consume code generation
-   - RAP business logic prediction
-   - RAP service generation (OData UI Service from Scratch)
-
-2. **Expose non-AI development capabilities as MCP tools:**
-   - Code read/write/activate
-   - ATC checks
-   - Syntax checks
-   - Unit test execution
-   - Debugging (possibly)
-   - Transport operations (possibly)
-
-3. **Run alongside the Language Server** — leveraging the same ADT client code
-
-4. **Support third-party AI agents** — SAP explicitly mentions Claude/Anthropic, OpenAI, Google, Amazon, IBM, Mistral as supported LLM providers
-
-### What We Don't Know
-
-- **Exact MCP tool definitions** — tool names, parameters, descriptions
-- **Whether it requires the Language Server** — can it run standalone?
-- **Transport protocol** — stdio only? HTTP Streamable?
-- **Authentication model** — reuse VS Code extension auth? API keys?
-- **System scope for non-AI MCP tools** — SAP confirmed NW 7.3+ support for the VS Code extension, and the MCP server exposes capabilities "with and without AI." But SAP has never explicitly stated: "the non-AI MCP tools work on NW 7.3." This is the biggest open question.
-- **System scope for AI MCP tools** — AI capabilities require BTP + AI Core. Currently: BTP ABAP, S/4HANA Cloud Public, S/4HANA PCE 2025. Planned Q2 2026: PCE 2021–2023. Pure on-premise (non-RISE): unclear.
-- **Open source or proprietary** — likely proprietary, distributed as part of extension
-- **Whether it exposes raw ADT capabilities** — or only AI-enhanced ones
-
----
-
-## The ADT Language Server — Can ARC-1 Benefit?
-
-### What It Is
-
-The ABAP Language Server wraps the existing Eclipse ADT Java client code with an LSP interface. It provides:
-
-- Code completion (context-aware, based on 16 years of ABAP-specific logic)
-- Diagnostics (syntax checking, ATC findings)
-- Navigation (go-to-definition, find references)
-- Refactoring (rename, extract — the full Eclipse ADT refactoring engine)
-- Debugging support
-- Form-based and source-based editors
-
-### Can ARC-1 Use It?
-
-**Short answer: Probably not directly, but the underlying APIs remain accessible.**
-
-| Question | Answer |
-|----------|--------|
-| Is it open source? | **No** — proprietary, distributed as VSIX extension |
-| Can we call it as an LSP server? | Theoretically, but it's Java-based and likely tightly coupled to the VS Code extension |
-| Does it expose new server-side APIs? | **No** — it wraps the same `/sap/bc/adt/` REST APIs that ARC-1 already uses |
-| Does it add new backend components? | **No** — the ABAP backend does not change; it's all client-side wrapping |
-| Is the LSP protocol accessible from outside VS Code? | Unlikely — LSP is typically a stdio pipe between editor and server process |
-
-**Bottom line: The Language Server adds no new capabilities that ARC-1 cannot access via ADT REST APIs.** The value is in the 2.9M lines of client logic (editor behaviors, refactoring safety checks, etc.) — but this logic makes the *IDE experience* better, not the *API surface* richer.
-
-However, there is one area of potential benefit:
-
-### ABAP File Formats (Open Source)
-
-The [ABAP file formats](https://github.com/SAP/abap-file-formats) specification IS open source. This could benefit ARC-1 by:
-- Providing a standard way to serialize/deserialize ABAP objects as files
-- Enabling file-based workflows (export → edit locally → push back)
-- Potential integration with git-based workflows
-
----
-
-## Competitive Threat Assessment
-
-### Where SAP's Solution Will Be Superior
-
-| Capability | Why SAP Wins |
-|-----------|-------------|
-| **IDE integration depth** | 2.9M LOC of editor behaviors, form-based editors, server-driven UI — impossible to replicate via MCP |
-| **Refactoring safety** | Full cross-object rename/extract with dependency checks built into Language Server |
-| **Debugging** | Integrated debugger — MCP can't provide step-through debugging |
-| **Code completion quality** | 16 years of ABAP-specific completion logic (not just LLM ghost text) |
-| **AI + tooling integration** | Joule skills can invoke ADT operations atomically (e.g., generate test → write → activate → run in one flow) |
-| **Official support** | SAP-maintained, versioned, documented, with support tickets |
-| **Backend-side AI** | SAP AI Core integration — server-side AI capabilities not accessible to external tools |
-| **Extensibility framework** | Deep integration with ABAP Cloud extensibility APIs |
-
-### Where SAP's Solution Will Be Weaker
-
-| Limitation | Why ARC-1 Wins |
-|-----------|----------------|
-| **No classic programming models** | Explicitly excluded: Dynpro, Web Dynpro, reports, transactions. Focus is ABAP Cloud model only |
-| **AI features: cloud/RISE only** | AI capabilities (Joule skills) confirmed only for BTP ABAP, Public Cloud, RISE. Non-AI MCP tools on older systems: unclear |
-| **On-premise ambiguity** | VS Code dev tooling works on NW 7.3+, but whether MCP server tools are available on non-cloud systems is unanswered |
-| **~12 object types at launch** | ARC-1 covers all ADT-accessible object types today |
-| **Eclipse parity will take years** | SAP says it took 16 years to build Eclipse ADT — VS Code will be incomplete for a long time |
-| **Virtual workspace issues** | Not all AI tools support virtual workspaces — may break Copilot, Cursor, other AI assistants |
-| **LLM routing via SAP GenAI Hub** | Must go through SAP infrastructure; no direct API key usage for LLM providers |
-| **Licensed** | Separate paid license required (SAP Note 3571857) |
-| **VS Code only** | VSIX may work in Cursor/Theia but not guaranteed; no Claude Desktop, no CLI, no JetBrains |
-| **No transport management** | J4D focuses on development, not DevOps (no transport create/release/assign) |
-| **No SQL execution** | No `RunQuery` equivalent |
-| **No runtime diagnostics** | No ST22 dump analysis, no profiler traces |
-| **No safety controls** | No read-only mode, op filtering, package restrictions for MCP exposure |
-| **Heavyweight** | Java Language Server process + VS Code = significant resource overhead |
-
-### The Market Segmentation
-
-```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                     SAP Development Landscape                                │
-│                                                                              │
-│  ┌─────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐│
-│  │  J4D (Eclipse)       │  │  SAP ABAP MCP Server │  │  ARC-1               ││
-│  │                      │  │  + VS Code Extension │  │  (Any MCP client)    ││
-│  │  SYSTEMS:            │  │                      │  │                      ││
-│  │  - RISE only         │  │  SYSTEMS:            │  │  SYSTEMS:            ││
-│  │  - Public Cloud only │  │  - Dev tooling:      │  │  - Any SAP with ADT  ││
-│  │  - BTP ABAP          │  │    NW 7.3+ confirmed │  │  - ECC 7.4+          ││
-│  │                      │  │  - AI features:      │  │  - On-premise S/4    ││
-│  │  IDE:                │  │    cloud/RISE only?   │  │  - RISE / Cloud      ││
-│  │  - Eclipse only      │  │    (unclear)         │  │  - BTP ABAP          ││
-│  │  - Full IDE + debug  │  │                      │  │                      ││
-│  │  - Form editors      │  │  IDE:                │  │  FEATURES:           ││
-│  │  - Joule chat UI     │  │  - VS Code (VSXI)   │  │  - Any MCP client    ││
-│  │                      │  │  - Agentic AI        │  │  - Classic ABAP      ││
-│  │  NO classic ABAP     │  │  - Joule skills      │  │  - Transport mgmt    ││
-│  │  NO on-premise       │  │    as MCP tools      │  │  - SQL execution     ││
-│  │  NO ECC              │  │                      │  │  - Runtime diagnostics││
-│  │                      │  │  NO classic models   │  │  - Safety controls   ││
-│  │                      │  │  (Dynpro, WebDynpro) │  │  - Audit logging     ││
-│  └─────────────────────┘  └──────────────────────┘  └──────────────────────┘│
-│                                                                              │
-│  ┌──────────────────────────────────────────────────────────────────────────┐│
-│  │   Overlap (all three)                                                    ││
-│  │   Code generation, explanation, unit tests, ATC, CDS on cloud systems   ││
-│  └──────────────────────────────────────────────────────────────────────────┘│
-└──────────────────────────────────────────────────────────────────────────────┘
-```
-
-**Key insight**: The ABAP MCP Server sits between J4D and ARC-1 in terms of system support. Its development tooling (via the Language Server) is confirmed for NW 7.3+, but whether its AI capabilities or even non-AI MCP tools actually work on older systems is SAP's biggest unanswered question. ARC-1's advantage is clarity: it works on any system with ADT, no ambiguity, no cloud dependency.
-
----
-
-## Strategic Opportunities
-
-### 1. Coexistence Strategy
-
-SAP's MCP server and ARC-1 can coexist. J4D (Eclipse) is clearly segmented (RISE/Public Cloud only), but the ABAP MCP Server (VS Code) may have broader reach since it uses the same ADT APIs that work on older systems. The competitive overlap depends on whether SAP restricts the MCP server to cloud systems or opens it up.
-
-**Action:** Position ARC-1 as the **enterprise-grade, universal SAP MCP server** vs SAP's **cloud-first, IDE-embedded** approach.
-
-### 2. Complementary Usage
-
-Users may run BOTH:
-- SAP's MCP server for Joule-powered AI skills (SAP AI Core integration)
-- ARC-1 for operations SAP doesn't expose (transport mgmt, SQL, diagnostics, safety controls)
-
-**Action:** Ensure ARC-1 tools don't conflict with SAP's MCP tool names. Test side-by-side usage.
-
-### 3. ABAP File Formats Integration
-
-The open-source [abap-file-formats](https://github.com/SAP/abap-file-formats) spec could enable:
-- File-based export/import workflows in ARC-1
-- Local git integration without abapGit
-- Better integration with AI coding tools that expect local files
-
-**Action:** Investigate abap-file-formats for potential ARC-1 integration.
-
-### 4. Virtual Workspace Limitation Exploitation
-
-SAP's virtual workspace may break compatibility with AI coding assistants. ARC-1 works with standard file systems.
-
-**Action:** Test and document AI tool compatibility comparisons (ARC-1 works everywhere; SAP's may not).
-
-### 5. Speed-to-Market
-
-ARC-1 is available NOW. SAP's solution is Q2 2026 at earliest and will be feature-incomplete for years.
-
-**Action:** Capture adoption before SAP ships. Establish skills library and community.
-
----
-
-## Timeline
-
-| Date | Milestone |
-|------|-----------|
-| 2018 | SAP begins exploring VS Code for ABAP |
-| 2020 | Server-driven development framework deployed in Eclipse |
-| Nov 2025 | TechEd 2025 — ABAP Cloud Extension for VS Code announced |
-| Q4 2025 | ABAP LLMs available on GenAI Hub |
-| Now | ARC-1 + community MCP servers available and production-ready |
-| Q2 2026 | SAP ABAP Cloud Extension + Language Server + MCP Server GA |
-| Q2 2026 | ABAP AI backported to S/4HANA PCE 2021–2025 |
-| 2026+ | SAP incrementally adds object types to VS Code (parity will take years) |
-
----
-
-## Sources
-
-- [Introducing the Next Era of ABAP Development](https://community.sap.com/t5/technology-blog-posts-by-sap/introducing-the-next-era-of-abap-development/ba-p/14260522)
-- [ABAP Development Tools for VS Code: Everything You Need to Know](https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-for-vs-code-everything-you-need-to-know/ba-p/14258129)
-- [Behind the Design: How We Transformed the ABAP Development Tools Architecture](https://community.sap.com/t5/technology-blog-posts-by-sap/behind-the-design-how-we-transformed-the-abap-development-tools/ba-p/14258121)
-- [Our 2026 Roadmap for Joule for Developers ABAP AI Capabilities](https://community.sap.com/t5/technology-blog-posts-by-sap/our-2026-roadmap-for-joule-for-developers-abap-ai-capabilities/ba-p/14360358)
-- [Your 2026 Roadmap to Getting Started with ABAP AI](https://community.sap.com/t5/technology-blog-posts-by-sap/your-2026-roadmap-to-getting-started-with-abap-ai-and-abap-1/ba-p/14312060)
-- [2025 Set the Pace, 2026 Wins the Race](https://community.sap.com/t5/technology-blog-posts-by-sap/2025-set-the-pace-2026-wins-the-race-abap-ai-with-joule-vs-code-and-ccm/ba-p/14302433)
-- [SAP Help Portal — ADT AI Tools](https://help.sap.com/docs/ABAP_Cloud/bbcee501b99848bdadecd4e290db3ae4)
-- [SAP ABAP File Formats (GitHub)](https://github.com/SAP/abap-file-formats)
-- [SAP's Official MCP Servers](https://likweitan.github.io/sap-mcp-servers-official/)
+# SAP ABAP MCP Server and ADT for VS Code
+
+SAP distributes its ADT MCP server with ABAP Development Tools for Eclipse and with the
+`SAPSE.adt-vscode` extension. Marketplace lists seven distinct VS Code extension versions,
+through **1.2.1 (2026-11-12)**. Version 1.2 is the latest feature release described in SAP's
+VS Code notes. The separate [Joule comparison](01-joule-for-developers.md) covers SAP's
+licensed AI capabilities. [Marketplace version history][marketplace], [VS Code release notes][vscode-notes]
+
+## Architecture and access controls
+
+| Area | Documented behavior |
+|------|---------------------|
+| Host and ADT client | The server runs alongside the Eclipse or VS Code IDE and shares SAP's Java ADT client code. Eclipse supplies its ABAP projects and VS Code supplies its ABAP destinations. |
+| MCP connection | Local HTTP at `http://localhost:<port>/mcp`, with generated bearer token. SAP documents default ports 2236 in VS Code and 2234 in Eclipse. SAP documents external MCP hosts and identifies Claude Code, Codex, OpenCode and GitHub Copilot CLI as supported clients. |
+| SAP connection | The IDE's managed connectivity covers RFC with SSO or password and Cloud HTTP destinations. SAP describes compatibility down to NetWeaver 7.31 SP04 at the connection layer. Individual capabilities still depend on the backend, object type and license. |
+| Access controls | The server and object-edit tool require opt-in. The 1.2 release documents restrictions by destination and package. Review tool availability and IDE settings for the intended host. |
+| Support | SAP Help specifies a valid SAP Joule for Developers, ABAP AI capabilities license for tool support. Tools that use Joule require login to the Joule service. |
+| Distribution | VS Code Marketplace and the Eclipse ADT plug-in. The MCP client connects to the IDE-hosted server. |
+
+[SAP MCP overview][mcp-overview], [VS Code configuration][mcp-config],
+[VS Code default port][mcp-tutorial], [Eclipse default port][eclipse-setup], [MCP tools and support terms][mcp-tools]
+
+Eclipse ADT 3.60 documents enablement of the built-in server. The 3.58 guide describes it as
+disabled. [Eclipse 3.60 release notes][eclipse-360], [Eclipse 3.58 guide][eclipse-358]
+
+SAP's 1.2 VS Code release notes associate the new MCP tool group with BTP ABAP environment 2611,
+S/4HANA Cloud Public Edition 2702, and S/4HANA and S/4HANA Cloud Private Edition 2027. SAP also
+lists the group in its Eclipse ADT 3.62 notes and gives 2026-11-13 as its BTP availability date.
+The matrix reports documented capabilities and qualifies the new group by release. The general
+7.31 SP04 connection floor does not establish a per-tool feature floor. [VS Code release notes][vscode-notes],
+[Eclipse 3.62 release notes][eclipse-notes], [BTP AI release notes][ai-notes]
+
+## Tool families and ARC-1 coverage
+
+SAP's October overview lists **34 tool IDs**. The VS Code release notes also list documentation
+chat and object explanation tools. The count from the overview is a public inventory, and the
+live list for a particular destination was not re-checked. The October names below supersede the
+v1.0 labels used in the June analysis. [October tool inventory][mcp-overview],
+[VS Code release notes][vscode-notes]
+
+| Public SAP capability | Classification against ARC-1 main `a7e35186f` |
+|-----------------------|-------------------------------------------------|
+| Destination selection and write restrictions | **ALREADY-HAVE** for package controls and opt-in target access. ARC-1 additionally enforces an administrator safety ceiling and scopes, routing pinned mutations through exact target grants. [Authorization](../../../docs_page/authorization.md), [multi-target writes](../../../docs_page/multi-target-writes.md) |
+| Generic repository create, validation, activation and generators | **PARTIAL**. `SAPWrite` and `SAPActivate` cover explicit object families. ARC-1 runs the native table-based RAP generator with bounded inputs and read-back. Additional generator discovery and use are tracked under [FEAT-102](../../../docs_page/roadmap.md#feat-102). [Native generator handler](../../../src/handlers/write/generate.ts), [activation](../../../src/handlers/activate.ts) |
+| Repository search and source read | **ALREADY-HAVE** at the workflow level. SAP searches repository names and reads repository files. ARC-1 searches by name/type and reads named objects, versions, methods and line ranges through the relevant object handlers. [Search](../../../src/handlers/search.ts), [read](../../../src/handlers/read.ts) |
+| Exact replacement by repository file | **PARTIAL**. ARC-1 offers exact preconditioned edits for programs, includes and tables on-premises, and member/include editing on supported classes. SAP's file-based workflow has a different type and editor identity contract. [Write schema](../../../src/handlers/schemas.ts), [class editing](../../../src/handlers/write/class-edit.ts), [COMPAT-20](../../../docs_page/roadmap.md#compat-20) |
+| AFF schema and file URI lookup | **PARTIAL**. ARC-1 validates selected headers and checks native JSON schemas on selected server-driven writes. For opening native VS Code objects it delegates the canonical editor lookup to SAP's ADT MCP. See the [AFF comparison](03-abap-file-formats-opportunity.md) and [IDE integration](../../../docs_page/ide-integration.md). |
+| Class and interface include outline | **PARTIAL**. SAP returns document symbols for a class or interface include. ARC-1 can return class structure and focused source with named methods, grep and line ranges. [Class reads](../../../src/handlers/read.ts), [bounded overview research](../../../docs_page/roadmap.md#feat-96) |
+| ABAP Unit, syntax checks, ATC and deterministic quick fixes | **ALREADY-HAVE** for the public task categories. ARC-1 can report ABAP Unit coverage, bind an ATC variant and preview or apply verified deterministic fixes through its diagnostic actions. [Diagnostics handler](../../../src/handlers/diagnose.ts), [syntax checks](../../../src/handlers/syntax.ts), [tool reference](../../../docs_page/tools.md#sapdiagnose) |
+| ATC exemption approver listing and request | **PARTIAL**. ARC-1 ships read-only exemption proposal preparation for a finding from a verified local ATC run. Submission and approver selection are tracked in [#990](https://github.com/arc-mcp/arc-1/issues/990). [ARC-1 action](../../../src/handlers/diagnose.ts), [live contract research](../../research/issues/990-atc-exemption-request.md) |
+| Transport request lookup, create and source diff | **ALREADY-HAVE**. ARC-1 supports bounded review with explicit evidence and status-sensitive source selection. SAP's separate IDE Transport Organizer includes release and assignment. [ARC-1 transport](../../../src/handlers/transport.ts), [review workflows](../../../docs_page/review-workflows.md) |
+| Business service info and service-binding actions | **ALREADY-HAVE** for reading OData service info and supported binding publish/unpublish actions. SAP documents the service binding as the supported object-specific action example in October. [ARC-1 OData service info](../../../src/adt/service-info.ts), [write tool reference](../../../docs_page/tools.md#sapwrite) |
+| Feed queries and schema lookup | **PARTIAL**. SAP exposes an FQL feed query and schema discovery and names short dumps, gateway errors and system messages. ARC-1 uses typed diagnostic actions and discovery for dump filter fields. Generic feed-query parity and complete feed availability are not established. [Diagnostics](../../../src/handlers/diagnose.ts), [feed schema](../../../src/adt/feed-schema.ts) |
+| SAP-hosted documentation, explanations and AI ATC fixes | **PARTIAL**. ARC-1 provides source, context and diagnostics to the calling agent. Its [explanation](../../../skills/explain-abap-code/SKILL.md) and [migration](../../../skills/migrate-custom-code/SKILL.md) skills orchestrate that work. |
+| Debugger and RFC connectivity | **NOT-PLANNED** in ARC-1 core. SAP documents RFC as an ADT connection and debugging as an IDE capability. The public MCP inventory does not establish an MCP debugger. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md), [Marketplace IDE capabilities][marketplace] |
+
+## Release and relevance tracker
+
+Marketplace dates use the earliest UTC timestamp for each version across platform variants.
+SAP's release announcement dates can be later than Marketplace availability.
+
+| Date | Release or source | Change and ARC-1 relevance |
+|------|-------------------|----------------------------|
+| 2026-11-13 | [BTP 2611 AI release notes][ai-notes] | Records GA availability of the file, search, syntax, feed, ATC exemption, documentation, and explanation tool families. Scope and classification follow the table above. |
+| 2026-11-12 | [VS Code extension 1.2.1][marketplace] | Current Marketplace patch. Separate behavior changes were not established from the public notes. |
+| 2026-10-19 | [SAP's 1.2 MCP announcement][mcp-overview] | New read/edit, AFF URI and schema, object check/search/outline, feed and ATC exemption tools. IDE-hosted server documented for external coding agents. See the **PARTIAL** scopes above. |
+| 2026-10-16 | [VS Code extension 1.2.0][marketplace] | Artifact availability. SAP adds IDE views for transports, feeds and source versions, plus the SQL Notebook and more object types. These IDE views are distinct from the MCP inventory. [1.2 release notes][vscode-notes] |
+| 2026-08-14 | [VS Code extension 1.1.2][marketplace] | Marketplace patch. Separate behavior changes were not established from public notes. |
+| 2026-07-24 | [VS Code extension 1.1.1][marketplace] | Marketplace patch. Separate behavior changes were not established from public notes. |
+| 2026-07-16 | [VS Code extension 1.1.0][marketplace] | The [July 21 release announcement][vscode-july] documents ATC and transport diff MCP tools, plus IDE support for programs, includes, function groups and modules, tables and additional RAP objects. **ALREADY-HAVE** for ATC runs and transport review. [Diagnostics](../../../src/handlers/diagnose.ts), [transport review](../../../src/handlers/transport-review.ts) |
+| 2026-06-11 | [VS Code extension 1.0.1][marketplace] | SAP's [July announcement][vscode-july] identifies RFC with password as the patch addition. **NOT-PLANNED** for direct RFC in ARC-1 core. [ADR-0009](../../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-05-29 | [VS Code extension 1.0.0][marketplace] | Initial Marketplace entry, available before this scan window. |
+
+## Verification limits
+
+The public record covers the documented tool surface, release dates, transport and safety
+preferences. The current internal dependency list, live tool count per destination, full
+backend/tool compatibility matrix, post-login identity pin and build-time security controls
+could not be re-checked from the closed implementation.
+
+_Last updated: 2026-12-01. Public release and documentation scan: 2026-06-02 through 2026-12-01._
+
+[marketplace]: https://marketplace.visualstudio.com/items?itemName=SAPSE.adt-vscode&ssr=false#version-history
+[vscode-notes]: https://help.sap.com/docs/abap-cloud/abap-development-tools-for-visual-studio-code/what-s-new
+[vscode-july]: https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-for-visual-studio-code-version-1-1-released/bc-p/14491217/highlight/true
+[mcp-overview]: https://community.sap.com/t5/technology-blog-posts-by-sap/abap-development-tools-mcp-server-major-update-available/bc-p/14508044/highlight/true
+[mcp-config]: https://help.sap.com/docs/abap-cloud/abap-development-tools-for-visual-studio-code/configuring-adt-mcp-server-ed94320814734d97801f51a5b6deb802
+[mcp-tutorial]: https://developers.sap.com/tutorials/abap-dev-adt-mcp-server-tools
+[mcp-tools]: https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/model-context-protocol-tools?locale=en-US
+[eclipse-setup]: https://community.sap.com/t5/technology-blog-posts-by-sap/s-4hana-custom-code-migration-agent-accelerating-ecc-to-sap-s-4hana/bc-p/14490392/highlight/true
+[eclipse-360]: https://help.sap.com/docs/ABAP_Cloud/bbcee501b99848bdadecd4e290db3ae4/cbe6ee73bce04073a5271ad0de401208.html?locale=en-US
+[eclipse-358]: https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/situation-objects
+[eclipse-notes]: https://help.sap.com/docs/ABAP_Cloud/bbcee501b99848bdadecd4e290db3ae4/fb7e9c2d1cbb4766bac7d0d03217979a.html
+[ai-notes]: https://help.sap.com/docs/ABAP_AI/562bdee12d2c4effbbd2bd852d85bd1e/bfbab3f3e8a84fa29b2b6e798c8fd1e7.html

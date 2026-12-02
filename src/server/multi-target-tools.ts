@@ -1,5 +1,6 @@
 /** Stable read-only tool surface and target schema helpers for multi-target v1. */
 
+import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
 import { isOperationAllowed, OperationType, type OperationTypeCode } from '../adt/safety.js';
 import { getActionPolicy, invocationPolicyKey } from '../authz/policy.js';
 import { pruneQueryDefinition } from '../handlers/query-tool.js';
@@ -164,6 +165,8 @@ function pruneDefinition(tool: ToolDefinition, config: ServerConfig): ToolDefini
           : property,
       ]),
     );
+    if (tool.name === 'SAPWrite' && Array.isArray(pruned.type?.enum))
+      pruned.type = { ...pruned.type, enum: pruned.type.enum.filter((type) => !isLocalIamCreateType(type)) };
     const action = pruned.action;
     return {
       ...tool,

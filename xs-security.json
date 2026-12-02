@@ -43,6 +43,12 @@
       "description": "Exact ARC-1 public target IDs permitted for pinned PP writes; no wildcard",
       "valueType": "string",
       "valueRequired": true
+    },
+    {
+      "name": "arc1_packages",
+      "description": "Packages a user may change, in SAP_ALLOWED_PACKAGES syntax (exact, Z*, ZPKG/**), one rule per value, or * for no narrowing",
+      "valueType": "string",
+      "valueRequired": true
     }
   ],
   "role-templates": [
@@ -126,6 +132,17 @@
       "attribute-references": [
         "arc1_targets",
         "arc1_write_targets"
+      ]
+    },
+    {
+      "name": "MCPPackageDeveloper",
+      "description": "Read and write within the packages of arc1_packages. Narrowing requires ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute; assign only after verifying that mode.",
+      "scope-references": [
+        "$XSAPPNAME.read",
+        "$XSAPPNAME.write"
+      ],
+      "attribute-references": [
+        "arc1_packages"
       ]
     }
   ],

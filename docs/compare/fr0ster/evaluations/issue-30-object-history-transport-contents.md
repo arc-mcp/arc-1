@@ -1,5 +1,9 @@
 # Issue #30: Object History and Transport Contents
 
+**2026-12-01 disposition — ALREADY-HAVE.** Upstream [#30](https://github.com/fr0ster/mcp-abap-adt/issues/30) closed 2026-06-28. ARC-1 now lists versions with native transport attribution, reads revision sources, diffs versions and lists transport objects. Historical non-source scope remains [FEAT-90](../../../../docs_page/roadmap.md#feat-90). [Current ARC-1 operations](../../../../docs_page/tools.md#sapread).
+
+## Original evaluation
+
 > **Priority**: Medium
 > **Source**: fr0ster issue #30 (open, 2026-04-01)
 > **ARC-1 Matrix Ref**: #20 (transport contents), #25 (CompareSource)

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DataSourceBlocklistGuard,
   type DataSourcePolicyResolver,
   enforceBlockedDataSources,
   parseCdsDependencyGraph,
@@ -21,6 +22,37 @@ function resolver(overrides: Partial<DataSourcePolicyResolver> = {}): DataSource
     ...overrides,
   };
 }
+
+describe('repository search identity', () => {
+  const backend = (objectName: string) => ({
+    searchObject: vi.fn(async () => [{ objectName, objectType: 'TABL/DT', uri: '/sap/bc/adt/ddic/tables/scarr' }]),
+    readTableReplacement: vi.fn(async () => undefined),
+    dependencyGraphAccept: () => undefined,
+    readDependencyGraph: vi.fn(async () => ''),
+    readActiveDdlMetadata: vi.fn(async () => ''),
+    readActiveDdlSource: vi.fn(async () => ({
+      statusCode: 200,
+      source: 'define view SCARR as select from T000 { key MANDT }',
+    })),
+  });
+
+  it('accepts a real 7.50-style decorated exact table name', async () => {
+    const b = backend('SCARR (Database Table)');
+    await expect(new DataSourceBlocklistGuard(['USR02'], b).enforceSources(['scarr'])).resolves.toBeUndefined();
+    expect(b.readTableReplacement).toHaveBeenCalledWith('SCARR');
+  });
+
+  it.each(['ſCARR (Database Table)', '　SCARR (Database Table)'])(
+    'refuses a Unicode search name that could fold or trim to SCARR: %s',
+    async (objectName) => {
+      const b = backend(objectName);
+      await expect(new DataSourceBlocklistGuard(['USR02'], b).enforceSources(['SCARR'])).rejects.toMatchObject({
+        code: 'DATA_LINEAGE_UNRESOLVED',
+      });
+      expect(b.readTableReplacement).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe('parseCdsDependencyGraph', () => {
   it.each(['cds-dependency-graph-750.xml', 'cds-dependency-graph-758.xml'])(
@@ -47,7 +79,7 @@ describe('parseCdsDependencyGraph', () => {
     expect(graph.aliases).toEqual(expect.arrayContaining(['I_BUSINESSPARTNER', 'IBUSINESSPARTNER']));
     expect(graph.children.map((node) => node.name)).toEqual(['BUT000']);
     expect(graph.children[0]?.kind).toBe('TABLE');
-    // Access control is retained as audit context only - never as an authorization decision.
+    // The guard uses this flag to refuse unproven access-control dependencies.
     expect(graph.accessControlled).toBe(true);
     expect(graph.children[0]?.accessControlled).toBe(false);
   });

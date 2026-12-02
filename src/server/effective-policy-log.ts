@@ -32,6 +32,8 @@ export function logEffectivePolicy(config: ServerConfig, sources: Record<string,
     blockedDataSourcesCount: config.blockedDataSources.length,
     blockedDataSourcesFingerprint: dataSourcePolicyFingerprint(config.blockedDataSources),
     allowedPackages: config.allowedPackages,
+    // Not `userPackageAuthorization`: the logger redacts every key containing "authorization".
+    userPackageMode: config.userPackageAuthorization,
     allowedTransports: config.allowedTransports,
     denyActionsCount: config.denyActions.length,
   };
@@ -45,6 +47,7 @@ export function logEffectivePolicy(config: ServerConfig, sources: Record<string,
   const line =
     `effective safety: writes=${yn(config.allowWrites)} data=${yn(config.allowDataPreview)} ` +
     `sql=${yn(config.allowFreeSQL)} packages=[${config.allowedPackages.join(',')}] ` +
+    `userPackages=${config.userPackageAuthorization} ` +
     `transports=${yn(config.allowTransportWrites)} git=${yn(config.allowGitWrites)} ` +
     `pluginExecute=${yn(config.allowPluginExecute)} pluginRawWrites=${yn(config.allowPluginRawWrites)} ` +
     `gzipDataPreview=${yn(config.gzipDataPreviewBody)} ` +

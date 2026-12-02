@@ -343,12 +343,12 @@ USER arc1
 
 #### HTTP/HTTPS proxy
 
-Direct ADT traffic does **not yet** honor the standard `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`
-environment variables; setting them on the container does not route ARC-1's SAP requests. Track
-[COMPAT-06](roadmap.md#compat-06) for native support. BTP Destination Service / Cloud Connector is a
-different, platform-managed connectivity path. Until COMPAT-06 lands, provide network routing outside
-ARC-1 (for example through the deployment platform) rather than assuming these environment variables
-are active.
+To route a directly configured `SAP_URL` through an outbound proxy, pass `-e HTTP_PROXY` and
+`-e HTTPS_PROXY` to Docker. Pass `-e NO_PROXY` to keep selected hosts or ports on direct connections.
+For example, export these variables in the host shell before running Docker with those flags. Use an
+HTTPS SAP URL to keep SAP credentials, ABAP source, and extension payloads inside the TLS tunnel.
+Built-in tools and extensions that use the directly configured SAP client share its routing. BTP
+Destination Service and Cloud Connector have their own routing. [Proxy precedence and TLS](configuration-reference.md#tls-proxy-notes)
 
 #### Connecting to a SAP system on the same Docker host
 

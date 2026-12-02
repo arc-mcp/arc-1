@@ -6,7 +6,7 @@ import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
-const { SOD2_MAX_DOCUMENT_CHARS } = await import('../../../src/handlers/api-package-assignment-read.js');
+const { MAX_SOURCE_CHARS: SOD2_MAX_DOCUMENT_CHARS } = await import('../../../src/handlers/bounded-source-result.js');
 
 // Anonymized Eclipse ADT 3.60 captures (SAP_BASIS 8.16), see docs/research/abap-types/types/sod2.md.
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/xml/${name}`, import.meta.url), 'utf8');
@@ -251,6 +251,34 @@ describe('SAPRead type=SOD2', () => {
     const result = await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', { type: 'SOD2', name: NAME });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('API package assignments (SOD2) are not available on this system');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('SAPRead API catalog on BTP', () => {
+  const config = { ...DEFAULT_CONFIG, systemType: 'btp' } as const;
+
+  it('reads a SOD2 resource definition through dispatch', async () => {
+    const requests = backend(swaggerFile('{"openapi":"3.0.0"}', ''));
+    const client = readOnlyClient();
+    client.http.setDiscoveryMap(new Map([[BASE, ['application/vnd.sap.adt.blues.v1+xml']]]));
+
+    const result = await handleToolCall(client, config, 'SAPRead', { type: 'SOD2', name: NAME, include: 'openapi' });
+    expect(result.isError, text(result)).toBeUndefined();
+    expect(JSON.parse(text(result))).toEqual({ openapi: '3.0.0' });
+    expect(requests.map((request) => request.url.pathname)).toEqual([`${BASE}/$swaggerfile`]);
+  });
+
+  it.each([
+    ['SOD1', 'Z_DEMO_API_PACKAGE'],
+    ['SOD2', NAME],
+  ])('refuses %s before an object request if its collection is missing from discovery', async (type, name) => {
+    const client = readOnlyClient();
+    client.http.setDiscoveryMap(new Map([['/sap/bc/adt/oo/classes', []]]));
+
+    const result = await handleToolCall(client, config, 'SAPRead', { type, name });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('ADT discovery does not list');
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });

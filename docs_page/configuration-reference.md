@@ -65,12 +65,32 @@ end-to-end Cloud Connector forwarding and SAP ICM log capture remain unverified.
 
 ### TLS / proxy notes
 
-ARC-1 uses [undici](https://github.com/nodejs/undici) for SAP HTTP. Ordinary direct ADT traffic does
-**not yet** honor `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`; that work is tracked as
-[COMPAT-06](roadmap.md#compat-06). BTP Destination Service / Cloud Connector connectivity is a separate
-platform-managed proxy path and is unaffected. For custom CA certificates, set
-`NODE_EXTRA_CA_CERTS=/path/to/ca.pem` (read by Node, not by ARC-1 directly). For Docker mounts of CA
-bundles, see [docker.md](docker.md#self-signed-or-internal-ca-certificates).
+For a directly configured `SAP_URL`, the CLI and MCP server read `HTTP_PROXY`, `HTTPS_PROXY`, and
+`NO_PROXY` from the process environment. Lowercase forms take precedence. With only `HTTP_PROXY` set,
+it also routes HTTPS requests. `NO_PROXY` accepts comma- or space-separated hosts with optional ports,
+and `*` bypasses the proxy for all hosts. Each proxy value must be an absolute `http://` or `https://`
+URL. ARC-1 does not start with a value it cannot parse. ARC-1 applies the same routing rules to each
+followed redirect. [Undici environment proxy rules](https://github.com/nodejs/undici/blob/main/docs/docs/api/EnvHttpProxyAgent.md)
+
+For an HTTPS SAP URL, the proxy opens a CONNECT tunnel and ARC-1 verifies the SAP certificate inside
+it. `SAP_INSECURE=true` skips SAP certificate verification. An HTTPS proxy uses its own TLS connection
+and keeps Node's normal verification. Set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` at process launch to trust
+a private CA. With a plain HTTP SAP URL, the proxy can read SAP credentials, session cookies, ABAP
+source, and extension business payloads. Use HTTPS for SAP where available. [Docker certificate mounts](docker.md#self-signed-or-internal-ca-certificates)
+
+Built-in ADT operations, code extensions using `ctx.http`, and manifest requests share the directly
+configured SAP client's proxy routing. This covers OData and other SAP ICF paths permitted by the
+extension policy. HTTP clients created by an extension use their own routing.
+
+These variables do not apply to connections through the Destination Service or Cloud Connector, or to
+OAuth metadata and token requests. ADT requests that authenticate per user (principal propagation,
+including the local SAML bearer issuer) or with a BTP service key also connect without them.
+Inbound MCP and OAuth URLs are configured through the server's reverse-proxy settings.
+
+If a proxy rejects HTTPS CONNECT, the network error includes the proxy's HTTP status when Undici
+exposes it. HTTP 407 means the proxy requires authentication. Put the proxy credentials in the proxy
+URL, percent-encoded, as in `http://user:password@proxy.example:8080`. ARC-1 sends them as Basic
+authentication to the proxy only.
 
 #### Self-signed certificate or access by IP address without `SAP_INSECURE`
 
@@ -225,6 +245,7 @@ Full reference: [oauth-jwt-setup.md](oauth-jwt-setup.md).
 | Flag | Env var | Default | Effect |
 |---|---|---|---|
 | `--xsuaa-auth` | `SAP_XSUAA_AUTH` | `false` | When `true`, ARC-1 reads XSUAA credentials from `VCAP_SERVICES`, validates incoming JWTs against XSUAA's keys, and exposes OAuth metadata (RFC 8414), Protected Resource Metadata (RFC 9728), and Dynamic Client Registration endpoints. Required for BTP CF deployments. HTTP startup fails if the XSUAA binding is missing or unreadable — even when API keys or OIDC are also configured. |
+| `--user-package-authorization` | `ARC1_USER_PACKAGE_AUTHORIZATION` | `standard` | `standard` or `xsuaa-attribute`; empty or other values fail startup. `xsuaa-attribute` narrows every mutation to the packages in the verified XSUAA user attribute `arc1_packages`, checked in addition to `SAP_ALLOWED_PACKAGES`. A missing or malformed attribute refuses every mutation. Requires `SAP_XSUAA_AUTH=true`; rejected with `ARC1_MULTI_TARGET_ENDPOINTS=true`. API keys are unaffected; OIDC users cannot write in this mode. The startup line `effective safety:` shows `userPackages=<mode>`. See [Per-user package allowlist](authorization.md#per-user-package-allowlist). |
 | `--oauth-dcr-enabled` | `ARC1_OAUTH_DCR_ENABLED` | `true` | Allow new OAuth client registrations. Set `false` to remove `/register` and its discovery metadata; existing and manual clients still require browser approval. |
 | `--oauth-dcr-redirect-uri-patterns` | `ARC1_OAUTH_DCR_REDIRECT_URI_PATTERNS` | unset (any HTTPS, loopback HTTP and known native schemes) | Comma- or whitespace-separated redirect-URI globs (`*` within a segment, `**` across; path/query case-sensitive). An explicitly empty value rejects every DCR redirect; remove the setting to restore defaults. Approval remains mandatory. This policy does not revoke access/refresh tokens; configure it identically on every instance. When set, `/register` rejects every other return address with `400 invalid_client_metadata`, and existing `client_id`s lose return addresses that no longer match, without a key rotation. Example for VS Code: `https://vscode.dev/redirect,https://insiders.vscode.dev/redirect,http://127.0.0.1/**,http://127.0.0.1:*/**,http://localhost:*/callback`. For BAS, add exact workspace callback URLs owned by the intended client; shared SAP platform wildcards admit other tenants. Any non-matching URI rejects the whole registration, so include every URI a client registers. The manual XSUAA client policy is separate. |
 | `--oauth-dcr-ttl-seconds` | `ARC1_OAUTH_DCR_TTL_SECONDS` | `0` (never expire) | Lifetime of a dynamically-registered OAuth `client_id` (Anthropic-style stateless DCR). Default `0` = never expire: there is no per-client revocation at any TTL, so a finite value only produces periodic `invalid_client` re-auth outages (some clients — Eclipse Copilot, Copilot CLI — don't self-heal). Set a positive value to opt into expiry; positive values are clamped to `[60 s, 90 d]`. Only consulted when XSUAA auth is on. |

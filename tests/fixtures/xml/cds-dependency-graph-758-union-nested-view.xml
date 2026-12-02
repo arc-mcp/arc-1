@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/ddl/sources/zarc1_set_demo" adtcore:type="DDLS/DF" adtcore:name="ZARC1_SET_DEMO" xmlns:abapsource="http://www.sap.com/adt/abapsource" xmlns:adtcore="http://www.sap.com/adt/core">
+  <abapsource:properties><abapsource:entry abapsource:key="TYPE">CDS_VIEW_ENTITY</abapsource:entry><abapsource:entry abapsource:key="RELATION"/><abapsource:entry abapsource:key="ENTITY_NAME">ZARC1_SET_DEMO</abapsource:entry><abapsource:entry abapsource:key="NODE_NAME">ZARC1_SET_DEMO</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NONE</abapsource:entry></abapsource:properties>
+  <abapsource:elementInfo>
+    <abapsource:properties><abapsource:entry abapsource:key="TYPE">SELECT</abapsource:entry><abapsource:entry abapsource:key="RELATION">SELECT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SELECT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/ddl/sources/demo_cds_spfli_entity" adtcore:type="DDLS/DF" adtcore:name="DEMO_CDS_SPFLI_ENTITY">
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">CDS_VIEW_ENTITY</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME">DEMO_CDS_SPFLI_ENTITY</abapsource:entry><abapsource:entry abapsource:key="NODE_NAME">DEMO_CDS_SPFLI_ENTITY</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NONE</abapsource:entry></abapsource:properties>
+      <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/spfli" adtcore:type="TABL/DT" adtcore:name="SPFLI">
+        <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SPFLI</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+      </abapsource:elementInfo>
+    </abapsource:elementInfo>
+    <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/scarr" adtcore:type="TABL/DT" adtcore:name="SCARR">
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">INNER_JOIN</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SCARR</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    </abapsource:elementInfo>
+  </abapsource:elementInfo>
+  <abapsource:elementInfo>
+    <abapsource:properties><abapsource:entry abapsource:key="TYPE">UNION_ALL</abapsource:entry><abapsource:entry abapsource:key="RELATION">UNION_ALL</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">UNION ALL</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+    <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/ddl/sources/demo_cds_intersect" adtcore:type="DDLS/DF" adtcore:name="DEMO_CDS_INTERSECT">
+      <abapsource:properties><abapsource:entry abapsource:key="TYPE">CDS_VIEW_ENTITY</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME">DEMO_CDS_INTERSECT</abapsource:entry><abapsource:entry abapsource:key="NODE_NAME">DEMO_CDS_INTERSECT</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NONE</abapsource:entry></abapsource:properties>
+      <abapsource:elementInfo>
+        <abapsource:properties><abapsource:entry abapsource:key="TYPE">SELECT</abapsource:entry><abapsource:entry abapsource:key="RELATION">SELECT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SELECT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+        <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/sflight" adtcore:type="TABL/DT" adtcore:name="SFLIGHT">
+          <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SFLIGHT</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+        </abapsource:elementInfo>
+      </abapsource:elementInfo>
+      <abapsource:elementInfo>
+        <abapsource:properties><abapsource:entry abapsource:key="TYPE">INTERSECT</abapsource:entry><abapsource:entry abapsource:key="RELATION">INTERSECT</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">INTERSECT</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+        <abapsource:elementInfo adtcore:uri="/sap/bc/adt/ddic/tables/spfli" adtcore:type="TABL/DT" adtcore:name="SPFLI">
+          <abapsource:properties><abapsource:entry abapsource:key="TYPE">TABLE</abapsource:entry><abapsource:entry abapsource:key="RELATION">FROM</abapsource:entry><abapsource:entry abapsource:key="ENTITY_NAME"/><abapsource:entry abapsource:key="NODE_NAME">SPFLI</abapsource:entry><abapsource:entry abapsource:key="DB_EXISTS">X</abapsource:entry><abapsource:entry abapsource:key="AC_STATE">NA</abapsource:entry></abapsource:properties>
+        </abapsource:elementInfo>
+      </abapsource:elementInfo>
+    </abapsource:elementInfo>
+  </abapsource:elementInfo>
+</abapsource:elementInfo>

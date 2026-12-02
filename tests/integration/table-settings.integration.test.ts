@@ -117,4 +117,34 @@ define table ${name.toLowerCase()} {
     await call('SAPActivate', { type: 'TABL/DTT', name });
     expect(await read()).toMatchObject({ version: 'active', source: { ...enabled.source, loggingEnabled: false } });
   }, 120_000);
+
+  it('sets page-loadable technical settings and preserves a pending size change', async (ctx) => {
+    const name = await createTable(ctx);
+    await call('SAPActivate', { type: 'TABL', name });
+    const read = async (version: 'active' | 'inactive') =>
+      JSON.parse(await call('SAPRead', { type: 'TABL/DTT', name, version }));
+    const write = (source: string) => call('SAPWrite', { action: 'update', type: 'TABL/DTT', name, source });
+    const initial = await read('active');
+    requireOrSkip(
+      ctx,
+      initial.storageType === 'C' && initial.loadUnit === '',
+      `${SkipReason.BACKEND_UNSUPPORTED}: this fixture has no empty load unit for column storage`,
+    );
+
+    await write('{"sizeCategory":2}');
+    await write('{"loadUnit":"P"}');
+    expect(await read('inactive')).toMatchObject({
+      storageType: 'C',
+      loadUnit: 'P',
+      version: 'inactive',
+      source: { ...initial.source, sizeCategory: 2 },
+    });
+    expect(await write('{"loadUnit":"P"}')).toContain('already match');
+    await write('{"loadUnit":"P","sizeCategory":3}');
+    const expected = { storageType: 'C', loadUnit: 'P', source: { ...initial.source, sizeCategory: 3 } };
+    expect(await read('inactive')).toMatchObject({ ...expected, version: 'inactive' });
+    expect(await read('active')).toEqual(initial);
+    await call('SAPActivate', { type: 'TABL/DTT', name });
+    expect(await read('active')).toMatchObject({ ...expected, version: 'active' });
+  }, 120_000);
 });

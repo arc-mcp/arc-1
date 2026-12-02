@@ -124,6 +124,67 @@ describe('freestyle result counts and row caps (#1219)', () => {
     expect(posts().map(([url]) => new URL(String(url)).searchParams.get('rowNumber'))).toEqual(['3', '1']);
   });
 
+  it('caps structured TABLE_QUERY rows when SAP returns more than rowNumber', async () => {
+    respond(rowsXml(['one ', 'two ']));
+    const result = await createClient().runTableQuery('T005', { maxRows: 1 });
+    expect(result.rows).toEqual([{ VALUE: 'one ' }]);
+    expect(posts()).toHaveLength(1);
+    expect(String(posts()[0]![0])).toContain('rowNumber=1');
+  });
+
+  it('rejects an oversized generated IN-list batch before policy analysis or SAP I/O', async () => {
+    // This stays below the default 100 KiB MCP JSON body limit but used to create 1,375 parses.
+    const literals = Array.from({ length: 11_000 }, (_, index) => `'${String(index).padStart(5, '0')}'`);
+    const sql = `SELECT carrid FROM scarr WHERE carrid IN (${literals.join(',')})`;
+    const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), blockedDataSources: ['USR02'] });
+    const result = await handleToolCall(client, DEFAULT_CONFIG, 'SAPQuery', { sql, maxRows: 1 });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('more than 128 statements');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('runs a 1,024-value IN list as 128 chunks without a blocklist', async () => {
+    respond(rowsXml([]));
+    const literals = Array.from({ length: 1_024 }, (_, index) => `'${String(index).padStart(4, '0')}'`);
+    const sql = `SELECT carrid FROM scarr WHERE carrid IN (${literals.join(', ')})`;
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPQuery', { sql });
+    expect(result.isError).toBeFalsy();
+    expect(posts()).toHaveLength(128);
+  });
+
+  it('rejects a directly supplied batch over the cumulative analysis budget before SAP I/O', async () => {
+    const statement = `SELECT carrid FROM scarr ${' '.repeat(70_000)}`;
+    const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), blockedDataSources: ['USR02'] });
+    await expect(client.runQueryBatch(Array(4).fill(statement))).rejects.toMatchObject({
+      code: 'SQL_REQUEST_LIMIT_EXCEEDED',
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects a directly supplied batch over the statement count before SAP I/O', async () => {
+    const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), blockedDataSources: ['USR02'] });
+    await expect(client.runQueryBatch(Array(129).fill('SELECT carrid FROM scarr'))).rejects.toMatchObject({
+      code: 'SQL_REQUEST_LIMIT_EXCEEDED',
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects oversized original SQL before chunk planning or SAP I/O', async () => {
+    const sql = `SELECT carrid FROM scarr ${' '.repeat(100_000)}`;
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPQuery', { sql });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('100000-character input limit');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects oversized generated TABLE_QUERY SQL before lineage metadata or SAP I/O', async () => {
+    const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), blockedDataSources: ['USR02'] });
+    await expect(
+      client.runTableQuery('SCARR', { where: [{ field: 'CARRID', op: '=', value: 'x'.repeat(100_000) }] }),
+    ).rejects.toMatchObject({ code: 'SQL_REQUEST_LIMIT_EXCEEDED' });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('rejects an oversized UNION body before slicing even with maxRows=1', async () => {
     respond(fixture('union'));
     const result = await handleToolCall(createClient(64), DEFAULT_CONFIG, 'SAPQuery', { sql: UNION, maxRows: 1 });

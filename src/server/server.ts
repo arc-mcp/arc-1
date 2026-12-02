@@ -16,7 +16,7 @@ import type { AdtClientConfig } from '../adt/config.js';
 import { resolveCookies } from '../adt/cookies.js';
 import { AdtApiError } from '../adt/errors.js';
 import { shouldWarnPreStatefulRelease } from '../adt/release.js';
-import { deriveUserSafety, deriveUserSafetyFromProfile } from '../adt/safety.js';
+import { deriveUserSafetyFromProfile } from '../adt/safety.js';
 import type { SamlBearerIdp } from '../adt/saml-bearer.js';
 import { Semaphore } from '../adt/semaphore.js';
 import { hasRequiredScope } from '../authz/policy.js';
@@ -88,6 +88,7 @@ import { filterToolsByAuthScope } from './tool-auth.js';
 import type { ServerConfig } from './types.js';
 import { startLocalUiServer, type UiServerDeps } from './ui.js';
 import { UiLogBufferSink } from './ui-log-buffer.js';
+import { userSafetyFromToken } from './user-package-authorization.js';
 
 export { VERSION } from '../version.js';
 export { assertMultiTargetAuthorizationStartup } from './multi-target-authorization-startup.js';
@@ -241,6 +242,7 @@ export function buildAdtConfig(
     gzipDataPreviewBody: config.gzipDataPreviewBody,
     disableSaml: config.disableSaml2,
     btpProxy,
+    forwardProxyFromEnv: !!config.url && !opts?.perUser && !bearerTokenProvider && !process.env.SAP_BTP_DESTINATION,
     bearerTokenProvider,
     maxConcurrent: config.maxConcurrent,
     adtSemaphore,
@@ -898,8 +900,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
           effectiveClient = resolvedClient.withSafety(effectiveSafety);
         }
       } else if (extra.authInfo?.scopes) {
-        const effectiveSafety = deriveUserSafety(resolvedClient.safety, extra.authInfo.scopes);
-        effectiveClient = resolvedClient.withSafety(effectiveSafety);
+        effectiveClient = resolvedClient.withSafety(userSafetyFromToken(resolvedClient.safety, extra.authInfo, config));
       }
       effectiveClient.http.setDiscoveryMap(getCachedDiscovery(featureKey));
 

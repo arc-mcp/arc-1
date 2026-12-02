@@ -20,6 +20,8 @@
             "SRVB",
             "SRVC",
             "XSLT",
+            "SOD1",
+            "SOD2",
             "SKTD",
             "KTD",
             "TABL",
@@ -27,9 +29,12 @@
             "DTIX/DF",
             "DOMA",
             "DTEL",
+            "SIA1",
             "SIA6",
+            "SIA7",
             "ENHS",
             "TRAN",
+            "TYPE",
             "TTYP",
             "ENQU",
             "TABLE_CONTENTS",
@@ -66,7 +71,7 @@
             "SMBC",
             "UIPG"
           ],
-          "description": "TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields."
+          "description": "TABL includes structures. KTD=SKTD; MESSAGES=MSAG. SRVC: JSON model properties. SYNTAX: objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TYPE: classic TYPE-POOLS source. XSLT/VT: metadata + verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA1/6/7: active catalog/app/assignment XML. DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields."
         },
         "name": {
           "type": "string",
@@ -117,7 +122,7 @@
         "grep": {
           "type": "string",
           "maxLength": 512,
-          "description": "Case-insensitive source regex: matching lines, 1-based numbers and ±3 context; invalid regex becomes literal. CLAS adds owning class/method; include scopes a section. Never combine with method. Works for source-bearing types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL)."
+          "description": "Case-insensitive regex; 1-based lines and ±3 context. Invalid regex becomes literal. CLAS shows owning class/method; include scopes a section. Incompatible with method. Source types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, TYPE)."
         },
         "extensions": {
           "type": "string",
@@ -155,7 +160,7 @@
         "lineStart": {
           "type": "integer",
           "minimum": 1,
-          "description": "First source line (1-based, inclusive); requires lineEnd. Text reads only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL. Supports CLAS include; incompatible with grep, method, diff, structured/editable output and signature/element extraction."
+          "description": "First line (1-based, inclusive); requires lineEnd. Text only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL, TYPE. CLAS include supported. Excludes grep, method, diff, structured/editable output and signature/element extraction."
         },
         "lineEnd": {
           "type": "integer",
@@ -178,7 +183,7 @@
             "inactive",
             "auto"
           ],
-          "description": "Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT."
+          "description": "Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). TYPE, XSLT and server-driven types reject unconfirmed explicit versions."
         },
         "includeSignature": {
           "type": "boolean",
@@ -950,7 +955,7 @@
         },
         "responsible": {
           "type": "string",
-          "description": "Person-responsible: an existing ABAP user (XUBNAME, max 12 chars); an email is rejected. Defaults to the connection user; pass explicitly under principal propagation. BTP: auto-resolved from prior creates."
+          "description": "Person-responsible: an existing ABAP user (XUBNAME, max 12 chars). BTP defaults to the current ADT user; on-prem defaults to the connection user. Pass an ABAP user if it cannot be resolved."
         },
         "transportLayer": {
           "type": "string",

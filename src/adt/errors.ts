@@ -16,6 +16,7 @@
  */
 
 import { parseReleaseNumber, STATEFUL_SESSION_MIN_RELEASE } from './release.js';
+import type { SystemType } from './types.js';
 import { decodeXmlEntities } from './xml-entities.js';
 
 /** Base error for all ADT-related errors */
@@ -121,6 +122,8 @@ export class AdtApiError extends AdtError {
    * 7.50 omits the header; 7.58 and 8.16 send "+0".
    */
   notFoundMayBeReplayed?: boolean;
+  /** SAP's cache lifetime on a 404, when supplied. */
+  readonly sapCacheControl?: string | null;
 
   constructor(
     message: string,
@@ -145,7 +148,10 @@ export class AdtApiError extends AdtError {
     }
     super(`ADT API error: status ${statusCode} at ${path}: ${clean}`);
     this.name = 'AdtApiError';
-    if (statusCode === 404 && options.sapCache === null) this.notFoundMayBeReplayed = true;
+    if (statusCode === 404) {
+      this.sapCacheControl = options.sapCache;
+      if (options.sapCache === null) this.notFoundMayBeReplayed = true;
+    }
   }
 
   /**
@@ -621,6 +627,7 @@ export function classifySapDomainError(
   responseBody?: string,
   path?: string,
   abapRelease?: string,
+  systemType?: SystemType,
 ): SapErrorClassification | undefined {
   const bodyRaw = responseBody ?? '';
   const bodyLower = bodyRaw.toLowerCase();
@@ -779,10 +786,14 @@ export function classifySapDomainError(
       lockHintParts.push('by another user/session');
     }
 
+    const guidance =
+      systemType === 'onprem'
+        ? 'Check SM12 in SAP GUI for lock entries, or wait for the lock to be released.'
+        : 'Close the object in the ADT editor holding the lock, or ask the lock owner to release it before retrying.';
     return {
       category: 'lock-conflict',
-      hint: `${lockHintParts.join(' ')}. Check SM12 in SAP GUI for lock entries, or wait for the lock to be released.`,
-      transaction: 'SM12',
+      hint: `${lockHintParts.join(' ')}. ${guidance}`,
+      transaction: systemType === 'onprem' ? 'SM12' : undefined,
       details: {
         ...(typeId ? { exceptionType: typeId } : {}),
         ...(owner?.user ? { user: owner.user } : {}),

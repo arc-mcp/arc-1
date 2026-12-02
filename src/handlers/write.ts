@@ -1,20 +1,13 @@
-/**
- * SAPWrite handler — create/update/delete ABAP source + DDIC metadata, class-section surgery,
- * RAP scaffolding, batch create.
- *
- * This file is the orchestrator: handleSAPWrite resolves the request prologue (object/source URLs
- * + the three shared closures), packs them into a SapWriteContext (./write/context.ts), and
- * dispatches to the per-action handlers in ./write/{create,update-delete,class-surgery,rap}.ts.
- * The context carries everything those action handlers reference.
- */
+/** SAPWrite request validation, object resolution and dispatch. */
 
 import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
+import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
-import { sourcePreconditionError } from './editable-source.js';
+import { dryRunError, isSourcePreviewAction, sourcePreconditionError } from './editable-source.js';
 import {
   isDomainsEndpointAvailable,
   isTablesEndpointAvailable,
@@ -42,7 +35,9 @@ import {
 } from './write/class-surgery.js';
 import type { SapWriteContext } from './write/context.js';
 import { writeActionBatchCreate, writeActionCreate } from './write/create.js';
+import { withSourcePreview } from './write/dry-run.js';
 import { writeActionGenerate } from './write/generate.js';
+import { writeLocalIamObject } from './write/iam.js';
 import { writeActionGenerateBehaviorImplementation, writeActionScaffoldRapHandlers } from './write/rap.js';
 import { writeTableSettings } from './write/table-settings.js';
 import { writeUiad } from './write/uiad.js';
@@ -66,23 +61,36 @@ export async function handleSAPWrite(
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
   const type = normalizeWriteObjectType(String(args.type ?? ''));
+  const dispatch = () => dispatchWrite(client, args, config, cachingLayer, cacheSecurity, action, type);
+  return args.dryRun === true && isSourcePreviewAction(type, action)
+    ? withSourcePreview(client, type, args, dispatch)
+    : dispatch();
+}
+
+async function dispatchWrite(
+  client: AdtClient,
+  args: Record<string, unknown>,
+  config: ServerConfig,
+  cachingLayer: CachingLayer | undefined,
+  cacheSecurity: CacheSecurityContext,
+  action: string,
+  type: string,
+): Promise<ToolResult> {
   const name = String(args.name ?? '');
   const source = String(args.source ?? '');
   const hasSource = typeof args.source === 'string';
   const include = normalizeClassWriteInclude(args.include);
-  // Whether a non-empty include was actually requested. Some MCP clients serialize
-  // an omitted optional string as "" — treat empty/whitespace as "not provided" so
-  // those clients aren't rejected with a bogus "Invalid CLAS include" on the MAIN path.
+  // Empty include strings from MCP clients select the main source.
   const includeProvided = typeof args.include === 'string' && args.include.trim() !== '';
   const transport = args.transport as string | undefined;
   const lintOverride = args.lintBeforeWrite as boolean | undefined;
   const preflightOverride = args.preflightBeforeWrite as boolean | undefined;
   const checkOverride = args.checkBeforeWrite as boolean | undefined;
 
-  // type and name are required for all actions except batch_create
   if (action !== 'batch_create' && (!type || !name)) {
     return errorResult('"type" and "name" are required for this action.');
   }
+  if (isLocalIamCreateType(type)) return writeLocalIamObject(client, type, name, args, cachingLayer, cacheSecurity);
   // Before any table resolution: generate refuses without a single SAP request when writes are off.
   if (action === 'generate') return writeActionGenerate(client, args, config, cachingLayer, cacheSecurity);
 
@@ -97,8 +105,8 @@ export async function handleSAPWrite(
     );
   }
 
-  const preconditionError = sourcePreconditionError(type, action, args.expectedSourceHash);
-  if (preconditionError) return errorResult(preconditionError);
+  const refusal = sourcePreconditionError(type, action, args.expectedSourceHash) ?? dryRunError(type, action, args);
+  if (refusal) return errorResult(refusal);
 
   if (type === 'TABL/DTT') return writeTableSettings(client, action, name, args, cachingLayer, cacheSecurity);
   if (type === 'SOD1' || type === 'SOD2')
@@ -117,14 +125,7 @@ export async function handleSAPWrite(
   // mutation (resolveTablObjectUrlForWrite). For 'create' the default /tables/ URL is correct (we only
   // create transparent tables today; structure creation is out of scope).
   //
-  // For FUNC, the URL has the parent function group baked into the path:
-  //   /sap/bc/adt/functions/groups/{group_lc}/fmodules/{name_lc}
-  // `objectBasePath('FUNC')` deliberately throws (PR #223 — generic URL builders
-  // must fail loudly for FM since they can't know the parent group). Issue #250:
-  // we pre-resolve the URL here from `args.group` (required for create; auto-
-  // resolved via search for update/delete) so the action switch downstream uses
-  // the correct URL. We also mirror the resolved group back onto args so
-  // `buildCreateXml('FUNC', …, properties)` finds it.
+  // FUNC URLs include the owning group; create requires it, while existing functions can resolve it.
   let objectUrl: string;
   let srcUrl: string;
   if (type === 'INCL' && ['update', 'edit_unit', 'add_unit', 'edit_content'].includes(action)) {
@@ -156,7 +157,6 @@ export async function handleSAPWrite(
           '"group" is required to create a FUNC. Create the parent function group first (SAPWrite type=FUGR) or pass group explicitly.',
         );
       }
-      // For update/delete try to auto-resolve the group via search
       const resolved = cachingLayer
         ? await cachingLayer.resolveFuncGroup(client, name)
         : await client.resolveFunctionGroup(name);
@@ -169,7 +169,6 @@ export async function handleSAPWrite(
     }
     objectUrl = functionModuleObjectUrl(group, name);
     srcUrl = `${objectUrl}/source/main`;
-    // Pass the resolved group through to buildCreateXml via args.group
     (args as Record<string, unknown>).group = group;
   } else if (type === 'INCL' && String(args.group ?? '').trim()) {
     // FUGR structural include (LZ<grp>TOP global data, form/PBO/PAI/event includes): addressed by

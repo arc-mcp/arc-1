@@ -212,6 +212,16 @@ describe('CRUD Operations', () => {
 
       const html = '<html><body>Logon Error Message — please log on again.</body></html>';
 
+      it.each(['btp', undefined])('uses portable guidance for a structured lock conflict on %s', async (systemType) => {
+        const http = mockHttpThatRejectsLock(
+          403,
+          '<exception><type id="ExceptionResourceLockedByAnotherUser"/></exception>',
+        );
+        const result = lockObject(http, unrestrictedSafetyConfig(), '/url', 'MODIFY', undefined, systemType);
+        await expect(result).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('ADT editor') });
+        await expect(result).rejects.toMatchObject({ message: expect.not.stringMatching(/SM12|SE80/) });
+      });
+
       it('reclassifies 403 + "Logon Error Message" body as 409 lock-conflict', async () => {
         const http = mockHttpThatRejectsLock(403, html);
         await expect(

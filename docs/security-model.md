@@ -160,8 +160,16 @@ terminology, sensitive URLs, ambiguous duplicate properties, unresolved encoding
 64 KiB are replaced by an omission notice, including additional messages, T100 values, check results
 and HTTP-200 rejected-object results. Even benign authorization/session/token messages or related
 object names trigger omission. Inspect the full message in SAP; retrying cannot recover omitted detail.
-This heuristic does not recognize arbitrary unlabeled secrets or every non-English credential label;
-request-local credential matching remains a research item ([SEC-17](../docs_page/roadmap.md#sec-17)).
+The same inspection compares the values sent on the current ADT request, including the bridge's
+base64 password header, before extracting or truncating error and repository-check diagnostics.
+For clone and pull responses without rejections, object messages share one 64 KiB inspection budget
+when the request forwarded credentials. If a message exceeds the remaining budget, ARC-1 omits that
+message and the remaining message text. Matching is case-sensitive. Values shorter than eight UTF-16
+code units need a delimiter or the edge of the diagnostic on each side. Values of eight code units
+or more can match inside words. Four supplementary-plane letters reach that cutoff, so a coincidental
+match can hide an ordinary diagnostic. Coincidences with bridge metadata can also cause omissions.
+Arbitrary transformations and values below the cutoff embedded in words remain outside the matching
+rule. Coverage of echo formats is synthetic ([SEC-17](../docs_page/roadmap.md#sec-17)).
 HTTP audit suppression and `ARC1_MINIMAL_ERRORS` remain separate protections.
 
 ### I5 — No unbounded work from untrusted input
@@ -271,6 +279,7 @@ Added by the 2026-06-09 deep review (Track A/B). All verified in code; R8 verifi
 | R24 | **Local SAML signing-key compromise.** The experimental issuer can assert any SAP user whose identity maps in its trusted SAML bearer provider. The signing key is effectively a root credential for that trust relationship, even though ARC-1's normal safety and scope gates still constrain calls through ARC-1. Store it in a private secret mount outside the repository, restrict file access to the ARC-1 process, and rotate by replacing the trusted certificate in SAML2 and the mounted key together. The configured NameID claim must be one end users cannot edit. Entra's `email` claim is unsuitable for this mapping; select a stable administrator-controlled claim. A verified email bit alone does not prove immutability. | **High** | opt-in local SAML issuer | [`saml-bearer.ts`](../src/adt/saml-bearer.ts), [`saml-bearer-client.ts`](../src/server/saml-bearer-client.ts), [guide](../docs_page/local-sso-experimental.md) | residual operator trust/secret risk; [ADR-0011](adr/0011-local-saml-bearer-issuer.md) |
 | R25 | **Recipient was not enforced by the tested SAP release.** A4H 7.58/001 accepted a valid signed SAML bearer assertion whose `SubjectConfirmationData/@Recipient` was an unrelated URL, although it rejected a wrong audience and untrusted certificate. Do not use Recipient as the isolation boundary between SAP targets. One signing key/certificate per SAP target and a SAML2 local provider name unique across systems trusting any ARC-1 certificate are required, including after system copies. | Medium | opt-in local SAML issuer | [guide](../docs_page/local-sso-experimental.md), [`saml-bearer.ts`](../src/adt/saml-bearer.ts) | accepted residual SAP validation behavior; SEC-23 tracks wider validation |
 | R26 | **I6 dot-segment schema coverage (GHSA-r7hv-jxhp-8xh8).** The final `assertNoUrlDotSegments` guard in `buildUrl` contains every caller-supplied value that becomes a request path before HTTP dispatch. Schema-level dot-segment refines cover the highest-risk SAPDiagnose `id`/`name` and SAPManage `objectUri` fields. Extending them to remaining plain-string `name`/`group`/`repoId`/`branch`/`package`/`sourceUri`/`proposalUri` fields is deliberately deferred as low-value given the global guard. | Low | all | [`http.ts`](../src/adt/http.ts), [`path-safety.ts`](../src/adt/path-safety.ts), [`schemas.ts`](../src/handlers/schemas.ts) | accepted / deferred after `99d450fc4` |
+| R27 | **Per-user package list is unioned and revoked late.** With `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`, XSUAA concatenates the `arc1_packages` values of every assigned role, so one broader role (or `*`) cancels a narrow one. After a role removal, the current access token keeps the old list until it expires, and a refresh can still carry the old values when the removed role contributed only attribute values (shipped refresh validity: 30 days). The list does not narrow transport actions, FLP mutations or extension tools, and API keys bypass it by design. | Medium | opt-in single-target XSUAA | [`user-package-authorization.ts`](../src/server/user-package-authorization.ts), [`safety.ts`](../src/adt/safety.ts), [guide](../docs_page/authorization.md#per-user-package-allowlist) | accepted; narrow by removing broader roles and forcing a fresh sign-in |
 
 ---
 

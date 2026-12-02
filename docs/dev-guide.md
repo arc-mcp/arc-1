@@ -332,9 +332,10 @@ Preserve delta/state whitespace (#993); see `docs/research/2026-10-13-quickfix-e
 ### Package create/delete/move (DEVC)
 
 `src/handlers/manage.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`, `{schemas,tools}.ts`
-BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL` + `responsible`=internal ABAP user (IAS email rejected by `SPAK_ST_PACKAGES`;
-auto-resolved from the createdBy of a prior cloud object create — /sap/bc/adt/core/http/systeminformation not used yet).
-Details: docs/research/2026-06-27-btp-package-create-solved.md
+BTP cloud create: `buildPackageXml({cloud})` nests under the structure `superPackage` + SC `ZLOCAL`.
+When `responsible` is omitted, `src/adt/system-information.ts` reads `userName` in the current ADT
+session and falls back to the `createdBy` from a prior cloud object create by the same client.
+[Package identity verification](research/2026-12-01-btp-package-responsible.md).
 
 **Background** (Add package create/delete/move (DEVC)):
 `src/handlers/manage.ts` (`handleSAPManage`), `src/handlers/tools.ts`, `src/handlers/schemas.ts`, `src/adt/ddic-xml.ts`, `src/adt/refactoring.ts`
@@ -357,18 +358,23 @@ each block names where it is included
 
 **Background** (Read PROG/INCL with nested includes (`SAPRead expand_includes=true`)):
 `src/adt/include-expansion.ts` (`findIncludeStatements` — abaplint `Statements.Include` on a copy that keeps only statements mentioning INCLUDE, at their rows, parsed in blocks of 2,000, because abaplint's structure pass is super-linear: 10k lines ≈ 0.8 s, 100k ≈ 108 s, 40k INCLUDE statements ≈ 3.4 s in one parse (2.120.71);
-`expandIncludes` — customer includes first, then the rest breadth-first in the order found (deterministic), cycle/dedup guard, ownership rule, 5 levels / 80 sources / 20 s / 40k chars for text (a client with a 25k-token result limit refused an 81k-char SAPMV45A expansion and saved a 62 KB one to a file), 4M for grep;
+`expandIncludes` — customer includes first, then the rest breadth-first in the order found (deterministic); a shorter route can reuse parsed references from a source already read. Cycle guard, ownership rule, 5 levels / 80 sources / 20 s / 40k chars for text (a client with a 25k-token result limit refused an 81k-char SAPMV45A expansion and saved a 62 KB one to a file). Grep searches the whole block that reaches 4,000,000 characters and fetches no further includes.
 `readProgramExpanded` — one deadline + the request's cancel signal for the program and include reads (the inactive-object lookup before it is outside)), `src/handlers/expanded-read.ts` (`=== name ===` blocks + `[include expansion]` note, customer code first;
-refuses when `SAPRead.INCL` is denied), tests. Function groups keep `getFunctionGroupExpanded`.
+refuses when `SAPRead.INCL` is denied), tests.
 
 ### FUGR expanded read (`expand_includes`)
 
-`src/adt/client.ts` (`getFunctionGroupExpanded`), `src/handlers/read.ts`
+`src/adt/include-expansion.ts` (`readFunctionGroupExpanded`), `src/handlers/expanded-read.ts`
 bodies live in nested LZ…U01 includes; dynpros NOT reachable via ADT;
 `grep` implies it and greps per include (`grepSourceBlocks`)
 
 **Background** (Read FUGR full code tree (`SAPRead type=FUGR expand_includes=true`)):
-`src/adt/client.ts` (`getFunctionGroupExpanded` — BFS over the include graph, depth cap 5 / block cap 80, cycle+dedup guard), `src/handlers/read.ts` (`case 'FUGR'` expand branch, emits `=== name ===` blocks + `[truncated]` note), tests.
+`readFunctionGroupExpanded` uses the PROG/INCL walker with the generated function-pool name as the
+root for ownership, source locations and cycle detection. It reads `/functions/groups/<group>/source/main`
+and then `/programs/includes/<include>/source/main`. The requested version applies to every source.
+`AdtClient.getFunctionGroupExpanded` returns whole blocks under the grep limits (no 40k-character
+cut), omits sources excluded by ownership silently and uses `truncated` for expansion limits. The
+MCP response names the ownership omissions.
 Recursion is required — `FUNCTION…ENDFUNCTION` bodies live in nested `LZ<grp>U01/U02` includes.
 Dynpros + GUI status are NOT reachable via ADT (SE51/SE41 only;
 404 on a4h).
@@ -541,6 +547,19 @@ and the separate relation root unchanged. The two-sibling fixture reuses a filte
 different checks so a flattened result cannot pass. Live 758 SP02, 816 SP01 and BTP 921 SP03
 advertised the collection. Legacy 750 SP02 discovery for the tested identity lacked it.
 
+### TYPE/DG (classic type group) source read
+
+`src/adt/type-group.ts`, `src/handlers/read-object-input.ts`, `src/handlers/bounded-source-result.ts`.
+`SAPRead(type="TYPE")` reads `/sap/bc/adt/ddic/typegroups/{name}` for identity and version, then
+`source/main` as `text/plain`. The name is lower-cased and encoded as one path segment, because a
+delivered 750 group is named by its namespace alone (`/NS/`). **A missing unqualified name of six or
+more characters returns HTTP 500 (`SADT_RESOURCE/028`), not 404**, on 750, 758 and 816, so the reader
+refuses it before SAP I/O; a type pool name has at most five characters. With a saved draft on 758,
+`active` returned the active source and `inactive` and `auto` returned the draft; without one,
+`inactive` reports active metadata and is refused. An inactive source GET can return active text after a
+draft disappears. Recheck the inactive identity, version and plain-text source link ETag before returning
+the text, using the same response budget for all three GETs. Evidence: `docs/research/abap-types/types/type.md`.
+
 ### ENHO/XHB (BAdI implementation) write
 
 `src/adt/enhancement-impl.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`, `src/handlers/object-types.ts`
@@ -603,7 +622,10 @@ extracted text is decoded once, never decode it again; regexes on the raw `respo
 `src/adt/errors.ts`, `xml-entities.ts` — the raw scanner decodes XML references once;
 pass `{ plainText: true }` when wrapping already-extracted text that can start with `<`.
 Raw-body classifiers remain separate. `abapgit.ts` inspects the entire error (up to 64 KiB) before extraction: credential terminology, sensitive URLs, duplicate diagnostic properties, or unresolved nested encodings cause all related diagnostics to be omitted together.
-T100 variables are joined for inspection before SAP's field splits can hide a label.
+T100 variables are joined for inspection before SAP's field splits can hide a label or a credential.
+Match the remote username, password/token, and wire header encoding only on the ADT request that sends them.
+For clone/pull rows without rejections, inspect `msgText` within one 64 KiB budget for the response.
+Retain row metadata when omitting message text.
 Normal errors retain decoded detail and T100 class IDs. Handlers withholding diagnostics set `AdtApiError.diagnosticsOmitted` so dispatch does not infer a cause or retry advice from hidden text.
 Keep raw-body scans linear; repeated opening tags must not restart an unbounded search for a closing tag.
 
@@ -684,6 +706,17 @@ offered under `SAP_SYSTEM_TYPE=onprem` and `auto`, including while detection is 
 event blocks have no abaplint structure and stay unsupported.
 `add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures.
 Keep the fresh editable-source GET inside the SAP lock, without cached draft/version selection ([live evidence and scope](plans/2026-09-21-edit-unit-lock.md)).
+
+### Source-write preview (`dryRun`)
+
+`src/handlers/write/{dry-run,class-edit,unit-surgery,update-delete}.ts`, `src/handlers/editable-source.ts` (`dryRunError`)
+Same uncached read, splice and pre-write checks as the write, without lock or PUT.
+`resultHash` pins inputs the source hash misses (class `objectstructure`, FM description language).
+An action that does not preview must refuse `dryRun` in `dryRunError`, never write.
+Admit source previews before resolving the object, verify the supplied source hash before compiling, and enforce the input, SAP-response and output bounds in `write/dry-run.ts`.
+Like the other dry runs, a preview skips `checkOperation(Update)` and the package gate; a `SAPRead` denial for the type refuses it.
+SAP re-encodes on save (CRLF, trailing blanks, final line break), so stored bytes can differ from `resultHash`.
+On 7.50 the versionless GET of a class test include returns 404 even when it exists, so its preview is refused.
 
 ### SAPRead `grep` (#313)
 
@@ -932,6 +965,16 @@ the older dump feed can cover only 24 hours (verified on 7.50): 7.50 answers a d
 **Background** (Add runtime diagnostic):
 `src/adt/diagnostics.ts`, `src/handlers/diagnose.ts`
 
+### ABAP profiler capture and statement reads
+
+`src/adt/diagnostics.ts`, `src/handlers/dispatch.ts`. Tune the non-aggregated capture size together
+with the decoded-byte budget. The 4 MiB budget includes response bodies from all attempts in a single
+statement read, including retries. The `application/xml` statements endpoint returns a flat call
+sequence. On 7.58 it returned the full sequence with or without `$top`/`$skip`. Eclipse ADT 3.60.3
+uses 30 MB as its default capture limit. ARC-1 uses 256 KB for non-aggregated traces because
+the statements XML can be more than an order of magnitude larger than the trace file.
+[SAP profiler settings](https://help.sap.com/docs/abap-cloud/abap-development-tools-user-guide/understanding-abap-profiler-settings)
+
 ### Add source state diagnostic
 
 `src/adt/diagnostics.ts`, `src/adt/types.ts`, `src/handlers/diagnose.ts`, `src/handlers/schemas.ts`, `src/handlers/tools.ts`
@@ -1104,6 +1147,7 @@ Mutating ops gate the object's real package via the module-level `enforceAllowed
 SRVB publish/unpublish is gated the same way since #403: `src/handlers/activate.ts` passes `SERVICEBINDING_V2_ACCEPT` as the Accept override to `enforceAllowedPackageForObjectUrl` (the SRVB URL's default Accept returns JSON without `packageRef`;
 the servicebinding XML renders it). The shared HTTP layer retries v1 XML once when a binding GET rejects v2 without advertising a type (#991;
 `docs/research/2026-10-13-srvb-v1-compatibility.md`).
+Per-user package list (#1307, `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`): `src/server/user-package-authorization.ts` parses the verified XSUAA attribute `arc1_packages` (verifier status before values, each value one rule, roots through `normalizePackageName`) and `userSafetyFromToken` in `src/server/server.ts` sets `SafetyConfig.userAllowedPackages` for token identities, never for API keys. `checkPackage`/`decidePackageAllowed` and the abapGit gate check it as a second list at runtime, like `multiTargetWrite`; never merge it into `allowedPackages` statically, because `covers()` turns server `ZROOT/**` plus user `ZFI*` into deny-all. Early returns on an unrestricted server list must use `hasPackageRestriction`. An empty user list means the grant is missing or malformed: every mutation is refused with `USER_PACKAGE_GRANT_MISSING` (also in `checkTransport`/`checkGit`), not with `allowWrites=false`, so the model does not suggest `SAP_ALLOW_WRITES`.
 
 ### Add feature probe
 
@@ -1312,7 +1356,10 @@ Contract: `docs/research/2026-10-12-table-technical-settings.md`.
 `src/adt/ddic-xml.ts` (`buildTableTypeXml`/`parseTableType`), `src/handlers/write/create.ts` (POST creates a CHAR shell → follow-up PUT sets the real row type;
 `rowType`/`rowTypeKind` params), `src/adt/client.ts` (`getTableType`), `src/handlers/write-helpers.ts` (`mergeMetadataWriteProperties`
 update replaces the definition: refuse an omitted `rowType` unless `plainStandardTable`;
-details: docs/research/abap-types/types/ttyp.md). TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
+details: docs/research/abap-types/types/ttyp.md). Reads preserve the native key order.
+`secondaryKeysAllowed` is SAP's Further Secondary Keys setting for type genericity. With `notSpecified`,
+the primary key determines secondary-key genericity. The read lists stored keys independently of this setting.
+TRAN write is NOT supported — `/sap/bc/adt/aps/iam/tran` is absent on 758/816/7.50
 
 ### Unit test that starts an HTTP server
 
@@ -1448,7 +1495,7 @@ Spec: [docs/research/2026-09-02-data-source-policy-design-reassessment.md](resea
 | Concern | Where |
 |---|---|
 | Canonical identity + CSV grammar + fingerprint | `src/adt/data-source-name.ts` — the ONE normalizer for config, caller roots, parser results, search results, decoded URIs, graph names/aliases and replacement catalog identities |
-| Strict SQL subset | `src/adt/sql-source-analyzer.ts` — pre-parse lexer then `@abaplint/core`; pinned grammar |
+| Strict SQL subset + work budget | `src/adt/{sql-source-analyzer,sql-batch-limits}.ts` — pre-parse lexer then `@abaplint/core`; fixed input/batch bounds |
 | Graph classification + lineage | `src/adt/data-source-policy.ts` |
 | Structured TABLE_QUERY builder | `src/adt/table-query.ts` |
 | Enforcement + batch authorization | `src/adt/client.ts` (`runQueryBatch`, `getTableContents`, `runTableQuery`) |
@@ -1472,15 +1519,27 @@ Gotchas worth knowing before changing anything here:
   the same traversal checks; `TABLE` is terminal and `CDS_TABLE_FUNCTION` is parsed but refused.
   The parser and evaluator share `CDS_VIEW_KINDS` ([#912 evidence](research/2026-10-04-issue-912-cds-lineage.md)). The exact
   `RELATED_OBJECTS_TREE → RELATED_OBJECTS_ENTRY → DCLS_OBJECT_LIST → DCLS/DL` chain is auxiliary and is
-  validated then dropped. Match exact `TYPE` values and exact nesting — never a name *containing*
+  validated then dropped from SQL lineage; its presence refuses the query because DCL predicate
+  sources are not proven. Match exact `TYPE` values and exact nesting — never a name *containing*
   "RELATED"/"DCLS", or an auxiliary-looking subtree could hide a real source. A released view like
   `I_BUSINESSPARTNER` has this branch, and `HAS_DCL=X` means `AC_STATE` is not the only DCL signal.
+- **Set operands are anonymous.** Validate the classic flat UNION list or view-entity binary groups
+  before passing all their sources into the normal checks. Count the wrappers against the raw
+  graph limits. Only real sources supply names and aliases. An operand has five properties with
+  `AC_STATE=NA`, or four without `AC_STATE` on the legacy element-info graph; check that shape, not
+  the media type. See the [native captures](research/2026-12-01-cds-set-operation-lineage.md).
 - **Preserve empty properties.** `<entry key="DB_EXISTS"/>` means false (for example a transient
   analytical query); an omitted property on the legacy 750 graph remains unknown. Do not drop empty values.
 - **`addMetrics=false`.** Metrics add payload, not topology. The v3 media type 406s on 750, which is
   what drives the element-info fallback.
 - **One decision per logical request.** `runQueryBatch` unions all chunk sources and decides once;
-  there is no cache, and no caller-supplied authorization receipt exists.
+  there is no cache, and no caller-supplied authorization receipt exists. Bound input length and
+  chunk count/cumulative characters before parsing, including direct `runQueryBatch` callers.
+- **Implicit reads need active source inspection.** Every CDS graph node must carry a DDLS URI
+  identifying its canonical alias; fetch active metadata and source from constructed paths, refuse
+  extended views, DCL access control, implicit-dependency function names and unreviewed function
+  calls. Direct SQL accepts only reviewed table-independent scalar functions. Count active DDLS
+  GETs in the per-decision metadata budget; never cache across decisions.
 - **Fixtures are real captures.** `tests/fixtures/xml/cds-dependency-graph-*.xml` came from live 750 /
   758 and the sanitized 816 graph supplied in #912; provenance is in the linked research.
   Do not hand-write graph XML for kind decisions.
@@ -1805,5 +1864,10 @@ Migrated from Go to TypeScript on 2026-03-26. Handler monolith split into per-to
 | Integration (+slow/crud) | `npm run test:integration[:slow|:crud]` | `TEST_SAP_URL` creds |
 | BTP (+smoke) | `npm run test:integration:btp[:smoke]` | service key (local only) |
 | E2E (+slow) | `npm run test:e2e[:slow]` | running MCP server |
+| BTP IAM E2E | `npm run test:e2e:btp:iam` | Named-user service key and two caller-owned local development packages |
+
+Run the IAM suite against BTP ABAP Environment SAP_BASIS 921 SP03. Set `TEST_BTP_SERVICE_KEY_FILE`, `TEST_BTP_IAM_PACKAGE` and `TEST_BTP_IAM_OTHER_PACKAGE` to the service-key path and two distinct disposable ZLOCAL development packages with change recording disabled. The named-user browser login can also be supplied through `TEST_BTP_ACCESS_TOKEN`. Running the named npm command opts into fixture writes. For a direct Vitest invocation set `TEST_BTP_IAM_WRITE_TESTS=true`.
+
+The suite starts a loopback Streamable HTTP MCP server, invokes the built CLI and stdio server, and uses independent native ADT reads to verify packages, XML, membership and cleanup. The local author API key uses the admin profile with a server ceiling of the two test packages. The built-in developer profile restricts writes to `$TMP`. The viewer reads the stored definitions. The tests also exercise competing writes, native parent locks and a published disposable catalog. Generated names are logged so a stopped run can be inspected. [SAP’s IAM app and catalog tutorial](https://developers.sap.com/tutorials/abap-environment-authorization)
 
 - Stack: TypeScript 6.0, Node 22+, `@modelcontextprotocol/sdk`, `@abaplint/core`, `undici`, `fast-xml-parser` v5, `better-sqlite3`, `commander`, `ajv` (2020-12), `zod` v4, `vitest`, `biome`.

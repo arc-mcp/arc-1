@@ -409,9 +409,9 @@ export function getToolDefinitions(
             type: 'string',
             enum: btp ? SAPREAD_TYPES_BTP : SAPREAD_TYPES_ONPREM,
             description:
-              'TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. ' +
-              (btp ? '' : 'FTG2 aliases FEATURE_TOGGLE. ') +
-              'SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. ' +
+              'TABL includes structures. KTD=SKTD; MESSAGES=MSAG. ' +
+              (btp ? '' : 'FTG2=FEATURE_TOGGLE. ') +
+              'SRVC: JSON model properties. SYNTAX: objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TYPE: classic TYPE-POOLS source. XSLT/VT: metadata + verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA1/6/7: active catalog/app/assignment XML. ' +
               'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields.',
           },
           name: { type: 'string', description: 'Repository object name' },
@@ -468,8 +468,8 @@ export function getToolDefinitions(
             type: 'string',
             maxLength: MAX_GREP_PATTERN_LENGTH,
             description:
-              'Case-insensitive source regex: matching lines, 1-based numbers and ±3 context; invalid regex becomes literal. CLAS adds owning class/method; include scopes a section. Never combine with method. ' +
-              'Works for source-bearing types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL' +
+              'Case-insensitive regex; 1-based lines and ±3 context. Invalid regex becomes literal. CLAS shows owning class/method; include scopes a section. Incompatible with method. ' +
+              'Source types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, TYPE' +
               (btp ? '' : ', PROG, FUNC, FUGR, INCL, VIEW') +
               ').',
           },
@@ -478,9 +478,9 @@ export function getToolDefinitions(
             type: 'integer',
             minimum: 1,
             description:
-              'First source line (1-based, inclusive); requires lineEnd. Text reads only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL' +
+              'First line (1-based, inclusive); requires lineEnd. Text only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL, TYPE' +
               (btp ? '' : ', PROG, FUNC, INCL') +
-              '. Supports CLAS include; incompatible with grep, method, diff, structured/editable output and signature/element extraction.',
+              '. CLAS include supported. Excludes grep, method, diff, structured/editable output and signature/element extraction.',
           },
           lineEnd: {
             type: 'integer',
@@ -507,7 +507,7 @@ export function getToolDefinitions(
             type: 'string',
             enum: ['active', 'inactive', 'auto'],
             description:
-              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT.',
+              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). TYPE, XSLT and server-driven types reject unconfirmed explicit versions.',
           },
           includeSignature: {
             type: 'boolean',
@@ -658,6 +658,7 @@ export function getToolDefinitions(
               (btp ? 'Optional' : 'Required for edit_content; otherwise optional') +
               ' SHA-256 from SAPRead(format=editable) for the whole source/include. Refuses changes under the lock. Text-source updates and class/procedural edits only.',
           },
+          expectedResultHash: { type: 'string' }, // dryRun resultHash; described under dryRun
           source: {
             type: 'string',
             description: btp
@@ -734,7 +735,7 @@ export function getToolDefinitions(
           dryRun: {
             type: 'boolean',
             description:
-              'For generate_behavior_implementation: when true, runs discovery + cross-validation + scaffold planning and returns the report without writing or activating. Use this to preview what would change. SKTD/KTD update: reports which nodes would change, writing nothing.',
+              'Preview, no write. Source update/class/procedural edits: no lock; returns diff, checks, sourceHash, resultHash; to write it, repeat without dryRun plus expectedSourceHash, expectedResultHash. RAP generation, SKTD: report only.',
           },
           generator: { type: 'string', enum: ['ui-service', 'webapi-service'] }, // generate
           description: {
@@ -1515,7 +1516,7 @@ export function getToolDefinitions(
         responsible: {
           type: 'string',
           description:
-            'Person-responsible: an existing ABAP user (XUBNAME, max 12 chars); an email is rejected. Defaults to the connection user; pass explicitly under principal propagation. BTP: auto-resolved from prior creates.',
+            'Person-responsible: an existing ABAP user (XUBNAME, max 12 chars). BTP defaults to the current ADT user; on-prem defaults to the connection user. Pass an ABAP user if it cannot be resolved.',
         },
         transportLayer: {
           type: 'string',

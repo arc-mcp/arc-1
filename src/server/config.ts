@@ -138,6 +138,11 @@ export const CLI_CONFIG_OPTION_SPECS: readonly CliConfigOptionSpec[] = [
   { name: 'oidc-discovery', valueName: 'boolean', description: 'Enable OIDC discovery (true/false)' },
   { name: 'oidc-scopes', valueName: 'scopes', description: 'OIDC scopes' },
   { name: 'xsuaa-auth', valueName: 'boolean', description: 'Enable XSUAA MCP authentication (true/false)' },
+  {
+    name: 'user-package-authorization',
+    valueName: 'mode',
+    description: 'Per-user package narrowing: standard (default) or xsuaa-attribute',
+  },
   { name: 'allow-http-no-auth', valueName: 'boolean', description: 'Allow unauthenticated HTTP MCP (true/false)' },
   { name: 'oauth-dcr-enabled', valueName: 'boolean', description: 'Allow new OAuth client registrations' },
   {
@@ -915,6 +920,25 @@ export function resolveConfig(args: string[]): { config: ServerConfig; sources: 
         ? { flag: '--multi-target-authorization' }
         : { env: 'ARC1_MULTI_TARGET_AUTHORIZATION' };
   }
+  const userPackageAuthorizationFlag = getFlag('user-package-authorization');
+  if (userPackageAuthorizationFlag === undefined && args.includes('--user-package-authorization')) {
+    throw new Error('--user-package-authorization requires standard or xsuaa-attribute.');
+  }
+  const userPackageAuthorizationRaw = userPackageAuthorizationFlag ?? process.env.ARC1_USER_PACKAGE_AUTHORIZATION;
+  if (userPackageAuthorizationRaw === undefined) {
+    // An explicit empty value must never disable enforcement.
+    sources.userPackageAuthorization = 'default';
+  } else {
+    const mode = userPackageAuthorizationRaw.trim();
+    if (mode !== 'standard' && mode !== 'xsuaa-attribute') {
+      throw new Error('ARC1_USER_PACKAGE_AUTHORIZATION must be standard or xsuaa-attribute; empty values are invalid.');
+    }
+    config.userPackageAuthorization = mode;
+    sources.userPackageAuthorization =
+      userPackageAuthorizationFlag !== undefined
+        ? { flag: '--user-package-authorization' }
+        : { env: 'ARC1_USER_PACKAGE_AUTHORIZATION' };
+  }
   config.multiTargetAllowBasicAuth = resolveBool(
     'multi-target-allow-basic-auth',
     'ARC1_MULTI_TARGET_ALLOW_BASIC_AUTH',
@@ -1184,6 +1208,19 @@ export function validateConfig(config: ServerConfig): void {
   }
   if (config.multiTargetAuthorization === 'xsuaa-attribute' && !config.multiTargetEndpoints) {
     throw new Error('ARC1_MULTI_TARGET_AUTHORIZATION=xsuaa-attribute requires ARC1_MULTI_TARGET_ENDPOINTS=true.');
+  }
+  if (config.userPackageAuthorization !== 'standard' && config.userPackageAuthorization !== 'xsuaa-attribute') {
+    throw new Error('ARC1_USER_PACKAGE_AUTHORIZATION must be standard or xsuaa-attribute.');
+  }
+  if (config.userPackageAuthorization === 'xsuaa-attribute') {
+    if (!config.xsuaaAuth) {
+      throw new Error('ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute requires SAP_XSUAA_AUTH=true.');
+    }
+    if (config.multiTargetEndpoints) {
+      throw new Error(
+        'ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute is single-target only; it cannot be combined with ARC1_MULTI_TARGET_ENDPOINTS=true.',
+      );
+    }
   }
   // SAP client (MANDT) is a canonical 3-digit value (CHAR 3, range 000-999). SAP
   // does NOT zero-pad the sap-client URL parameter, so a 1-2 digit value like '10'

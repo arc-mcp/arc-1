@@ -1,5 +1,9 @@
 # Issue #77 — UpdateFunctionModule loses FM parameters
 
+**2026-12-01 disposition — ALREADY-HAVE.** Upstream [#77](https://github.com/fr0ster/mcp-abap-adt/issues/77) closed 2026-05-12. ARC-1 now uses a group-specific URI, verifies a source-based signature, and strips SAP GUI parameter comments. Native source read-back on 7.50 and 7.58 disproved the old assumption that parameter maintenance requires a separate metadata endpoint. Upstream [#389](https://github.com/fr0ster/mcp-abap-adt/issues/389) separately tracks source comment rejection. [Current ARC-1 contract](../../../../docs_page/tools.md#sapwrite).
+
+## Original evaluation
+
 > **Priority**: High
 > **Source**: fr0ster open issue #77 (2026-04-25); diagnostic probe `3a3fa65`
 > **ARC-1 components**: `src/handlers/intent.ts` (FUNC update path), `src/adt/client.ts` (`getFunction`), `src/handlers/schemas.ts` (FUNC included in `SAPWRITE_TYPES_ONPREM`)

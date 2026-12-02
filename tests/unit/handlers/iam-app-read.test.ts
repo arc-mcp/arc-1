@@ -130,6 +130,19 @@ describe('SAPRead SIA6', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('reports discovery overflow before requesting the definition', async () => {
+    const body = discovery.replace('</app:service>', `<!--${'x'.repeat(2 * 1024 * 1024)}--></app:service>`);
+    mockFetch.mockResolvedValueOnce(mockResponse(200, body, { 'content-type': 'application/atomsvc+xml' }));
+
+    const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA6', name });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('Ask your SAP administrator to check the ADT discovery response.');
+    expect(result.content[0]?.text).toContain('No IAM app definition was requested.');
+    expect(result.content[0]?.text).not.toContain('Inspect the IAM app in SAP ADT');
+    expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/sap/bc/adt/discovery']);
+  });
+
   it.each([
     ['discovery', 403],
     ['object', 403],
@@ -151,7 +164,10 @@ describe('SAPRead SIA6', () => {
     [mockResponse(200, definition, { 'content-type': 'application/xml' }), 'Unexpected media type'],
     [definitionResponse('<sia6>'), 'Invalid XML'],
     [definitionResponse(definition.replace(name, 'ZOTHER_IAM')), 'identity does not match'],
-    [definitionResponse('x'.repeat(2 * 1024 * 1024 + 1)), 'No partial definition was returned'],
+    [
+      definitionResponse('x'.repeat(2 * 1024 * 1024 + 1)),
+      'Inspect the IAM app in SAP ADT. No partial definition was returned.',
+    ],
   ])('refuses an unsuitable definition: %s', async (response, message) => {
     mockFetch.mockResolvedValueOnce(discovered()).mockResolvedValueOnce(response);
 
@@ -167,11 +183,125 @@ describe('SAPRead SIA6', () => {
     { action: 'update', type: 'SIA6', name, source: definition },
     { action: 'delete', type: 'SIA6', name },
     { action: 'batch_create', package: '$TMP', objects: [{ type: 'SIA6', name, source: definition }] },
-  ])('keeps SIA6 out of SAPWrite ($action)', async (args) => {
+  ])('rejects unsupported IAM app writes before SAP I/O ($action)', async (args) => {
     const result = await handleToolCall(createClient(), config, 'SAPWrite', args);
 
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('Invalid arguments for SAPWrite');
+    expect(result.content[0]?.text).toMatch(
+      /Invalid arguments for SAPWrite|single-object create only|does not support source/,
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('SAPRead SIA1', () => {
+  const cat = '/EXAMPLE/CAT_A';
+  const catCollection = collection.replace('sia6', 'sia1');
+  const catDiscovery = discovery.replaceAll('sia6', 'sia1');
+  const xml = `<sia1:sia1 xmlns:sia1="http://www.sap.com/iam/sia1" xmlns:adtcore="http://www.sap.com/adt/core"
+    adtcore:type="SIA1" adtcore:name="${cat}"><adtcore:packageRef adtcore:name="ZCAT"/>
+    <sia1:content><sia1:businessCatalogID>${cat}</sia1:businessCatalogID><sia1:restrictions/>
+    <sia1:publishStatus>u</sia1:publishStatus></sia1:content></sia1:sia1>`;
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each([undefined, 'auto', 'active'])('reads one catalog definition, version=%s', async (version) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, catDiscovery)).mockResolvedValueOnce(definitionResponse(xml));
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA1', name: cat, version });
+    expect(r.isError).toBeUndefined();
+    expect(JSON.parse(r.content[0]!.text)).toEqual({ type: 'SIA1', name: cat, package: 'ZCAT', definition: xml });
+    expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/sap/bc/adt/discovery',
+      `${catCollection}/%2Fexample%2Fcat_a`,
+    ]);
+    expect(new URL(String(mockFetch.mock.calls[1]![0])).searchParams.has('version')).toBe(false);
+  });
+
+  it.each([
+    [discovery, undefined, 'does not advertise the business catalog'],
+    [catDiscovery, definition, 'identity does not match'],
+    [catDiscovery, xml.replace(cat, 'OTHER'), 'identity does not match'],
+  ])('refuses a different collection or object', async (body, object, reason) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, body));
+    if (object) mockFetch.mockResolvedValueOnce(definitionResponse(object));
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA1', name: cat });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain(reason);
+    expect(mockFetch).toHaveBeenCalledTimes(object ? 2 : 1);
+  });
+
+  it.each([
+    ['SAPRead', { version: 'inactive' }],
+    ['SAPRead', { name: '../CAT' }],
+    ['SAPRead', { action: 'diff' }],
+    ['SAPWrite', { action: 'create', package: '$TMP' }],
+    ['SAPWrite', { action: 'update', source: xml }],
+    ['SAPWrite', { action: 'delete' }],
+    ['SAPWrite', { action: 'batch_create', package: '$TMP', objects: [{ type: 'SIA1', name: cat }] }],
+  ] as const)('rejects %s %j before SAP I/O', async (tool, args) => {
+    const r = await handleToolCall(createClient(), config, tool, { type: 'SIA1', name: cat, ...args });
+    expect(r.isError).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('SAPRead SIA7', () => {
+  const name = '/ARC/CAT_0001';
+  const advertised = discovery.replaceAll('sia6', 'sia7');
+  const xml = `<sia7:sia7 xmlns:sia7="http://www.sap.com/iam/sia7" xmlns:adtcore="http://www.sap.com/adt/core"
+     adtcore:type="SIA7" adtcore:name="${name}"><adtcore:packageRef adtcore:name="ZASSIGN"/>
+     <sia7:content><sia7:businessCatalogAppAssignmentID>${name}</sia7:businessCatalogAppAssignmentID>
+     <sia7:businessCatalogID>/ARC/CAT</sia7:businessCatalogID><sia7:appID>ZAPP_EXT</sia7:appID>
+     <sia7:chipID>0007</sia7:chipID></sia7:content></sia7:sia7>`;
+  beforeEach(() => vi.resetAllMocks());
+
+  it('returns the IDs and package from the stored assignment', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, advertised)).mockResolvedValueOnce(definitionResponse(xml));
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA7', name });
+    expect(r.isError).toBeUndefined();
+    expect(JSON.parse(r.content[0]!.text)).toEqual({
+      type: 'SIA7',
+      name,
+      assignmentId: name,
+      catalogId: '/ARC/CAT',
+      appId: 'ZAPP_EXT',
+      package: 'ZASSIGN',
+      definition: xml,
+    });
+    expect(mockFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/sap/bc/adt/discovery',
+      '/sap/bc/adt/aps/cloud/iam/sia7/%2Farc%2Fcat_0001',
+    ]);
+  });
+
+  it.each([
+    xml.replace('ZAPP_EXT', ''),
+    xml.replace('>/ARC/CAT<', '><'),
+    xml.replace(`>${name}<`, '>ANOTHER_ASSIGNMENT<'),
+  ])('refuses incomplete or mismatched assignment content', async (body) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(200, advertised)).mockResolvedValueOnce(definitionResponse(body));
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA7', name });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain('missing or inconsistent assignment IDs');
+  });
+
+  it('requires its own discovery category', async () => {
+    mockFetch.mockResolvedValueOnce(discovered());
+    const r = await handleToolCall(createClient(), config, 'SAPRead', { type: 'SIA7', name });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain('does not advertise');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['SAPRead', { version: 'inactive' }],
+    ['SAPRead', { name: '../ASSIGNMENT' }],
+    ['SAPWrite', { action: 'create', package: '$TMP' }],
+    ['SAPWrite', { action: 'update', source: xml }],
+    ['SAPWrite', { action: 'delete' }],
+    ['SAPWrite', { action: 'batch_create', package: '$TMP', objects: [{ type: 'SIA7', name }] }],
+  ] as const)('rejects %s %j before SAP I/O', async (tool, args) => {
+    const r = await handleToolCall(createClient(), config, tool, { type: 'SIA7', name, ...args });
+    expect(r.isError).toBe(true);
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });

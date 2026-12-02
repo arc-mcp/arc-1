@@ -5,7 +5,7 @@
  * 1. Parse source → extract dependency names (deps.ts)
  * 2. Filter (remove self-refs, SAP built-ins)
  * 3. Sort (custom objects first)
- * 4. Limit to maxDeps
+ * 4. Reserve limited slots for explicit targets before ambiguous operands
  * 5. Fetch dependency sources (parallel, bounded to MAX_CONCURRENT)
  *    → With caching layer: revalidate each source with its ETag
  * 6. Extract contracts (public API only) (contract.ts)
@@ -17,6 +17,7 @@ import type { Version } from '@abaplint/core';
 import type { AdtClient, SourceReadResult } from '../adt/client.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsDependencies } from './cds-deps.js';
+import { conventionalOoType, hasExplicitTarget } from './deps.js';
 import { parseContract, parseDependencies } from './parse-cache.js';
 import type { CdsDependency, ContextResult, Contract, Dependency } from './types.js';
 
@@ -85,6 +86,14 @@ export async function compressContext(
   return formatResult(objectName, objectType, deps, allContracts);
 }
 
+/** Reserve slots before I/O, retaining the existing output and recursion order for selected names. */
+function selectDependencies(deps: Dependency[], maxDeps: number): Dependency[] {
+  if (deps.length <= maxDeps) return deps;
+  const ranked = [...deps.filter(hasExplicitTarget), ...deps.filter((dep) => !hasExplicitTarget(dep))];
+  const selected = new Set(ranked.slice(0, maxDeps));
+  return deps.filter((dep) => selected.has(dep));
+}
+
 /**
  * Resolve one level of dependencies and recurse if needed.
  */
@@ -106,8 +115,7 @@ async function resolveDepthLevel(
     seen.add(dep.name.toUpperCase());
   }
 
-  // Limit to maxDeps
-  const limited = newDeps.slice(0, maxDeps);
+  const limited = selectDependencies(newDeps, maxDeps);
 
   // Fetch and extract contracts (bounded parallel)
   const fetched = await fetchContractsParallel(client, limited, abaplintVersion, cachingLayer);
@@ -192,18 +200,7 @@ export function inferObjectType(dep: Dependency): 'CLAS' | 'INTF' | 'FUNC' | 'UN
   // Interface usage → interface
   if (dep.kind === 'interface') return 'INTF';
 
-  const upper = dep.name.toUpperCase();
-
-  // Naming conventions
-  if (/^[ZY]?IF_/i.test(upper) || /^IF_/i.test(upper)) return 'INTF';
-  if (/^\/\w+\/IF_/i.test(upper)) return 'INTF'; // Namespaced interface like /DMO/IF_*
-  if (/^[ZY]?CL_/i.test(upper) || /^CL_/i.test(upper)) return 'CLAS';
-  if (/^\/\w+\/CL_/i.test(upper)) return 'CLAS'; // Namespaced class
-  if (/^[ZY]?CX_/i.test(upper) || /^CX_/i.test(upper)) return 'CLAS'; // Exception classes
-  if (/^\/\w+\/CX_/i.test(upper)) return 'CLAS'; // Namespaced exception
-
-  // Default: assume class
-  return 'CLAS';
+  return conventionalOoType(dep.name) ?? 'CLAS';
 }
 
 /**

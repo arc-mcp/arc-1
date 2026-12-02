@@ -1,12 +1,10 @@
 /**
- * Write + pre-write-validation helpers.
- *
- * Content-type negotiation, DDIC metadata write properties, buildCreateXml, the pre-write
- * lint/syntax/RAP-preflight gates, package enforcement, and the server-driven-object write engine.
- * Shared by the SAPWrite and SAPLint handlers.
+ * SAPWrite and SAPLint helpers for content types, metadata, validation and package enforcement.
+ * The shared server-driven write handler also lives here.
  */
 
 import type { AdtClient } from '../adt/client.js';
+import { DataResponseBudget } from '../adt/data-result-context.js';
 import {
   adtResponsibleAttr,
   buildDataElementXml,
@@ -31,7 +29,7 @@ import {
   parseBadiImplementationDefinition,
   resolveBadiFilters,
 } from '../adt/enhancement-impl.js';
-import { AdtError, AdtSafetyError } from '../adt/errors.js';
+import { AdtApiError, AdtError, AdtResponseLimitError, AdtSafetyError } from '../adt/errors.js';
 import {
   buildLockObjectXml,
   getLockObject,
@@ -42,7 +40,7 @@ import {
 } from '../adt/lock-object.js';
 import { checkAgainstObjectSchema, getObjectSchema } from '../adt/object-schema.js';
 import { formatRapPreflightFindings, validateRapSource } from '../adt/rap-preflight.js';
-import { checkPackage } from '../adt/safety.js';
+import { checkPackage, hasPackageRestriction } from '../adt/safety.js';
 import {
   createServerDrivenObject,
   deleteServerDrivenObject,
@@ -121,6 +119,8 @@ const FUNCTION_MODULE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fmodules
 // FUGR structural include create. The unversioned type is refused by SAP with an explicit
 // "Supported Media Types: …fincludes.v2+xml" — verified on npl 7.50 and a4h 758.
 const FUNCTION_INCLUDE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fincludes.v2+xml';
+// Measured APLO v1 schemas were about 2.5 KiB. Leave room for schema growth and negotiation responses.
+const APLO_SCHEMA_LIMIT_BYTES = 64 * 1024;
 
 export function isMetadataWriteType(type: string): boolean {
   return (
@@ -958,7 +958,7 @@ export async function enforceAllowedPackageForObjectUrl(
   accept?: string,
   options?: import('../adt/http.js').AdtRequestOptions & { includeGroupHint?: boolean },
 ): Promise<string | undefined> {
-  if (client.safety.allowedPackages.length === 0 && !client.safety.multiTargetWrite) return undefined;
+  if (!hasPackageRestriction(client.safety)) return undefined;
   const { includeGroupHint, ...requestOptions } = options ?? {};
   const pkg = await client.resolveObjectPackage(objectUrl, accept, options ? requestOptions : undefined);
   if (!pkg) {
@@ -976,14 +976,9 @@ export async function enforceAllowedPackageForObjectUrl(
 }
 
 /**
- * SAPWrite for server-driven objects: create / update-source / delete via the generic server-driven
- * metadata engine (blue:blueSource for most types, dtdc:dtdcSource for DTDC). Discovery-gated (clean per-type/discovery error otherwise), allowWrites-gated
- * (through the engine's checkOperation), and allowedPackages-gated against the REAL package
- * (create gates the caller-supplied package like every create; update/delete resolve the object's true
- * package under the metadata Accept). The `source` param carries AFF JSON or DDL text per the type's
- * registry sourceFormat — the JSON ones are parse-validated before the
- * PUT; ABAP-specific pre-write steps (lint, RAP preflight, CDS guard) do not apply. SAP controls
- * activation: APLO saves are immediately active; other types need SAPActivate.
+ * The server-driven write engine enforces discovery and write safety. Create checks the supplied
+ * package. Update and delete resolve the real package using the object's metadata Accept type.
+ * The registry selects AFF JSON or DDL text. SAP controls activation.
  */
 export async function handleServerDrivenObjectWrite(
   client: AdtClient,
@@ -994,11 +989,8 @@ export async function handleServerDrivenObjectWrite(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
 ): Promise<ToolResult> {
-  // Discovery gate — mirror handleSAPRead's server-driven branch.
   const support = await ensureServerDrivenSupport(client.http, client.safety, type);
-  if (!support) {
-    return errorResult(serverDrivenUnavailableMessage('SAPWrite', type));
-  }
+  if (!support) return errorResult(serverDrivenUnavailableMessage('SAPWrite', type));
 
   const transport = args.transport as string | undefined;
   const objUrl = serverDrivenObjectUrl(type, name);
@@ -1009,9 +1001,14 @@ export async function handleServerDrivenObjectWrite(
       ? 'APLO changes are active immediately; no activation is required.'
       : `Next step: SAPActivate(type="${type}", name="${name}").`;
 
-  const invalidate = (): void => {
-    cachingLayer?.invalidate(type, name, 'all');
-    invalidateInactiveList(cachingLayer, client, cacheSecurity);
+  const invalidate = ({ bestEffort = false } = {}): void => {
+    try {
+      invalidateInactiveList(cachingLayer, client, cacheSecurity);
+      cachingLayer?.invalidate(type, name, 'all');
+    } catch (error) {
+      // Cache bookkeeping must not obscure the SAP outcome on cleanup paths.
+      if (!bestEffort) throw error;
+    }
   };
 
   const source = String(args.source ?? '');
@@ -1037,7 +1034,9 @@ export async function handleServerDrivenObjectWrite(
   // A string is a note to include after a successful write. A tool error stops the write.
   const checkSchema = async (schemaUrl: string, json: unknown): Promise<string | ToolResult> => {
     if (!schemaCheck) return '';
-    const schema = await getObjectSchema(client.http, client.safety, schemaUrl);
+    const responseBudget =
+      type === 'APLO' ? new DataResponseBudget(APLO_SCHEMA_LIMIT_BYTES, 'object-schema', true) : undefined;
+    const schema = await getObjectSchema(client.http, client.safety, schemaUrl, responseBudget);
     if (schema === undefined) {
       if (schemaCheck === 'full') {
         return errorResult(`SAP's source schema for ${type} is unavailable. Nothing was written.`);
@@ -1109,11 +1108,7 @@ export async function handleServerDrivenObjectWrite(
         err.extraHint = `${type} ${name} was created in package ${pkg}${type === 'APLO' ? ' and is active' : ''}, but the follow-up source step failed. Check it with SAPRead before using SAPWrite(action="update") — do not repeat create.`;
         throw err;
       } finally {
-        try {
-          invalidate();
-        } catch {
-          // Cache bookkeeping must not replace the confirmed create outcome or its original failure.
-        }
+        invalidate({ bestEffort: true });
       }
       return textResult(
         `Created ${type} ${name} in package ${pkg}${hasSourceArg ? ' and wrote source' : ''}.${schemaNote}\n${activationHint}`,
@@ -1130,7 +1125,22 @@ export async function handleServerDrivenObjectWrite(
       await enforceAllowedPackageForObjectUrl(client, objUrl, `Operations on ${type} '${name}'`, metadataContentType);
       const schemaNote = await checkSchema(`${objUrl}/schema`, parsed.json);
       if (typeof schemaNote !== 'string') return schemaNote;
-      await updateServerDrivenObjectSource(client.http, client.safety, type, name, source, { transport });
+      let sourceSaved = false;
+      try {
+        await updateServerDrivenObjectSource(client.http, client.safety, type, name, source, {
+          transport,
+          onSourceWrite: (state) => {
+            sourceSaved = state === 'confirmed';
+          },
+        });
+      } catch (error) {
+        if (!sourceSaved) throw error;
+        invalidate({ bestEffort: true });
+        const status = error instanceof AdtApiError ? ` (HTTP ${error.statusCode})` : '';
+        return errorResult(
+          `SAP confirmed the source save for ${type} ${name}. Unlock failed${status} and a SAP lock may remain. Inspect the object and lock state before further edits.`,
+        );
+      }
       invalidate();
       return textResult(
         `Updated source of ${type} ${name}.${schemaNote}\n${activationHint}` +
@@ -1142,11 +1152,7 @@ export async function handleServerDrivenObjectWrite(
       try {
         await deleteServerDrivenObject(client.http, client.safety, type, name, { transport, ...support });
       } finally {
-        try {
-          invalidate();
-        } catch {
-          // Best-effort cleanup must not mask partial deletion or prevent the audit event.
-        }
+        invalidate({ bestEffort: true });
       }
       return textResult(`Deleted ${type} ${name}.`);
     }
@@ -1407,8 +1413,8 @@ export async function runPreWriteSyntaxCheck(
       parts.push(`Server syntax check warnings:\n${lines}`);
     }
     return parts.join('\n\n');
-  } catch {
-    // Best-effort: never let a failing pre-check fail the write.
+  } catch (error) {
+    if (error instanceof AdtResponseLimitError && error.endpointFamily === 'source-preview') throw error;
     return '';
   }
 }

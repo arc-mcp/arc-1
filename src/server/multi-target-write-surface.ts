@@ -1,4 +1,5 @@
 /** Reviewed mutation surface (ADR-0011): explicit actions; types and fields are the single-target ones. */
+import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
 import { isPinnedTransportAllowed } from '../adt/safety.js';
 import { SAPActivateSchema, SAPWriteSchema, SAPWriteSchemaBtp } from '../handlers/schemas.js';
 import type { ServerConfig } from './types.js';
@@ -62,6 +63,7 @@ function transportsAllowed(args: Record<string, unknown>, config: ServerConfig):
  */
 export function pinnedMutationAllowed(tool: string, args: Record<string, unknown>, config: ServerConfig): boolean {
   if (!pinnedWriteEnabled(config)) return false;
+  if (tool === 'SAPWrite' && isLocalIamCreateType(String(args.type).trim().toUpperCase())) return false;
   if (!SHARED_PINNED_ACTIONS.has(`${tool}.${String(actionOf(tool, args))}`)) return false;
   // Catalog deletion carries CTS in the XML body, outside the pinned corrNr barrier.
   if (

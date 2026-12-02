@@ -7,9 +7,9 @@
 ## What sapcli implemented
 Release flow aligned to ADT release job semantics for task/request release.
 
-## ARC-1 relevance
-Medium. ARC-1 already uses `newreleasejobs`; main value is continued compatibility testing across backend variants.
+## ARC-1 assessment
 
-## Suggested ARC-1 action
-1. Keep transport release integration tests for different SAP releases.
-2. Ensure ARC-1 surfaces backend-specific release error details with remediation hints.
+**ALREADY-HAVE**. ARC-1 submits the native `newreleasejobs` request, parses the returned
+reports, and checks the final request or task state.
+[Transport implementation](../../../../src/adt/transport.ts),
+[Transport release guide](../../../dev-guide.md#surface-saptransport-release-check-report-433).

@@ -148,6 +148,11 @@ export interface ServerConfig {
   multiTargetEndpoints: boolean;
   /** Explicit target-grant enforcement; standard preserves existing deployments by default. */
   multiTargetAuthorization: MultiTargetAuthorizationMode;
+  /**
+   * Per-user package narrowing from the XSUAA attribute `arc1_packages` (single target, XSUAA only).
+   * Default `standard`: no per-user narrowing.
+   */
+  userPackageAuthorization: 'standard' | 'xsuaa-attribute';
   /** Allow explicitly marked OnPremise BasicAuthentication targets in multi-target mode. Default false. */
   multiTargetAllowBasicAuth: boolean;
   /** Runtime-only: internal Destination Service name for a discovered target. */
@@ -338,6 +343,7 @@ export const DEFAULT_CONFIG: ServerConfig = {
   btpOAuthCallbackPort: 0,
   multiTargetEndpoints: false,
   multiTargetAuthorization: 'standard',
+  userPackageAuthorization: 'standard',
   multiTargetAllowBasicAuth: false,
   ppEnabled: false,
   ppStrict: false,

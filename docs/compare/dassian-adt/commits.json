@@ -2,18 +2,232 @@
   "$schema": "Commit tracker for DassianInc/dassian-adt — grouped by sprint, auto-triaged",
   "repo": "https://github.com/DassianInc/dassian-adt",
   "mcpbRepo": "https://github.com/albanleong/abap-mcpb",
-  "lastUpdated": "2026-04-16",
-  "lastCheckedSha": "6f9d20b",
+  "lastUpdated": "2026-12-01",
+  "lastCheckedSha": "9da9e31",
   "stats": {
-    "totalCommitsTracked": 38,
-    "trackedFrom": "initial commit (2026-03-27)",
-    "evaluated": 38,
+    "totalCommitsTracked": 33,
+    "defaultBranchCommits": 96,
+    "trackedFrom": "selected baseline from initial commit (2026-03-27), then all commits after 6f9d20b",
+    "evaluated": 26,
     "pending": 0,
-    "skipped": 0
+    "skipped": 7
   },
   "releases": [
     {
-      "version": "v2.2+ (Apr 14 stabilization)",
+      "version": "Untagged July–October 2026 changes",
+      "date": "2026-10-19",
+      "commits": [
+        {
+          "sha": "9da9e31",
+          "date": "2026-10-19",
+          "message": "docs: rewrite gate docs for the in-app Entra gate (Easy Auth abandoned) (#18)",
+          "type": "docs",
+          "status": "skipped",
+          "priority": "skip",
+          "decision": "skip",
+          "relevance": "Docs align the Azure guide with the shipped browser gate. See the e7f2ff9 evaluation in the comparison."
+        },
+        {
+          "sha": "e7f2ff9",
+          "date": "2026-10-19",
+          "message": "feat(auth): in-app Microsoft Entra sign-in gate (feature-flagged) (#17)",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 uses incoming OIDC validation and XSUAA rather than a broker password form with a preceding browser gate. See src/server/http.ts."
+        },
+        {
+          "sha": "8b55463",
+          "date": "2026-10-19",
+          "message": "fix(oauth): stop process crash on POST /oauth/authorize with bad redirect_uri (#16)",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 tests client redirect inputs in tests/unit/server/oauth-redirect-policy.test.ts."
+        },
+        {
+          "sha": "8271b5e",
+          "date": "2026-10-19",
+          "message": "docs: Entra gateway + refresh Azure deployment guide (#13)",
+          "type": "docs",
+          "status": "skipped",
+          "priority": "skip",
+          "decision": "skip",
+          "relevance": "Initial Easy Auth deployment draft was superseded by 9da9e31."
+        },
+        {
+          "sha": "1c1ef66",
+          "date": "2026-10-19",
+          "message": "feat(health): expose app + runtime dependency versions on /health (#15)",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 exposes process and multi-target health in src/server/http.ts. OPS-02 tracks SAP readiness, which dependency version disclosure does not establish."
+        },
+        {
+          "sha": "e1f6a48",
+          "date": "2026-10-19",
+          "message": "fix(deps): clear Dependabot alerts via non-breaking lockfile updates (#14)",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 has dependency checks, lockfile review and a release SBOM. See docs_page/security-guide.md."
+        },
+        {
+          "sha": "2a75da5",
+          "date": "2026-09-04",
+          "message": "docs(roadmap): note unchecked generated ABAP as technical debt",
+          "type": "docs",
+          "status": "skipped",
+          "priority": "skip",
+          "decision": "skip",
+          "relevance": "NOT-PLANNED: Notes technical debt in unchecked generated ABAP. Core helper execution is outside ADR-0009."
+        },
+        {
+          "sha": "965e2d2",
+          "date": "2026-09-02",
+          "message": "updated .gitignore",
+          "type": "chore",
+          "status": "skipped",
+          "priority": "skip",
+          "decision": "skip",
+          "relevance": "Local log directory ignore only."
+        },
+        {
+          "sha": "15222d3",
+          "date": "2026-09-02",
+          "message": "Merge pull request #10 from DassianInc/fix/edit-method-crlf-and-elicitation-hang",
+          "type": "merge",
+          "status": "skipped",
+          "priority": "skip",
+          "decision": "skip",
+          "relevance": "Merge of 60d8f6f, evaluated separately."
+        },
+        {
+          "sha": "60d8f6f",
+          "date": "2026-09-02",
+          "message": "fix(abap_edit_method): match across CRLF source and stop hanging on elicitation",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 method surgery normalizes/restores CRLF. PARTIAL for elicitation, which ARC-1 exposes through extensions. See src/context/method-surgery.ts and src/server/plugin-loader.ts."
+        },
+        {
+          "sha": "66395e6",
+          "date": "2026-07-03",
+          "message": "fix: classify abap-adt-api's 500-wrapped errors + capture raw SAP responses; abap_edit_method include fallback (#9)",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 classifies native SAP errors and routes include edits. Diagnostic audit output is redacted. See src/adt/errors.ts, src/handlers/write/class-surgery.ts and docs_page/log-analysis.md."
+        }
+      ]
+    },
+    {
+      "version": "Untagged May–June 2026 changes",
+      "date": "2026-06-22",
+      "commits": [
+        {
+          "sha": "afc1b66",
+          "date": "2026-06-22",
+          "message": "feat: self-correcting column hint on abap_table/abap_query \"Unknown column\" (#8)",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 PR #502 shipped unknown-column enrichment in src/handlers/query-errors.ts and src/handlers/read.ts."
+        },
+        {
+          "sha": "baa4488",
+          "date": "2026-06-22",
+          "message": "chore: wire up BspHandlers and gitignore stray zip artifacts (#7)",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "consider-future",
+          "relevance": "PARTIAL: ARC-1 reads BSP content and deployment metadata. A cross-file search and UI5 app-index lookup are different read contracts. See src/handlers/read.ts.",
+          "evaluationFile": "evaluations/baa4488-bsp-ui5-read.md"
+        },
+        {
+          "sha": "df255e1",
+          "date": "2026-06-22",
+          "message": "feat: abap_get_class_include for reading class-local includes (RAP behavior handlers) (#6)",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 reads class-local includes and supports namespace-safe ADT paths and managed deployment. See src/adt/client.ts and docs_page/deployment.md."
+        },
+        {
+          "sha": "ef70b9e",
+          "date": "2026-06-15",
+          "message": "fix: transport/lock/write resilience from prod error-log analysis (#5)",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 uses guarded stateful mutation, namespace-aware URLs and operation-level errors. See src/adt/crud.ts and src/adt/errors.ts."
+        },
+        {
+          "sha": "4cfd841",
+          "date": "2026-05-15",
+          "message": "feat: pre-release inactive-objects check + auto-package lookup for create",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 PR #501 added inactive-object transport precheck. Package resolution is handled within write gates. See src/handlers/transport.ts and src/handlers/write-helpers.ts."
+        },
+        {
+          "sha": "3080b28",
+          "date": "2026-05-14",
+          "message": "feat: clean ToC creation + transport_bundle_into_toc",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 supports K/W creation and lists T, but helper-backed ToC creation and bundling are NOT-PLANNED in core under ADR-0009. See src/adt/transport.ts."
+        },
+        {
+          "sha": "5f691ff",
+          "date": "2026-05-12",
+          "message": "feat: TTYP creation + auto-classify tasks on transport release",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 PR #504 added native TTYP read/create. Definition preservation is scoped to FEAT-78."
+        },
+        {
+          "sha": "9911be0",
+          "date": "2026-05-11",
+          "message": "fix: DEVC package creation via CL_PACKAGE_FACTORY (FM-based)",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 creates packages with native ADT in src/handlers/manage.ts. Helper execution is outside ADR-0009."
+        },
+        {
+          "sha": "5632a0f",
+          "date": "2026-05-02",
+          "message": "feat: transport/DDIC improvements and output pagination",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 covers scoped transport review and bounded output. Paging results of generic ABAP execution is NOT-PLANNED under ADR-0009."
+        }
+      ]
+    },
+    {
+      "version": "Selected March–April 2026 baseline",
       "date": "2026-04-14",
       "commits": [
         {
@@ -22,146 +236,137 @@
           "message": "feat: MCP OAuth 2.0 per-user SAP authentication",
           "type": "feat",
           "status": "evaluated",
-          "priority": "high",
-          "decision": "monitor",
-          "relevance": "Self-hosted OAuth AS with PKCE. In-memory token store (no persistence). ARC-1 uses BTP-external auth (XSUAA/OIDC/Destination Service) — different architecture. Dassian's simpler for on-premise but lacks token refresh, revocation, audit logging."
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: Dassian issues its own MCP OAuth codes for SAP password sessions. ARC-1 brokers identity through OIDC or XSUAA and supports destination/PP routes. See docs_page/enterprise-auth.md."
         },
         {
           "sha": "a8b7c20",
           "date": "2026-04-14",
           "message": "feat: read PORT env var for Azure App Service compatibility",
           "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 supports configurable HTTP ports in src/server/config.ts."
+        },
+        {
+          "sha": "4e07151",
+          "date": "2026-04-12",
+          "message": "Add human-readable HTML reference for all 53 MCP tools",
+          "type": "docs",
           "status": "skipped",
           "priority": "skip",
-          "relevance": "ARC-1 uses ARC1_HTTP_ADDR / ARC1_PORT already"
-        }
-      ]
-    },
-    {
-      "version": "v2.1 (Apr 12 enterprise sprint)",
-      "date": "2026-04-12",
-      "commits": [
+          "decision": "skip",
+          "relevance": "Historical 53-tool HTML inventory. Current registration is maintained separately."
+        },
+        {
+          "sha": "fc59ac1",
+          "date": "2026-04-12",
+          "message": "Add 16 new tools: traces, DDIC, pretty print, revisions, inactive objects, annotation defs, transport admin, test include, RAP binding details",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 covers revisions, trace results, PrettyPrint and inactive objects. Higher-level DDIC dependency context remains scoped to FEAT-79. See docs_page/tools.md."
+        },
         {
           "sha": "a5bcbfc",
           "date": "2026-04-12",
-          "message": "feat: Multi-system support via SAP UI Landscape XML auto-discovery",
+          "message": "Add multi-system support with SAP UI Landscape XML auto-discovery",
           "type": "feat",
           "status": "evaluated",
-          "priority": "medium",
-          "decision": "evaluate",
-          "relevance": "Map<string, SystemEntry> + sap_system_id injected into all tool schemas. Reads SAPUILandscapeGlobal.xml. ARC-1 uses one-instance-per-system model with BTP Destination Service. Pragmatic for on-premise multi-system. Not planned for ARC-1 (P3: OPS-03)."
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 supports BTP discovered multi-target routes. SAP UI Landscape file ingestion is a different configuration model. See ADR-0007 and ADR-0011."
         },
         {
-          "sha": "b9c2d41",
+          "sha": "f2dda32",
           "date": "2026-04-12",
-          "message": "feat: OAuth/XSUAA support via service key or individual env vars",
+          "message": "feat(auth): add OAuth/XSUAA support via service key or individual env vars",
           "type": "feat",
           "status": "evaluated",
-          "priority": "medium",
-          "decision": "watch",
-          "relevance": "Closed XSUAA auth gap vs ARC-1. Still lacks BTP Destination Service + Principal Propagation. ARC-1 leads in BTP-native auth."
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 supports service-key and BTP OAuth paths. See docs_page/enterprise-auth.md."
         },
         {
-          "sha": "c1d3e52",
-          "date": "2026-04-12",
-          "message": "feat: add 16 new tools (traces, DDIC, pretty print, revisions, inactive objects, annotation defs, transport admin, test include, RAP binding)",
+          "sha": "2789f87",
+          "date": "2026-04-11",
+          "message": "feat(transport): auto-classify Unclassified tasks instead of failing or requiring SE01",
           "type": "feat",
           "status": "evaluated",
-          "priority": "medium",
-          "decision": "feature-parity-check",
-          "relevance": "Full TraceHandlers.ts (8 tools: list/params/config/hit-list/statements/db-access/delete/delete-config), TestHandlers.ts (abap_create_test_include + abap_unit_test), DdicHandlers.ts (ddic_element + ddic_references), RapHandlers.ts, SourceHandlers additions (pretty_print, revisions). Fix proposals + unit tests are most impactful. ARC-1 already has most of these."
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 has native CTS routines within the scoped transport contract. See src/handlers/transport.ts."
         },
         {
-          "sha": "d2e4f63",
-          "date": "2026-04-12",
-          "message": "feat: GitHub Pages documentation for all 53 tools",
+          "sha": "bf50fdf",
+          "date": "2026-04-09",
+          "message": "fix(locks): break dead-session lock cycle + better 400/lock error messages",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 encloses locked mutations within one stateful session and provides lock remediation. See src/adt/crud.ts and src/adt/errors.ts."
+        },
+        {
+          "sha": "e885c9f",
+          "date": "2026-04-05",
+          "message": "fix(data): skip decodeQueryResult to avoid substr crash on null DATE columns",
+          "type": "fix",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 uses separate native row parsing in src/adt/xml-parser.ts. The library decoder is not in this call path."
+        },
+        {
+          "sha": "d5204a4",
+          "date": "2026-04-03",
+          "message": "feat(source): add abap_set_class_include tool",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 writes selected class includes via SAPWrite. See src/handlers/write/update-delete.ts."
+        },
+        {
+          "sha": "3beb5ed",
+          "date": "2026-04-02",
+          "message": "feat(create): add BDEF creation support via raw ADT request",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 supports native BDEF creation. See src/handlers/write/rap.ts."
+        },
+        {
+          "sha": "31354d0",
+          "date": "2026-04-01",
+          "message": "Add all 5 MCP quality-of-life improvements",
+          "type": "feat",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: ARC-1 exposes compact intent tools, source edits and navigation. Extension elicitation remains scoped. See docs_page/tools.md and FEAT-66."
+        },
+        {
+          "sha": "4a7bb1c",
+          "date": "2026-03-27",
+          "message": "dassian-adt v2.0 — production-grade MCP server for SAP ABAP development",
           "type": "feat",
           "status": "skipped",
           "priority": "skip",
-          "relevance": "Documentation only"
-        }
-      ]
-    },
-    {
-      "version": "v2.0 (Apr 1-11 rapid feature sprint)",
-      "date": "2026-04-11",
-      "commits": [
-        {
-          "sha": "e3f5g74",
-          "date": "2026-04-11",
-          "message": "feat: transport improvements (TOC classification, auto-classify tasks, task number resolution)",
-          "type": "feat",
-          "status": "evaluated",
-          "priority": "medium",
-          "decision": "verify",
-          "relevance": "Transport task/request classification: reclassify after create instead of wrong OPERATION type for TOC entries. Verify ARC-1 transport.ts TOC handling."
-        },
-        {
-          "sha": "f4g6h85",
-          "date": "2026-04-09-11",
-          "message": "fix: multiple lock/session fixes (dead-session cycle, 400 detection, session-sticky lock/write/unlock)",
-          "type": "fix",
-          "status": "evaluated",
-          "priority": "medium",
-          "decision": "verify",
-          "relevance": "abap-adt-api library session management fragile. ARC-1's withStatefulSession() is architecturally superior — already avoids these issues."
-        },
-        {
-          "sha": "g5h7i96",
-          "date": "2026-04-05",
-          "message": "fix(data): skip decodeQueryResult crash on null DATE columns",
-          "type": "fix",
-          "status": "evaluated",
-          "priority": "low",
-          "decision": "verify",
-          "relevance": "Verify ARC-1 RunQuery handles null DATE columns in query results (src/adt/client.ts RunQuery path)."
-        },
-        {
-          "sha": "h6i8j07",
-          "date": "2026-04-03",
-          "message": "feat: abap_set_class_include + session-sticky lock/write/unlock",
-          "type": "feat",
-          "status": "evaluated",
-          "priority": "medium",
-          "decision": "verify",
-          "relevance": "Class include writes must share stateful session (LOCK in same session as PUT). Verify ARC-1 crud.ts class include write paths use withStatefulSession()."
-        },
-        {
-          "sha": "i7j9k18",
-          "date": "2026-04-02",
-          "message": "feat: BDEF creation + STRU type support + abap_edit_method + compact mode toggle",
-          "type": "feat",
-          "status": "evaluated",
-          "priority": "low",
-          "decision": "already-implemented",
-          "relevance": "BDEF create: ARC-1 has. Edit method: ARC-1 has method surgery (SAPWrite edit_method). STRU: ARC-1 has. Compact mode: ARC-1 has hyperfocused mode."
-        },
-        {
-          "sha": "j8k0l29",
-          "date": "2026-04-01",
-          "message": "feat: MCP quality-of-life: elicitation recovery, batch activation, ATC variant fallback",
-          "type": "feat",
-          "status": "evaluated",
-          "priority": "low",
-          "decision": "not-planned",
-          "relevance": "Elicitation is not a core ARC-1 feature (config safety ceiling instead; plugin ctx.elicit only)"
-        },
-        {
-          "sha": "k9l1m30",
-          "date": "2026-03-27",
-          "message": "Initial commit (v2.0 rewrite from mario-andreschak fork)",
-          "type": "feat",
-          "status": "evaluated",
-          "priority": "high",
-          "decision": "evaluated",
-          "relevance": "Foundation commit: 25 tools, stdio+HTTP, abap-adt-api library, MCP elicitation. Elicitation patterns reviewed — ARC-1 now has comprehensive elicitation."
+          "decision": "skip",
+          "relevance": "Initial public release of source. Generic execution remains outside ARC-1 core under ADR-0009."
         }
       ]
     }
   ],
   "notes": [
-    "No public issues filed on DassianInc/dassian-adt as of 2026-04-16 — feedback via GitHub Discussions or private channels",
-    "abap-mcpb (albanleong) is a frozen snapshot of dassian-adt v2.0 — 1 commit, 0 stars, not maintained",
-    "Key abap-adt-api library workarounds: batch activation (bypass array form), error classification (avoid SM12 misclassification), class includes (/source/main suffix bug), 5xx body surfacing"
+    "Both repositories have no public Git tags or GitHub releases. Groups describe untagged source periods.",
+    "The 20 new entries are every reachable default-branch commit after 6f9d20b. The earlier selected records use real source SHAs and dates in place of unverifiable placeholders; they do not represent every older commit.",
+    "albanleong/abap-mcpb has one historical commit (e6f2b1e, 2026-03-31) and no in-range changes.",
+    "The package, lockfile and handler audit is static. No live SAP, build or desktop installation was tested."
   ]
 }

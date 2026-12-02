@@ -835,24 +835,42 @@ describe('tool dispatch & cross-cutting handler behavior', () => {
   });
 
   describe('SAP domain error classification hints', () => {
-    it('409 lock conflict XML returns SM12 hint with extracted user', async () => {
-      mockFetch.mockReset();
-      mockFetch.mockRejectedValueOnce(
-        new AdtApiError(
-          'Conflict',
-          409,
-          '/sap/bc/adt/programs/programs/ZPROG/source/main',
-          `<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">
+    it.each([
+      ['onprem', undefined, true],
+      ['btp', undefined, false],
+      ['auto', 'btp', false],
+      ['auto', 'onprem', true],
+      ['auto', undefined, false],
+    ] as const)('shows lock guidance for configured %s and detected %s', async (systemType, detected, classic) => {
+      setCachedFeatures(detected ? { systemType: detected } : undefined);
+      try {
+        mockFetch.mockReset();
+        mockFetch.mockRejectedValueOnce(
+          new AdtApiError(
+            'Conflict',
+            409,
+            '/sap/bc/adt/oo/interfaces/ZIF_TEST/source/main',
+            `<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">
   <type id="ExceptionResourceLockedByAnotherUser"/>
   <exc:localizedMessage lang="EN">Object is locked by user DEVELOPER in task E19K900001</exc:localizedMessage>
 </exc:exception>`,
-        ),
-      );
-      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'PROG', name: 'ZPROG' });
-      expect(result.isError).toBe(true);
-      expect(result.content[0]?.text).toContain('SM12');
-      expect(result.content[0]?.text).toContain('DEVELOPER');
-      expect(result.content[0]?.text).toContain('E19K900001');
+          ),
+        );
+        const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, systemType }, 'SAPRead', {
+          type: 'INTF',
+          name: 'ZIF_TEST',
+        });
+        expect(result.isError).toBe(true);
+        if (classic) expect(result.content[0]?.text).toContain('SAP Transaction: SM12');
+        else {
+          expect(result.content[0]?.text).toContain('ADT editor holding the lock');
+          expect(result.content[0]?.text).not.toMatch(/SM12|SE80/);
+        }
+        expect(result.content[0]?.text).toContain('DEVELOPER');
+        expect(result.content[0]?.text).toContain('E19K900001');
+      } finally {
+        resetCachedFeatures();
+      }
     });
 
     it('423 lock handle error returns enqueue hint (release unknown → combined guidance)', async () => {

@@ -8,6 +8,7 @@ import { resolveBspNameAndPath } from '../adt/bsp-path.js';
 import type { AdtClient, SourceReadResult, TextElementPart } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { decodeKtdText, formatKtdNodeIndex, formatKtdShortTexts, KTD_META_MARKER } from '../adt/ddic-xml.js';
+import { prefersLegacyTablSource } from '../adt/discovery.js';
 import { readDtix } from '../adt/dtix.js';
 import {
   describeEnhancementIncludeRevision,
@@ -19,16 +20,19 @@ import { enhancementSourceUnavailable } from '../adt/enhancements.js';
 import {
   AdtApiError,
   AdtResponseLimitError,
+  extractExceptionType,
   extractUnknownColumn,
   formatUnknownColumnHint,
   isNotFoundError,
 } from '../adt/errors.js';
-import { mapSapReleaseToAbaplintVersion } from '../adt/features.js';
+import { detectAbapRelease, mapSapReleaseToAbaplintVersion } from '../adt/features.js';
 import { type FmParameter, type FmParameterKind, parseFmSignature } from '../adt/fm-signature.js';
-import { readIamAppDefinition } from '../adt/iam-app.js';
+import { readIamDefinition } from '../adt/iam-definition.js';
+import { isIamDefinitionType } from '../adt/iam-definition-type.js';
 import { internalOperationDenial, internalOperationWarning } from '../adt/internal-data-operations.js';
 import { getLockObject } from '../adt/lock-object.js';
 import { describePackageListing } from '../adt/package-contents.js';
+import { parseReleaseNumber } from '../adt/release.js';
 import { RevisionHistoryError } from '../adt/revision-feed.js';
 import { isOperationAllowed, OperationType } from '../adt/safety.js';
 import {
@@ -43,22 +47,24 @@ import { listTableIndexes } from '../adt/table-index.js';
 import { getTableSettings } from '../adt/table-settings.js';
 import { getTransactionDefinition, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
 import { getTransformation } from '../adt/transformation.js';
+import { readTypeGroupSource } from '../adt/type-group.js';
 import type { FunctionModuleProperties, InactiveObject } from '../adt/types.js';
 import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsElements } from '../context/cds-deps.js';
-import { grepSource, grepSourceBlocks } from '../context/grep.js';
+import { grepSource } from '../context/grep.js';
 import { readLineRange } from '../context/line-range.js';
 import { extractOwnMethodSignature } from '../context/method-signature.js';
 import { extractMethod, formatMethodListing, listMethods } from '../context/method-surgery.js';
-import { isActionDenied } from '../server/deny-actions.js';
 import { logger } from '../server/logger.js';
+import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
+import { boundedSourceResult } from './bounded-source-result.js';
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
 import { includeSearchHint, readExpandedSource } from './expanded-read.js';
-import { getCachedFeatures, isBtpSystem } from './feature-cache.js';
+import { getCachedDiscovery, getCachedFeatures, isBtpSystem } from './feature-cache.js';
 import {
   detectLocalHandlerInclude,
   functionModuleObjectUrl,
@@ -66,6 +72,7 @@ import {
   normalizeObjectType,
   objectUrlForType,
 } from './object-types.js';
+import { optionalObjectReadError } from './optional-object-read.js';
 import { readMethodOptionError } from './read-method-options.js';
 import { handleSearchHelp } from './search-help.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
@@ -84,7 +91,6 @@ const BTP_HINTS: Record<string, string> = {
 
 export type SourceVersion = 'active' | 'inactive';
 type RequestedSourceVersion = SourceVersion | 'auto';
-
 const VERSIONED_SOURCE_READ_TYPES = new Set([
   'PROG',
   'CLAS',
@@ -198,6 +204,46 @@ function sourceVersionWarning(effectiveVersion: SourceVersion, draft?: InactiveO
   return undefined;
 }
 
+async function throwFunctionSourceError(
+  client: AdtClient,
+  group: string,
+  name: string,
+  error: unknown,
+  configuredRelease?: string,
+): Promise<never> {
+  if (!(error instanceof AdtApiError) || error.statusCode !== 500) throw error;
+  const body = error.responseBody ?? '';
+  if (extractExceptionType(body) !== 'FUNCTION') throw error;
+  const properties = AdtApiError.extractProperties(body);
+  if (properties['T100KEY-ID'] !== 'SY' || properties['T100KEY-NO'] !== '530') throw error;
+
+  // The startup probe can still be running when the first SAPRead arrives.
+  const release = parseReleaseNumber(
+    getCachedFeatures()?.abapRelease ??
+      configuredRelease ??
+      (await detectAbapRelease(client.http, { deadline: Date.now() + 5000, retryTransientErrors: false })),
+  );
+  if (release !== 758 && release !== 816) throw error;
+
+  // The source exception is generic. Only the exact module's metadata can confirm FL/110.
+  try {
+    await client.getFunctionModuleProperties(group, name);
+  } catch (metadataError) {
+    if (metadataError instanceof AdtApiError && metadataError.statusCode === 404) {
+      const metadataBody = metadataError.responseBody ?? '';
+      const metadata = AdtApiError.extractProperties(metadataBody);
+      if (
+        extractExceptionType(metadataBody) === 'ExceptionResourceNotFound' &&
+        metadata['T100KEY-ID'] === 'FL' &&
+        metadata['T100KEY-NO'] === '110' &&
+        metadata['T100KEY-V1']?.toUpperCase() === name.toUpperCase()
+      )
+        throw metadataError;
+    }
+  }
+  throw error;
+}
+
 /**
  * SWOTLV is a declared internal source and BOR method resolution has no alternative in ARC-1, so a
  * policy denial must name the affected feature rather than surfacing a bare policy error.
@@ -219,7 +265,8 @@ export async function handleSAPRead(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
-  configuredRelease?: string,
+  config?: ServerConfig,
+  useSingleIdentityDiscovery = false,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
   const base = await handleSAPReadBase(
@@ -229,7 +276,8 @@ export async function handleSAPRead(
     cacheSecurity,
     minimalErrors,
     captured,
-    configuredRelease,
+    useSingleIdentityDiscovery,
+    config,
   );
   const type = normalizeObjectType(String(args.type ?? ''));
   if (
@@ -244,7 +292,7 @@ export async function handleSAPRead(
     base,
     captured.version,
     captured.source,
-    configuredRelease,
+    config?.abapRelease,
   );
 }
 
@@ -255,8 +303,10 @@ async function handleSAPReadBase(
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
-  configuredRelease?: string,
+  useSingleIdentityDiscovery: boolean,
+  config?: ServerConfig,
 ): Promise<ToolResult> {
+  const configuredRelease = config?.abapRelease;
   const type = normalizeObjectType(String(args.type ?? ''));
   const name = String(args.name ?? '');
   const requestedVersion = (args.version ?? 'active') as RequestedSourceVersion;
@@ -265,16 +315,16 @@ async function handleSAPReadBase(
 
   if (type === 'SHLP') return handleSearchHelp(client, args);
 
-  if (type === 'SIA6') {
-    if (args.version === 'inactive') return errorResult('SIA6 supports the active definition only.');
+  if (isIamDefinitionType(type)) {
+    if (args.version === 'inactive') return errorResult(`${type} supports the active definition only.`);
     if (args.format !== undefined && args.format !== 'text')
-      return errorResult('SIA6 returns metadata and native XML as JSON text. Omit format or use text.');
+      return errorResult(`${type} returns metadata and native XML as JSON text. Omit format or use text.`);
     const supported = new Set(['type', 'name', 'version', 'format', 'force_refresh']);
     const option = Object.keys(args).find(
       (key) => args[key] !== undefined && args[key] !== false && !supported.has(key),
     );
-    if (option) return errorResult(`SIA6 does not support ${option}.`);
-    return textResult(toolJson(await readIamAppDefinition(client.http, client.safety, name)));
+    if (option) return errorResult(`${type} does not support ${option}.`);
+    return textResult(toolJson(await readIamDefinition(client.http, client.safety, type, name)));
   }
 
   if (type === 'ENHS') return textResult(toolJson(await readActiveEnhancementSpot(client.http, client.safety, name)));
@@ -298,7 +348,21 @@ async function handleSAPReadBase(
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
       return errorResult('lineStart and lineEnd must be positive integers with lineStart <= lineEnd.');
     if (
-      !['PROG', 'CLAS', 'INTF', 'FUNC', 'INCL', 'DDLS', 'DCLS', 'BDEF', 'SRVD', 'DDLX', 'TABL', 'SOD2'].includes(type)
+      ![
+        'PROG',
+        'CLAS',
+        'INTF',
+        'FUNC',
+        'INCL',
+        'DDLS',
+        'DCLS',
+        'BDEF',
+        'SRVD',
+        'DDLX',
+        'TABL',
+        'SOD2',
+        'TYPE',
+      ].includes(type)
     )
       return errorResult(`Line ranges are not supported for ${type}; read a single source object instead.`);
     for (const option of ['grep', 'method', 'action'] as const) {
@@ -330,6 +394,10 @@ async function handleSAPReadBase(
     return errorResult(BTP_HINTS[type]);
   }
 
+  if (type === 'TYPE') {
+    const source = await readTypeGroupSource(client.http, client.safety, name, requestedVersion);
+    return boundedSourceResult(args, `Type group ${name}`, source);
+  }
   if (type === 'SOD1') return readApiPackage(client, args);
   if (type === 'SOD2') return readApiPackageAssignment(client, args);
   if (type === 'DTIX/DF') {
@@ -549,7 +617,7 @@ async function handleSAPReadBase(
   switch (type) {
     case 'PROG': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       const { source, cacheHit, revalidated } = await cachedGet('PROG', name, effectiveVersion, (ifNoneMatch) =>
         client.getProgram(name, { ifNoneMatch, version: effectiveVersion }),
@@ -715,7 +783,9 @@ async function handleSAPReadBase(
       }
       extensionBase.group = group;
       const { source, cacheHit, revalidated } = await cachedGet('FUNC', name, effectiveVersion, (ifNoneMatch) =>
-        client.getFunction(group, name, { ifNoneMatch, version: effectiveVersion }),
+        client
+          .getFunction(group, name, { ifNoneMatch, version: effectiveVersion })
+          .catch((error: unknown) => throwFunctionSourceError(client, group, name, error, configuredRelease)),
       );
       // Issue #252: when caller asks for includeSignature, return JSON with the
       // source body and the parsed structured signature.
@@ -754,40 +824,13 @@ async function handleSAPReadBase(
     }
     case 'FUGR': {
       try {
-        // grep searches the include sources, so it implies the expansion; without the
-        // sources there is nothing to search and the metadata would ignore the pattern.
-        const expand = Boolean(args.expand_includes) || Boolean(args.grep);
-        if (expand) {
-          // Apply the same include-read ceiling as PROG/INCL expansion, including implicit grep expansion.
-          if (isActionDenied('SAPRead', 'INCL', client.safety.denyActions ?? [])) {
-            return errorResult(
-              'FUGR include expansion (including grep) reads includes like SAPRead(type="INCL"), which SAP_DENY_ACTIONS denies on this server.',
-            );
-          }
-          // Recursive expansion: the function module bodies (FUNCTION…ENDFUNCTION) and
-          // PBO/PAI modules live in nested includes (LZ<grp>U01, …O…, …I…) pulled in from
-          // the UXX include — a one-level walk misses them. getFunctionGroupExpanded BFS-es
-          // the include graph (depth/count-capped, cycle-guarded). Dynpros + GUI status are
-          // not included: ADT doesn't expose them over REST (SAPGUI-only).
-          const { blocks, truncated } = await client.getFunctionGroupExpanded(name, { version: effectiveVersion });
-          if (args.grep) {
-            // Each include on its own, so a line number counts within the include it names.
-            const g = grepSourceBlocks(blocks, String(args.grep));
-            const note = truncated
-              ? '\n\n=== [truncated] ===\nInclude expansion limit reached (80 source blocks or 5 levels); some nested includes were not searched. ' +
-                'Search a known include with SAPRead(type="INCL", name="...", grep="...") or a function module with type="FUNC", group="...", name="...", grep="...".'
-              : '';
-            const output = `${g.output}${note}`;
-            return g.invalidPattern ? errorResult(output) : textResult(output);
-          }
-          const parts = blocks.map((b) => `=== ${b.name} ===\n${b.source}`);
-          if (truncated) {
-            parts.push(
-              '=== [truncated] ===\nInclude expansion limit reached (80 source blocks or 5 levels); some nested includes were not expanded. ' +
-                'Read remaining includes individually with SAPRead(type="INCL", name="...").',
-            );
-          }
-          return textResult(parts.join('\n\n'));
+        // Grep implies expansion so it can search the nested function-module bodies.
+        if (args.expand_includes === true || grepArg) {
+          const btp = config?.systemType === 'btp' || isBtpSystem();
+          const grepFollowup = btp
+            ? `Search a known function module with SAPRead(type="FUNC", group=${JSON.stringify(name)}, name="...", grep="...").`
+            : undefined;
+          return await readExpandedSource(client, 'FUGR', name, grepArg, expandedVersions, { grepFollowup });
         }
         const fg = await client.getFunctionGroup(name);
         return textResult(toolJson(fg));
@@ -804,7 +847,7 @@ async function handleSAPReadBase(
     }
     case 'INCL': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       let read: Awaited<ReturnType<typeof cachedGet>>;
       try {
@@ -886,12 +929,7 @@ async function handleSAPReadBase(
         if (args.grep) return grepText(source);
         return cachedTextResult(source, cacheHit, revalidated, versionWarning);
       } catch (err) {
-        if (isNotFoundError(err)) {
-          return textResult(
-            `No metadata extension (DDLX) found for "${name}". This means no @UI annotations are defined via DDLX for this view. The view may use inline annotations in the DDLS source, or the Fiori app may configure columns via manifest.json / app descriptor.`,
-          );
-        }
-        throw err;
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'SRVB': {
@@ -930,20 +968,14 @@ async function handleSAPReadBase(
           : markdown;
         return textResult(text);
       } catch (err) {
-        if (isNotFoundError(err)) {
-          return textResult(
-            `No Knowledge Transfer Document (SKTD) found for "${name}". KTD docs are optional Markdown documentation attached to ABAP objects — either one was never created for "${name}", or the name is wrong.`,
-          );
-        }
-        throw err;
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'TABL': {
-      // Unified TABL: covers transparent tables and DDIC structures (Model B).
-      // client.getTabl() handles the /tables/ → /structures/ fallback internally
-      // and caches the resolved URL for subsequent write/activate paths.
+      // The target-level cache can contain another caller's discovery under PP.
+      const structureFirst = useSingleIdentityDiscovery && prefersLegacyTablSource(getCachedDiscovery());
       const { source, cacheHit, revalidated } = await cachedGet('TABL', name, effectiveVersion, (ifNoneMatch) =>
-        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }),
+        client.getTabl(name, { ifNoneMatch, version: effectiveVersion }, structureFirst),
       );
       extensionBase.source = source;
       if (args.grep) return grepText(source);
@@ -1266,7 +1298,7 @@ async function handleSAPReadBase(
     }
     default:
       return errorResult(
-        `Unknown SAPRead type: "${type}". Supported types: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, DDLX, BDEF, SRVD, SRVB, SKTD, TABL, TTYP, ENQU, VIEW, DOMA, DTEL, MSAG, AUTH, FEATURE_TOGGLE, ENHO, VERSIONS, VERSION_SOURCE, TRAN, TABLE_CONTENTS, DEVC, SOBJ, SYSTEM, COMPONENTS, TEXT_ELEMENTS, VARIANTS, BSP, BSP_DEPLOY, API_STATE, INACTIVE_OBJECTS. Deprecated aliases: MESSAGES (use MSAG), FTG2 (use FEATURE_TOGGLE). ` +
+        `Unknown SAPRead type: "${type}". Supported types: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, DDLX, BDEF, SRVD, SRVB, SKTD, TABL, TYPE, TTYP, ENQU, VIEW, DOMA, DTEL, MSAG, AUTH, FEATURE_TOGGLE, ENHO, VERSIONS, VERSION_SOURCE, TRAN, TABLE_CONTENTS, DEVC, SOBJ, SYSTEM, COMPONENTS, TEXT_ELEMENTS, VARIANTS, BSP, BSP_DEPLOY, API_STATE, INACTIVE_OBJECTS. Deprecated aliases: MESSAGES (use MSAG), FTG2 (use FEATURE_TOGGLE). ` +
           'Tip: Type aliases are auto-normalized (e.g., DDLS/DF → DDLS, DCLS/DL → DCLS, CLAS/OC → CLAS, PROG/P → PROG). ' +
           'Do not pass a URI — use the "type" and "name" parameters instead.',
       );

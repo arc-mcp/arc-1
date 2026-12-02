@@ -1,5 +1,7 @@
 # Version History Tools
 
+**2026-12-01 update.** ARC-1 now has [SAPRead version history and version-source reads](../../../../src/handlers/read.ts). Creating a version and an arbitrary two-source diff remain separate operations.
+
 > **Priority**: Medium
 > **Source**: VSP v2.33.0 — commit dd06202 (2026-04-02)
 > **ARC-1 component**: `src/adt/client.ts`

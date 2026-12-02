@@ -1,5 +1,7 @@
 # SAML SSO Authentication for S/4HANA Public Cloud
 
+**2026-12-01 update.** ARC-1 now offers [experimental local SAML bearer issuance](../../../../docs_page/local-sso-experimental.md) for a single target. VSP’s interactive browser login and cookie handling use a different credential path. [SEC-23](../../../../docs_page/roadmap.md#sec-23) tracks further qualification.
+
 > **Priority**: Low (ARC-1 has different auth model for cloud — BTP OAuth)
 > **Source**: vibing-steampunk commit e62c7d5, PR #97 (2026-04-12) by blicksten
 > **ARC-1 component**: `src/adt/oauth.ts`, `src/server/http.ts`
