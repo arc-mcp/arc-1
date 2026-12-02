@@ -1454,7 +1454,7 @@ Add `dryRun=true` to a text-source `update` or a class/procedural edit to see th
 writing it. ARC-1 runs the action up to its final source on the same uncached editable read that
 `SAPRead(format="editable")` uses (including the function-group resolution of an `L*` include without
 `group`), applies the same splice and refusal rules, and runs the same pre-write checks (preflight,
-lint, and the syntax check when requested; when this call requested the check and ARC-1 cannot confirm that SAP ran it, the response says so). It
+lint, and the syntax check when requested). It
 takes no lock, writes nothing and activates nothing. Like `SAPRead`, the preview is not limited by the
 package allowlist, while the write still is; a server whose `SAP_DENY_ACTIONS` denies `SAPRead` for
 the type also refuses the preview, because the diff shows the source.
@@ -1485,7 +1485,10 @@ SAPWrite(action="edit_method", type="CLAS", name="ZCL_ORDER", method="validate",
 create it without a precondition), so it is refused. Sources over 1 MiB, a diff that exceeds its
 work budget, or a diff over 1,000 lines / 64 KiB make the preview incomplete: it is refused without
 hashes, and the change should be split. The response does not include the resulting source; the diff
-and the editable read determine it, and `resultHash` pins it.
+and the editable read determine it, and `resultHash` pins the bytes ARC-1 sends. On save SAP
+converts line endings to CRLF, removes trailing blanks and drops the final line break, so after a
+whole-source `update` the next editable `sourceHash` can differ from `resultHash`; do not compare the
+two to verify a write.
 
 ### Replace a small piece of source text
 
