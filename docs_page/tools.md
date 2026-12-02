@@ -2170,7 +2170,10 @@ replacement lineage before sending the query, authorizing the whole request once
 chunking splits it. Supported: joins, unions, nested subqueries, CTEs, parameterized CDS roots,
 hierarchy sources, aggregates. Refused: ABAP comments, host expressions, `FOR ALL ENTRIES`, dynamic
 sources, `WITH PRIVILEGED ACCESS`, client override, secondary connections, association/column paths,
-`SELECT SINGLE`, caller `INTO` targets, multiple statements and CDS table functions.
+`SELECT SINGLE`, caller `INTO` targets, multiple statements, CDS table functions, access-controlled
+or extended CDS views, and functions with known or unproven implicit data reads. An active CDS source
+with an unreviewed function call and direct SQL scalar functions outside the reviewed
+table-independent subset are also refused.
 
 Outcomes are four stable codes — `DATA_SOURCE_BLOCKED`, `DATA_POLICY_UNAVAILABLE`,
 `DATA_LINEAGE_UNRESOLVED` and `DATA_SQL_UNSUPPORTED` — each meaning the SAP request was **not
@@ -2181,7 +2184,11 @@ design. This experimental blocklist is not an allowlist and not a replacement fo
 
 Freestyle SQL uses CRLF line separators and safe wrapping at SAP’s 255-character payload-line
 boundary, including generated IN-list chunks. Long literals or comments that cannot be split safely
-are refused; this is not a total-query length cap.
+are refused. A fixed per-request work budget also limits the original SQL to 100,000 characters,
+automatic IN-list expansion to 128 statements (1,024 values), and the complete generated batch to 250,000
+characters. Requests exceeding a limit return `SQL_REQUEST_LIMIT_EXCEEDED` before SAP access;
+split a large IN list across smaller calls. The generated `TABLE_QUERY` statement shares the
+100,000-character limit.
 
 > **Self-correcting errors.** An unknown *table* yields a "Did you mean …?" suggestion; an unknown *column* (here or in `SAPRead type=TABLE_QUERY`) yields the table's actual column list (`Unknown column "X" on T000. Available columns: MANDT, MTEXT, …`), so the agent retries in one shot. Best-effort: if column discovery is unavailable (e.g. the `datapreview` endpoint is unbound on older NW 7.50 SPs), the original error is returned unchanged.
 

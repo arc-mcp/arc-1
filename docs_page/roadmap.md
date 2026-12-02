@@ -74,6 +74,8 @@ sequence.
 | [COMPAT-06](#compat-06) | Outbound proxy policy beyond the direct SAP client | P2 | M | Needs research | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
 | [COMPAT-26](#compat-26) | CDS join-result wrapper lineage | P3 | S | Needs research | Compatibility |
+| [COMPAT-27](#compat-27) | Prove DCL predicate lineage under the data-source blocklist | P2 | M | Needs research | Compatibility |
+| [COMPAT-28](#compat-28) | Prove extended CDS view lineage under the data-source blocklist | P2 | M | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
 | [COMPAT-18](#compat-18) | ADT reads after a cached miss on 7.50 | P2 | S | Needs research | Compatibility |
@@ -84,7 +86,7 @@ sequence.
 | [COMPAT-15](#compat-15) | Empty inactive text-pool recovery | P2 | M | Needs research | Compatibility |
 | [SEC-14](#sec-14) | DNS rebinding and Host-header hardening | P3 | M | Revisit on trigger | Security |
 | [SEC-17](#sec-17) | Qualify additional abapGit credential echo formats | P3 | M | Revisit on trigger | Security |
-| [SEC-18](#sec-18) | Implicit CDS conversion dependencies | P3 | M | Revisit on trigger | Security |
+| [SEC-18](#sec-18) | Implicit data reads by SQL and CDS functions | P2 | M | Needs research | Security |
 | [SEC-29](#sec-29) | Fuzz SAP response parsers | P3 | S | Needs research | Security |
 | [SEC-20](#sec-20) | Require dependency and CodeQL security checks on `main` | P1 | XS | Ready | Security |
 | [SEC-21](#sec-21) | Socket policy calibration | P3 | S | Revisit on trigger | Security |
@@ -345,6 +347,37 @@ around a joined view and the association targets read through it; `/SSB/CORE_DD_
 have. Validate its exact shape as for set operands, pass its sources into the normal checks, and
 keep unknown kinds fail-closed.
 
+<a id="compat-27"></a>
+### COMPAT-27 — Prove DCL predicate lineage under the data-source blocklist
+
+- **Priority / effort / status:** P2 / M / Needs research
+- **Category:** Compatibility
+
+**Remaining gap.** The active blocklist refuses access-controlled CDS views. SAP's SQL dependency
+graph identifies a DCL object but can omit association targets and user-defined aspect sources
+used by its predicate. Allowing such views on graph lineage alone can expose a blocked source
+through result-row presence. The fail-closed refusal protects the boundary but limits standard
+view usability.
+
+**Resume with.** Capture active DCL source and association/aspect resolution on representative
+750/758/816 systems. Prove every predicate source and its nested lineage before permitting a
+view; keep incomplete DCL metadata fail-closed.
+
+<a id="compat-28"></a>
+### COMPAT-28 — Prove extended CDS view lineage under the data-source blocklist
+
+- **Priority / effort / status:** P2 / M / Needs research
+- **Category:** Compatibility
+
+**Remaining gap.** The active blocklist refuses a CDS view when active DDLS metadata declares a
+view extension. The SQL dependency graph alone does not prove all extension sources or expressions,
+so allowing the base view from its graph can miss a blocked table. The refusal preserves the policy
+boundary but limits access to extended views.
+
+**Resume with.** Capture extension metadata, active source and dependency graphs for extended
+views on representative 750/758/816 systems. Prove every extension contributor and its nested
+lineage before permitting the base view; keep incomplete extension metadata fail-closed.
+
 <a id="compat-16"></a>
 ### COMPAT-16 — API-release directory cleanup
 
@@ -543,22 +576,21 @@ the current coverage or an omission that interferes with normal use. Model that 
 fixtures and verify its effect on ordinary diagnostics.
 
 <a id="sec-18"></a>
-### SEC-18 — Implicit CDS conversion dependencies
+### SEC-18 — Implicit data reads by SQL and CDS functions
 
-- **Priority / effort / status:** P3 / M / Revisit on trigger
+- **Priority / effort / status:** P2 / M / Needs research
 - **Category:** Security
 
-**Remaining gap.** SAP's SQL dependency graph does not list the implicit customizing tables used
-by CDS currency/unit conversion functions. Fresh 758 metadata for both classic and view-entity
-demo pairs lists only `DEMO_PRICES` or `DEMO_EXPRESSIONS`, despite conversion expressions in their
-source. This is an existing policy coverage limit, documented during
-[#914](https://github.com/arc-mcp/arc-1/pull/914); see the
-[review evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-04-issue-912-cds-lineage.md#separately-tracked-limitations).
+**Remaining gap.** The SQL dependency graph omits customizing tables that currency/unit conversion
+functions read; reproduced on 750, 758 and 816. Direct SQL time-zone functions can likewise
+reveal blocked `TTZCU` values. Current blocklist checks refuse known implicit-dependency and
+unreviewed function calls in active CDS sources, and allow only reviewed table-independent scalar
+functions in direct SQL. The complete set of backend implicit reads is unproven. See the earlier
+[CDS metadata evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-04-issue-912-cds-lineage.md#separately-tracked-limitations).
 
-**Resume when.** An operator needs to block conversion customizing tables. Verify supported
-SAP metadata for implicit dependencies and test representative releases. Choose a bounded proof or
-explicit refusal for affected functions; do not infer full lineage from the present graph or add a
-hard-coded table list without proving its completeness.
+**Resume with.** Research authoritative function-dependency metadata or a positively audited
+function subset across representative releases. Keep new or unproven implicit-read functions
+fail-closed; do not infer complete lineage from the present graph or a guessed table list.
 
 <a id="sec-29"></a>
 ### SEC-29 — Fuzz SAP response parsers

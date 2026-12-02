@@ -9,6 +9,10 @@ const fixture = (name: string) => readFileSync(new URL(`../../fixtures/xml/${nam
 const captured = fixture('cds-dependency-graph-btp-table-entity');
 const metadata =
   '<ddl:ddlSource xmlns:ddl="http://www.sap.com/adt/ddic/ddlsources" xmlns:adtcore="http://www.sap.com/adt/core" ddl:source_type="table entity" adtcore:name="ZTABLE_ENTITY" adtcore:type="DDLS/DF" adtcore:version="active"/>';
+const metadataFor = (name: string) =>
+  metadata
+    .replace('ZTABLE_ENTITY', name)
+    .replace('table entity', name === 'ZTABLE_ENTITY' ? 'table entity' : 'view entity');
 const unsupported = () =>
   new AdtApiError(
     'unsupported',
@@ -32,7 +36,8 @@ function backend() {
       if (path.includes('ddlsourceName=ZTABLE_ENTITY')) throw unsupported();
       return captured;
     }),
-    readActiveDdlMetadata: vi.fn(async (_name: string) => metadata),
+    readActiveDdlMetadata: vi.fn(async (name: string) => metadataFor(name)),
+    readActiveDdlSource: vi.fn(async () => 'define view entity ZVIEW_ENTITY as select from ZTABLE_ENTITY'),
   };
 }
 describe('active table-entity proof', () => {
@@ -78,7 +83,7 @@ describe('active table-entity proof', () => {
     await expect(new DataSourceBlocklistGuard(['USR02'], b).enforceSources(['ZVIEW_ENTITY'])).rejects.toMatchObject({
       code: 'DATA_LINEAGE_UNRESOLVED',
     });
-    expect(b.readActiveDdlMetadata).toHaveBeenCalledTimes(2);
+    expect(b.readActiveDdlMetadata).toHaveBeenCalledTimes(3);
   });
   it.each(['ZTABLE_ENTITY', 'ZVIEW_ENTITY'])('denies blocked table through %s', async (name) => {
     const b = backend();
@@ -164,7 +169,13 @@ describe('table entities at the data execution boundary', () => {
         );
       }
       if (url.includes('/graphdata')) return mockResponse(200, captured);
-      if (url.includes('/ddl/sources/')) return mockResponse(200, metadata);
+      if (url.includes('/ddl/sources/')) {
+        const name = new URL(url).pathname.split('/').at(-1)?.toUpperCase();
+        if (url.includes('/source/main')) {
+          return mockResponse(200, 'define view entity ZVIEW_ENTITY as select from ZTABLE_ENTITY { key ID }');
+        }
+        return mockResponse(200, metadataFor(name ?? ''));
+      }
       return mockResponse(200, opts?.method === 'POST' ? fixture('table-contents') : '', { 'x-csrf-token': 'T' });
     });
   });
