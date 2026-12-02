@@ -163,7 +163,7 @@ export async function handleSAPSearch(
         const adt = adtByName.get(name.toUpperCase());
         const db = dbByName.get(name.toUpperCase());
         const adtHas = (adt?.matches.length ?? 0) > 0;
-        const dbHas = (db?.matches.length ?? 0) > 0;
+        const dbHas = db?.matches.some((m) => !m.deleted) ?? false;
         if (dbHas && !adtHas) {
           warnings.push(
             `${name} exists in TADIR (DB) but ADT cannot resolve it — likely a TADIR ghost from an aborted create/delete cycle. Consider RS_DD_TADIR_CLEANUP or manual SE03 cleanup.`,

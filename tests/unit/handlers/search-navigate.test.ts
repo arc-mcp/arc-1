@@ -262,7 +262,7 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
     // ─── source: 'adt' | 'db' | 'both' ──────────────────────────────
 
     describe('tadir_lookup with source parameter', () => {
-      /** Build a freestyle SQL response over the four TADIR columns. */
+      /** Build a freestyle SQL response over the five TADIR columns. */
       function tadirSqlResponse(
         rows: Array<{ pgmid: string; object: string; obj_name: string; devclass: string; delflag?: string }>,
       ): string {
@@ -439,6 +439,37 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
           ]);
         },
       );
+
+      it("source='both' explains a name ADT resolves while TADIR only holds its deleted row", async () => {
+        mockFetch.mockReset();
+        mockFetch.mockImplementation((url: any) => {
+          const u = String(url);
+          if (u.includes('/repository/informationsystem/search')) {
+            return Promise.resolve(
+              mockResponse(
+                200,
+                '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="/sap/bc/adt/businessservices/bindings/zdel_o4" adtcore:type="SRVB/SVB" adtcore:name="ZDEL_O4" adtcore:packageName="ZPKG"/></adtcore:objectReferences>',
+              ),
+            );
+          }
+          if (u.includes('/datapreview/freestyle')) {
+            const row = { pgmid: 'R3TR', object: 'SRVB', obj_name: 'ZDEL_O4', devclass: 'ZPKG', delflag: 'X' };
+            return Promise.resolve(mockResponse(200, tadirSqlResponse([row])));
+          }
+          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+        });
+
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPSearch', {
+          searchType: 'tadir_lookup',
+          names: ['ZDEL_O4'],
+          source: 'both',
+        });
+
+        const payload = JSON.parse(result.content[0]?.text ?? '{}');
+        expect(payload.splitBrain).toEqual(['ZDEL_O4']);
+        expect(payload.warnings).toHaveLength(1);
+        expect(payload.warnings[0]).toContain('resolves via ADT but is not present in the TADIR row scan');
+      });
 
       it("source='both' reports no splitBrain when both sources return zero matches", async () => {
         mockFetch.mockReset();
