@@ -31,7 +31,10 @@ describe('review #968: blocked sibling vs. failing table-entity proof', () => {
       readActiveDdlMetadata: vi.fn(async () => {
         throw new AdtApiError('forbidden', 403, '/ddl', '');
       }),
-      readActiveDdlSource: vi.fn(async () => 'define view entity ZVIEW_ENTITY as select from ZTABLE_ENTITY'),
+      readActiveDdlSource: vi.fn(async () => ({
+        statusCode: 200,
+        source: 'define view entity ZVIEW_ENTITY as select from ZTABLE_ENTITY',
+      })),
     };
     const err = await new DataSourceBlocklistGuard(['USR02'], backend).enforceSources(['ZVIEW_ENTITY']).catch((e) => e);
     expect(graph).toContain('USR02');

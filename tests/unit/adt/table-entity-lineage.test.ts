@@ -37,7 +37,10 @@ function backend() {
       return captured;
     }),
     readActiveDdlMetadata: vi.fn(async (name: string) => metadataFor(name)),
-    readActiveDdlSource: vi.fn(async () => 'define view entity ZVIEW_ENTITY as select from ZTABLE_ENTITY'),
+    readActiveDdlSource: vi.fn(async () => ({
+      statusCode: 200,
+      source: 'define view entity ZVIEW_ENTITY as select from ZTABLE_ENTITY',
+    })),
   };
 }
 describe('active table-entity proof', () => {

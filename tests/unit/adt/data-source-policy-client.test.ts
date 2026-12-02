@@ -16,6 +16,16 @@ const data = fixture('table-contents');
 const catalog = fixture('replacement-catalog-scarr');
 const replacement = fixture('replacement-catalog-demo_sumdist');
 const graph = fixture('cds-dependency-graph-750');
+const viewSources: Record<string, string> = {
+  DEMO_CDS_SUMDIST:
+    'define view DEMO_CDS_SUMDIST as select from SCARR inner join SPFLI on SCARR.carrid = SPFLI.carrid { key SCARR.carrid }',
+  DEMO_CDS_SPFLI_ENTITY: 'define view entity DEMO_CDS_SPFLI_ENTITY as select from SPFLI { key carrid }',
+  DEMO_MANAGED_ROOT_PROJ:
+    'define root view entity DEMO_MANAGED_ROOT_PROJ as projection on DEMO_MANAGED_ROOT_WAS { key id }',
+  DEMO_MANAGED_ROOT_WAS: 'define root view entity DEMO_MANAGED_ROOT_WAS as select from DEMO_TAB_ROOT_3 { key id }',
+  ZARC1_SET_LEGACY_DEMO:
+    'define view ZARC1_SET_LEGACY_DEMO as select from SCARR { carrid } union select from SPFLI { carrid } union select from SFLIGHT { carrid }',
+};
 const calls = [
   ['SAPQuery', (c: InstanceType<typeof AdtClient>) => c.runQuery('SELECT * FROM SCARR')],
   ['TABLE_QUERY', (c: InstanceType<typeof AdtClient>) => c.runTableQuery('SCARR')],
@@ -37,14 +47,14 @@ function client(blockedDataSources = ['USR02'], maxDataPreviewResponseBytes = 2 
 let catalogBody: string;
 let catalogStatus: number;
 let graphBody: string;
-let activeDdlBody: string;
+let activeDdlBody: string | undefined;
 let activeDdlStatus: number;
 let activeDdlMetadataLink: string;
 beforeEach(() => {
   catalogBody = catalog;
   catalogStatus = 200;
   graphBody = graph;
-  activeDdlBody = 'define view entity ZARC1_TEST as select from SCARR { key CARRID }';
+  activeDdlBody = undefined;
   activeDdlStatus = 200;
   activeDdlMetadataLink = '';
   mockFetch.mockReset();
@@ -66,7 +76,9 @@ beforeEach(() => {
       );
     }
     if (path.includes('/ddic/ddl/sources/') && path.includes('/source/main')) {
-      return mockResponse(activeDdlStatus, activeDdlBody);
+      const name = decodeURIComponent(new URL(path).pathname.split('/').at(-3)!);
+      const body = activeDdlBody ?? viewSources[name.toUpperCase()];
+      return mockResponse(body === undefined ? 404 : activeDdlStatus, body ?? '');
     }
     if (opts.method === 'POST') {
       const isCatalog = String(opts.body).includes('FROM DD02L AS d');
@@ -215,6 +227,60 @@ describe('catalog replacement policy through the real client', () => {
       'define view DEMO_CDS_SUMDIST (client, carrname, distid, sum_distance) as select from SCARR { key CARRID }';
     await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
     expect(appPosts()).toHaveLength(1);
+  });
+
+  it.each([
+    ['whitespace', ' \r\n '],
+    ['comment', '// define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID }'],
+    ['annotation literal', "@EndUserText.label: 'define view DEMO_CDS_SUMDIST as select from SCARR'"],
+    ['metadata XML', '<ddlSource name="DEMO_CDS_SUMDIST"/>'],
+    ['another view', 'define view ZOTHER as select from SCARR { key CARRID }'],
+    ['generated SQL name', 'define view DEMO_CDS_SUDI as select from SCARR { key CARRID }'],
+    ['extension', 'extend view DEMO_CDS_SUMDIST with ZEXTRA { CARRID }'],
+    ['incomplete identifier', 'define view DEMO_CDS_SUMDISTAS'],
+    [
+      'unbalanced annotation',
+      '@ObjectModel.usageType: [{] define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID }',
+    ],
+  ])('refuses a source response containing %s before the application query', async (_, source) => {
+    catalogBody = replacement;
+    activeDdlBody = source;
+    await expect(client().runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+      executed: false,
+    });
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('refuses a partial HTTP source response even when it contains the expected declaration', async () => {
+    catalogBody = replacement;
+    activeDdlStatus = 206;
+    await expect(client().runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({ code: 'DATA_LINEAGE_UNRESOLVED' });
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('matches a namespaced classic entity independently of its DDLS and SQL view names', async () => {
+    catalogBody = replacement;
+    graphBody = graph.replace('key="ENTITY_NAME">demo_cds_sumdist', 'key="ENTITY_NAME">/ARC/Flights');
+    activeDdlBody = [
+      "@EndUserText.label: 'Flights (demo)'",
+      '@UI.presentationVariant: [{',
+      "  sortOrder: [{ by: 'Carrier', direction: #ASC }]",
+      '}]',
+      'view /arc/Flights (carrier) as select from SCARR { key CARRID }',
+    ].join('\n');
+    await expect(client().runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+    activeDdlBody = 'define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID }';
+    await expect(client().runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({ code: 'DATA_LINEAGE_UNRESOLVED' });
+    expect(appPosts()).toHaveLength(1);
+  });
+
+  it('requires the graph to identify its CDS entity separately from the DDLS name', async () => {
+    catalogBody = replacement;
+    graphBody = graph.replace('key="ENTITY_NAME">demo_cds_sumdist', 'key="ENTITY_NAME">');
+    await expect(client().runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({ code: 'DATA_LINEAGE_UNRESOLVED' });
+    expect(appPosts()).toHaveLength(0);
   });
 
   it('accepts grouped CDS conditions as syntax rather than callable functions', async () => {
@@ -421,6 +487,24 @@ describe.each([
   });
 
   if (name === 'DEMO_MANAGED_ROOT_PROJ') {
+    it('refuses conflicting entity identities for an already inspected DDLS in the same graph', async () => {
+      const conflicting = fixture(graphFixture)
+        .replace('/sources/demo_managed_root_was"', '/sources/demo_managed_root_proj"')
+        .replace('adtcore:name="DEMO_MANAGED_ROOT_WAS"', 'adtcore:name="DEMO_MANAGED_ROOT_PROJ"');
+      const fallback = mockFetch.getMockImplementation()!;
+      mockFetch.mockImplementation(async (url: string, opts: RequestInit) =>
+        String(url).includes('/graphdata') ? mockResponse(200, conflicting) : fallback(url, opts),
+      );
+      await expect(client().runQuery(`SELECT * FROM ${name}`, 1)).rejects.toMatchObject({
+        code: 'DATA_LINEAGE_UNRESOLVED',
+        reason: expect.stringContaining('consistent entity'),
+      });
+      expect(mockFetch.mock.calls.filter(([url]) => String(url).includes('/source/main?version=active'))).toHaveLength(
+        1,
+      );
+      expect(appPosts()).toHaveLength(0);
+    });
+
     it('does not misclassify a graph-proven parameterized FROM operand as a scalar function', async () => {
       const fallback = mockFetch.getMockImplementation()!;
       mockFetch.mockImplementation(async (url: string, opts: RequestInit) =>
