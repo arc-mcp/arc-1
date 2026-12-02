@@ -707,6 +707,17 @@ event blocks have no abaplint structure and stay unsupported.
 `add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures.
 Keep the fresh editable-source GET inside the SAP lock, without cached draft/version selection ([live evidence and scope](plans/2026-09-21-edit-unit-lock.md)).
 
+### Source-write preview (`dryRun`)
+
+`src/handlers/write/{dry-run,class-edit,unit-surgery,update-delete}.ts`, `src/handlers/editable-source.ts` (`dryRunError`)
+Same uncached read, splice and pre-write checks as the write, without lock or PUT.
+`resultHash` pins inputs the source hash misses (class `objectstructure`, FM description language).
+An action that does not preview must refuse `dryRun` in `dryRunError`, never write.
+Admit source previews before resolving the object, verify the supplied source hash before compiling, and enforce the input, SAP-response and output bounds in `write/dry-run.ts`.
+Like the other dry runs, a preview skips `checkOperation(Update)` and the package gate; a `SAPRead` denial for the type refuses it.
+SAP re-encodes on save (CRLF, trailing blanks, final line break), so stored bytes can differ from `resultHash`.
+On 7.50 the versionless GET of a class test include returns 404 even when it exists, so its preview is refused.
+
 ### SAPRead `grep` (#313)
 
 `src/context/grep.ts`, `src/handlers/read.ts`

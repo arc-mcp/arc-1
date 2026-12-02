@@ -29,7 +29,7 @@ import {
   parseBadiImplementationDefinition,
   resolveBadiFilters,
 } from '../adt/enhancement-impl.js';
-import { AdtApiError, AdtError, AdtSafetyError } from '../adt/errors.js';
+import { AdtApiError, AdtError, AdtResponseLimitError, AdtSafetyError } from '../adt/errors.js';
 import {
   buildLockObjectXml,
   getLockObject,
@@ -1413,8 +1413,8 @@ export async function runPreWriteSyntaxCheck(
       parts.push(`Server syntax check warnings:\n${lines}`);
     }
     return parts.join('\n\n');
-  } catch {
-    // Best-effort: never let a failing pre-check fail the write.
+  } catch (error) {
+    if (error instanceof AdtResponseLimitError && error.endpointFamily === 'source-preview') throw error;
     return '';
   }
 }
