@@ -137,8 +137,9 @@ With an active list, one logical request is decided exactly once:
 - otherwise free SQL is parsed locally, each direct source is resolved through exact ADT search, CDS
   roots are expanded through SAP's active SQL dependency graph, and DDIC replacement chains are followed through active `DD02L`/`DDLDEPENDENCY` catalog rows;
 - every repository/entity/database alias of every node is compared against the list;
-- each CDS node's active DDLS metadata and source are inspected for functions with unproven data
-  dependencies; an unavailable source, a view extension or a DCL access-control branch is refused;
+- each CDS node needs active DDLS metadata and a complete source response declaring the entity named
+  in the dependency graph. ARC-1 denies the request if this proof is missing, a function has unproven
+  data dependencies, or the view has an extension or a DCL access-control branch;
 - IN-list chunking does **not** re-decide: the union of all chunks is authorized once and the
   already-authorized statements are then executed.
 

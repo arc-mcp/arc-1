@@ -1261,9 +1261,8 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
         const path = `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`;
         return (await this.http.get(path, undefined, { responseBudget: ddlBudget, signal })).body;
       },
-      readActiveDdlSource: async (name) => {
-        return (await this.getDdls(name, { version: 'active', responseBudget: ddlBudget, signal })).source;
-      },
+      readActiveDdlSource: (name) =>
+        this.getDdls(name, { version: 'active', accept: 'text/plain', responseBudget: ddlBudget, signal }),
       dependencyGraphAccept: () => this.http.discoveryAcceptFor(CDS_DEPENDENCY_GRAPH_PATH),
       readDependencyGraph: async (path, accept) => {
         checkOperation(this.safety, OperationType.Read, 'GetCdsDependencyGraph');

@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
 import { logger } from '../server/logger.js';
+import type { SourceReadResult } from './client.js';
 import {
   asciiTrim,
   canonicalDataSourceName,
@@ -79,7 +80,7 @@ const CDS_TABLE_INDEPENDENT_CALLS = new Set([
   'INTERSECT',
 ]);
 
-/** Preserve token spacing while removing DDLS comments and literals from the call scan. */
+/** Preserve token positions and replace each literal with a scalar placeholder for annotation parsing. */
 function executableDdlText(source: string): string {
   const chars = source.split('');
   const mask = (index: number) => {
@@ -97,7 +98,7 @@ function executableDdlText(source: string): string {
       continue;
     }
     if (source[i] === "'") {
-      mask(i++);
+      chars[i++] = '0';
       let closed = false;
       while (i < source.length) {
         if (source[i] === "'") {
@@ -117,6 +118,38 @@ function executableDdlText(source: string): string {
     i += 1;
   }
   return chars.join('');
+}
+
+/** Locate the view declaration after leading annotations without parsing or rewriting its SELECT. */
+function activeViewDeclaration(text: string): RegExpExecArray | null {
+  const annotation = /\s*@\s*[A-Za-z_][\w/]*(?:\s*\.\s*[A-Za-z_][\w/]*)*(?:\s*:\s*)?/y;
+  const scalar = /(?:#[\w.]+|true\b|false\b|[+-]?\d+(?:\.\d+)?)/iy;
+  let offset = 0;
+  for (;;) {
+    annotation.lastIndex = offset;
+    const entry = annotation.exec(text);
+    if (!entry) break;
+    offset = annotation.lastIndex;
+    if (!entry[0].trimEnd().endsWith(':')) continue;
+    if (text[offset] === '{' || text[offset] === '[') {
+      // CDS annotation records and arrays can nest across lines. Comments and literals are already masked.
+      const closing: string[] = [];
+      do {
+        const char = text[offset++];
+        if (char === '{' || char === '[') closing.push(char === '{' ? '}' : ']');
+        else if ((char === '}' || char === ']') && closing.pop() !== char) return null;
+      } while (closing.length && offset < text.length);
+      if (closing.length) return null;
+    } else {
+      scalar.lastIndex = offset;
+      if (!scalar.test(text)) return null;
+      offset = scalar.lastIndex;
+    }
+  }
+  const declaration =
+    /\s*(?:define\s+)?(?:writable\s+)?(?:root\s+)?view\s+(?:entity\s+)?([A-Za-z0-9_/$]+)(?:\s*(\()|(?=\s+(?:as|with|provider)\b))/iy;
+  declaration.lastIndex = offset;
+  return declaration.exec(text);
 }
 
 const graphParser = new XMLParser({
@@ -282,9 +315,11 @@ export interface CdsDependencyNode {
   kind: SqlNodeKind;
   /** Exact DDLS identity from this graph node's own ADT URI, when SAP supplies one. */
   ddlSource?: string;
+  /** Declared CDS entity from the graph's ENTITY_NAME, distinct from the DDLS and generated SQL view. */
+  entityName?: string;
   relation?: string;
   databaseExists?: boolean;
-  /** Access-control presence, retained as audit context only — never an authorization decision. */
+  /** Active-source inspection refuses a view with unproven access-control dependencies. */
   accessControlled: boolean;
   children: CdsDependencyNode[];
 }
@@ -309,7 +344,7 @@ export interface DataSourcePolicyBackend {
   dependencyGraphAccept(): string | undefined;
   readDependencyGraph(path: string, accept: string): Promise<string>;
   readActiveDdlMetadata(name: string): Promise<string>;
-  readActiveDdlSource(name: string): Promise<string>;
+  readActiveDdlSource(name: string): Promise<Pick<SourceReadResult, 'statusCode' | 'source'>>;
 }
 
 /** Request-scoped adapter from ADT metadata reads to the pure lineage evaluator. */
@@ -317,7 +352,7 @@ export class DataSourceBlocklistGuard {
   /** Per-decision instrumentation. The guard is constructed per logical request and never reused. */
   private metadataRequests = 0;
   private graphNodes = 0;
-  private readonly inspectedDdlSources = new Set<string>();
+  private readonly inspectedDdlSources = new Map<string, string>();
 
   constructor(
     private readonly blockedSources: string[],
@@ -628,7 +663,12 @@ export class DataSourceBlocklistGuard {
       if ((CDS_VIEW_KINDS as readonly string[]).includes(node.kind)) {
         const source = node.ddlSource;
         if (!source) throw new DataSourceLineageError(`CDS node ${node.name} has no verified DDLS source identity`);
-        if (!this.inspectedDdlSources.has(source)) {
+        const entity = node.entityName;
+        const inspected = this.inspectedDdlSources.get(source);
+        if (!entity || (inspected && inspected !== entity)) {
+          throw new DataSourceLineageError(`CDS graph did not prove a consistent entity for DDLS source ${source}`);
+        }
+        if (!inspected) {
           if (this.inspectedDdlSources.size >= MAX_ACTIVE_DDL_SOURCES) {
             throw new DataSourceLineageError('active DDLS source inspection limit exceeded');
           }
@@ -657,23 +697,27 @@ export class DataSourceBlocklistGuard {
             throw new DataSourceLineageError(`active DDLS source ${source} has an extension outside the SQL graph`);
           }
           this.metadataRequests += 1;
-          const text = await this.backend.readActiveDdlSource(source);
-          if (!text || text.length > MAX_ACTIVE_DDL_SOURCE_CHARS) {
-            throw new DataSourceLineageError(`active DDLS source ${source} is empty or exceeds the input limit`);
+          const { source: text, statusCode } = await this.backend.readActiveDdlSource(source);
+          if (statusCode !== 200 || !text || text.length > MAX_ACTIVE_DDL_SOURCE_CHARS) {
+            throw new DataSourceLineageError(
+              `active DDLS source ${source} requires a complete response within the input limit`,
+            );
           }
           const executable = executableDdlText(text);
+          const declaration = activeViewDeclaration(executable);
+          if (!declaration || canonicalDataSourceName(declaration[1]!) !== entity) {
+            throw new DataSourceLineageError(`active DDLS source ${source} did not declare the expected CDS entity`);
+          }
           if (IMPLICIT_DATA_IDENTIFIER.test(executable)) {
             throw new DataSourceLineageError(
               `active DDLS source ${source} contains a function with implicit data dependencies`,
             );
           }
-          // Classic CDS declarations can start with `define view NAME (field-list)`. The declaration
-          // is not a function call; require its verified DDLS identity before excluding it.
-          const declaration = executable.match(/\bdefine\s+view\s+([A-Za-z_][A-Za-z0-9_/$]*)\s*\(/i);
-          let callText =
-            declaration?.[1]?.toUpperCase() === source
-              ? executable.replace(declaration[0], declaration[0].replace(/\($/, ' '))
-              : executable;
+          // A classic field list follows the verified declaration. Scan every later call normally.
+          const bodyStart = declaration.index + declaration[0].length;
+          let callText = declaration[2]
+            ? `${executable.slice(0, bodyStart - 1)} ${executable.slice(bodyStart)}`
+            : executable;
           // A parameterized CDS FROM/JOIN operand is part of the proven graph, not a scalar
           // function. Only exclude an exact graph identity in that syntactic position.
           callText = callText.replace(/\b(from|join)\s+([A-Za-z0-9_/$]+)\s*\(/gi, (whole, _keyword, name: string) =>
@@ -685,7 +729,7 @@ export class DataSourceBlocklistGuard {
               throw new DataSourceLineageError(`active DDLS source ${source} calls an unverified function ${name}`);
             }
           }
-          this.inspectedDdlSources.add(source);
+          this.inspectedDdlSources.set(source, entity);
         }
       }
       for (const child of node.children) await visit(child);
@@ -918,11 +962,14 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
 
     // ENTITY_NAME is mixed case live (I_BusinessPartner) and can be empty on table nodes.
     const aliases = new Set<string>([name]);
+    let entityName: string | undefined;
     for (const key of ['ENTITY_NAME', 'NODE_NAME']) {
       const value = properties.get(key);
       if (!value) continue;
       try {
-        aliases.add(canonicalDataSourceName(value, `CDS dependency graph ${key}`));
+        const alias = canonicalDataSourceName(value, `CDS dependency graph ${key}`);
+        aliases.add(alias);
+        if (key === 'ENTITY_NAME') entityName = alias;
       } catch {
         throw new DataSourceLineageError(`CDS dependency graph node ${name} has an invalid ${key}`);
       }
@@ -971,6 +1018,7 @@ export function parseCdsDependencyGraph(xml: string, provenTableEntities?: Reado
       aliases: [...aliases],
       kind,
       ...(ddlSource ? { ddlSource } : {}),
+      ...(ddlSource && entityName ? { entityName } : {}),
       ...(properties.get('RELATION') ? { relation: properties.get('RELATION')!.toUpperCase() } : {}),
       ...(dbExists !== undefined ? { databaseExists: dbExists.toUpperCase() === 'X' } : {}),
       accessControlled,

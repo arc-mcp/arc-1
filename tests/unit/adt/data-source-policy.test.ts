@@ -30,7 +30,10 @@ describe('repository search identity', () => {
     dependencyGraphAccept: () => undefined,
     readDependencyGraph: vi.fn(async () => ''),
     readActiveDdlMetadata: vi.fn(async () => ''),
-    readActiveDdlSource: vi.fn(async () => 'define view SCARR as select from T000 { key MANDT }'),
+    readActiveDdlSource: vi.fn(async () => ({
+      statusCode: 200,
+      source: 'define view SCARR as select from T000 { key MANDT }',
+    })),
   });
 
   it('accepts a real 7.50-style decorated exact table name', async () => {
@@ -76,7 +79,7 @@ describe('parseCdsDependencyGraph', () => {
     expect(graph.aliases).toEqual(expect.arrayContaining(['I_BUSINESSPARTNER', 'IBUSINESSPARTNER']));
     expect(graph.children.map((node) => node.name)).toEqual(['BUT000']);
     expect(graph.children[0]?.kind).toBe('TABLE');
-    // Access control is retained as audit context only - never as an authorization decision.
+    // The guard uses this flag to refuse unproven access-control dependencies.
     expect(graph.accessControlled).toBe(true);
     expect(graph.children[0]?.accessControlled).toBe(false);
   });
