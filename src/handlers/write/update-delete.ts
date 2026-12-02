@@ -34,7 +34,14 @@ import {
   stripFmParamCommentBlock,
 } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
-import { isDryRun, previewIncludeReplacement, readEditableForPreview, sourcePreviewResult } from './dry-run.js';
+import {
+  checkPreviewCandidate,
+  isDryRun,
+  previewIncludeReplacement,
+  previewReadOptions,
+  readEditableForPreview,
+  sourcePreviewResult,
+} from './dry-run.js';
 import { writeMetadataUpdate } from './metadata-update.js';
 
 function isDeleteDependencyError(err: AdtApiError): boolean {
@@ -118,6 +125,8 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
     return writeMetadataUpdate(ctx, existingPackage);
   }
 
+  const previewSource = dryRun ? await readEditableForPreview(client, srcUrl, expectedSourceHash) : undefined;
+
   // RAP deterministic preflight validation
   const preflightWarnings = runRapPreflightValidation(
     source,
@@ -167,6 +176,7 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
     return errorResult(`"source" is required for action="update" on ${type} ${name}; no write was made.`);
   }
 
+  checkPreviewCandidate(args, effectiveSource);
   // Pre-write lint validation (uses sanitized source for FUNC)
   const lintWarnings = runPreWriteLint(effectiveSource, type, name, config, lintOverride);
   if (lintWarnings.blocked) return lintWarnings.result!;
@@ -181,17 +191,22 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
       objectUrl,
       config,
       checkOverride,
+      dryRun ? previewReadOptions() : undefined,
     );
     return candidate;
   };
   // A signature-only FUNC edit derives its replacement from fresh bytes under the lock.
   // A failed read aborts; there is no empty-body fallback or unlocked source read.
   const replacement = needsCurrentFunctionSource
-    ? (current: string, session: AdtHttpClient) => checkSource(prepareFunctionSource(current), session)
+    ? (current: string, session: AdtHttpClient) => {
+        const candidate = prepareFunctionSource(current);
+        checkPreviewCandidate(args, candidate);
+        return checkSource(candidate, session);
+      }
     : await checkSource(effectiveSource);
 
-  if (dryRun) {
-    const current = await readEditableForPreview(client, type, srcUrl, expectedSourceHash);
+  if (previewSource !== undefined) {
+    const current = previewSource;
     const proposed = typeof replacement === 'function' ? await replacement(current, client.http) : replacement;
     const notes = mergePreWriteWarnings(
       preflightWarnings.warnings,

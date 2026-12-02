@@ -55,6 +55,7 @@ function backend(
     prog?: string;
     packageName?: string;
     missingInclude?: boolean;
+    structure?: string;
     checkrun?: string;
     /** Called after every source GET, e.g. to simulate a concurrent writer. */
     afterRead?: (path: string, state: { sources: Map<string, string> }) => void;
@@ -78,7 +79,8 @@ function backend(
     if (method === 'HEAD') return respond(200);
     if (url.pathname === '/sap/bc/adt/activation/inactiveobjects')
       return respond(200, '<ioc:inactiveObjects xmlns:ioc="http://www.sap.com/adt/inactiveObjects"/>');
-    if (method === 'GET' && url.pathname.endsWith('/objectstructure')) return respond(200, classStructure);
+    if (method === 'GET' && url.pathname.endsWith('/objectstructure'))
+      return respond(200, options.structure ?? classStructure);
     if (method === 'GET' && (url.pathname === classPath || url.pathname === progPath))
       return respond(
         200,
@@ -481,12 +483,89 @@ describe('SAPWrite dryRun on source edits', () => {
     expect(text(result)).not.toContain('resultHash');
   });
 
-  it('marks a megabyte-sized replacement as incomplete through the diff bounds', async () => {
-    backend();
+  it('refuses oversized edit input before reading the object', async () => {
+    const state = backend();
     const huge = `REPORT zdryp.\n${'* x\n'.repeat(300_000)}`;
     const result = await call({ ...prog, action: 'update', source: huge, dryRun: true });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('The preview is incomplete');
+    expect(text(result)).not.toContain('resultHash');
+    expect(state.sends).toEqual([]);
+  });
+
+  it.each([
+    { type: 'TABL/DS', name: 'ZSTRUCT' },
+    { type: 'INCL', name: 'LZTESTTOP' },
+    { type: 'FUNC', name: 'ZTEST' },
+  ])('checks read policy before resolving $type', async (object) => {
+    const state = backend();
+    const client = createClient();
+    const denied = client.withSafety({ ...client.safety, denyActions: ['SAPRead'] });
+    const result = await call({ ...object, action: 'update', source: '* comment', dryRun: true }, denied);
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('SAP_DENY_ACTIONS');
+    expect(state.sends).toEqual([]);
+  });
+
+  it('checks the source hash before submitting a whole-source preview for syntax checking', async () => {
+    const state = backend();
+    const result = await call({
+      ...prog,
+      action: 'update',
+      source: 'REPORT zdryp.',
+      dryRun: true,
+      expectedSourceHash: 'a'.repeat(64),
+      checkBeforeWrite: true,
+    });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Source changed');
+    expect(state.sends.map((s) => s.method)).toEqual(['GET']);
+  });
+
+  it.each(['source', 'structure', 'syntax report'] as const)('limits the SAP %s response', async (part) => {
+    const overLimit = 'x'.repeat(1024 * 1024 + 1);
+    const state = backend({
+      classMain: part === 'source' ? overLimit : undefined,
+      structure: part === 'structure' ? overLimit : undefined,
+      checkrun: part === 'syntax report' ? overLimit : undefined,
+    });
+    const args = part === 'structure' ? actions[2]!.args : actions[0]!.args;
+    const result = await call({ ...args, dryRun: true, checkBeforeWrite: true });
+    expect(result.isError, text(result)).toBe(true);
+    expect(text(result)).toContain('preview is incomplete');
+    expect(text(result)).not.toContain('resultHash');
+    expect(mutations(state).every((s) => s.url.pathname === '/sap/bc/adt/checkruns')).toBe(true);
+  });
+
+  it('bounds the rebuilt candidate before passing it to SAP for checking', async () => {
+    const current = `${'*'.repeat(1024 * 1024 - 20)}\n* old`;
+    const state = backend({ prog: current });
+    const result = await call({
+      ...prog,
+      action: 'edit_content',
+      oldContent: '* old',
+      newContent: '* replacement text for the last line',
+      expectedSourceHash: sourceHash(current),
+      dryRun: true,
+      checkBeforeWrite: true,
+    });
+    expect(result.isError, text(result)).toBe(true);
+    expect(text(result)).toContain('preview is incomplete');
+    expect(mutations(state)).toEqual([]);
+  });
+
+  it('includes the check notes in the response byte limit', async () => {
+    const checkrun =
+      '<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun">' +
+      '<chkrun:checkReport chkrun:status="processed"><chkrun:checkMessageList>' +
+      '<chkrun:checkMessage chkrun:type="W" chkrun:shortText="' +
+      'w'.repeat(64 * 1024) +
+      '"/>' +
+      '</chkrun:checkMessageList></chkrun:checkReport></chkrun:checkRunReports>';
+    backend({ checkrun });
+    const result = await call({ ...actions[7]!.args, dryRun: true, checkBeforeWrite: true });
+    expect(result.isError, text(result).slice(0, 100)).toBe(true);
+    expect(text(result)).toContain('64-KiB response limit');
     expect(text(result)).not.toContain('resultHash');
   });
 

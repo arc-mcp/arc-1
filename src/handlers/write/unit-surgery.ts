@@ -13,7 +13,13 @@ import { canonicalTablType } from '../object-types.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
 import { runPreWriteLint, runPreWriteSyntaxCheck, runRapPreflightValidation } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
-import { isDryRun, readEditableForPreview, sourcePreviewResult } from './dry-run.js';
+import {
+  checkPreviewCandidate,
+  isDryRun,
+  previewReadOptions,
+  readEditableForPreview,
+  sourcePreviewResult,
+} from './dry-run.js';
 
 export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult> {
   const {
@@ -73,6 +79,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       return errorResult(`edit_content would leave TABL ${name} without source; no write was made.`);
     }
 
+    checkPreviewCandidate(args, spliced.newSource);
     // Same deterministic preflight as a whole-source update, on the complete resulting source.
     const preflight = runRapPreflightValidation(
       spliced.newSource,
@@ -94,6 +101,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       objectUrl,
       config,
       checkOverride,
+      dryRun ? previewReadOptions() : undefined,
     );
     const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     if (!write) {
@@ -119,7 +127,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
     return extras ? textResult(`${message}\n\n${extras}`) : textResult(message);
   };
   const expectedHash = args.expectedSourceHash as string | undefined;
-  if (dryRun) return edit(client.http, await readEditableForPreview(client, type, srcUrl, expectedHash));
+  if (dryRun) return edit(client.http, await readEditableForPreview(client, srcUrl, expectedHash));
   return client.http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, client.safety, objectUrl, 'MODIFY', cachedFeatures?.abapRelease);
     let writeAttempted = false;

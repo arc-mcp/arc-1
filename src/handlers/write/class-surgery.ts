@@ -34,7 +34,13 @@ import { errorResult, type ToolResult, textResult } from '../shared.js';
 import { runPreWriteLint, runPreWriteSyntaxCheck } from '../write-helpers.js';
 import { withClassEdit } from './class-edit.js';
 import type { SapWriteContext } from './context.js';
-import { enforcePackageUnlessDryRun, isDryRun, previewIncludeReplacement } from './dry-run.js';
+import {
+  checkPreviewCandidate,
+  enforcePackageUnlessDryRun,
+  isDryRun,
+  previewIncludeReplacement,
+  previewReadOptions,
+} from './dry-run.js';
 
 export async function writeActionEditMethod(ctx: SapWriteContext): Promise<ToolResult> {
   const { client, args, config, type, name, source, include, lintOverride, checkOverride, objectUrl, srcUrl } = ctx;
@@ -100,6 +106,7 @@ export async function writeActionEditMethod(ctx: SapWriteContext): Promise<ToolR
     // path also bypasses these checks for the same reason — keep parity.
     // The full-class activation pass after the write is the authoritative
     // syntax check.
+    checkPreviewCandidate(args, spliced.newSource);
     let lintWarnings: ReturnType<typeof runPreWriteLint> = { blocked: false } as ReturnType<typeof runPreWriteLint>;
     let checkNotes = '';
     if (!resolvedInclude) {
@@ -113,6 +120,7 @@ export async function writeActionEditMethod(ctx: SapWriteContext): Promise<ToolR
         objectUrl,
         config,
         checkOverride,
+        isDryRun(args) ? previewReadOptions() : undefined,
       );
     }
 
@@ -206,6 +214,7 @@ export async function writeActionEditClassDefinition(ctx: SapWriteContext): Prom
       return errorResult(parts.join('\n\n'));
     }
     const spliced = spliceClassDefinition(main, structure, source);
+    checkPreviewCandidate(args, spliced);
     const lintWarnings = runPreWriteLint(spliced, type, name, config, lintOverride);
     if (lintWarnings.blocked) return lintWarnings.result!;
     await edit.save(srcUrl, spliced, lintWarnings.warnings);
@@ -255,6 +264,7 @@ export async function writeActionEditMethodSignature(ctx: SapWriteContext): Prom
     // with edit_method. Linting the spliced full source here would flag legitimate
     // in-progress renames (e.g. "param `name` not declared"). SAP activation is the
     // authoritative check — same rationale as the include= lint skip on edit_method.
+    checkPreviewCandidate(args, spliced);
     await edit.save(srcUrl, spliced);
     return textResult(
       `Successfully updated signature of method "${method.name}" in ${type} ${name}. Active version unchanged until activation; if the body still references the old signature, follow up with edit_method, then SAPActivate.`,
@@ -336,6 +346,7 @@ export async function writeActionAddMethod(ctx: SapWriteContext): Promise<ToolRe
       isAbstract,
     });
 
+    checkPreviewCandidate(args, spliced);
     const lintWarnings = runPreWriteLint(spliced, type, name, config, lintOverride);
     if (lintWarnings.blocked) return lintWarnings.result!;
 
@@ -378,6 +389,7 @@ export async function writeActionDeleteMethod(ctx: SapWriteContext): Promise<Too
     }
 
     const spliced = removeMethodPair(main, method);
+    checkPreviewCandidate(args, spliced);
     const lintWarnings = runPreWriteLint(spliced, type, name, config, lintOverride);
     if (lintWarnings.blocked) return lintWarnings.result!;
 
@@ -456,6 +468,7 @@ export async function writeActionChangeMethodVisibility(ctx: SapWriteContext): P
 
     // DEFINITION-only move — IMPLEMENTATION (the method body) is preserved verbatim.
     const spliced = moveMethodDefinition(main, method, anchor.afterLine);
+    checkPreviewCandidate(args, spliced);
     const lintWarnings = runPreWriteLint(spliced, type, name, config, lintOverride);
     if (lintWarnings.blocked) return lintWarnings.result!;
 

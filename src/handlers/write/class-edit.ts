@@ -10,7 +10,7 @@ import { logger } from '../../server/logger.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import type { ToolResult } from '../shared.js';
 import type { SapWriteContext } from './context.js';
-import { isDryRun, readEditableForPreview, sourcePreviewResult } from './dry-run.js';
+import { isDryRun, previewReadOptions, readEditableForPreview, sourcePreviewResult } from './dry-run.js';
 
 interface ClassEdit {
   http: AdtHttpClient;
@@ -87,7 +87,7 @@ async function previewClassEdit(
   const reads = new Map<string, string>();
   let planned: { url: string; source: string; notes?: string } | undefined;
   const read = async (url: string) => {
-    const source = await readEditableForPreview(client, type, url, expected);
+    const source = await readEditableForPreview(client, url, expected);
     reads.set(url, source);
     return source;
   };
@@ -97,10 +97,11 @@ async function previewClassEdit(
     async readMainAndStructure() {
       const main = await read(srcUrl);
       checkOperation(client.safety, OperationType.Read, 'GetSource');
-      const structureXml = (await client.http.get(`${objectUrl}/objectstructure`, { 'Cache-Control': 'no-cache' }))
-        .body;
+      const structureXml = (
+        await client.http.get(`${objectUrl}/objectstructure`, { 'Cache-Control': 'no-cache' }, previewReadOptions())
+      ).body;
       // Without a lock, source and structure must come from the same revision.
-      if ((await readEditableForPreview(client, type, srcUrl, undefined)) !== main) {
+      if ((await readEditableForPreview(client, srcUrl, undefined)) !== main) {
         throw new AdtSafetyError(
           `${type} ${name} changed during the dry run. No write was made; run the dry run again.`,
         );

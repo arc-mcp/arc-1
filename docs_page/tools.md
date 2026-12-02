@@ -1458,7 +1458,8 @@ writing it. ARC-1 runs the action up to its final source on the same uncached ed
 lint, and the syntax check when requested). It
 takes no lock, writes nothing and activates nothing. Like `SAPRead`, the preview is not limited by the
 package allowlist, while the write still is; a server whose `SAP_DENY_ACTIONS` denies `SAPRead` for
-the type also refuses the preview, because the diff shows the source.
+the type also refuses the preview before resolving the object. ARC-1 verifies any supplied source hash
+before running the syntax check.
 
 The response starts with `Dry run for <TYPE> <NAME> — nothing was written.`, followed by
 `{"changed", "linesAdded", "linesRemoved", "sourceHash", "resultHash"}`, any check output, and the
@@ -1483,9 +1484,10 @@ SAPWrite(action="edit_method", type="CLAS", name="ZCL_ORDER", method="validate",
 ```
 
 **Limits:** a preview cannot approve the creation of a missing class include (the write would
-create it without a precondition), so it is refused. A diff that exceeds its work budget, or one
-over 1,000 lines / 64 KiB, makes the preview incomplete: it is refused without
-hashes, and the change should be split. The response does not include the resulting source; the diff
+create it without a precondition), so it is refused. Source previews allow up to 1 MiB of edit input, 1 MiB of proposed source and 1 MiB per
+source, class structure or syntax-check response. The diff has a work budget and a 1,000-line limit.
+The complete response, including check results, must fit in 64 KiB. If a limit is exceeded, ARC-1
+refuses the incomplete preview without approval hashes. The response does not include the resulting source; the diff
 and the editable read determine it, and `resultHash` pins the bytes ARC-1 sends. On save SAP
 converts line endings to CRLF, removes trailing blanks and drops the final line break, so after a
 whole-source `update` the next editable `sourceHash` can differ from `resultHash`; do not compare the

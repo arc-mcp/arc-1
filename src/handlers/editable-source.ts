@@ -29,25 +29,26 @@ const CLASS_EDITS = new Set([
 ]);
 
 export function sourcePreconditionError(rawType: string, action: string, hash: unknown): string | undefined {
-  const type = canonicalTablType(rawType);
   if (hash === undefined)
     return action === 'edit_content'
       ? 'edit_content requires expectedSourceHash from SAPRead(format="editable").'
       : undefined;
   if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash))
     return 'expectedSourceHash must be the 64-character SHA-256 from SAPRead(format="editable").';
-  if (
-    !TYPES.has(type) ||
-    !(
-      action === 'update' ||
-      ((action === 'edit_unit' || action === 'add_unit') && (type === 'PROG' || type === 'INCL')) ||
-      (action === 'edit_content' && supportsEditContent(type)) ||
-      (type === 'CLAS' && CLASS_EDITS.has(action))
-    )
-  ) {
+  if (!isSourcePreviewAction(rawType, action)) {
     return 'expectedSourceHash supports text-source update and class/procedural surgery only; it cannot guard metadata, server-driven objects, creation or deletion.';
   }
   return undefined;
+}
+
+export function isSourcePreviewAction(rawType: string, action: string): boolean {
+  const type = canonicalTablType(rawType);
+  return (
+    (action === 'update' && TYPES.has(type)) ||
+    (type === 'CLAS' && CLASS_EDITS.has(action)) ||
+    (action === 'edit_content' && supportsEditContent(type)) ||
+    ((action === 'edit_unit' || action === 'add_unit') && (type === 'PROG' || type === 'INCL'))
+  );
 }
 
 /** Refuse dryRun where an action would otherwise ignore it and write. */
@@ -58,9 +59,8 @@ export function dryRunError(rawType: string, action: string, args: Record<string
     action === 'generate_behavior_implementation' ||
     // scaffold_rap_handlers previews through autoApply=false; dryRun cannot override autoApply=true.
     (action === 'scaffold_rap_handlers' && args.autoApply !== true) ||
-    (action === 'update' && (type === 'SKTD' || TYPES.has(type))) ||
-    ['edit_unit', 'add_unit', 'edit_content'].includes(action) ||
-    CLASS_EDITS.has(action)
+    (action === 'update' && type === 'SKTD') ||
+    isSourcePreviewAction(type, action)
   ) {
     return undefined;
   }
