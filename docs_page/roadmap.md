@@ -104,7 +104,7 @@ sequence.
 | [FEAT-03](#feat-03) | Enhancement authoring beyond BAdI implementations | P2 | L | Needs research | ABAP authoring |
 | [FEAT-85](#feat-85) | Set the ABAP language version of packages and objects | P1 | M | Needs research | ABAP authoring |
 | [FEAT-108](#feat-108) | Create RAP service definition extensions | P2 | M | Needs research | ABAP authoring |
-| [FEAT-101](#feat-101) | Business configuration generator (`smbc`) on 7.58 | P3 | S | Needs research | ABAP authoring |
+| [FEAT-101](#feat-101) | Business configuration generator (`smbc`): 7.58, BTP run, partial failure | P2 | S | Needs research | ABAP authoring |
 | [FEAT-102](#feat-102) | Generator listing and further SAP generators | P3 | M | Needs research | ABAP authoring |
 | [FEAT-05](#feat-05) | Safe rename and extract refactorings | P3 | L | Needs research | Developer workflow |
 | [FEAT-21](#feat-21) | ABAP F1 documentation | P3 | S | Needs research | Developer workflow |
@@ -1248,16 +1248,16 @@ SAP BTP ABAP Environment records SIA1 catalogs, SIA6 apps and SIA7 catalog membe
 **Resume with.** Capture a nonempty tag-value list and a populated OData V4 sub-object response from the Eclipse wizard. Decide which verified choices can be explained in an existing error hint and which need a selector.
 
 <a id="feat-101"></a>
-### FEAT-101 — Business configuration generator (`smbc`) on 7.58
+### FEAT-101 — Business configuration generator (`smbc`): 7.58, BTP run, partial failure
 
-- **Priority / effort / status:** P3 / S / Needs research
+- **Priority / effort / status:** P2 / S / Needs research
 - **Category:** ABAP authoring
 
-**Idea.** Allow `SAPWrite(action="generate", generator="smbc")` on SAP_BASIS 7.58.
+**Idea.** Verify `SAPWrite(action="generate", generator="smbc")` where it was never run (BTP ABAP Environment, a run that fails part-way) and allow it on SAP_BASIS 7.58.
 
-**Why it remains.** `smbc` runs on 8.16 and BTP under `/sap/bc/adt/bct/generators/ui/smbc`. On 7.58 the feed lists it under `/sap/bc/adt/bct/generators/smbc` with other media types, and it was never run there, so ARC-1 refuses that root. Closed PR [#1122](https://github.com/arc-mcp/arc-1/pull/1122) listed it as supported on 7.58 and was refused on its `schema` link.
+**Why it remains.** `smbc` ran on 8.16 only. BTP lists it under the same root `/sap/bc/adt/bct/generators/ui/smbc`, so ARC-1 admits it there, but no BTP run confirmed the contract (for example under which URI the transport object answers). A run that SAP fails after creating part of the app was not provoked; SAP's error path (`CL_MBC_GENERATOR`) tries to delete the generated app before failing, so the read-back may report objects `missing` that briefly existed. On 7.58 the feed lists it under `/sap/bc/adt/bct/generators/smbc` with other media types, and it was never run there, so ARC-1 refuses that root. Closed PR [#1122](https://github.com/arc-mcp/arc-1/pull/1122) listed it as supported on 7.58 and was refused on its `schema` link.
 
-**Resume with.** Capture a 7.58 run on a disposable customizing table (proposal, validation, preview with its operation marker, run and the transport object's name on the request), add the root to `PATH_PREFIXES` in `src/adt/service-generator.ts` and 7.58 fixtures to `tests/unit/handlers/generate-service.test.ts`. Evidence: [research note](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-02-smbc-generator.md).
+**Resume with.** A BTP `smbc` run in a `ZLOCAL` subpackage with read-back of every object; a provoked partial failure on 8.16 (for example a draft table name SAP accepts in validation but cannot create) and the read-back it gives. For 7.58: capture a run on a disposable customizing table (proposal, validation, preview with its operation marker, run and the transport object's name on the request), add the root to `PATH_PREFIXES` in `src/adt/service-generator.ts` and 7.58 fixtures to `tests/unit/handlers/generate-service.test.ts`. Evidence: [research note](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-02-smbc-generator.md).
 
 <a id="feat-102"></a>
 ### FEAT-102 — Generator listing and further SAP generators
