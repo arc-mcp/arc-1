@@ -145,6 +145,7 @@ export const ATC_BATCH_TYPES_BTP = ATC_BATCH_TYPES.filter((type) =>
 
 const SAPWRITE_TYPE_TABLE = [
   { type: 'SIA1', btp: true },
+  { type: 'SIA6', btp: true },
   { type: 'PROG', btp: false },
   { type: 'CLAS', btp: true },
   { type: 'INTF', btp: true },
