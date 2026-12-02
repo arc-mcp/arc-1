@@ -264,14 +264,26 @@ const TABLE_NAME_PATH =
 const isSapOwned = (key: string) => key === 'sessionId' || key.endsWith('Orgn');
 const isPlain = (value: unknown) => value === null || typeof value !== 'object';
 
-/** One overridden value: lists keep SAP's length and merge entry by entry, objects recurse, plain values replace. */
+/**
+ * One overridden value: objects recurse, plain values replace. Lists merge entry by entry and may
+ * grow: smbc takes further tables as added entries, as ADT's wizard does. An added entry is a flat
+ * object with keys of SAP's entry, if SAP proposed one.
+ */
 function mergeValue(proposed: unknown, value: unknown, at: string): unknown {
-  if (Array.isArray(proposed) && Array.isArray(value) && value.length === proposed.length) {
-    return proposed.map((item, i) => mergeValue(item, value[i], `${at}[${i}]`));
+  if (Array.isArray(proposed) && Array.isArray(value) && value.length >= proposed.length) {
+    const keys = isObject(proposed[0]) ? Object.keys(proposed[0]) : undefined;
+    return value.map((item, i) => {
+      if (i < proposed.length) return mergeValue(proposed[i], item, `${at}[${i}]`);
+      const bad = isObject(item)
+        ? Object.entries(item).find(([k, v]) => !isPlain(v) || (keys && !keys.includes(k)))
+        : [];
+      if (bad) throw new AdtSafetyError(`source key "${at}[${i}]" must be a flat entry with the keys of "${at}[0]".`);
+      return item;
+    });
   }
   if (isObject(proposed) && isObject(value)) return applyOverrides(proposed, value, at);
   if (isPlain(proposed) && isPlain(value)) return value;
-  const list = Array.isArray(proposed) ? ` (a list of ${proposed.length}; {} keeps an entry)` : '';
+  const list = Array.isArray(proposed) ? ` (at least ${proposed.length} entries; {} keeps one)` : '';
   throw new AdtSafetyError(`source key "${at}" must keep the shape of SAP's proposal${list}.`);
 }
 

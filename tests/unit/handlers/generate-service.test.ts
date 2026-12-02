@@ -392,6 +392,17 @@ describe('SAPWrite action="generate"', () => {
       expect(table).toMatchObject({ name: 'ZTRAVEL', entityName: 'Codes', draftTableName: 'ZTX_DMO_ARC1_D' });
     });
 
+    it('adds a child table as a further list entry, like the ADT wizard', async () => {
+      const s = sap({ smbc: true });
+      const child = { name: 'ZTRAVELI', entityName: 'Item', draftTableName: 'ZTRAVELI_D' };
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, child] } } });
+      expect((await smbc({ dryRun: true, source })).isError).toBeUndefined();
+      const tables = JSON.parse(s.posts()[0]!.body).businessObject.dataModel.tables;
+      expect(tables).toHaveLength(2);
+      expect(tables[0].name).toBe('ZTRAVEL');
+      expect(tables[1]).toEqual(child);
+    });
+
     it.each([
       ['overwriteExistingObjects', { options: { overwriteExistingObjects: true } }, 'must stay false'],
       ['the basis table', { businessObject: { dataModel: { basisTableName: 'ZOTHER' } } }, 'names the table'],
@@ -400,7 +411,12 @@ describe('SAPWrite action="generate"', () => {
         { businessObject: { dataModel: { text_tables: [{ name: 'ZOTHERT' }] } } },
         '"businessObject.dataModel.text_tables[0].name" names the table',
       ],
-      ['a longer table list', { businessObject: { dataModel: { tables: [{}, {}] } } }, '(a list of 1; {} keeps'],
+      ['a shorter table list', { businessObject: { dataModel: { tables: [] } } }, '(at least 1 entries'],
+      [
+        'an added entry with an unknown key',
+        { businessObject: { dataModel: { tables: [{}, { name: 'ZCHILD', parent: 'ZTRAVEL' }] } } },
+        '"businessObject.dataModel.tables[1]" must be a flat entry',
+      ],
     ])('refuses %s in source before validation', async (_label, overrides, message) => {
       const s = sap({ smbc: true });
       const result = await smbc({ dryRun: true, source: JSON.stringify(overrides) });
