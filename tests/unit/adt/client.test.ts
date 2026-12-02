@@ -222,31 +222,31 @@ describe('AdtClient', () => {
     describe('getFunctionGroupExpanded (recursive include walk)', () => {
       // Mock the FUGR include graph: main → UXX → U01 (FUNCTION body lives in U01).
       // A one-level walk would stop at UXX and miss the function module source.
+      const top = '* global data\n'.repeat(4_000); // Larger than the 40,000-character display budget.
       const sourceFor = (url: string): string => {
         if (url.includes('/functions/groups/') && url.includes('/source/main')) {
-          return 'FUNCTION-POOL zdemo.\nINCLUDE lzdemotop.\nINCLUDE lzdemouxx.\n* INCLUDE lzdemof00.  " commented — must be skipped';
+          return 'FUNCTION-POOL zdemo.\nINCLUDE lzdemotop.\nINCLUDE lzdemouxx.\n* INCLUDE lzdemof00.\nINCLUDE lsvimtdt.';
         }
-        if (url.includes('/includes/lzdemotop/')) return '* global data';
+        if (url.includes('/includes/lzdemotop/')) return top;
         if (url.includes('/includes/lzdemouxx/')) return 'INCLUDE lzdemou01.';
         if (url.includes('/includes/lzdemou01/')) return 'FUNCTION zdemo_fm.\n  WRITE / 1.\nENDFUNCTION.';
         return '';
       };
 
-      it('recurses into nested includes and captures the FUNCTION body', async () => {
+      it('returns whole nested sources in the extension shape and silently omits SAP includes from a customer pool', async () => {
         mockFetch.mockImplementation((url: string) => Promise.resolve(mockResponse(200, sourceFor(url))));
         const client = createClient();
-        const { blocks, truncated } = await client.getFunctionGroupExpanded('ZDEMO');
-
-        const names = blocks.map((b) => b.name);
-        expect(names[0]).toBe('FUGR ZDEMO (main)');
-        // UXX is referenced by main; U01 is referenced only by UXX → only reachable via recursion.
-        expect(names).toContain('lzdemouxx');
-        expect(names).toContain('lzdemou01');
-        const u01 = blocks.find((b) => b.name === 'lzdemou01');
-        expect(u01?.source).toContain('FUNCTION zdemo_fm');
-        // Commented INCLUDE line must be skipped.
-        expect(names).not.toContain('lzdemof00');
-        expect(truncated).toBe(false);
+        const result = await client.getFunctionGroupExpanded('ZDEMO');
+        expect(result).toEqual({
+          blocks: [
+            { name: 'FUGR ZDEMO (main)', source: sourceFor('/functions/groups/ZDEMO/source/main') },
+            { name: 'lzdemotop', source: top },
+            { name: 'lzdemouxx', source: 'INCLUDE lzdemou01.' },
+            { name: 'lzdemou01', source: 'FUNCTION zdemo_fm.\n  WRITE / 1.\nENDFUNCTION.' },
+          ],
+          truncated: false,
+        });
+        expect(mockFetch).toHaveBeenCalledTimes(4);
       });
 
       it('dedups repeated includes (cycle guard) — no duplicate blocks, no infinite loop', async () => {
@@ -271,15 +271,15 @@ describe('AdtClient', () => {
         });
         const client = createClient();
         const { blocks } = await client.getFunctionGroupExpanded('ZDEMO');
-        const u01 = blocks.find((b) => b.name === 'lzdemou01');
-        expect(u01?.source).toContain('[Could not read include "lzdemou01"]');
-        expect(u01?.unreadable).toBe(true);
+        expect(blocks.find((b) => b.name === 'lzdemou01')).toEqual({
+          name: 'lzdemou01',
+          source: '[Could not read include "lzdemou01"]',
+          unreadable: true,
+        });
       });
 
       it('caps blocks and sets truncated=true on a huge include graph', async () => {
-        // Main source lists 100 distinct includes; each include is empty. The walk must
-        // stop at the MAX_BLOCKS cap (80) rather than fetch all 100, and flag truncated.
-        const manyIncludes = Array.from({ length: 100 }, (_, i) => `INCLUDE linc${String(i).padStart(3, '0')}.`).join(
+        const manyIncludes = Array.from({ length: 100 }, (_, i) => `INCLUDE lzinc${String(i).padStart(3, '0')}.`).join(
           '\n',
         );
         mockFetch.mockImplementation((url: string) => {

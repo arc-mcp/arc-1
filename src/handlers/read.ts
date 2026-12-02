@@ -51,12 +51,12 @@ import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsElements } from '../context/cds-deps.js';
-import { grepSource, grepSourceBlocks } from '../context/grep.js';
+import { grepSource } from '../context/grep.js';
 import { readLineRange } from '../context/line-range.js';
 import { extractOwnMethodSignature } from '../context/method-signature.js';
 import { extractMethod, formatMethodListing, listMethods } from '../context/method-surgery.js';
-import { isActionDenied } from '../server/deny-actions.js';
 import { logger } from '../server/logger.js';
+import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
 import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
@@ -69,6 +69,7 @@ import {
   normalizeObjectType,
   objectUrlForType,
 } from './object-types.js';
+import { optionalObjectReadError } from './optional-object-read.js';
 import { readMethodOptionError } from './read-method-options.js';
 import { handleSearchHelp } from './search-help.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
@@ -87,7 +88,6 @@ const BTP_HINTS: Record<string, string> = {
 
 export type SourceVersion = 'active' | 'inactive';
 type RequestedSourceVersion = SourceVersion | 'auto';
-
 const VERSIONED_SOURCE_READ_TYPES = new Set([
   'PROG',
   'CLAS',
@@ -262,7 +262,7 @@ export async function handleSAPRead(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
   minimalErrors: boolean,
-  configuredRelease?: string,
+  config?: ServerConfig,
   useSingleIdentityDiscovery = false,
 ): Promise<ToolResult> {
   const captured: { version: SourceVersion; source?: string; group?: string } = { version: 'active' };
@@ -274,7 +274,7 @@ export async function handleSAPRead(
     minimalErrors,
     captured,
     useSingleIdentityDiscovery,
-    configuredRelease,
+    config,
   );
   const type = normalizeObjectType(String(args.type ?? ''));
   if (
@@ -289,7 +289,7 @@ export async function handleSAPRead(
     base,
     captured.version,
     captured.source,
-    configuredRelease,
+    config?.abapRelease,
   );
 }
 
@@ -301,8 +301,9 @@ async function handleSAPReadBase(
   minimalErrors: boolean,
   extensionBase: { version: SourceVersion; source?: string; group?: string },
   useSingleIdentityDiscovery: boolean,
-  configuredRelease?: string,
+  config?: ServerConfig,
 ): Promise<ToolResult> {
+  const configuredRelease = config?.abapRelease;
   const type = normalizeObjectType(String(args.type ?? ''));
   const name = String(args.name ?? '');
   const requestedVersion = (args.version ?? 'active') as RequestedSourceVersion;
@@ -595,7 +596,7 @@ async function handleSAPReadBase(
   switch (type) {
     case 'PROG': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       const { source, cacheHit, revalidated } = await cachedGet('PROG', name, effectiveVersion, (ifNoneMatch) =>
         client.getProgram(name, { ifNoneMatch, version: effectiveVersion }),
@@ -802,40 +803,13 @@ async function handleSAPReadBase(
     }
     case 'FUGR': {
       try {
-        // grep searches the include sources, so it implies the expansion; without the
-        // sources there is nothing to search and the metadata would ignore the pattern.
-        const expand = Boolean(args.expand_includes) || Boolean(args.grep);
-        if (expand) {
-          // Apply the same include-read ceiling as PROG/INCL expansion, including implicit grep expansion.
-          if (isActionDenied('SAPRead', 'INCL', client.safety.denyActions ?? [])) {
-            return errorResult(
-              'FUGR include expansion (including grep) reads includes like SAPRead(type="INCL"), which SAP_DENY_ACTIONS denies on this server.',
-            );
-          }
-          // Recursive expansion: the function module bodies (FUNCTION…ENDFUNCTION) and
-          // PBO/PAI modules live in nested includes (LZ<grp>U01, …O…, …I…) pulled in from
-          // the UXX include — a one-level walk misses them. getFunctionGroupExpanded BFS-es
-          // the include graph (depth/count-capped, cycle-guarded). Dynpros + GUI status are
-          // not included: ADT doesn't expose them over REST (SAPGUI-only).
-          const { blocks, truncated } = await client.getFunctionGroupExpanded(name, { version: effectiveVersion });
-          if (args.grep) {
-            // Each include on its own, so a line number counts within the include it names.
-            const g = grepSourceBlocks(blocks, String(args.grep));
-            const note = truncated
-              ? '\n\n=== [truncated] ===\nInclude expansion limit reached (80 source blocks or 5 levels); some nested includes were not searched. ' +
-                'Search a known include with SAPRead(type="INCL", name="...", grep="...") or a function module with type="FUNC", group="...", name="...", grep="...".'
-              : '';
-            const output = `${g.output}${note}`;
-            return g.invalidPattern ? errorResult(output) : textResult(output);
-          }
-          const parts = blocks.map((b) => `=== ${b.name} ===\n${b.source}`);
-          if (truncated) {
-            parts.push(
-              '=== [truncated] ===\nInclude expansion limit reached (80 source blocks or 5 levels); some nested includes were not expanded. ' +
-                'Read remaining includes individually with SAPRead(type="INCL", name="...").',
-            );
-          }
-          return textResult(parts.join('\n\n'));
+        // Grep implies expansion so it can search the nested function-module bodies.
+        if (args.expand_includes === true || grepArg) {
+          const btp = config?.systemType === 'btp' || isBtpSystem();
+          const grepFollowup = btp
+            ? `Search a known function module with SAPRead(type="FUNC", group=${JSON.stringify(name)}, name="...", grep="...").`
+            : undefined;
+          return await readExpandedSource(client, 'FUGR', name, grepArg, expandedVersions, { grepFollowup });
         }
         const fg = await client.getFunctionGroup(name);
         return textResult(toolJson(fg));
@@ -852,7 +826,7 @@ async function handleSAPReadBase(
     }
     case 'INCL': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, versionWarning);
+        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       let read: Awaited<ReturnType<typeof cachedGet>>;
       try {
@@ -934,12 +908,7 @@ async function handleSAPReadBase(
         if (args.grep) return grepText(source);
         return cachedTextResult(source, cacheHit, revalidated, versionWarning);
       } catch (err) {
-        if (isNotFoundError(err)) {
-          return textResult(
-            `No metadata extension (DDLX) found for "${name}". This means no @UI annotations are defined via DDLX for this view. The view may use inline annotations in the DDLS source, or the Fiori app may configure columns via manifest.json / app descriptor.`,
-          );
-        }
-        throw err;
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'SRVB': {
@@ -978,12 +947,7 @@ async function handleSAPReadBase(
           : markdown;
         return textResult(text);
       } catch (err) {
-        if (isNotFoundError(err)) {
-          return textResult(
-            `No Knowledge Transfer Document (SKTD) found for "${name}". KTD docs are optional Markdown documentation attached to ABAP objects — either one was never created for "${name}", or the name is wrong.`,
-          );
-        }
-        throw err;
+        return optionalObjectReadError(client, type, name, effectiveVersion, err, config);
       }
     }
     case 'TABL': {

@@ -104,7 +104,6 @@ sequence.
 | [FEAT-05](#feat-05) | Safe rename and extract refactorings | P3 | L | Needs research | Developer workflow |
 | [FEAT-21](#feat-21) | ABAP F1 documentation | P3 | S | Needs research | Developer workflow |
 | [FEAT-106](#feat-106) | Search text in one BSP application | P2 | S | Needs research | Developer workflow |
-| [FEAT-92](#feat-92) | Function-group include expansion on the program walker | P2 | S | Ready | Developer workflow |
 | [FEAT-30](#feat-30) | ABAP cleaner integration | P3 | L | Revisit on trigger | Developer workflow |
 | [FEAT-66](#feat-66) | Interactive confirmation for destructive actions | P3 | L | Blocked | Safety / UX |
 | [FEAT-75](#feat-75) | Delete mutually-referencing objects as one set | P2 | S | Ready | Developer workflow |
@@ -785,16 +784,16 @@ found different post-delete results on 758. Read-only controls qualified the FUN
 metadata response on 758/816. On 750, FUNC metadata lacks the structured FL/110 key. The 750 FUGR
 fallback already reports not found. On 758/816, the FUGR structure 422 means the generated main
 program is missing, while the group can have its own entry in the Function Builder directory.
-Omitted-group FUNC reads and 758 ENHO depend on repository search, where no hit does not establish
-absence. DDLX/SKTD return informational text for 404, including on the tested 750 system where
-discovery does not advertise their collections.
+Omitted-group FUNC reads and 758 ENHO depend on repository search, where no hit leaves existence
+unconfirmed. DDLX/SKTD distinguish the observed 750 ADT route failure from confirmed absence on
+758/816. Other 404s report that existence is unconfirmed.
 [Native observations](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-function-builder-read-absence.md).
 
 **Resume with.** Qualify an independent same-group existence result for the 758/816 FUGR 422.
 Find a language-independent 750 FUNC absence signal and an authorized native lookup for unresolved
-FUNC and ENHO subtype reads. For DDLX/SKTD, distinguish an unavailable route, a missing version
-and an absent object before changing the current result. The pinned-write checklist still calls
-for exact `SAPSearch` corroboration.
+FUNC and ENHO subtype reads. For DDLX/SKTD, qualify more releases, restricted SAP roles and
+versioning outcomes for deleted objects that retain revision history. The pinned-write checklist
+still calls for exact `SAPSearch` corroboration.
 
 ## Developer workflows
 
@@ -899,26 +898,6 @@ documentation separately if SAP exposes a distinct contract.
 A maintainer tracing a component ID or OData service name may know the deployed UI5 app but have no filename. ARC-1 can list folders and read a named file. Dassian searches text files in the app and returns matching paths. Its implementation can stop at a result count and silently skips failed reads, so a no-match result can be incomplete. [ARC-1 BSP read qualification](https://github.com/arc-mcp/arc-1/pull/727), [Dassian implementation](https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/BspHandlers.ts).
 
 **Resume with.** Compare listing and reading manually with a bounded search on one small and one large app. Measure ADT calls, bytes and matches, including a no-match search. Test mixed-case and namespaced paths, nested folders, binary files and an unreadable file. Report partial coverage when a file, byte or time limit is reached.
-
-<a id="feat-92"></a>
-### FEAT-92 — Function-group include expansion on the program walker
-
-- **Priority / effort / status:** P2 / S / Ready
-- **Category:** Developer workflow
-
-**Idea.** Read function groups with the bounded walker that `expand_includes` uses for PROG and INCL,
-so that one parameter has one traversal.
-
-**Why it remains.** `getFunctionGroupExpanded` finds includes with a regex: it misses
-`INCLUDE … IF FOUND` and chained `INCLUDE: a, b.`, follows INCLUDE text inside `"` comments and
-literals, reads the SAP includes of customer groups (a table-maintenance group on SAP_BASIS 7.50
-returned 80 sources, nearly all `LSVIM*`, where the program walker read 8 customer sources), and has
-neither a time nor a size limit. The program walker was kept separate so that function-group output
-did not change in the same pull request.
-
-**Resume with.** Move FUGR onto the program walker (root: the group's main program), keep the
-`getFunctionGroupExpanded` result shape for extensions, and document the changed output: ownership
-rule, 40,000-character text limit, deadline, and the closing note instead of `[truncated]`.
 
 <a id="feat-30"></a>
 ### FEAT-30 — ABAP cleaner integration

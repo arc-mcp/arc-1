@@ -150,7 +150,7 @@ describe('FUGR read given a function module name (A25)', () => {
   it('does not resolve a module after a non-API error', async () => {
     const client = createClient();
     const error = new Error('Connection unavailable');
-    vi.spyOn(client, 'getFunctionGroupExpanded').mockRejectedValue(error);
+    vi.spyOn(client, 'getFunctionGroupSource').mockRejectedValue(error);
     const lookup = vi.spyOn(client, 'resolveFunctionGroup');
 
     await expect(read(client, { expand_includes: true })).rejects.toBe(error);
