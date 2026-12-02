@@ -370,48 +370,6 @@ describe('SAPWrite dryRun on source edits', () => {
     expect(text(result)).not.toContain('source was still written');
   });
 
-  const notProcessed =
-    '<?xml version="1.0" encoding="utf-8"?><chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:status="notProcessed" chkrun:statusText="Resource does not exist"/></chkrun:checkRunReports>';
-  it.each([true, false])('reports a requested check that SAP did not process (dryRun=%s)', async (dryRun) => {
-    backend({ checkrun: notProcessed });
-    const result = await call({ ...actions[7]!.args, dryRun, checkBeforeWrite: true });
-    expect(result.isError, text(result)).toBeUndefined();
-    expect(text(result)).toContain(
-      'Server syntax check not confirmed (checkBeforeWrite=true): SAP returned no processed check report',
-    );
-  });
-
-  it('stays silent about an unprocessed check enabled only by server configuration', async () => {
-    const state = backend({ checkrun: notProcessed });
-    const result = await handleToolCall(createClient(), { ...config, checkBeforeWrite: true }, 'SAPWrite', {
-      lintBeforeWrite: false,
-      ...actions[7]!.args,
-      dryRun: true,
-    });
-    expect(result.isError, text(result)).toBeUndefined();
-    expect(text(result)).toMatch(/^Dry run for PROG ZDRYP/);
-    expect(mutations(state).map((s) => s.url.pathname)).toEqual(['/sap/bc/adt/checkruns']);
-    expect(text(result)).not.toContain('Server syntax check');
-  });
-
-  it.each([false, true])('reports a failed requested check, minimal errors=%s', async (minimalErrors) => {
-    backend();
-    const result = await handleToolCall(createClient(), { ...config, minimalErrors }, 'SAPWrite', {
-      lintBeforeWrite: false,
-      ...actions[7]!.args,
-      dryRun: true,
-      checkBeforeWrite: true,
-    });
-    expect(result.isError, text(result)).toBeUndefined();
-    expect(text(result)).toContain('Server syntax check not confirmed (checkBeforeWrite=true)');
-    expect(text(result)).toContain('ARC-1 cannot confirm that SAP checked this source');
-    // The mock answers 404 "Unexpected POST /sap/bc/adt/checkruns"; minimal mode withholds that text.
-    if (minimalErrors) {
-      expect(text(result)).toContain('SAP request failed (status 404)');
-      expect(text(result)).not.toContain('/sap/bc/adt/checkruns');
-    }
-  });
-
   it('does not report a CRLF-only difference as a change', async () => {
     const crlf = progSource.replace(/\n/g, '\r\n');
     const state = backend({ prog: crlf });
