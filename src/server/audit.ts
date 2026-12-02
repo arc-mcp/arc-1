@@ -167,21 +167,11 @@ export interface SafetyBlockedEvent extends AuditEventBase {
  *
  * It deliberately carries no SQL text, literals, row values, credentials or backend bodies.
  */
-export interface DataSourcePolicyDecisionEvent extends AuditEventBase {
+interface DataSourcePolicyDecisionBase extends AuditEventBase {
   event: 'data_source_policy_decision';
-  decision: 'allow' | 'deny';
   decisionId: string;
-  /** Absent on allow. */
-  code?: 'DATA_SOURCE_BLOCKED' | 'DATA_POLICY_UNAVAILABLE' | 'DATA_LINEAGE_UNRESOLVED' | 'DATA_SQL_UNSUPPORTED';
-  /** True only if the SAP data request was actually submitted; always false for a policy denial. */
-  executed: boolean;
-  /** Canonical direct roots of the whole logical request. */
+  /** Canonical direct roots once parsed; empty if analysis fails before sources can be proven. */
   directRoots: string[];
-  /** The configured entry that matched, when the decision was a block. */
-  matchedSource?: string;
-  /** Deterministic first path from a requested root to the blocked source. */
-  sourcePath?: string[];
-  reason?: string;
   /** Effective policy fingerprint, for correlating a decision with a deployment configuration. */
   policyFingerprint: string;
   /** Evidence for a future caching decision. */
@@ -189,6 +179,28 @@ export interface DataSourcePolicyDecisionEvent extends AuditEventBase {
   graphNodes: number;
   durationMs: number;
 }
+
+export type DataSourcePolicyDecisionEvent =
+  | (DataSourcePolicyDecisionBase & {
+      decision: 'allow';
+      /** An allow is logged before the SAP data request, so it makes no execution claim. */
+      executed?: never;
+      code?: never;
+      matchedSource?: never;
+      sourcePath?: never;
+      reason?: never;
+    })
+  | (DataSourcePolicyDecisionBase & {
+      decision: 'deny';
+      /** No requested data query was submitted. Metadata reads may have run. */
+      executed: false;
+      code: 'DATA_SOURCE_BLOCKED' | 'DATA_POLICY_UNAVAILABLE' | 'DATA_LINEAGE_UNRESOLVED' | 'DATA_SQL_UNSUPPORTED';
+      /** The configured entry that matched, when the decision was a block. */
+      matchedSource?: string;
+      /** Deterministic first path from a requested root to the blocked source. */
+      sourcePath?: string[];
+      reason: string;
+    });
 
 /** Server started */
 export interface ServerStartEvent extends AuditEventBase {

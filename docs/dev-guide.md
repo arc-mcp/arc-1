@@ -707,6 +707,17 @@ event blocks have no abaplint structure and stay unsupported.
 `add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures.
 Keep the fresh editable-source GET inside the SAP lock, without cached draft/version selection ([live evidence and scope](plans/2026-09-21-edit-unit-lock.md)).
 
+### Source-write preview (`dryRun`)
+
+`src/handlers/write/{dry-run,class-edit,unit-surgery,update-delete}.ts`, `src/handlers/editable-source.ts` (`dryRunError`)
+Same uncached read, splice and pre-write checks as the write, without lock or PUT.
+`resultHash` pins inputs the source hash misses (class `objectstructure`, FM description language).
+An action that does not preview must refuse `dryRun` in `dryRunError`, never write.
+Admit source previews before resolving the object, verify the supplied source hash before compiling, and enforce the input, SAP-response and output bounds in `write/dry-run.ts`.
+Like the other dry runs, a preview skips `checkOperation(Update)` and the package gate; a `SAPRead` denial for the type refuses it.
+SAP re-encodes on save (CRLF, trailing blanks, final line break), so stored bytes can differ from `resultHash`.
+On 7.50 the versionless GET of a class test include returns 404 even when it exists, so its preview is refused.
+
 ### SAPRead `grep` (#313)
 
 `src/context/grep.ts`, `src/handlers/read.ts`
@@ -1483,7 +1494,7 @@ Spec: [docs/research/2026-09-02-data-source-policy-design-reassessment.md](resea
 | Concern | Where |
 |---|---|
 | Canonical identity + CSV grammar + fingerprint | `src/adt/data-source-name.ts` — the ONE normalizer for config, caller roots, parser results, search results, decoded URIs, graph names/aliases and replacement catalog identities |
-| Strict SQL subset | `src/adt/sql-source-analyzer.ts` — pre-parse lexer then `@abaplint/core`; pinned grammar |
+| Strict SQL subset + work budget | `src/adt/{sql-source-analyzer,sql-batch-limits}.ts` — pre-parse lexer then `@abaplint/core`; fixed input/batch bounds |
 | Graph classification + lineage | `src/adt/data-source-policy.ts` |
 | Structured TABLE_QUERY builder | `src/adt/table-query.ts` |
 | Enforcement + batch authorization | `src/adt/client.ts` (`runQueryBatch`, `getTableContents`, `runTableQuery`) |
@@ -1507,7 +1518,8 @@ Gotchas worth knowing before changing anything here:
   the same traversal checks; `TABLE` is terminal and `CDS_TABLE_FUNCTION` is parsed but refused.
   The parser and evaluator share `CDS_VIEW_KINDS` ([#912 evidence](research/2026-10-04-issue-912-cds-lineage.md)). The exact
   `RELATED_OBJECTS_TREE → RELATED_OBJECTS_ENTRY → DCLS_OBJECT_LIST → DCLS/DL` chain is auxiliary and is
-  validated then dropped. Match exact `TYPE` values and exact nesting — never a name *containing*
+  validated then dropped from SQL lineage; its presence refuses the query because DCL predicate
+  sources are not proven. Match exact `TYPE` values and exact nesting — never a name *containing*
   "RELATED"/"DCLS", or an auxiliary-looking subtree could hide a real source. A released view like
   `I_BUSINESSPARTNER` has this branch, and `HAS_DCL=X` means `AC_STATE` is not the only DCL signal.
 - **Set operands are anonymous.** Validate the classic flat UNION list or view-entity binary groups
@@ -1520,7 +1532,13 @@ Gotchas worth knowing before changing anything here:
 - **`addMetrics=false`.** Metrics add payload, not topology. The v3 media type 406s on 750, which is
   what drives the element-info fallback.
 - **One decision per logical request.** `runQueryBatch` unions all chunk sources and decides once;
-  there is no cache, and no caller-supplied authorization receipt exists.
+  there is no cache, and no caller-supplied authorization receipt exists. Bound input length and
+  chunk count/cumulative characters before parsing, including direct `runQueryBatch` callers.
+- **Implicit reads need active source inspection.** Every CDS graph node must carry a DDLS URI
+  identifying its canonical alias; fetch active metadata and source from constructed paths, refuse
+  extended views, DCL access control, implicit-dependency function names and unreviewed function
+  calls. Direct SQL accepts only reviewed table-independent scalar functions. Count active DDLS
+  GETs in the per-decision metadata budget; never cache across decisions.
 - **Fixtures are real captures.** `tests/fixtures/xml/cds-dependency-graph-*.xml` came from live 750 /
   758 and the sanitized 816 graph supplied in #912; provenance is in the linked research.
   Do not hand-write graph XML for kind decisions.

@@ -1,16 +1,137 @@
 {
   "$schema": "Issue tracker for marcellourbani/abap-adt-api — API reference for ARC-1",
   "repo": "https://github.com/marcellourbani/abap-adt-api",
-  "lastUpdated": "2026-04-16",
+  "lastUpdated": "2026-12-01",
   "stats": {
-    "total": 19,
-    "open": 7,
-    "closed": 12,
+    "total": 30,
+    "open": 11,
+    "closed": 19,
     "relevantToArc1": 9,
-    "evaluated": 19,
+    "evaluated": 30,
     "pending": 0
   },
   "issues": [
+    {
+      "number": 65,
+      "state": "closed",
+      "date": "2026-11-11",
+      "title": "Transport requests are missing when ADT response nests them under tm:project",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: ARC-1 finds nested requests in src/adt/transport.ts. The library fixed its parser in 950b65c via PR #66.",
+      "evaluationFile": null
+    },
+    {
+      "number": 63,
+      "state": "closed",
+      "date": "2026-10-19",
+      "title": "Modernize on Effect v4: replace fp-ts, io-ts and axios",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "skip",
+      "relevance": "NOT-PLANNED: Effect v4 is internal to the library. ARC-1 package.json uses its own undici and Zod stack.",
+      "evaluationFile": null
+    },
+    {
+      "number": 60,
+      "state": "closed",
+      "date": "2026-10-14",
+      "title": "Enhance ddicRepositoryAccess",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: Optional CDS DDIC exact match and URI resolution are useful API evidence for FEAT-79, which covers DDIC-aware dependency context.",
+      "evaluationFile": null
+    },
+    {
+      "number": 59,
+      "state": "closed",
+      "date": "2026-10-14",
+      "title": "Add ATC variant listing API",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: SAPDiagnose.atc_variants is implemented in src/adt/devtools.ts and src/handlers/diagnose.ts.",
+      "evaluationFile": null
+    },
+    {
+      "number": 58,
+      "state": "closed",
+      "date": "2026-10-14",
+      "title": "Improve ADT feeds API",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: Scoped feed readers exist in ARC-1 src/adt/diagnostics.ts and src/adt/revision-feed.ts. Library PR #71 reads arbitrary Atom feed entries.",
+      "evaluationFile": null
+    },
+    {
+      "number": 57,
+      "state": "closed",
+      "date": "2026-10-14",
+      "title": "Improve activation API",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: ARC-1 handles safe activation XML, error messages and inactive-object lists in src/adt/devtools.ts.",
+      "evaluationFile": null
+    },
+    {
+      "number": 56,
+      "state": "closed",
+      "date": "2026-10-14",
+      "title": "Add relation API",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: ARC-1 has bounded native relation networks (docs_page/live-relations.md); library PRs #68/#72 add distinct pairwise and set primitives.",
+      "evaluationFile": "evaluations/b3f06fe-native-relations.md"
+    },
+    {
+      "number": 55,
+      "state": "open",
+      "date": "2026-10-14",
+      "title": "Move usage-references interceptor",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: This library interceptor request is still open. ARC-1 already exposes bounded native where-used expansion in src/adt/where-used-native.ts.",
+      "evaluationFile": null
+    },
+    {
+      "number": 50,
+      "state": "open",
+      "date": "2026-07-17",
+      "title": "Set-cookie headers of error responses are dropped (updateCookies only runs on success) — a stale sap-contextid then kills the whole session with 400 \"Session timed out\"",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "ALREADY-HAVE: ARC-1 stores response cookies at the HTTP headers boundary even for SAP error responses (src/adt/http.ts). The library added equivalent handling in 04fbe7e, although the issue remains open.",
+      "evaluationFile": "evaluations/53968cd-external-cookie-sessions.md"
+    },
+    {
+      "number": 49,
+      "state": "open",
+      "date": "2026-07-07",
+      "title": "Assigning csrfToken = \"fetch\" silently drops the session (auto-login + cookie.clear) — orphaned stateful locks, one new security session per request",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "medium",
+      "relevance": "PARTIAL: ARC-1 src/adt/http.ts tracks CSRF and cookie state separately, and src/adt/crud.ts uses a single stateful lock/write/unlock workflow. Guard external renewal from changing live state.",
+      "evaluationFile": "evaluations/53968cd-external-cookie-sessions.md"
+    },
+    {
+      "number": 46,
+      "state": "open",
+      "date": "2026-04-19",
+      "title": "transport view for SAP systems that wrap requests in tm:project",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: ARC-1 src/adt/transport.ts recursively finds request nodes in CTS organizer responses. Upstream duplicate #65 was fixed by 950b65c.",
+      "evaluationFile": null
+    },
     {
       "number": 44,
       "state": "closed",
@@ -52,7 +173,7 @@
       "labels": [],
       "status": "evaluated",
       "priority": "medium",
-      "relevance": "Quick fix (fix proposals) API usage example. ARC-1 doesn't expose fix proposals yet — valuable for auto-fix from ATC findings.",
+      "relevance": "ALREADY-HAVE: ARC-1 now returns SAP quick-fix proposals and replacement deltas through `src/adt/devtools.ts` and `src/handlers/diagnose.ts`. See [the exact-URI qualification](../../research/2026-10-13-quickfix-exact-uri.md).",
       "evaluationFile": "evaluations/issue-37-quickfix.md"
     },
     {

@@ -19,7 +19,7 @@ import { type ApiReleaseVisibility, parseApiReleaseState, setApiReleaseState } f
 import { BSP_OBJECTS_PATH, bspContentPath, resolveBspNameAndPath } from './bsp-path.js';
 import type { AdtClientConfig } from './config.js';
 import { defaultAdtClientConfig } from './config.js';
-import { type DataResponseBudget, DataResultScope } from './data-result-context.js';
+import { DataResponseBudget, DataResultScope } from './data-result-context.js';
 import { canonicalDataSourceName } from './data-source-name.js';
 import { CDS_DEPENDENCY_GRAPH_PATH, DataSourceBlocklistGuard, parseTableReplacement } from './data-source-policy.js';
 import { parseTableType, type TableTypeInfo } from './ddic-xml.js';
@@ -38,6 +38,7 @@ import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { Semaphore } from './semaphore.js';
+import { assertFreestyleSqlLength, assertSqlBatchWithinLimit } from './sql-batch-limits.js';
 import { searchTablSubtype } from './tabl-subtype.js';
 import {
   buildTableQuerySql,
@@ -1242,6 +1243,8 @@ export class AdtClient {
 
   /** A fresh guard per logical request; instrumentation never leaks between decisions. */
   private dataSourceBlocklistGuard(budget: DataResponseBudget, signal?: AbortSignal): DataSourceBlocklistGuard {
+    // DDLS reads get their own per-request budget so policy metadata never shrinks the caller's result budget.
+    const ddlBudget = new DataResponseBudget(this.maxDataPreviewResponseBytes, 'data-source-policy');
     return new DataSourceBlocklistGuard(this.safety.blockedDataSources, {
       searchObject: (name, maxResults) => this.searchObject(name, maxResults),
       readTableReplacement: async (name) => {
@@ -1255,8 +1258,11 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
       },
       readActiveDdlMetadata: async (name) => {
         checkOperation(this.safety, OperationType.Read, 'GetDdlSourceMetadata');
-        return (await this.http.get(`/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`)).body;
+        const path = `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`;
+        return (await this.http.get(path, undefined, { responseBudget: ddlBudget, signal })).body;
       },
+      readActiveDdlSource: (name) =>
+        this.getDdls(name, { version: 'active', accept: 'text/plain', responseBudget: ddlBudget, signal }),
       dependencyGraphAccept: () => this.http.discoveryAcceptFor(CDS_DEPENDENCY_GRAPH_PATH),
       readDependencyGraph: async (path, accept) => {
         checkOperation(this.safety, OperationType.Read, 'GetCdsDependencyGraph');
@@ -1364,6 +1370,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
   ): Promise<{ columns: string[]; rows: Record<string, string>[] } & Partial<DataPreviewMeta>> {
     checkOperation(this.safety, OperationType.FreeSQL, 'RunQuery');
     if (statements.length === 0) throw new Error('runQueryBatch requires at least one statement');
+    assertSqlBatchWithinLimit(statements);
 
     const rowLimit = clampPreviewRows(maxRows);
     return this.withDataResultScope(async (budget, signal) => {
@@ -1386,6 +1393,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     signal?: AbortSignal,
   ): Promise<string> {
     const rowLimit = clampPreviewRows(maxRows);
+    assertFreestyleSqlLength(sql);
     return this.postDataPreview(
       `/sap/bc/adt/datapreview/freestyle?rowNumber=${rowLimit}`,
       fitFreestyleSqlLines(sql),
@@ -1415,10 +1423,12 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     // One canonical identity: authorize it, then build the statement from the SAME string.
     const source = canonicalDataSourceName(tableName, 'TABLE_QUERY table name');
     const sql = buildTableQuerySql(source, opts.columns, opts.where, opts.preserveLiteralSpaces);
+    assertFreestyleSqlLength(sql);
     const maxRows = clampPreviewRows(opts.maxRows);
     return this.withDataResultScope(async (budget, signal) => {
       await this.dataSourceBlocklistGuard(budget, signal).enforceSources([source]);
-      return parseTableContents(await this.postFreestyleQuery(sql, maxRows, budget, signal));
+      const result = parseTableContents(await this.postFreestyleQuery(sql, maxRows, budget, signal));
+      return { ...result, rows: result.rows.slice(0, maxRows) };
     });
   }
 

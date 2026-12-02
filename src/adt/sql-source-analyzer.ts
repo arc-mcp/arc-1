@@ -8,15 +8,100 @@
 import { Expressions, MemoryFile, Registry, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
 import { canonicalDataSourceName } from './data-source-name.js';
+import { MAX_FREESTYLE_SQL_CHARS } from './sql-batch-limits.js';
 
-const MAX_SQL_LENGTH = 100_000;
 const SYNTHETIC_TARGET = '__arc1_policy_result';
+
+// These scalar functions can consult currency/unit customizing that is absent from the SQL FROM
+// roots. The blocklist cannot prove their implicit table lineage, so refuse them while active.
+export const IMPLICIT_DATA_FUNCTIONS: ReadonlySet<string> = new Set([
+  'CURRENCY_CONVERSION',
+  'UNIT_CONVERSION',
+  'CURR_TO_DECFLOAT_AMOUNT',
+  'GET_NUMERIC_VALUE',
+  'DECIMAL_SHIFT',
+  'ABAP_SYSTEM_TIMEZONE',
+  'ABAP_USER_TIMEZONE',
+  'DATS_TIMS_TO_TSTMP',
+  'TSTMP_TO_DATS',
+  'TSTMP_TO_TIMS',
+  'TSTMP_TO_DST',
+  'UTCTOLOCAL',
+  'LOCALTOUTC',
+]);
+
+// New functions in @abaplint or SAP must be reviewed before this authorization parser accepts
+// them. Keep only scalar operations whose result depends on their arguments, not SAP customizing,
+// user master data, locale configuration, or masking policy.
+export const TABLE_INDEPENDENT_SQL_FUNCTIONS: ReadonlySet<string> = new Set([
+  'ABS',
+  'CAST',
+  'CEIL',
+  'FLOOR',
+  'DIV',
+  'MOD',
+  'COALESCE',
+  'CONCAT',
+  'CONCAT_WITH_SPACE',
+  'LENGTH',
+  'LTRIM',
+  'RTRIM',
+  'LEFT',
+  'RIGHT',
+  'REPLACE',
+  'ROUND',
+  'SUBSTRING',
+  'LPAD',
+  'RPAD',
+  'INSTR',
+  'LOWER',
+  'UPPER',
+  'DIVISION',
+  'BINTOHEX',
+  'HEXTOBIN',
+  'DATS_IS_VALID',
+  'DATS_DAYS_BETWEEN',
+  'DATS_ADD_DAYS',
+  'DATS_ADD_MONTHS',
+  'TIMS_IS_VALID',
+  'TSTMP_IS_VALID',
+  'DATN_DAYS_BETWEEN',
+  'DATN_ADD_DAYS',
+  'DATN_ADD_MONTHS',
+  'DAYS_BETWEEN',
+  'ADD_DAYS',
+  'ADD_MONTHS',
+  'EXTRACT_YEAR',
+  'EXTRACT_MONTH',
+  'EXTRACT_DAY',
+  'EXTRACT_HOUR',
+  'EXTRACT_MINUTE',
+  'EXTRACT_SECOND',
+  'GREATEST',
+  'LEAST',
+  'SIN',
+  'COS',
+  'TAN',
+  'ASIN',
+  'ACOS',
+  'ATAN',
+  'SINH',
+  'COSH',
+  'TANH',
+  'SQRT',
+  'POWER',
+  'EXP',
+  'LN',
+  'LOG10',
+  'LOG',
+]);
 
 const FORBIDDEN_EXPRESSIONS = [
   ['privileged access', Expressions.SQLPrivilegedAccess],
   ['client override', Expressions.SQLClient],
   ['secondary database connection', Expressions.DatabaseConnection],
   ['dynamic expression', Expressions.Dynamic],
+  ['FOR ALL ENTRIES', Expressions.SQLForAllEntries],
   ['CDS association path', Expressions.SQLPathForEntity],
   ['CDS column path', Expressions.SQLPathForColumn],
   ['external PROVIDED BY source', Expressions.SQLProvidedBy],
@@ -119,8 +204,10 @@ function rejectUnsupportedLexicalConstructs(sql: string): void {
 
 /** Extract every static database source from one complete ABAP SQL SELECT/WITH statement. */
 export function analyzeSqlDataSources(sql: string): string[] {
-  if (sql.length > MAX_SQL_LENGTH) {
-    throw new SqlSourceAnalysisError(`SQL is too long for policy analysis (maximum ${MAX_SQL_LENGTH} characters)`);
+  if (sql.length > MAX_FREESTYLE_SQL_CHARS) {
+    throw new SqlSourceAnalysisError(
+      `SQL is too long for policy analysis (maximum ${MAX_FREESTYLE_SQL_CHARS} characters)`,
+    );
   }
   const trimmed = sql.trim();
   if (!trimmed) throw new SqlSourceAnalysisError('SQL is empty');
@@ -183,6 +270,28 @@ export function analyzeSqlDataSources(sql: string): string[] {
   for (const [label, expression] of FORBIDDEN_EXPRESSIONS) {
     if (structure.findAllExpressionsRecursive(expression).length > 0) {
       throw new SqlSourceAnalysisError(`${label} is not allowed while the data-source blocklist is active`);
+    }
+  }
+
+  for (const node of structure.findAllExpressionsRecursive(Expressions.SQLFunction)) {
+    const name = node
+      .concatTokens()
+      .match(/^([A-Z_][A-Z0-9_]*)\s*\(/i)?.[1]
+      ?.toUpperCase();
+    if (!name) {
+      throw new SqlSourceAnalysisError(
+        'SQL function identity could not be proven while the data-source blocklist is active',
+      );
+    }
+    if (IMPLICIT_DATA_FUNCTIONS.has(name)) {
+      throw new SqlSourceAnalysisError(
+        `${name} has implicit data dependencies that cannot be proven while the data-source blocklist is active`,
+      );
+    }
+    if (!TABLE_INDEPENDENT_SQL_FUNCTIONS.has(name)) {
+      throw new SqlSourceAnalysisError(
+        `${name} is not verified as table-independent while the data-source blocklist is active`,
+      );
     }
   }
 

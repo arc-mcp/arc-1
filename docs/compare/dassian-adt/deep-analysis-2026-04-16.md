@@ -1,5 +1,7 @@
 # DassianInc/dassian-adt — Deep Analysis Update
 
+> Historical snapshot from 2026-04-16. See the [current comparison](../07-dassian-adt.md) and [gap analysis](../08-dassian-adt-feature-gap.md) for verified scope and status.
+
 > **Repository**: https://github.com/DassianInc/dassian-adt
 > **MCPB successor**: https://github.com/albanleong/abap-mcpb
 > **Language**: TypeScript (compiled to JS) | **License**: MIT

@@ -1,5 +1,7 @@
 # Issue #37: Quick Fix (Fix Proposals) API
 
+> **2026-12-01 recheck — ALREADY-HAVE.** ARC-1 now returns SAP quick-fix proposals and replacement deltas through `src/adt/devtools.ts` and `src/handlers/diagnose.ts`. See [the exact-URI qualification](../../../research/2026-10-13-quickfix-exact-uri.md).
+
 > **Priority**: Medium
 > **Source**: abap-adt-api issue #37 (open, 2025-07-29)
 > **ARC-1 component**: `src/adt/devtools.ts` (new feature)

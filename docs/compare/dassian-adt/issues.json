@@ -1,18 +1,51 @@
 {
   "$schema": "Issue tracker for DassianInc/dassian-adt",
   "repo": "https://github.com/DassianInc/dassian-adt",
-  "lastUpdated": "2026-04-16",
+  "lastUpdated": "2026-12-01",
   "stats": {
-    "totalIssues": 0,
-    "open": 0,
+    "totalIssues": 3,
+    "open": 3,
     "closed": 0,
-    "evaluated": 0
+    "evaluated": 3
   },
-  "issues": [],
+  "issues": [
+    {
+      "number": 19,
+      "state": "open",
+      "date": "2026-10-29",
+      "title": "Both Docker stages build on Node 18, end-of-life since April 2025",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: ARC-1 Dockerfile uses Node 22 and npm ci. Docker dependency updates and scanning are documented in docs_page/security-guide.md. Dassian Azure already uses Node 22; the separate Docker change in PR #20 remains open.",
+      "evaluationFile": null
+    },
+    {
+      "number": 12,
+      "state": "open",
+      "date": "2026-09-04",
+      "title": "Proposal: document GitHub Copilot CLI as a supported MCP client",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "ALREADY-HAVE: stdio client configuration and a configurable SAP target are documented in docs_page/deployment.md. This issue concerns documentation, not a feature change.",
+      "evaluationFile": null
+    },
+    {
+      "number": 3,
+      "state": "open",
+      "date": "2026-04-25",
+      "title": "SAP API Policy v.4.2026 — What is your strategy to address this?",
+      "labels": [],
+      "status": "evaluated",
+      "priority": "low",
+      "relevance": "PARTIAL: The upstream issue asks how the project addresses SAP API policy. No maintainer response was verified. ARC-1 has separate analysis in docs_page/sap-api-policy-and-architecture.md.",
+      "evaluationFile": null
+    }
+  ],
   "notes": [
-    "DassianInc/dassian-adt has no public GitHub issues as of 2026-04-16.",
-    "Feedback appears to go through private channels or direct commits by the Dassian team.",
-    "Library-level bugs are inferred from commit messages — see commits.json for analysis.",
-    "Upstream library (abap-adt-api) issues tracked separately in docs/compare/abap-adt-api/issues.json."
+    "All public Dassian issues were reviewed through 2026-12-01. The MCPB fork had no public issues.",
+    "Open PRs #11, #20, #21 and #22 are proposals, recorded in 07-dassian-adt.md and not counted as issues.",
+    "Upstream library issues are tracked in docs/compare/abap-adt-api/issues.json."
   ]
 }

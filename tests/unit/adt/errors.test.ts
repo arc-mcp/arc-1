@@ -569,7 +569,7 @@ describe('AdtApiError', () => {
   <type id="ExceptionResourceLockedByAnotherUser"/>
   <exc:localizedMessage lang="EN">Object is locked by user DEVELOPER in task E19K900001</exc:localizedMessage>
 </exc:exception>`;
-      const classification = classifySapDomainError(409, xml);
+      const classification = classifySapDomainError(409, xml, undefined, undefined, 'onprem');
       expect(classification?.category).toBe('lock-conflict');
       expect(classification?.hint).toContain('DEVELOPER');
       expect(classification?.hint).toContain('E19K900001');
@@ -629,7 +629,7 @@ describe('AdtApiError', () => {
       const xml = `<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">
   <exc:localizedMessage lang="EN">User MARIAN is currently editing ZARC1_TEST_REPORT</exc:localizedMessage>
 </exc:exception>`;
-      const classification = classifySapDomainError(403, xml);
+      const classification = classifySapDomainError(403, xml, undefined, undefined, 'onprem');
       expect(classification?.category).toBe('lock-conflict');
       expect(classification?.hint).toContain('MARIAN');
       expect(classification?.hint).toContain('SM12');
