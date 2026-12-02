@@ -638,7 +638,7 @@ export function getToolDefinitions(
               (btp
                 ? ' edit_text_symbols: replace CLAS symbols (@MaxLength:NN\\nNNN=text; blank-line separated). Read first with SAPRead CLAS include=text_symbols; source="" clears the pool. Activates texts only.'
                 : ' edit_text_symbols: replace a CLAS/PROG/FUGR textpool part; read first, retain other entries. source="" clears it.') +
-              " generate: SAP's generator builds a RAP OData service (CDS, BDEF, class, SRVD, SRVB) from a table, smbc also SMBC+TOBJ: type=TABL, name, generator; dryRun=true first and show the user; source=JSON renames.",
+              " generate: SAP's generator builds a RAP OData service (CDS, BDEF, class, SRVD/SRVB) from a table, smbc +SMBC/TOBJ: type=TABL, name, generator; always dryRun=true first and show the user; source=JSON renames.",
           },
           type: {
             type: 'string',

@@ -136,7 +136,7 @@ const EXCLUDED_GUIDANCE: ReadonlyArray<readonly [string, string]> = [
   ['Required for edit_content; otherwise optional', 'Optional'],
   ['Whole RAP OData service for an existing table: action="generate", dryRun=true first. ', ''],
   [
-    " generate: SAP's generator builds a RAP OData service (CDS, BDEF, class, SRVD, SRVB) from a table, smbc also SMBC+TOBJ: type=TABL, name, generator; dryRun=true first and show the user; source=JSON renames.",
+    " generate: SAP's generator builds a RAP OData service (CDS, BDEF, class, SRVD/SRVB) from a table, smbc +SMBC/TOBJ: type=TABL, name, generator; always dryRun=true first and show the user; source=JSON renames.",
     '',
   ],
 ];
