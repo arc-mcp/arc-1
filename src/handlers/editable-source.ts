@@ -81,19 +81,6 @@ export function resultHashError(args: {
   return undefined;
 }
 
-/** SAPWrite request checks for expectedSourceHash, expectedResultHash and dryRun, before any SAP request. */
-export function sourceWriteRequestError(
-  type: string,
-  action: string,
-  args: Record<string, unknown>,
-): string | undefined {
-  return (
-    sourcePreconditionError(type, action, args.expectedSourceHash) ??
-    resultHashError(args) ??
-    dryRunError(type, action, args)
-  );
-}
-
 export async function readEditableSource(
   client: AdtClient,
   args: Record<string, unknown>,

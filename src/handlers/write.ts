@@ -14,7 +14,7 @@ import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
-import { sourceWriteRequestError } from './editable-source.js';
+import { dryRunError, sourcePreconditionError } from './editable-source.js';
 import {
   isDomainsEndpointAvailable,
   isTablesEndpointAvailable,
@@ -97,7 +97,8 @@ export async function handleSAPWrite(
     );
   }
 
-  const requestError = sourceWriteRequestError(type, action, args);
+  const requestError =
+    sourcePreconditionError(type, action, args.expectedSourceHash) ?? dryRunError(type, action, args);
   if (requestError) return errorResult(requestError);
 
   if (type === 'TABL/DTT') return writeTableSettings(client, action, name, args, cachingLayer, cacheSecurity);
