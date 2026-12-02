@@ -170,6 +170,8 @@ export interface AdtHttpConfig {
   onUnauthorized?: (context: { path: string; statusCode: 401 }) => void;
   /** Optional concurrency limiter shared across requests */
   semaphore?: Semaphore;
+  /** Embedding hook: headers resolved before every send, overriding ARC-1's own auth headers. */
+  requestHeadersProvider?: () => Promise<Record<string, string>>;
 }
 
 /** Response from an ADT HTTP request */
@@ -1504,6 +1506,9 @@ export class AdtHttpClient {
     // Injected here because doFetch is the single outbound choke point (the proxy branch below
     // spreads these headers too).
     const outbound = { ...headers, 'User-Agent': this.userAgent, ...traceHeaders(getCurrentContext()) };
+    if (this.config.requestHeadersProvider) {
+      Object.assign(outbound, await awaitWithinRequestBudget(this.config.requestHeadersProvider(), options));
+    }
 
     let response: Response;
     if (this.config.btpProxy) {
