@@ -86,7 +86,7 @@ The `data` and `sql` user scopes (and the `viewer-data`, `viewer-sql`, `develope
     stays reachable.
 
 ```bash
-SAP_BLOCKED_DATA_SOURCES=USR02,PA0002
+SAP_BLOCKED_DATA_SOURCES=USR02,PA0002,SCARR
 ```
 
 ### Value grammar
@@ -109,12 +109,16 @@ or disabling a security control. Entries are trimmed of ASCII whitespace, valida
 is ever silently stripped. Non-ASCII input is rejected rather than case-folded, so `uſr02` cannot
 become `USR02`. Configuration is read at startup only — changing it needs a restart or redeploy.
 
+In a multi-target deployment, this one server-wide list applies to every selected target. A
+destination or caller cannot remove entries for one system; use separate ARC-1 instances when
+different systems need different lists.
+
 Startup errors name the variable (or the CLI flag) and the failing token position without printing
 unrelated environment content.
 
 ### How a request is decided
 
-Order matters and does not change:
+For requests within the fixed SQL work budget, execution gates run in this order:
 
 1. **Capability gate** — `checkOperation(Query|FreeSQL)`, i.e. `SAP_ALLOW_DATA_PREVIEW` /
    `SAP_ALLOW_FREE_SQL`, plus the caller's `data`/`sql` scope.
@@ -124,6 +128,8 @@ Order matters and does not change:
 
 Because the capability gate runs first, turning both data flags off means no governed data request is
 reachable at all — external *or* internal — and startup says so.
+An oversized SQL input may hit the fixed local work budget before the client's capability check;
+the caller's scope has already been checked and no SAP request is sent.
 
 With an active list, one logical request is decided exactly once:
 
@@ -131,8 +137,15 @@ With an active list, one logical request is decided exactly once:
 - otherwise free SQL is parsed locally, each direct source is resolved through exact ADT search, CDS
   roots are expanded through SAP's active SQL dependency graph, and DDIC replacement chains are followed through active `DD02L`/`DDLDEPENDENCY` catalog rows;
 - every repository/entity/database alias of every node is compared against the list;
+- each CDS node needs active DDLS metadata and a complete source response declaring the entity named
+  in the dependency graph. ARC-1 denies the request if this proof is missing, a function has unproven
+  data dependencies, or the view has an extension or a DCL access-control branch;
 - IN-list chunking does **not** re-decide: the union of all chunks is authorized once and the
   already-authorized statements are then executed.
+
+With or without a blocklist, freestyle SQL is limited to 100,000 input characters, and automatic
+IN-list chunking to 128 statements (1,024 values) and 250,000 total generated characters per request. A larger
+request returns `SQL_REQUEST_LIMIT_EXCEEDED` before policy analysis or SAP access.
 
 Classic CDS views, CDS view entities (including root entities), and transactional projection views
 share the same lineage checks. Their graph must identify the requested source and expand to proven
@@ -144,7 +157,10 @@ On 816 and ABAP Environment, direct CDS table entities and view dependencies wit
 unnamed `FROM`/`INNER_JOIN` leaves additionally require fresh active DDLS metadata
 proving the exact table-entity name and kind. Entity/DDLS aliases, unavailable
 metadata and other untyped graph shapes remain refused. This proof is bounded to
-64 additional identities per graph and is never cached. It does not bypass native
+64 additional identities per graph and is never cached. Active DDLS inspection is limited to
+64 distinct sources per request and 1,000,000 characters per source. Its metadata and source reads
+share a separate per-request budget of `ARC1_MAX_DATAPREVIEW_RESPONSE_BYTES`, so they do not reduce
+the query's result budget. It does not bypass native
 SAP authorization or permit CDS association paths.
 
 CDS view-entity **replacement objects** remain a separate, unsupported catalog-mapping case.
@@ -173,6 +189,16 @@ While the list is active, these are refused rather than guessed at:
 - CDS association and column paths;
 - `SELECT SINGLE`, caller-supplied `INTO`/`APPENDING`, multiple statements, DML;
 - CDS table functions — live SAP does not expose their AMDP `USING` lineage in the graph;
+- CDS views with access-control predicates — DCL conditions can read association targets and aspect
+  sources that the SQL dependency graph omits ([COMPAT-27](roadmap.md#compat-27));
+- CDS views with active view extensions — the SQL graph does not prove all extension sources
+  ([COMPAT-28](roadmap.md#compat-28));
+- SQL and CDS functions with known or unproven implicit data dependencies, including
+  `CURRENCY_CONVERSION`, `UNIT_CONVERSION` and `ABAP_SYSTEM_TIMEZONE`;
+- active CDS sources with unreviewed function calls, even when the dependency graph has only
+  allowed table nodes;
+- direct SQL scalar functions outside a reviewed table-independent subset; new parser functions
+  stay refused until their dependencies are checked;
 - classic/generated DDIC views, where complete lineage cannot be proven;
 - `TABLE_CONTENTS` with a `sqlFilter` — use the structured `TABLE_QUERY` `where`/`columns` instead.
 
@@ -200,7 +226,8 @@ Optional enrichment always warns rather than silently returning less.
 
 ### Cost, and what this is not
 
-**Blocklist mode performs additional SAP metadata requests and is slower by design.** There is no
+**Blocklist mode performs additional SAP metadata requests and is slower by design.** Each CDS node
+requires active DDLS metadata and source reads to inspect extensions and function calls. There is no
 cross-request cache in v1: every request revalidates live lineage, so a policy change or a CDS
 activation takes effect immediately and no stale decision can be reused. Directly blocked sources
 stay cheap and local. The check and the query are separate SAP requests, so the pair is not
@@ -233,23 +260,27 @@ rows to the model. There is no caller-controlled bypass. A caller's own query of
 receives the full normal lineage check.
 
 The policy requires `/sap/bc/adt/datapreview/freestyle`; without it, requests needing catalog metadata
-return `DATA_POLICY_UNAVAILABLE`. Missing SAP authorization for catalog or graph reads also fails
-closed, even if the original query would be allowed.
+return `DATA_POLICY_UNAVAILABLE`. Missing SAP authorization for catalog, graph, active DDLS metadata
+or active DDLS source reads also fails closed, even if the original query would be allowed. The
+750 SP02 test system returns `404` for that preview endpoint, so it can verify denials but cannot
+serve allowed table queries with an active list; the 758 SP02 and 816 SP01 test systems expose it.
 
 Out of scope in v1: generic extension `ctx.http.get()` calls are **not** governed by this policy, so a
 plugin can read a blocked source. Object source, dumps and traces are likewise outside the boundary.
 Do not enable untrusted plugins if you need this to be a complete data boundary.
 
-This does not replace CDS DCL and does not assume DCL is transitive — SAP evaluates access control at
-the entity used as the SQL entry point, not inherited from wrapped entities. It also does not
+This does not replace CDS DCL. Views with a DCL branch are refused while the list is active because
+their predicate sources are not proven by this policy. SAP evaluates access control at the entity
+used as the SQL entry point, not inherited from wrapped entities. The blocklist also does not
 remediate **SAP Note 3772411**: a default-off feature fixes nothing, and `SAP_ALLOW_WRITES=false` does
 not neutralize a database-side mutation reached through a vulnerable SQL Console host expression.
 Patch or apply SAP's workaround independently.
 
-The SAP dependency graph can omit implicit customizing-table reads inside CDS currency/unit
-conversion functions. Those dependencies are not checked by this policy, in both classic CDS and
-view entities; see [SEC-18](roadmap.md#sec-18). Do not treat the graph as a complete account of every
-table the database may read.
+The SAP dependency graph can omit implicit customizing-table reads. Direct SQL permits only a
+reviewed subset of table-independent scalar functions; active CDS sources are screened for the
+known conversion/time-zone family. This does not prove that the CDS screen covers every function
+or backend dependency. See
+[SEC-18](roadmap.md#sec-18). Do not treat the graph as a complete account of every table the database may read.
 
 ### Seeing the effective policy
 

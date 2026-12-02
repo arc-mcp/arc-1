@@ -28,6 +28,8 @@ describe('analyzeSqlDataSources', () => {
       ['CTE body, alias not a source', 'WITH +carrier AS ( SELECT * FROM scarr ) SELECT * FROM +carrier', ['SCARR']],
       ['parameterized CDS root', 'SELECT * FROM demo_cds_param( p_x = 1 )', ['DEMO_CDS_PARAM']],
       ['aggregate', 'SELECT COUNT(*) FROM scarr', ['SCARR']],
+      ['pure scalar function', 'SELECT lower( CARRID ) FROM SCARR', ['SCARR']],
+      ['pure cast', 'SELECT CAST( CARRID AS CHAR( 3 ) ) FROM SCARR', ['SCARR']],
       ['group by / having', 'SELECT * FROM scarr GROUP BY carrid HAVING COUNT(*) > 1', ['SCARR']],
       ['order by', 'SELECT * FROM scarr ORDER BY carrid', ['SCARR']],
       ['up to n rows', 'SELECT * FROM scarr UP TO 10 ROWS', ['SCARR']],
@@ -97,6 +99,11 @@ describe('analyzeSqlDataSources', () => {
       ['secondary connection (dynamic)', 'SELECT * FROM scarr CONNECTION (lv_conn)', /secondary database connection/],
       ['secondary connection (named)', 'SELECT * FROM scarr CONNECTION default', /secondary database connection/],
       ['dynamic data source', 'SELECT * FROM (lv_table)', /dynamic expression/],
+      [
+        'legacy FOR ALL ENTRIES without host markers',
+        'SELECT * FROM scarr FOR ALL ENTRIES IN lt_carr WHERE carrid = lt_carr-carrid',
+        /FOR ALL ENTRIES/,
+      ],
       ['association path with alias', 'SELECT * FROM i_view\\_assoc AS a', /CDS association path/],
       ['association path before WHERE', "SELECT * FROM i_view\\_assoc WHERE carrid = 'LH'", /CDS association path/],
       ['association path in FROM', 'SELECT * FROM i_view\\_assoc', /CDS association path/],
@@ -112,6 +119,48 @@ describe('analyzeSqlDataSources', () => {
       ['FOR ALL ENTRIES', 'SELECT * FROM scarr FOR ALL ENTRIES IN @lt', /host expressions/],
     ])('refuses %s', (_label, sql, reason) => {
       expect(() => analyzeSqlDataSources(sql)).toThrow(reason);
+    });
+  });
+
+  describe('scalar functions with implicit customizing-table reads', () => {
+    it.each([
+      [
+        'currency conversion',
+        "SELECT currency_conversion( amount = PRICE, source_currency = CURRENCY, target_currency = 'USD', exchange_rate_date = '20240101' ) FROM DEMO_PRICES",
+        /CURRENCY_CONVERSION has implicit data dependencies/,
+      ],
+      [
+        'unit conversion',
+        "SELECT unit_conversion( quantity = QUANTITY, source_unit = UNIT, target_unit = 'KG' ) FROM DEMO_EXPRESSIONS",
+        /UNIT_CONVERSION has implicit data dependencies/,
+      ],
+      [
+        'nested conversion',
+        "SELECT coalesce( currency_conversion( amount = PRICE, source_currency = CURRENCY, target_currency = 'USD', exchange_rate_date = '20240101' ), PRICE ) FROM DEMO_PRICES",
+        /CURRENCY_CONVERSION has implicit data dependencies/,
+      ],
+      [
+        'system time zone',
+        "SELECT abap_system_timezone( client = MANDT ) FROM T000 WHERE MANDT = '001'",
+        /ABAP_SYSTEM_TIMEZONE has implicit data dependencies/,
+      ],
+      [
+        'user time zone',
+        "SELECT abap_user_timezone( client = MANDT ) FROM T000 WHERE MANDT = '001'",
+        /ABAP_USER_TIMEZONE has implicit data dependencies/,
+      ],
+    ])('refuses %s even though its FROM source is allowed', (_label, sql, reason) => {
+      expect(() => analyzeSqlDataSources(sql)).toThrow(reason);
+    });
+
+    it('does not mistake the function name inside a quoted literal for a call', () => {
+      expect(analyzeSqlDataSources("SELECT concat( 'currency_conversion(', CARRID ) FROM SCARR")).toEqual(['SCARR']);
+    });
+
+    it('refuses a parseable function without a table-independence review', () => {
+      expect(() => analyzeSqlDataSources('SELECT monthname( FLDATE ) FROM SFLIGHT')).toThrow(
+        /MONTHNAME is not verified as table-independent/,
+      );
     });
   });
 

@@ -367,7 +367,7 @@ tool call. See [setup](btp-cloud-foundry-deployment.md#optional-btp-audit-log-si
 | `sap_authentication_failed` | SAP rejected the selected per-user or shared identity. Includes tool and safe `errorCode`. |
 | `sap_authorization_failed` | SAP authenticated the identity but denied the operation. Includes tool and safe `errorCode`. |
 | `target_policy_denied` | Instance/target policy denied a selected-target operation. Includes tool and safe `errorCode`. |
-| `data_source_policy_decision` | Experimental data-source policy allowed or denied a query. Includes decision ID, direct sources, policy fingerprint, and metadata-work counters; denials include a reason. |
+| `data_source_policy_decision` | Experimental data-source policy allowed or denied a query. Includes decision ID, direct sources, policy fingerprint, and metadata-work counters (including graph nodes parsed before a denial); denials include a reason and `executed=false`. An allow records authorization before the data POST, so it makes no execution claim; use the subsequent `http_request` event to check submission and outcome. |
 | `safety_blocked` | Safety ceiling blocked an operation; includes the operation and safe reason. |
 | `server_start` | Server version, transport, write ceiling, configured target URL indicator, and process ID where available. |
 | `activation_preaudit_completed` | Two-phase SAP activation preaudit result, reference count, and phase durations. |

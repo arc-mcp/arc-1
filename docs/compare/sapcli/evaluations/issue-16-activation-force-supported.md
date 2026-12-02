@@ -7,10 +7,8 @@
 ## What sapcli implemented
 Activation responses are parsed into actionable messages, including whether "force" activation is supported for a finding.
 
-## ARC-1 relevance
-High. Better activation diagnostics reduce trial-and-error in agent-driven write flows.
+## ARC-1 assessment
 
-## Suggested ARC-1 action
-1. Expand activation response parsing in `src/adt/devtools.ts`.
-2. Surface `forceSupported`-style hints in SAPActivate responses when available.
-3. Keep current safety gates unchanged; only improve diagnostics.
+**PARTIAL**. ARC-1 already parses activation results and reports dependency, syntax and
+transport issues. A direct equivalent of sapcli's force-supported metadata remains unverified.
+[Activation](../../../../src/handlers/activate.ts), [activation parsing](../../../../src/adt/devtools.ts).

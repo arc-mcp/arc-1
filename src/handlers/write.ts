@@ -1,12 +1,4 @@
-/**
- * SAPWrite handler — create/update/delete ABAP source + DDIC metadata, class-section surgery,
- * RAP scaffolding, batch create.
- *
- * This file is the orchestrator: handleSAPWrite resolves the request prologue (object/source URLs
- * + the three shared closures), packs them into a SapWriteContext (./write/context.ts), and
- * dispatches to the per-action handlers in ./write/{create,update-delete,class-surgery,rap}.ts.
- * The context carries everything those action handlers reference.
- */
+/** SAPWrite request validation, object resolution and dispatch. */
 
 import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
@@ -15,7 +7,7 @@ import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
-import { sourcePreconditionError } from './editable-source.js';
+import { dryRunError, isSourcePreviewAction, sourcePreconditionError } from './editable-source.js';
 import {
   isDomainsEndpointAvailable,
   isTablesEndpointAvailable,
@@ -43,6 +35,7 @@ import {
 } from './write/class-surgery.js';
 import type { SapWriteContext } from './write/context.js';
 import { writeActionBatchCreate, writeActionCreate } from './write/create.js';
+import { withSourcePreview } from './write/dry-run.js';
 import { writeActionGenerate } from './write/generate.js';
 import { writeLocalIamObject } from './write/iam.js';
 import { writeActionGenerateBehaviorImplementation, writeActionScaffoldRapHandlers } from './write/rap.js';
@@ -68,13 +61,26 @@ export async function handleSAPWrite(
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
   const type = normalizeWriteObjectType(String(args.type ?? ''));
+  const dispatch = () => dispatchWrite(client, args, config, cachingLayer, cacheSecurity, action, type);
+  return args.dryRun === true && isSourcePreviewAction(type, action)
+    ? withSourcePreview(client, type, args, dispatch)
+    : dispatch();
+}
+
+async function dispatchWrite(
+  client: AdtClient,
+  args: Record<string, unknown>,
+  config: ServerConfig,
+  cachingLayer: CachingLayer | undefined,
+  cacheSecurity: CacheSecurityContext,
+  action: string,
+  type: string,
+): Promise<ToolResult> {
   const name = String(args.name ?? '');
   const source = String(args.source ?? '');
   const hasSource = typeof args.source === 'string';
   const include = normalizeClassWriteInclude(args.include);
-  // Whether a non-empty include was actually requested. Some MCP clients serialize
-  // an omitted optional string as "" — treat empty/whitespace as "not provided" so
-  // those clients aren't rejected with a bogus "Invalid CLAS include" on the MAIN path.
+  // Empty include strings from MCP clients select the main source.
   const includeProvided = typeof args.include === 'string' && args.include.trim() !== '';
   const transport = args.transport as string | undefined;
   const lintOverride = args.lintBeforeWrite as boolean | undefined;
@@ -99,8 +105,8 @@ export async function handleSAPWrite(
     );
   }
 
-  const preconditionError = sourcePreconditionError(type, action, args.expectedSourceHash);
-  if (preconditionError) return errorResult(preconditionError);
+  const refusal = sourcePreconditionError(type, action, args.expectedSourceHash) ?? dryRunError(type, action, args);
+  if (refusal) return errorResult(refusal);
 
   if (type === 'TABL/DTT') return writeTableSettings(client, action, name, args, cachingLayer, cacheSecurity);
   if (type === 'SOD1' || type === 'SOD2')

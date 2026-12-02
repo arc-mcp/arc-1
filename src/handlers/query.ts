@@ -4,6 +4,11 @@
 
 import { type AdtClient, clampPreviewRows } from '../adt/client.js';
 import { AdtApiError, extractUnknownColumn, formatUnknownColumnHint } from '../adt/errors.js';
+import {
+  assertFreestyleSqlCharacterCount,
+  assertFreestyleSqlLength,
+  assertSqlBatchSize,
+} from '../adt/sql-batch-limits.js';
 import { handleApplicationLog } from './application-log.js';
 import { handleLongText } from './long-text.js';
 import { classifySapQueryParserError, maskSqlStringLiterals } from './query-errors.js';
@@ -58,9 +63,17 @@ function planSimpleInListChunking(
 
   const prefix = sql.slice(0, winner.openParen + 1);
   const suffix = sql.slice(winner.closeParen);
+  const chunkCount = Math.ceil(winner.literals.length / chunkSize);
+  assertSqlBatchSize(chunkCount, 0);
   const statements: string[] = [];
+  let totalChars = 0;
   for (let i = 0; i < winner.literals.length; i += chunkSize) {
-    statements.push(`${prefix}${winner.literals.slice(i, i + chunkSize).join(', ')}${suffix}`);
+    const values = winner.literals.slice(i, i + chunkSize).join(', ');
+    const statementLength = prefix.length + values.length + suffix.length;
+    assertFreestyleSqlCharacterCount(statementLength);
+    totalChars += statementLength;
+    assertSqlBatchSize(chunkCount, totalChars);
+    statements.push(`${prefix}${values}${suffix}`);
   }
 
   return { statements };
@@ -162,6 +175,7 @@ export async function handleSAPQuery(
   if (args.action === 'application_log') return handleApplicationLog(client, args.applicationLog);
   if (args.action === 'long_text') return handleLongText(client, args.longText, minimalErrors);
   const sql = String(args.sql ?? '');
+  assertFreestyleSqlLength(sql);
   const maxRows = Number(args.maxRows ?? 100);
   const effectiveMaxRows = clampPreviewRows(maxRows);
   const rowLimitClamped = Number.isFinite(maxRows) && maxRows > 10_000;

@@ -1,204 +1,74 @@
 # Dassian ADT vs ARC-1: Feature Gap Analysis
 
-> **Origin:** PR report from 2026-03-28, autoclosed. Updated 2026-04-14 against current ARC-1 main.
-> **Repo:** https://github.com/DassianInc/dassian-adt (53 tools, 32 stars)
-> **MCPB:** https://github.com/albanleong/abap-mcpb (MCPB repackaging)
-> **Compared against:** ARC-1 main (29e6685, 2026-04-14)
+This analysis refreshes the 2026-04-14 comparison against ARC-1 main at `a7e35186f`. The
+[Dassian overview](07-dassian-adt.md) records current distribution, the 62-tool registry and the
+frozen 25-tool MCPB variant. The [commit tracker](dassian-adt/commits.json) carries the detailed
+April–December inventory.
 
----
+## Capabilities ARC-1 already covers
 
-## Executive Summary
-
-Dassian ADT has undergone **explosive growth** since the last analysis — from 25 tools to **53 tools** in 2 weeks, adding OAuth/XSUAA auth, multi-system support, fix proposals, unit tests, traces, revisions, inactive objects, and more. Now at **32 stars** (from 0) with 7 forks. Wraps `abap-adt-api` npm library.
-
-**Many gaps have closed in both directions:** Dassian added features ARC-1 already had (find definition, method editing, batch activation), while ARC-1 has closed former gaps (transport contents, transport assign, elicitation). The remaining gaps are narrower but more strategic.
-
-ARC-1 still leads significantly in: safety system, BTP-native deployment, token efficiency (11 vs 53 tools), context compression, caching, audit logging, test maturity (1315 vs 163 tests), MCP scope system, and professional distribution.
-
----
-
-## Category A: Remaining High-Value Gaps
-
-### 1. ABAP Code Execution (`abap_run`)
-**Priority: MEDIUM** (was HIGH — moved down due to security complexity)
-
-Creates temp `ZCL_TMP_ADT_RUN` class implementing `IF_OO_ADT_CLASSRUN`, executes arbitrary ABAP, captures `out->write()` output, auto-deletes afterward.
-
-Key details:
-- Auto-detects SAP release (`~run` ≤2023 vs `~main` 2024+) by reading interface source
-- Handles leftover classes from failed prior runs via elicitation
-- Session management: ends stateful session before classrun POST
-- `keepClass` option for debugging
-- Guaranteed cleanup in `finally` block
-
-**ARC-1 status:** Not implemented. Would need safety gating (`OperationType.Execute`), elicitation for confirmation, and careful cleanup. vibing-steampunk also has this.
-
-### 2. Error Classification with Actionable Hints
-**Priority: HIGH** (partially closed)
-
-Dassian classifies SAP errors with remediation guidance:
-
-| Error Pattern | Hint |
-|--------------|------|
-| Object locked | "Check SM12 for lock entries" |
-| Adjustment/upgrade mode | "Use SPAU_ENH in SAP GUI" |
-| Session timeout | Auto-retries via `withSession()` |
-| Incorrect URL path | "Message X::NNN usually means wrong object type in URL" |
-| L-prefix include (read-only) | "Write to the parent function module instead" |
-| String template pipe issues | "Escape literal pipes with \\| or use CONCATENATE" |
-| Activation failures | Cross-references `abap_syntax_check` |
-| Inactive dependencies | "Activate dependencies first" |
-
-**ARC-1 status:** `formatErrorForLLM()` in `intent.ts` has basic hints for 404/401/403/network errors. **Gap: no SAP-domain-specific classification** (SM12, SPAU, L-prefix includes, activation deps). The dassian-level hints would significantly improve AI self-correction.
-
-### 3. Fix Proposals / Auto-Fix from ATC (NEW)
-**Priority: HIGH** (FEAT-12 on roadmap)
-
-Dassian now has `abap_fix_proposals` tool — retrieves auto-fix suggestions from ATC/syntax findings. High value for AI workflows: run ATC → get fix proposals → apply automatically.
-
-**ARC-1 status:** Not implemented. On roadmap as FEAT-12 (P1). The abap-adt-api library has `fixProposals` + `fixEdits` methods — implementation reference available.
-
-### 4. Source Version History / Revisions (NEW)
-**Priority: MEDIUM** (FEAT-20 on roadmap)
-
-Dassian added `abap_get_revisions` tool — source version history for any object. Enables diff comparisons and rollback recommendations.
-
-**ARC-1 status:** Not implemented. On roadmap as FEAT-20 (P2).
-
-### 5. Pretty Print / Code Formatting (NEW)
-**Priority: MEDIUM** (FEAT-10 on roadmap)
-
-Dassian added `abap_pretty_print` tool — server-side code formatting.
-
-**ARC-1 status:** Not implemented. On roadmap as FEAT-10 (P2, XS effort).
-
-### ~~6. Transport Contents~~ — CLOSED
-~~Queries table E071 to list objects on transport.~~
-**ARC-1 status:** ✅ Implemented — SAPTransport `get` action returns transport contents. FEAT-39 completed.
-
-### ~~7. Transport Assignment~~ — CLOSED
-~~Assigns existing objects to transports.~~
-**ARC-1 status:** ✅ Implemented — SAPTransport `reassign` action.
-
-### 8. Function Group Bulk Fetch
-**Priority: MEDIUM** (FEAT-18 on roadmap)
-
-Fetches ALL includes + FMs in one call via parallel requests. Reduces LLM round trips.
-
-**ARC-1 status:** Not implemented. On roadmap as FEAT-18 (P1).
-
-### 9. Multi-System Support (NEW — Unique)
-**Priority: MEDIUM**
-
-SAP UI Landscape XML auto-discovery — reads system landscape configuration to connect to multiple SAP systems from one instance. Pragmatic for on-premise environments.
-
-**ARC-1 status:** Not implemented. ARC-1 uses one-instance-per-system model. Multi-system routing is on roadmap as OPS-03 (P3).
-
----
-
-## Category B: Closed Gaps (implemented since 2026-03-28)
-
-These were flagged in the original report but have since been implemented in ARC-1.
-
-### MCP Elicitation — NOT a core feature (by design)
-- Core tools have no interactive elicitation. Destructive-op safety is the config ceiling (`allowWrites` / `allowedPackages` / `denyActions`), not fail-open interactive prompts — this is a deliberate design choice, not a gap.
-- Elicitation is available only to plugin/extension tools via `ctx.elicit` (`src/server/plugin-loader.ts`).
-
-### ~~Session Auto-Recovery~~ — IMPLEMENTED
-- `src/adt/http.ts`: `withStatefulSession()` ensures lock/modify/unlock share same session cookies
-- Automatic CSRF token refresh on 403
-- Cookie persistence via internal `cookieJar` Map
-
-### ~~Object Type Expansion~~ — IMPLEMENTED
-- DDLX, SRVB, DOMA, DTEL, STRU, TRAN all added
-- Still missing: DCLS (access control, FEAT-37), ENHO/ENHS (enhancements), SQLT (table types), SHLP (search helps)
-
-### ~~Error Hints for LLM~~ — PARTIALLY IMPLEMENTED
-- `formatErrorForLLM()` provides HTTP-level hints (404, 401, network)
-- Missing: SAP-domain-specific hints (see Category A item #2 above)
-
-### ~~Batch Activation~~ — IMPLEMENTED
-- `SAPActivate` supports `objects` array for batch activation
-
-### ~~Transport Contents~~ — IMPLEMENTED
-- `SAPTransport` `get` action returns transport objects (FEAT-39)
-
-### ~~Transport Assign / Reassign~~ — IMPLEMENTED
-- `SAPTransport` `reassign` action for owner reassignment
-
-### ~~Find Definition~~ — IMPLEMENTED
-- `SAPNavigate` `find_definition` action
-
-### ~~Method-Level Editing~~ — IMPLEMENTED
-- `SAPWrite` `edit_method` action with surgical replacement
-
-### ~~Inactive Objects List~~ — IMPLEMENTED
-- `SAPActivate` `preaudit` returns inactive objects
-
----
-
-## Category C: Lower Priority / Deferred
-
-| Feature | Dassian | ARC-1 Status | Priority |
-|---------|---------|-------------|----------|
-| `raw_http` escape hatch | Arbitrary ADT requests | Not implemented (all ops gated) | Low — security concern |
-| gCTS (git_repos, git_pull) | Yes | Feature flag exists, no tools | Low |
-| ~~16 type auto-mappings (CLAS→CLAS/OC)~~ | ~~Yes~~ | ~~Implemented (2026-04-14)~~ | ~~Low~~ |
-| ATC ciCheckFlavour workaround | Yes | Not implemented | Low |
-| Per-user browser login (HTTP) | `/login` page | OIDC/XSUAA covers this better | Low |
-| Smart parameter redirects | Error-based hints | Not implemented | Low |
-| SAP release auto-detection | For `abap_run` | Not needed unless code exec added | Low |
-| AI self-test prompt | scripts/ai-selftest.md | Interesting idea, not critical | Low |
-| Annotation definitions read | Yes (new) | Not implemented | Low |
-| Test include read | Yes (new) | ARC-1 reads test classes via structured decomposition | Low |
-| Transport admin tools | Yes (new) | ARC-1 has transport CRUD | Low |
-
----
-
-## Category D: ARC-1 Advantages (no Dassian equivalent)
-
-| ARC-1 Feature | Detail |
+| Upstream capability | Current ARC-1 evidence |
 |---|---|
-| Safety system | Read-only, op filter, pkg filter, SQL blocking, transport gating, dry-run |
-| BTP Destination Service + Cloud Connector | Per-user SAP identity via PP — Dassian has OAuth but not BTP-native |
-| Principal Propagation | Maps MCP user to SAP user — Dassian lacks this |
-| OIDC / XSUAA / API key / MCP scope auth | 4 auth methods vs 3 (Dassian now has OAuth/XSUAA but no OIDC/API key) |
-| MCP scope system (2D) | Scope-gated tool access (read/write/admin) — no Dassian equivalent |
-| Feature auto-detection | 6 probes for SAP capabilities |
-| ABAP Lint (abaplint/core) | Local offline linting |
-| Code completion | Dassian has find_definition but not completion |
-| Cache (SQLite + memory) | Reduces SAP round trips |
-| Context compression (SAPContext) | AST-based, 7-30x reduction |
-| Method-level surgery | 95% source reduction |
-| Hyperfocused mode | Single tool, ~200 tokens |
-| Token efficiency | 11 intent tools vs 53 individual tools |
-| npm + Docker + release-please | Professional distribution |
-| BTP CF deployment (MTA) | Cloud-native deployment — Dassian targets Azure |
-| 1315+ unit tests | vs 163 — 8x more test coverage |
-| AFF schema validation | Pre-create validation against SAP schemas |
-| Multi-object batch creation | Single call creates multiple objects |
-| CDS dependency extraction | AST-based dependency graph |
-| API release state / clean core | S/4HANA ABAP Cloud API compatibility check |
-| Audit logging (multi-sink) | stderr + file + BTP Audit Log Service |
-| Structured JSON logging | Stderr, sensitive field redaction |
+| Method-level source replacement and class-local include handling | **ALREADY-HAVE**. `SAPWrite edit_method` resolves the method and include, preserves CRLF and splices supplied text as literal text. ARC-1 also exposes hash preconditions. [Method surgery](../../src/context/method-surgery.ts), [class routing](../../src/handlers/write/class-surgery.ts), [content splice](../../src/context/content-splice.ts) |
+| SAP-domain errors and session recovery | **ALREADY-HAVE**. ARC-1 classifies locks, package/authorization failures, inactive dependencies and other SAP errors. CSRF/session handling and the stateful mutation lifecycle live in the ADT client. [Error model](../../src/adt/errors.ts), [HTTP transport](../../src/adt/http.ts), [locked mutation](../../src/adt/crud.ts) |
+| Find definition, where-used, repository metadata and type auto-mapping | **ALREADY-HAVE** through SAPNavigate, SAPRead and object normalization. [Navigation](../../src/handlers/navigate.ts), [read](../../src/handlers/read.ts), [types](../../src/handlers/object-types.ts) |
+| Fix proposals and PrettyPrint | **ALREADY-HAVE**. SAPDiagnose returns a quick-fix proposal and its text deltas. SAPWrite persists reviewed edits. SAPLint exposes native PrettyPrint. [Developer tooling](../../src/adt/devtools.ts), [SAPDiagnose](../../src/handlers/diagnose.ts), [SAPLint](../../src/handlers/lint.ts) |
+| ATC variants, syntax checks, ABAP Unit and batch activation | **ALREADY-HAVE**. ARC-1 resolves the ATC variant at worklist creation and uses release-specific result completion checks. ABAP Unit coverage and explicit batch activation are available. [ATC](../../src/adt/atc.ts), [quality tools](../../src/handlers/diagnose.ts), [activation](../../src/handlers/activate.ts) |
+| Revision history, native reads for DDLX/DCLS/ENHO/ENHS/SHLP and TTYP | **ALREADY-HAVE** at the object level. Native coverage is release- and type-dependent. The table-type update limits remain scoped in FEAT-78. [Tool registry](../../src/handlers/tool-registry.ts), [revisions](../../src/handlers/read.ts), [FEAT-78](../../docs_page/roadmap.md#feat-78) |
+| Class test includes, RAP binding details and publish/unpublish | **ALREADY-HAVE**. Writing a class test include creates it when needed. Service bindings can be read and published or unpublished through the native interface. [ADT mutation](../../src/adt/crud.ts), [tool guide](../../docs_page/tools.md) |
+| Transport contents, owner reassignment, inactive list and release precheck | **ALREADY-HAVE**. ARC-1 reads request contents, changes request owners and blocks release when verified inactive objects remain. Dassian additionally exposes explicit object assignment and can opt into activation before release. [Transport handler](../../src/handlers/transport.ts), [transport guide](../dev-guide.md#transport-history--create--tr_target) |
+| Unknown-column error feedback | **ALREADY-HAVE**. ARC-1 enriches verified SAP unknown-column errors in SAPQuery and table reads. [Query error enrichment](../../src/handlers/query-errors.ts), [read handler](../../src/handlers/read.ts) |
+| Git repositories and MCPB | **ALREADY-HAVE** for abapGit list and pull, and built release bundles. Dassian's Git handlers call the abapGit bridge behind their gCTS descriptions. [Dassian source][git-handler], [library route][git-lib], [ARC-1 Git](../../src/handlers/git.ts), [ARC-1 MCPB build](../../.github/workflows/release.yml) |
 
----
+## Remaining differences
 
-## Recommended Next Steps (aligned with ARC-1 goals)
+| Capability | Classification | Consequence |
+|---|---|---|
+| Function groups in one call | **PARTIAL** | Dassian uses discovered object-structure links to return includes and function modules. ARC-1 starts at the function pool and follows INCLUDE statements with the shared bounded walker. A partial expansion can omit function-module bodies. [Dassian source][source], [ARC-1 function-group reads](../../docs_page/tools.md#function-group-source-search) |
+| DDIC association/extension metadata and annotation definitions | **PARTIAL** | Dassian exposes dedicated library routes with explicit options. ARC-1 exposes object-level metadata, source and bounded relationships. Reuse FEAT-79 when a concrete DDIC-dependency workflow needs richer metadata. [Dassian DDIC][ddic], [Dassian system tools][system], [ARC-1 dependencies](../../src/context/deps.ts), [FEAT-79](../../docs_page/roadmap.md#feat-79) |
+| BSP/UI5 search and index | **PARTIAL** | Both read BSP files. Dassian adds cross-file substring search and a UI5 app-index lookup. ARC-1 exposes BSP browse/read and app-deployment metadata. Cross-file text search is tracked in [FEAT-106](../../docs_page/roadmap.md#feat-106). [Dassian BSP][bsp], [ARC-1 read](../../src/handlers/read.ts), [ARC-1 ADT BSP contract](adt/apis/12-ui5-bsp-filestore.md) |
+| Per-user HTTP auth and multi-system routing | **PARTIAL** | Dassian can broker a per-user SAP password and select configured systems from JSON or SAP UI Landscape XML. ARC-1 maps a verified identity through supported destination/PP routes. Pinned writes also require an explicit destination grant. [Dassian auth][auth], [ADR-0007](../adr/0007-shared-basic-identity-for-read-only-multi-target.md), [ADR-0011](../adr/0011-broader-pinned-pp-mutations.md) |
+| Interactive core tool UX | **PARTIAL** | ARC-1 supports extension elicitation via `ctx.elicit`. FEAT-66 covers the core confirmation design when its SDK and client prerequisites are met. [Plugin elicitation](../dev-guide.md#plugin-elicitation-ctxelicit--xsuaa--oidc--dcr-store), [FEAT-66](../../docs_page/roadmap.md#feat-66) |
+| Process health and SAP readiness | **PARTIAL** | Dassian exposes runtime versions on its process endpoint and a separate SAP logon tool. ARC-1 keeps `/health` as liveness and tracks a bounded deep probe. [Dassian process health][entry], [Dassian SAP health][system], [ARC-1 HTTP](../../src/server/http.ts), [OPS-02](../../docs_page/roadmap.md#ops-02) |
+| Transport of Copies and automatic transport changes | **PARTIAL** | ARC-1 creates Workbench (K) and, when advertised by the organizer provider, Customizing (W) requests. It lists ToCs. Dassian also creates and bundles ToCs using generated SAP helper code. That implementation is **NOT-PLANNED** under ADR-0009. [Dassian CTS][transport], [ARC-1 transport](../../src/adt/transport.ts), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| Execution, direct RFC, debugger and arbitrary core ADT requests | **NOT-PLANNED** | Dassian's runner and helper-backed mutations use backend code execution. ARC-1 keeps this outside core. Extensions use separately authorized, constrained interfaces. [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md), [safe HTTP client](../../src/server/safe-http-client.ts), [FEAT-76 and FEAT-77](../../docs_page/roadmap.md#feat-76) |
 
-### Quick Wins (< 1 day each)
-1. **SAP-domain error hints** (FEAT-16) — Extend `formatErrorForLLM()` with SM12/SPAU/L-prefix/activation-dep patterns. High impact, low effort. Dassian's implementation is a good reference.
-2. **Pretty print** (FEAT-10) — Simple ADT endpoint, XS effort.
+ARC-1 also exposes release-qualified DDIC and CDS metadata, a server-wide write and data policy,
+per-user scopes and audit sinks. These supply the context for comparisons of the same high-level
+operation across the two products. [ARC-1 authorization](../../docs_page/authorization.md),
+[tool reference](../../docs_page/tools.md).
 
-### Medium Effort (1-3 days)
-3. **Fix proposals / auto-fix** (FEAT-12) — High value for AI workflows. abap-adt-api has `fixProposals` + `fixEdits` methods.
-4. **Function group bulk fetch** (FEAT-18) — Parallel include fetching, return combined response.
-5. **Source version history** (FEAT-20) — Revisions endpoint, enables diff and rollback.
+## April–June changes revisited
 
-### Deferred (needs design)
-6. **ABAP code execution** — Significant security implications. Needs `OperationType.Execute`, elicitation, cleanup. Both dassian-adt, vibing-steampunk, and sapcli have this — increasing market pressure.
-7. **Multi-system routing** (OPS-03) — Dassian's SAP UI Landscape XML approach is interesting but ARC-1's one-instance-per-system model is more aligned with BTP-native deployment.
+The [July–December tracker](07-dassian-adt.md#changelog--relevance-tracker) covers the second half
+of the scan window. Entries below close the stale April conclusions and record the early deltas.
 
----
+| UTC date | Upstream source | Change | Classification |
+|---|---|---|---|
+| 2026-06-22 | [`afc1b66`](https://github.com/DassianInc/dassian-adt/commit/afc1b66) | Added unknown-column remediation for query and table reads | **ALREADY-HAVE**. [ARC-1 PR #502](https://github.com/arc-mcp/arc-1/pull/502), [query error enrichment](../../src/handlers/query-errors.ts) |
+| 2026-06-22 | [`baa4488`](https://github.com/DassianInc/dassian-adt/commit/baa4488) | Registered three BSP and UI5 read/search tools | **PARTIAL**. [BSP evaluation](dassian-adt/evaluations/baa4488-bsp-ui5-read.md) |
+| 2026-06-22 | [`df255e1`](https://github.com/DassianInc/dassian-adt/commit/df255e1) | Added class-local include read, namespace-aware URLs and an Azure deployment helper | **ALREADY-HAVE** include reads and managed deployment paths. [ARC-1 client](../../src/adt/client.ts), [deployment guide](../../docs_page/deployment.md) |
+| 2026-06-15 | [`ef70b9e`](https://github.com/DassianInc/dassian-adt/commit/ef70b9e) | Refined namespace URLs, lock handling, syntax checks and transport operation errors | **ALREADY-HAVE** operation-level error handling and namespace-aware ADT write lifecycle. [ADT errors](../../src/adt/errors.ts), [locked mutation](../../src/adt/crud.ts) |
+| 2026-05-15 | [`4cfd841`](https://github.com/DassianInc/dassian-adt/commit/4cfd841) | Added inactive-object precheck before transport release and a package lookup during creation | **ALREADY-HAVE** release guard. ARC-1 resolves package information under its own safety model. [ARC-1 PR #501](https://github.com/arc-mcp/arc-1/pull/501), [transport](../../src/handlers/transport.ts), [write guards](../../src/handlers/write-helpers.ts) |
+| 2026-05-14 | [`3080b28`](https://github.com/DassianInc/dassian-adt/commit/3080b28) | Added ToC creation and bundling | **PARTIAL** product overlap. The helper-based mutation is **NOT-PLANNED**. [ARC-1 CTS](../../src/adt/transport.ts), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-05-12 | [`5f691ff`](https://github.com/DassianInc/dassian-adt/commit/5f691ff) | Added TTYP creation and task classification on release | **ALREADY-HAVE** native TTYP reads/creates. The native definition-preservation gap is tracked separately. [ARC-1 PR #504](https://github.com/arc-mcp/arc-1/pull/504), [FEAT-78](../../docs_page/roadmap.md#feat-78) |
+| 2026-05-11 | [`9911be0`](https://github.com/DassianInc/dassian-adt/commit/9911be0) | Implemented helper-based package creation | **ALREADY-HAVE** native package creation. Helper execution is outside core scope. [ARC-1 SAPManage](../../src/handlers/manage.ts), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-05-02 | [`5632a0f`](https://github.com/DassianInc/dassian-adt/commit/5632a0f) | Added execution output paging, transport log/search, DDIC helper changes and removed the Pages workflow | **PARTIAL** for CTS evidence and bounded output. Execution paging is **NOT-PLANNED**. [Review workflows](../../docs_page/review-workflows.md), [ADR-0009](../adr/0009-abap-execution-and-rfc-belong-in-extensions.md) |
+| 2026-04-25 | [Issue #3](https://github.com/DassianInc/dassian-adt/issues/3), open | Asked for a response to SAP API Policy v.4.2026 | No upstream maintainer position was verified. [ARC-1 policy analysis](../../docs_page/sap-api-policy-and-architecture.md) |
+| 2026-04-14 | [`6f9d20b`](https://github.com/DassianInc/dassian-adt/commit/6f9d20b), [`a8b7c20`](https://github.com/DassianInc/dassian-adt/commit/a8b7c20) | Added MCP OAuth with per-user SAP login and Azure-compatible HTTP port configuration | **PARTIAL** for auth architecture. **ALREADY-HAVE** configurable ports. [ARC-1 authentication](../../docs_page/enterprise-auth.md), [configuration](../../src/server/config.ts) |
 
-_Last updated: 2026-04-14_
+The observed gaps fit existing roadmap entries or are comparisons of deployment choices. No
+additional roadmap item is proposed. Backend availability and the results of open changes were
+not tested live.
+
+_Last updated: 2026-12-01 (2026-04-14 to 2026-12-01 UTC, Dassian through `9da9e31b` and MCPB through `e6f2b1e9`)._
+
+[entry]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/index.ts
+[auth]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/lib/auth.ts
+[bsp]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/BspHandlers.ts
+[ddic]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/DdicHandlers.ts
+[git-handler]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/GitHandlers.ts
+[git-lib]: https://github.com/marcellourbani/abap-adt-api/blob/v7.1.3/src/api/abapgit.ts
+[source]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/SourceHandlers.ts
+[system]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/SystemHandlers.ts
+[transport]: https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/TransportHandlers.ts

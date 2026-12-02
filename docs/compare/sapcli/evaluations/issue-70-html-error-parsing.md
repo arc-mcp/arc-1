@@ -7,10 +7,9 @@
 ## What sapcli implemented
 When SAP/ICM/UCON returns HTML instead of ADT XML payloads, sapcli now extracts meaningful message text instead of surfacing opaque parser errors.
 
-## ARC-1 relevance
-High. ARC-1 already classifies ADT errors well, but HTML fallback normalization improves operator and LLM guidance.
+## ARC-1 assessment
 
-## Suggested ARC-1 action
-1. Enhance `AdtApiError`/`formatErrorForLLM` with HTML body extraction heuristics.
-2. Add regression tests for representative HTML forbidden/blocked responses.
-3. Preserve raw payload snippets only when safe/redacted.
+**PARTIAL**. ARC-1 recognizes HTML logon and generic SICF error pages and emits classified,
+redacted diagnostics. An exact parity claim for other HTML error templates needs evidence
+from the supported SAP release. [HTTP authentication handling](../../../../src/adt/http.ts),
+[error classification](../../../../src/adt/errors.ts).
