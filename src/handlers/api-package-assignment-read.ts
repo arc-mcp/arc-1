@@ -18,9 +18,6 @@ import type { AdtClient } from '../adt/client.js';
 import { isNotFoundError } from '../adt/errors.js';
 import { breakJsonLines, breakXmlLines, needsLineBreaks } from '../context/document-lines.js';
 import { boundedSourceResult } from './bounded-source-result.js';
-
-export { MAX_SOURCE_CHARS as SOD2_MAX_DOCUMENT_CHARS } from './bounded-source-result.js';
-
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 
 const GREP_EXAMPLES: Record<string, string> = {

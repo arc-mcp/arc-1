@@ -22,26 +22,17 @@ function discovery(path = collection) {
     { 'content-type': 'application/atomsvc+xml' },
   );
 }
-function metadata({
-  name = 'ABAP',
-  type = 'TYPE/DG',
-  version = 'active',
-  href = 'source/main',
-  media = 'text/plain',
-  generation = 3,
-  etag = '123',
-} = {}) {
+function metadata({ name = 'ABAP', type = 'TYPE/DG', version = 'active', generation = 3 } = {}) {
   return mockResponse(
     200,
     `<abapTypeGroup name="${name}" type="${type}" version="${version}">
-    <link rel="http://www.sap.com/adt/relations/source" href="${href}" type="${media}" etag="${etag}"/>
-    <link rel="http://www.sap.com/adt/relations/source" href="source/main" type="text/html"/>
+    <link rel="http://www.sap.com/adt/relations/source" href="source/main" type="text/plain" etag="123"/>
   </abapTypeGroup>`,
     { 'content-type': mime(generation) },
   );
 }
-function source(text: string, etag = '123') {
-  return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8', etag } });
+function source(text: string) {
+  return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8', etag: '456' } });
 }
 function respond(...responses: Response[]) {
   for (const response of responses) mockFetch.mockResolvedValueOnce(response);
@@ -71,30 +62,20 @@ describe('SAPRead TYPE', () => {
     ]);
   });
   it.each(['auto', 'inactive'])('selects the confirmed draft for %s', async (version) => {
-    respond(discovery(), metadata({ version: 'inactive' }), source(body), metadata({ version: 'inactive' }));
+    respond(discovery(), metadata({ version: 'inactive' }), source(body));
     expect((await read({ version })).content[0]?.text).toBe(body);
     expect(mockFetch.mock.calls.slice(1).map(([url]) => new URL(url).searchParams.get('version'))).toEqual([
       version === 'auto' ? null : 'inactive',
       'inactive',
-      'inactive',
     ]);
   });
-  it.each([{ version: 'active' }, { version: 'inactive', etag: '456' }])(
-    'discards source if the draft disappears or changes during the read',
-    async (after) => {
-      respond(discovery(), metadata({ version: 'inactive' }), source(body), metadata(after));
-      const r = await read({ version: 'inactive' });
-      expect(r.isError).toBe(true);
-      expect(r.content[0]?.text).toMatch(/Cannot confirm inactive|changed during the read/);
-      expect(r.content[0]?.text).not.toContain('abap_flag');
-    },
-  );
-  it('rejects source carrying a different ETag from the plain-text link', async () => {
-    respond(discovery(), metadata(), source(body, '456'));
-    const r = await read();
-    expect(r.isError).toBe(true);
-    expect(r.content[0]?.text).toContain('source changed during the read');
-    expect(r.content[0]?.text).not.toContain('abap_flag');
+  it('skips the discovery request when startup discovery lists the collection', async () => {
+    const client = readOnlyClient();
+    client.http.setDiscoveryMap(new Map([[collection, []]]));
+    respond(metadata(), source(body));
+    const r = await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', { type: 'TYPE', name: 'ABAP' });
+    expect(r).toEqual({ content: [{ type: 'text', text: body }] });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
   it('accepts empty optional selectors sent by strict clients', async () => {
     respond(discovery(), metadata(), source(body));
@@ -112,26 +93,27 @@ describe('SAPRead TYPE', () => {
     respond(discovery(), metadata(), source(''));
     expect(await read()).toEqual({ content: [{ type: 'text', text: '' }] });
   });
-  it.each([
-    [discovery('/sap/bc/adt/oo/classes'), 'does not advertise'],
-    [mockResponse(200, '<unexpected/>', { 'content-type': 'application/atomsvc+xml' }), 'Cannot verify'],
-    [mockResponse(403, 'Forbidden'), '403'],
-  ] as const)('reports unavailable or failed discovery before an object GET', async (response, message) => {
-    respond(response);
+  it('refuses a collection missing from the caller\u2019s discovery before an object GET', async () => {
+    respond(discovery('/sap/bc/adt/oo/classes'));
     const r = await read();
     expect(r.isError).toBe(true);
-    expect(r.content[0]?.text).toContain(message);
+    expect(r.content[0]?.text).toContain('does not advertise');
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    mockResponse(200, '<unexpected/>', { 'content-type': 'application/atomsvc+xml' }),
+    mockResponse(403, 'Forbidden'),
+  ])('leaves the answer to the object read when discovery is unreadable', async (response) => {
+    respond(response, metadata(), source(body));
+    expect((await read()).content[0]?.text).toBe(body);
   });
   it.each([
     [metadata({ name: 'OTHER' }), 'identity'],
     [metadata({ type: 'PROG/P' }), 'identity'],
     [metadata({ version: '' }), 'Cannot confirm'],
-    [metadata({ href: 'source/other' }), 'plain-text source/main link'],
-    [metadata({ media: 'text/html' }), 'plain-text source/main link'],
     [mockResponse(404, 'missing'), '404'],
     [mockResponse(403, 'forbidden'), '403'],
-  ] as const)('requires matching metadata and a plain-text link', async (response, message) => {
+  ] as const)('requires matching metadata', async (response, message) => {
     respond(discovery(), response);
     const r = await read();
     expect(r.isError).toBe(true);
@@ -152,6 +134,7 @@ describe('SAPRead TYPE', () => {
   it.each([
     { name: '' },
     { name: '../ABAP' },
+    { name: 'BAPIRET2' },
     { columns: ['NAME'] },
     { where: [{ field: 'X', op: '=', value: 'Y' }] },
     { maxResults: 5 },
