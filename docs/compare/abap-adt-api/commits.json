@@ -1,16 +1,599 @@
 {
   "$schema": "Commit tracker for marcellourbani/abap-adt-api — API reference for ARC-1 ADT implementation",
   "repo": "https://github.com/marcellourbani/abap-adt-api",
-  "lastUpdated": "2026-04-27",
-  "lastCheckedSha": "4a58dde",
+  "lastUpdated": "2026-12-01",
+  "lastCheckedSha": "ea3174c",
   "stats": {
-    "totalTracked": 53,
-    "evaluated": 53,
+    "totalTracked": 109,
+    "evaluated": 58,
     "pending": 0,
-    "skipped": 26,
-    "evaluationFiles": 11
+    "skipped": 51,
+    "evaluationFiles": 15
   },
   "releases": [
+    {
+      "version": "v10.1.2",
+      "date": "2026-11-29",
+      "commits": [
+        {
+          "sha": "ea3174c",
+          "date": "2026-11-29",
+          "message": "10.1.2",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "1cd846d",
+          "date": "2026-11-29",
+          "message": "improve resolveroute",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "verify",
+          "relevance": "GAP: The library resolves ADT keyword-documentation routes and searches or opens topics as response bodies. ARC-1 FEAT-21 still needs structured and bounded evidence on supported releases.",
+          "evaluationFile": "evaluations/09a34de-keyword-documentation.md"
+        }
+      ]
+    },
+    {
+      "version": "v10.1.1",
+      "date": "2026-11-29",
+      "commits": [
+        {
+          "sha": "d40ccf1",
+          "date": "2026-11-29",
+          "message": "10.1.1",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "a2a7a6a",
+          "date": "2026-11-29",
+          "message": "improved typing",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "verify",
+          "relevance": "GAP: The library resolves ADT keyword-documentation routes and searches or opens topics as response bodies. ARC-1 FEAT-21 still needs structured and bounded evidence on supported releases.",
+          "evaluationFile": "evaluations/09a34de-keyword-documentation.md"
+        }
+      ]
+    },
+    {
+      "version": "v10.1.0",
+      "date": "2026-11-29",
+      "commits": [
+        {
+          "sha": "888af66",
+          "date": "2026-11-29",
+          "message": "10.1.0",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "09a34de",
+          "date": "2026-11-29",
+          "message": "documentation api",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "verify",
+          "relevance": "GAP: The library resolves ADT keyword-documentation routes and searches or opens topics as response bodies. ARC-1 FEAT-21 still needs structured and bounded evidence on supported releases.",
+          "evaluationFile": "evaluations/09a34de-keyword-documentation.md"
+        },
+        {
+          "sha": "86bf0ad",
+          "date": "2026-11-29",
+          "message": "Merge pull request #72 from marcellourbani/pr/NicoPisto/68",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "fc44b93",
+          "date": "2026-11-29",
+          "message": "Merge branch 'master' into pr/NicoPisto/68",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "65d303e",
+          "date": "2026-11-23",
+          "message": "Merge pull request #71 from NicoPisto/abap-adt-api:feat/feed-entries",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "d9ffcb5",
+          "date": "2026-11-23",
+          "message": "Merge pull request #70 from NicoPisto/abap-adt-api:feat/ddic-repository-access-options",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "cfed2ab",
+          "date": "2026-11-23",
+          "message": "Merge pull request #69 from NicoPisto/abap-adt-api:fix/activation-api",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "2aad421",
+          "date": "2026-11-23",
+          "message": "Merge pull request #67 from NicoPisto/abap-adt-api:feat/atc-variants",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "72188c6",
+          "date": "2026-11-23",
+          "message": "Merge pull request #66 from Tucomullen/abap-adt-api:fix/transports-under-project",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "127bf99",
+          "date": "2026-11-21",
+          "message": "Add feedEntries to read any ADT feed",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "PARTIAL: Generic Atom entry retrieval adds selected fields and filtering; ARC-1 provides scoped feed consumers, including dumps and revisions, in src/adt/diagnostics.ts, src/adt/feed-schema.ts and src/adt/revision-feed.ts."
+        },
+        {
+          "sha": "dbcccf2",
+          "date": "2026-11-21",
+          "message": "Add exactMatch and uriRequired options to ddicRepositoryAccess",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "PARTIAL: The library supports exactMatch and uriRequired on the CDS DDIC path lookup. ARC-1 supports bounded CDS lineage and metadata-specific lookup; see src/adt/cds-impact.ts and FEAT-79."
+        },
+        {
+          "sha": "e4eb724",
+          "date": "2026-11-21",
+          "message": "Parse more activation responses and send valid activation requests",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/devtools.ts handles inactive-list-aware activation, XML escaping and namespaced SAP messages; tests/unit/adt/devtools.test.ts covers the parser and request contract."
+        },
+        {
+          "sha": "b3f06fe",
+          "date": "2026-11-21",
+          "message": "Add object relations API",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "consider-future",
+          "relevance": "PARTIAL: ARC-1 src/adt/repository-relations.ts and docs_page/live-relations.md cover the experimental native relation graph; the library additionally exports direct object relations, pairwise references, capabilities and set-comparison primitives.",
+          "evaluationFile": "evaluations/b3f06fe-native-relations.md"
+        },
+        {
+          "sha": "0df45df",
+          "date": "2026-11-21",
+          "message": "Add ATC variant listing",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 lists check variants with SAPDiagnose.atc_variants, including the default variant and required pattern. See src/adt/devtools.ts and src/handlers/diagnose.ts."
+        },
+        {
+          "sha": "950b65c",
+          "date": "2026-11-18",
+          "message": "fix: collect transport requests nested under tm:project",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/transport.ts fetches transport details and searches recursively for request records, including project-nested CTS organizer responses."
+        }
+      ]
+    },
+    {
+      "version": "v10.0.0",
+      "date": "2026-11-10",
+      "commits": [
+        {
+          "sha": "faca25c",
+          "date": "2026-11-10",
+          "message": "10.0.0",
+          "status": "skipped",
+          "reason": "main-branch version bump; corresponding v10.0.0 tag points to 9009391 on a sibling history"
+        },
+        {
+          "sha": "f9ea76f",
+          "date": "2026-11-10",
+          "message": "add system information endpoint, fix tests",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "verify",
+          "relevance": "PARTIAL: ARC-1 already reads userName from this resource in src/adt/system-information.ts. The library declares systemID and client as candidate fields; live availability and expected-target binding remain SEC-28.",
+          "evaluationFile": "evaluations/f9ea76f-system-information.md"
+        },
+        {
+          "sha": "3ef8cf1",
+          "date": "2026-11-09",
+          "message": "basic validation for packages",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "PARTIAL: The upstream change adds a typed basic package-validation option. ARC-1 validates package creation arguments in src/handlers/manage.ts and gates the write; no parity requirement for the library option."
+        },
+        {
+          "sha": "bb06eed",
+          "date": "2026-11-09",
+          "message": "log response  on error",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/errors.ts and src/handlers/dispatch.ts expose classified SAP error context, with audit redaction in src/server/logger.ts."
+        },
+        {
+          "sha": "32488c2",
+          "date": "2026-11-08",
+          "message": "Merge pull request #64 from CarstenLeue/effect-v4-migration",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "7d187ef",
+          "date": "2026-10-19",
+          "message": "docs: name only the bundlers that were checked",
+          "status": "skipped",
+          "reason": "installation and bundler documentation"
+        },
+        {
+          "sha": "8c5f657",
+          "date": "2026-10-19",
+          "message": "docs: tighten node engines, document TypeScript module resolution",
+          "status": "skipped",
+          "reason": "installation and bundler documentation"
+        },
+        {
+          "sha": "44daaf9",
+          "date": "2026-10-19",
+          "message": "refactor: derive ATC types from schemas, type validateParseResult, simplify transport helpers",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "keep-current",
+          "relevance": "NOT-PLANNED: Effect v4 migration and an Effect-native SDK surface are library internals. ARC-1 package.json uses undici and Zod."
+        },
+        {
+          "sha": "783cb4c",
+          "date": "2026-10-19",
+          "message": "feat!: migrate to Effect v4, drop fp-ts, io-ts and axios",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "keep-current",
+          "relevance": "NOT-PLANNED: Effect v4 migration and an Effect-native SDK surface are library internals. ARC-1 package.json uses undici and Zod."
+        }
+      ]
+    },
+    {
+      "version": "v9.2.0",
+      "date": "2026-10-19",
+      "commits": [
+        {
+          "sha": "d8d0bd9",
+          "date": "2026-10-19",
+          "message": "9.2.0",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "04fbe7e",
+          "date": "2026-10-19",
+          "message": "improve session handling",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: External cookie renewal, isolation and hook interfaces go beyond ARC-1 cookie-file reload. ARC-1 src/adt/http.ts already handles cookies on error responses and guards stateful lifecycles; SEC-23 tracks separate local SAML work.",
+          "evaluationFile": "evaluations/53968cd-external-cookie-sessions.md"
+        }
+      ]
+    },
+    {
+      "version": "v9.1.0",
+      "date": "2026-10-18",
+      "commits": [
+        {
+          "sha": "ea2372b",
+          "date": "2026-10-18",
+          "message": "9.1.0",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "fe5a7f1",
+          "date": "2026-10-18",
+          "message": "improved session handling",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: External cookie renewal, isolation and hook interfaces go beyond ARC-1 cookie-file reload. ARC-1 src/adt/http.ts already handles cookies on error responses and guards stateful lifecycles; SEC-23 tracks separate local SAML work.",
+          "evaluationFile": "evaluations/53968cd-external-cookie-sessions.md"
+        }
+      ]
+    },
+    {
+      "version": "v9.0.0",
+      "date": "2026-10-17",
+      "commits": [
+        {
+          "sha": "db86040",
+          "date": "2026-10-17",
+          "message": "9.0.0",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "4f683cc",
+          "date": "2026-10-17",
+          "message": "Merge pull request #62 from marcellourbani/improve-session-handling",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "3c01797",
+          "date": "2026-10-17",
+          "message": "Fix browser managed external sessions",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: External cookie renewal, isolation and hook interfaces go beyond ARC-1 cookie-file reload. ARC-1 src/adt/http.ts already handles cookies on error responses and guards stateful lifecycles; SEC-23 tracks separate local SAML work.",
+          "evaluationFile": "evaluations/53968cd-external-cookie-sessions.md"
+        },
+        {
+          "sha": "53968cd",
+          "date": "2026-10-17",
+          "message": "Add external cookie sessions, request extensions and a public session API",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "keep-current",
+          "relevance": "PARTIAL: External cookie renewal, isolation and hook interfaces go beyond ARC-1 cookie-file reload. ARC-1 src/adt/http.ts already handles cookies on error responses and guards stateful lifecycles; SEC-23 tracks separate local SAML work.",
+          "evaluationFile": "evaluations/53968cd-external-cookie-sessions.md"
+        },
+        {
+          "sha": "847982e",
+          "date": "2026-10-17",
+          "message": "Merge pull request #61 from marcellourbani/fix--session-expiry-auto-relogin,-ICM-misclassification,-dumps-feed-robustness,-test-crash",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "3a5ae33",
+          "date": "2026-10-17",
+          "message": "bug fixes",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/http.ts owns session handling and src/adt/diagnostics.ts parses dump feeds. The library version has different behavior for expired sessions, ICM errors and mixed-case Atom fields."
+        }
+      ]
+    },
+    {
+      "version": "v8.5.0",
+      "date": "2026-10-10",
+      "commits": [
+        {
+          "sha": "1170e40",
+          "date": "2026-10-10",
+          "message": "8.5.0",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "f59ddd0",
+          "date": "2026-10-10",
+          "message": "bump dependencies",
+          "status": "skipped",
+          "reason": "routine dependency maintenance"
+        },
+        {
+          "sha": "ceaeefe",
+          "date": "2026-10-10",
+          "message": "Merge pull request #53 from JohannesSteck:fix/trailing-minus-query-values",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "3094de1",
+          "date": "2026-10-10",
+          "message": "Merge pull request #51 from dante4d/abap-adt-api:fix/table-type-creation",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "7053000",
+          "date": "2026-10-10",
+          "message": "Merge pull request #54 from marcellourbani/extend-debugger-support",
+          "status": "skipped",
+          "reason": "merge; substantive change tracked under its source commit"
+        },
+        {
+          "sha": "3ef5655",
+          "date": "2026-10-10",
+          "message": "fixes",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        },
+        {
+          "sha": "63b2fbc",
+          "date": "2026-09-28",
+          "message": "fix: preserve trailing minus in decoded query values",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/xml-parser.ts preserves query cells as strings, so a trailing SAP minus is not lost to a JavaScript numeric conversion."
+        },
+        {
+          "sha": "3258003",
+          "date": "2026-09-11",
+          "message": "Add table type creation to the generic object creator",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/ddic-xml.ts and src/handlers/write/create.ts cover TTYP create including writing its row type after the create shell. FEAT-78 covers remaining table type preservation."
+        },
+        {
+          "sha": "3293551",
+          "date": "2026-08-21",
+          "message": "watchpoint support",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        },
+        {
+          "sha": "a3264d1",
+          "date": "2026-08-21",
+          "message": "read logpoints",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        },
+        {
+          "sha": "1c404ff",
+          "date": "2026-08-21",
+          "message": "set logpoints",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        },
+        {
+          "sha": "adaaf2c",
+          "date": "2026-08-20",
+          "message": "read logpoints",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        },
+        {
+          "sha": "e7909bb",
+          "date": "2026-08-20",
+          "message": "debug statements",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        },
+        {
+          "sha": "0ca4770",
+          "date": "2026-08-20",
+          "message": "debugger variants",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        }
+      ]
+    },
+    {
+      "version": "v8.4.3",
+      "date": "2026-08-04",
+      "commits": [
+        {
+          "sha": "b73a0a1",
+          "date": "2026-08-04",
+          "message": "8.4.3",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "5665167",
+          "date": "2026-08-04",
+          "message": "fix typing",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        }
+      ]
+    },
+    {
+      "version": "v8.4.2",
+      "date": "2026-08-04",
+      "commits": [
+        {
+          "sha": "43f6dc7",
+          "date": "2026-08-04",
+          "message": "8.4.2",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "54058df",
+          "date": "2026-08-04",
+          "message": "add detach to debugger steps",
+          "status": "evaluated",
+          "priority": "skip",
+          "decision": "not-applicable",
+          "relevance": "NOT-PLANNED: Debugger variants, detach, logpoints and watchpoints stay outside core under ADR-0009."
+        }
+      ]
+    },
+    {
+      "version": "v8.4.1",
+      "date": "2026-06-14",
+      "commits": [
+        {
+          "sha": "56be85e",
+          "date": "2026-06-14",
+          "message": "8.4.1",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "4eb6a36",
+          "date": "2026-06-14",
+          "message": "add content-type to sql queries",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/client.ts sends text/plain on freestyle ADT requests; src/adt/table-query.ts covers filtered DDIC data preview."
+        }
+      ]
+    },
+    {
+      "version": "v8.4.0",
+      "date": "2026-04-27",
+      "commits": [
+        {
+          "sha": "cb9e2ee",
+          "date": "2026-04-27",
+          "message": "8.4.0",
+          "status": "skipped",
+          "reason": "version bump"
+        },
+        {
+          "sha": "a41db57",
+          "date": "2026-04-27",
+          "message": "single transport API",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/transport.ts fetches transport details and searches recursively for request records, including project-nested CTS organizer responses."
+        },
+        {
+          "sha": "7b9ffbe",
+          "date": "2026-04-27",
+          "message": "improve inactive object types",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 src/adt/devtools.ts handles inactive-list-aware activation, XML escaping and namespaced SAP messages; tests/unit/adt/devtools.test.ts covers the parser and request contract."
+        },
+        {
+          "sha": "169874a",
+          "date": "2026-04-26",
+          "message": "Add RAP api and custom instructions",
+          "status": "evaluated",
+          "priority": "low",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: UI and Web API RAP generator validation, schema, preview and execution overlap ARC-1 src/adt/service-generator.ts and src/handlers/write/generate.ts. UI configuration is a library detail and broader generators remain FEAT-102."
+        }
+      ]
+    },
     {
       "version": "v8.3.0",
       "date": "2026-04-26",
@@ -28,8 +611,8 @@
           "message": "text element support",
           "status": "evaluated",
           "priority": "low",
-          "decision": "consider-future",
-          "relevance": "New textelements API module (+188 lines + 286 lines of tests + disruptive write tests). ARC-1 already has read-only getTextElements (returns raw body). Gap: structured TextSymbol[]/SelectionText[] parsing + write support. Low priority — text-element editing is rare in LLM workflows; current read path serves 'what does TEXT-001 mean' code-review questions.",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 now reads and edits text pools for the qualified PROG, CLAS and FUGR parts. See `src/adt/text-elements.ts` and `src/handlers/write/update-delete.ts`. Broader translation is [FEAT-34](../../../docs_page/roadmap.md#feat-34).",
           "evaluationFile": "evaluations/text-element-support.md"
         }
       ]
@@ -198,8 +781,8 @@
           "message": "improve error handling",
           "status": "evaluated",
           "priority": "medium",
-          "decision": "verify",
-          "relevance": "Error handling improvements — check if ARC-1 handles ADT errors similarly.",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 classifies SAP error responses and emits redacted diagnostics through `src/adt/errors.ts`, `src/handlers/dispatch.ts` and `src/server/logger.ts`.",
           "evaluationFile": "evaluations/cffc79a-error-handling.md"
         }
       ]
@@ -263,8 +846,8 @@
           "message": "feat: add setDataElementProperties and fixValues support for DDIC",
           "status": "evaluated",
           "priority": "high",
-          "decision": "implement",
-          "relevance": "DDIC write operations — set data element properties and fixed values. ARC-1 reads DTEL but can't write properties.",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 now creates and updates both DOMA and DTEL using `src/adt/ddic-xml.ts` and `src/handlers/write/metadata-update.ts`. The open wrapper PR #25 does not change this assessment.",
           "evaluationFile": "evaluations/646bb9b-dtel-doma-write.md"
         },
         {
@@ -363,8 +946,8 @@
           "message": "Change Package Refactoring",
           "status": "evaluated",
           "priority": "medium",
-          "decision": "consider-future",
-          "relevance": "Change package refactoring (move object between packages). ARC-1 doesn't support this yet.",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 now supports package reassignment through `SAPManage.change_package`, backed by `src/adt/refactoring.ts` and `src/handlers/manage.ts`. Rename and extract are the remaining [FEAT-05](../../../docs_page/roadmap.md#feat-05) work.",
           "evaluationFile": "evaluations/a55c8f8-change-package.md"
         }
       ]
@@ -406,16 +989,6 @@
       "date": "2024-05-07",
       "commits": [
         {
-          "sha": "d3c6940",
-          "date": "2024-05-07",
-          "message": "support loading specific object source version",
-          "status": "evaluated",
-          "priority": "medium",
-          "decision": "consider-future",
-          "relevance": "Load specific version of object source (revisions). ARC-1 reads current version only.",
-          "evaluationFile": "evaluations/d3c6940-source-versions.md"
-        },
-        {
           "sha": "20f4422",
           "date": "2024-05-18",
           "message": "fix bug in ATC support",
@@ -423,6 +996,16 @@
           "priority": "low",
           "decision": "no-action",
           "relevance": "ATC bug fix. ARC-1 has its own ATC implementation."
+        },
+        {
+          "sha": "d3c6940",
+          "date": "2024-05-07",
+          "message": "support loading specific object source version",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "no-action",
+          "relevance": "ALREADY-HAVE: ARC-1 now exposes `SAPRead` with `VERSIONS` and `VERSION_SOURCE`, backed by `src/adt/client.ts`, `src/adt/revision-feed.ts` and `src/handlers/read.ts`.",
+          "evaluationFile": "evaluations/d3c6940-source-versions.md"
         },
         {
           "sha": "e6fb347",
@@ -440,14 +1023,13 @@
       "date": "2023-11-06",
       "commits": [
         {
-          "sha": "fc519df",
-          "date": "2023-11-06",
-          "message": "trace creation/deletion/list",
+          "sha": "bde6e49",
+          "date": "2024-02-25",
+          "message": "unit test flags support",
           "status": "evaluated",
-          "priority": "medium",
+          "priority": "low",
           "decision": "verify",
-          "relevance": "Full trace management API. ARC-1 SAPDiagnose has read-only traces — verify we cover list/hitlist/statements.",
-          "evaluationFile": null
+          "relevance": "Unit test run flags (with coverage, risk level, etc). Verify ARC-1 passes these options."
         },
         {
           "sha": "d21c65b",
@@ -459,15 +1041,6 @@
           "relevance": "TLS fix in their HTTP client. ARC-1 uses SAP_INSECURE flag."
         },
         {
-          "sha": "bde6e49",
-          "date": "2024-02-25",
-          "message": "unit test flags support",
-          "status": "evaluated",
-          "priority": "low",
-          "decision": "verify",
-          "relevance": "Unit test run flags (with coverage, risk level, etc). Verify ARC-1 passes these options."
-        },
-        {
           "sha": "cee9a42",
           "date": "2023-11-14",
           "message": "add trace run deletion support",
@@ -475,6 +1048,16 @@
           "priority": "low",
           "decision": "no-action",
           "relevance": "Trace deletion. ARC-1 traces are read-only."
+        },
+        {
+          "sha": "fc519df",
+          "date": "2023-11-06",
+          "message": "trace creation/deletion/list",
+          "status": "evaluated",
+          "priority": "medium",
+          "decision": "verify",
+          "relevance": "Full trace management API. ARC-1 SAPDiagnose has read-only traces — verify we cover list/hitlist/statements.",
+          "evaluationFile": null
         }
       ]
     }

@@ -1,5 +1,7 @@
 # API Release State Checking
 
+**2026-12-01 update.** ARC-1 now supports API release state. See [ADT client](../../../../src/adt/api-release.ts) and [SAPRead / SAPManage](../../../../docs_page/tools.md). The recommendation below is historical.
+
 > **Priority**: High
 > **Source**: VSP v2.33.0 — commit 7270ad7 (2026-04-05)
 > **ARC-1 component**: `src/adt/client.ts`, `src/handlers/intent.ts`

@@ -7,9 +7,8 @@
 ## What sapcli implemented
 Package creation accepts an explicit transport request so automation does not spawn a fresh request per package.
 
-## ARC-1 relevance
-Medium. ARC-1 should keep deterministic transport assignment for package creation flows.
+## ARC-1 assessment
 
-## Suggested ARC-1 action
-1. Verify/create tests for explicit transport propagation in DEVC create.
-2. Ensure error messaging clearly differentiates missing vs invalid transport IDs.
+**ALREADY-HAVE**. `SAPManage create_package` accepts a transport and propagates it to
+native package creation with package and transport controls.
+[Package handler](../../../../src/handlers/manage.ts).
