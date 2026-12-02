@@ -84,7 +84,7 @@ export interface SourcePreview {
   current: string;
   /** Exact bytes the write would send. */
   proposed: string;
-  /** Pre-write check output (preflight, lint, server syntax check) or the action's no-op answer. */
+  /** Pre-write check output (preflight, lint, server syntax check). */
   notes?: string;
   expectedResultHash?: string;
 }
