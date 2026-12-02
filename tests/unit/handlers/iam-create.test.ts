@@ -89,6 +89,7 @@ describe('SAPWrite local IAM business catalog create', () => {
   it.each([
     { package: 'ZOTHER' },
     { transport: 'ABC123' },
+    { dryRun: true },
     { source: '<xml/>' },
     { action: 'delete' },
     { name: '../ZCAT' },
