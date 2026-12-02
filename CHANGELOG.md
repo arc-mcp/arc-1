@@ -5,6 +5,74 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
+## [1.12.0](https://github.com/arc-mcp/arc-1/compare/v1.11.0...v1.12.0) (2026-12-02)
+
+
+### Features
+
+* allow the Page Preferred load unit in technical table settings ([#1336](https://github.com/arc-mcp/arc-1/issues/1336)) ([c2c1b05](https://github.com/arc-mcp/arc-1/commit/c2c1b05d6cef2b3c3028911f577b552de02f9cb2)), closes [#1330](https://github.com/arc-mcp/arc-1/issues/1330)
+* create and verify local business catalog IAM app assignments ([#1395](https://github.com/arc-mcp/arc-1/issues/1395)) ([5cf689d](https://github.com/arc-mcp/arc-1/commit/5cf689d8aaa388ff8e88d338dc3662448a363019))
+* create empty external IAM apps in local BTP packages ([#1393](https://github.com/arc-mcp/arc-1/issues/1393)) ([c3a33b8](https://github.com/arc-mcp/arc-1/commit/c3a33b82384c2c2f53a2088e1ba70ed603289e64))
+* create local IAM business catalogs on qualified BTP systems ([#1392](https://github.com/arc-mcp/arc-1/issues/1392)) ([eb7eaf6](https://github.com/arc-mcp/arc-1/commit/eb7eaf6cc1d8d95d4450c0a7e5ac3e3b71e81f04))
+* expose stored table type keys in SAPRead ([#1356](https://github.com/arc-mcp/arc-1/issues/1356)) ([28d3300](https://github.com/arc-mcp/arc-1/commit/28d33003d7f9691498f1408a061dc9a8a3bb97fa))
+* honor forward proxy variables for the direct SAP client ([#1355](https://github.com/arc-mcp/arc-1/issues/1355)) ([a7e3518](https://github.com/arc-mcp/arc-1/commit/a7e35186f0a77316785715e38745f5b3dbc101c7))
+* narrow writes per user with an XSUAA package attribute ([#1383](https://github.com/arc-mcp/arc-1/issues/1383)) ([d82a28b](https://github.com/arc-mcp/arc-1/commit/d82a28b9273da992e464c2e004f4ce06661f0ae5))
+* prepare ATC exemption proposals from completed findings ([#1341](https://github.com/arc-mcp/arc-1/issues/1341)) ([034184f](https://github.com/arc-mcp/arc-1/commit/034184f397347a192cf08d8ab8266020428ea3b6))
+* preview SAPWrite source edits with dryRun before writing ([#1384](https://github.com/arc-mcp/arc-1/issues/1384)) ([1e4cead](https://github.com/arc-mcp/arc-1/commit/1e4cead5e539522ddb790ec7f0afd3434fe96a95))
+* read active BAdI enhancement spots ([#1323](https://github.com/arc-mcp/arc-1/issues/1323)) ([1d91fc4](https://github.com/arc-mcp/arc-1/commit/1d91fc454045e7acb81c0eb996d5837e11ce786e))
+* read active business catalog IAM app assignments ([#1388](https://github.com/arc-mcp/arc-1/issues/1388)) ([9d7ab47](https://github.com/arc-mcp/arc-1/commit/9d7ab47592ccf497fe1638c66b8f40a01840a4a0))
+* read active CDS entity indexes ([#1333](https://github.com/arc-mcp/arc-1/issues/1333)) ([b66291f](https://github.com/arc-mcp/arc-1/commit/b66291fbfaccab13f7f3752646b0845855b7d59b))
+* read active IAM app definitions in SAPRead ([#1339](https://github.com/arc-mcp/arc-1/issues/1339)) ([1754eb6](https://github.com/arc-mcp/arc-1/commit/1754eb606f89cfc0bc8030a14bbd409c97b0a20b))
+* read active IAM business catalog definitions ([#1387](https://github.com/arc-mcp/arc-1/issues/1387)) ([68cd415](https://github.com/arc-mcp/arc-1/commit/68cd415358728bf50cff7774ec3d182b9490a93f))
+* read and author launchpad page templates ([#1334](https://github.com/arc-mcp/arc-1/issues/1334)) ([fa148f3](https://github.com/arc-mcp/arc-1/commit/fa148f371d81ab1953792861f8f6d60a79562558))
+* read classic ABAP type group source through SAPRead ([#1382](https://github.com/arc-mcp/arc-1/issues/1382)) ([8279928](https://github.com/arc-mcp/arc-1/commit/8279928a535aa84d9c812a3e002a374d5c1681d5))
+* read native SAP transaction definitions ([#1340](https://github.com/arc-mcp/arc-1/issues/1340)) ([d03b31a](https://github.com/arc-mcp/arc-1/commit/d03b31aca90acc4b027d40e93da19890c9994f60))
+* read predefined field enablings in SAPRead ([#1338](https://github.com/arc-mcp/arc-1/issues/1338)) ([c5b3e50](https://github.com/arc-mcp/arc-1/commit/c5b3e506aceb672940442718064f75a72a93e197))
+* read service consumption model properties ([#1322](https://github.com/arc-mcp/arc-1/issues/1322)) ([03d1ec9](https://github.com/arc-mcp/arc-1/commit/03d1ec9e8cd41166d713e1eba682cf878142ab42))
+* read XSLT transformations in SAPRead ([#1331](https://github.com/arc-mcp/arc-1/issues/1331)) ([9750ff0](https://github.com/arc-mcp/arc-1/commit/9750ff076a65dab90551fdc633ed4dfdde4326c8))
+* support launchpad space templates ([#1335](https://github.com/arc-mcp/arc-1/issues/1335)) ([37f8e7c](https://github.com/arc-mcp/arc-1/commit/37f8e7c32ad9105cf70be8264b73c255827274d7))
+
+
+### Bug Fixes
+
+* **abapgit:** accept root atom:link in the repository list ([#1303](https://github.com/arc-mcp/arc-1/issues/1303)) ([9a4fab4](https://github.com/arc-mcp/arc-1/commit/9a4fab4653d82ccf59a5d75b924626bf706c541d))
+* **activate:** activate a program include in its main program ([#1342](https://github.com/arc-mcp/arc-1/issues/1342)) ([fc61b44](https://github.com/arc-mcp/arc-1/commit/fc61b442a55ebd8a75ba4d6dc2ffcdbc2db05884))
+* allow API package reads on BTP ABAP Environment ([#1357](https://github.com/arc-mcp/arc-1/issues/1357)) ([426f5ca](https://github.com/arc-mcp/arc-1/commit/426f5ca650478af72a3d0f0cb75ede0805f65bdf))
+* avoid circular CDS deletion guidance ([#1349](https://github.com/arc-mcp/arc-1/issues/1349)) ([63e0967](https://github.com/arc-mcp/arc-1/commit/63e0967bceacb279b94c111d95d0c2ee14b99d10))
+* bound non-aggregated ABAP profiler traces ([#1354](https://github.com/arc-mcp/arc-1/issues/1354)) ([f115b49](https://github.com/arc-mcp/arc-1/commit/f115b49bb6d139d73d5928235bcfd9f749187d7b))
+* clarify SIA6 discovery response limits ([#1365](https://github.com/arc-mcp/arc-1/issues/1365)) ([a472dde](https://github.com/arc-mcp/arc-1/commit/a472dde17b92698cfa87dfddd5c5e790893b2ce6))
+* CLI entry runs when launched through a symlinked path ([#1337](https://github.com/arc-mcp/arc-1/issues/1337)) ([8605a57](https://github.com/arc-mcp/arc-1/commit/8605a5711ee88b5cfc4b60d728b05ce2c805ba23))
+* **deps:** patch ws in the optional BTP AppRouter ([#1375](https://github.com/arc-mcp/arc-1/issues/1375)) ([161a43e](https://github.com/arc-mcp/arc-1/commit/161a43e6405d7c249f4a6ba0fb642b35bd324759))
+* **diagnose:** read ABAP trace analyses from SAP's real XML shape ([#1308](https://github.com/arc-mcp/arc-1/issues/1308)) ([cb93b11](https://github.com/arc-mcp/arc-1/commit/cb93b11a83425038eda8a488c803517b3a35dfa2)), closes [#1299](https://github.com/arc-mcp/arc-1/issues/1299)
+* distinguish DDLX and SKTD read routes from absence ([#1373](https://github.com/arc-mcp/arc-1/issues/1373)) ([6a577eb](https://github.com/arc-mcp/arc-1/commit/6a577eb57290ba96071bea89d064ea7836cbf44f))
+* give BTP users ADT guidance for edit lock conflicts ([#1399](https://github.com/arc-mcp/arc-1/issues/1399)) ([50aa7cc](https://github.com/arc-mcp/arc-1/commit/50aa7ccb1e56ed71601156c7a23580b8b46128c2))
+* harden experimental data-source blocklist ([#1380](https://github.com/arc-mcp/arc-1/issues/1380)) ([8e73216](https://github.com/arc-mcp/arc-1/commit/8e73216467d332f51907b0d318c5bdab16a18fd0))
+* omit echoed abapGit credentials from diagnostics ([#1347](https://github.com/arc-mcp/arc-1/issues/1347)) ([e5f1644](https://github.com/arc-mcp/arc-1/commit/e5f1644495223e05c99e3615f373b5741f656ea0))
+* recover program package lookup after a cached ADT miss ([#1353](https://github.com/arc-mcp/arc-1/issues/1353)) ([46d969f](https://github.com/arc-mcp/arc-1/commit/46d969fb440d7bfb924faf552f33549a12e30943))
+* refuse PCFN source-state diagnostics before SAP requests ([#1364](https://github.com/arc-mcp/arc-1/issues/1364)) ([c35cb84](https://github.com/arc-mcp/arc-1/commit/c35cb84811c9f9cfb860f840386b1502059863a2))
+* report confirmed missing function modules in SAPRead ([#1359](https://github.com/arc-mcp/arc-1/issues/1359)) ([0eb6131](https://github.com/arc-mcp/arc-1/commit/0eb6131c11a59514a17e61295049808abba8e554))
+* report confirmed server-driven saves when unlock fails ([#1367](https://github.com/arc-mcp/arc-1/issues/1367)) ([93ee3d2](https://github.com/arc-mcp/arc-1/commit/93ee3d26d8fc46a14230976eb6a7da86b581c6c6))
+* report SRVC discovery 404 at the discovery phase ([#1369](https://github.com/arc-mcp/arc-1/issues/1369)) ([b1282b0](https://github.com/arc-mcp/arc-1/commit/b1282b01edbe4933ae7eebb7ee77ffcb5beb54d4))
+* reserve bounded dependency lookups for explicit ABAP references ([#1381](https://github.com/arc-mcp/arc-1/issues/1381)) ([7da51a9](https://github.com/arc-mcp/arc-1/commit/7da51a9a3d8c67ea59cc996942557138e9efc830))
+* resolve the BTP package responsible user from ADT ([#1345](https://github.com/arc-mcp/arc-1/issues/1345)) ([1c65650](https://github.com/arc-mcp/arc-1/commit/1c65650d7a09a681045d2da4b6ee512fa6a13180))
+* route legacy TABL source reads from ADT discovery ([#1363](https://github.com/arc-mcp/arc-1/issues/1363)) ([f196bf3](https://github.com/arc-mcp/arc-1/commit/f196bf30eadf292b0b78b9c3eb110191ac45ded9))
+* **syntax:** check includes in the context of their main program ([#1309](https://github.com/arc-mcp/arc-1/issues/1309)) ([36edd33](https://github.com/arc-mcp/arc-1/commit/36edd33eb7f86a8a81d76c001a1be7d800b7c1ae)), closes [#1305](https://github.com/arc-mcp/arc-1/issues/1305)
+* **syntax:** check the active source when an inactive program check has no draft ([#1310](https://github.com/arc-mcp/arc-1/issues/1310)) ([5068d8e](https://github.com/arc-mcp/arc-1/commit/5068d8e80208e4dd1ef304c6a5b742ad5667cb46))
+* traverse verified CDS set-operation lineage ([#1362](https://github.com/arc-mcp/arc-1/issues/1362)) ([ba64900](https://github.com/arc-mcp/arc-1/commit/ba64900799e9b4257ec5f5f5e68f71c621e1413d))
+* use bounded include expansion for function groups ([#1348](https://github.com/arc-mcp/arc-1/issues/1348)) ([2c88619](https://github.com/arc-mcp/arc-1/commit/2c88619ad690bb91d808f58d32193f7fe9970f7a))
+* validate APLO source against the SAP schema ([#1352](https://github.com/arc-mcp/arc-1/issues/1352)) ([2711d88](https://github.com/arc-mcp/arc-1/commit/2711d8870fa56a7451d9b48b8d4a1cb4c0d87ab8))
+* verify active CDS declarations before guarded data reads ([#1397](https://github.com/arc-mcp/arc-1/issues/1397)) ([15cd443](https://github.com/arc-mcp/arc-1/commit/15cd44327ea3e840eefa48d27aa02d69a68b4981))
+
+
+### Tests
+
+* cover DTIX discovery and properties response boundaries ([#1366](https://github.com/arc-mcp/arc-1/issues/1366)) ([660b6f9](https://github.com/arc-mcp/arc-1/commit/660b6f9ffa26826edf8640899393ee0ed32196ab))
+* cover launchpad discovery and mixed activation ([#1372](https://github.com/arc-mcp/arc-1/issues/1372)) ([42a91f1](https://github.com/arc-mcp/arc-1/commit/42a91f19c37c4a77f77422395d68f55aeac6ea54))
+* cover single-send ATC exemption proposals ([#1371](https://github.com/arc-mcp/arc-1/issues/1371)) ([7fa5929](https://github.com/arc-mcp/arc-1/commit/7fa592927e6f1566ed5165395aaf2b24812869eb))
+* cover the local BTP IAM authoring lifecycle end to end ([#1396](https://github.com/arc-mcp/arc-1/issues/1396)) ([867088f](https://github.com/arc-mcp/arc-1/commit/867088f35ec9dbf857cb990ee958c6a844ab7f37))
+* require one ADT discovery collection for TRAN ([#1368](https://github.com/arc-mcp/arc-1/issues/1368)) ([a854553](https://github.com/arc-mcp/arc-1/commit/a854553c8fb1bdcf99dd6f520b4859d602e4a4a3))
+* synchronize shutdown test with child readiness ([#1374](https://github.com/arc-mcp/arc-1/issues/1374)) ([e1707d3](https://github.com/arc-mcp/arc-1/commit/e1707d3c01e9ba287ce5e9dd0c902b6696eb3df2))
+
 ## [1.11.0](https://github.com/arc-mcp/arc-1/compare/v1.10.1...v1.11.0) (2026-11-22)
 
 
