@@ -139,8 +139,17 @@ describe('freestyle result counts and row caps (#1219)', () => {
     const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), blockedDataSources: ['USR02'] });
     const result = await handleToolCall(client, DEFAULT_CONFIG, 'SAPQuery', { sql, maxRows: 1 });
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('more than 32 statements');
+    expect(result.content[0]?.text).toContain('more than 128 statements');
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('runs a 1,024-value IN list as 128 chunks without a blocklist', async () => {
+    respond(rowsXml([]));
+    const literals = Array.from({ length: 1_024 }, (_, index) => `'${String(index).padStart(4, '0')}'`);
+    const sql = `SELECT carrid FROM scarr WHERE carrid IN (${literals.join(', ')})`;
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPQuery', { sql });
+    expect(result.isError).toBeFalsy();
+    expect(posts()).toHaveLength(128);
   });
 
   it('rejects a directly supplied batch over the cumulative analysis budget before SAP I/O', async () => {
@@ -154,7 +163,7 @@ describe('freestyle result counts and row caps (#1219)', () => {
 
   it('rejects a directly supplied batch over the statement count before SAP I/O', async () => {
     const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), blockedDataSources: ['USR02'] });
-    await expect(client.runQueryBatch(Array(33).fill('SELECT carrid FROM scarr'))).rejects.toMatchObject({
+    await expect(client.runQueryBatch(Array(129).fill('SELECT carrid FROM scarr'))).rejects.toMatchObject({
       code: 'SQL_REQUEST_LIMIT_EXCEEDED',
     });
     expect(mockFetch).not.toHaveBeenCalled();

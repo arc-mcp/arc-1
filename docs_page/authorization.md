@@ -143,7 +143,7 @@ With an active list, one logical request is decided exactly once:
   already-authorized statements are then executed.
 
 With or without a blocklist, freestyle SQL is limited to 100,000 input characters, and automatic
-IN-list chunking to 32 statements and 250,000 total generated characters per request. A larger
+IN-list chunking to 128 statements (1,024 values) and 250,000 total generated characters per request. A larger
 request returns `SQL_REQUEST_LIMIT_EXCEEDED` before policy analysis or SAP access.
 
 Classic CDS views, CDS view entities (including root entities), and transactional projection views

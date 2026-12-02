@@ -3,7 +3,7 @@
 import { AdtSafetyError } from './errors.js';
 
 export const MAX_FREESTYLE_SQL_CHARS = 100_000;
-export const MAX_FREESTYLE_SQL_BATCH_STATEMENTS = 32;
+export const MAX_FREESTYLE_SQL_BATCH_STATEMENTS = 128;
 export const MAX_FREESTYLE_SQL_BATCH_CHARS = 250_000;
 
 export class SqlRequestLimitError extends AdtSafetyError {

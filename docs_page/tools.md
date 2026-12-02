@@ -2140,7 +2140,7 @@ design. This experimental blocklist is not an allowlist and not a replacement fo
 Freestyle SQL uses CRLF line separators and safe wrapping at SAP’s 255-character payload-line
 boundary, including generated IN-list chunks. Long literals or comments that cannot be split safely
 are refused. A fixed per-request work budget also limits the original SQL to 100,000 characters,
-automatic IN-list expansion to 32 statements, and the complete generated batch to 250,000
+automatic IN-list expansion to 128 statements (1,024 values), and the complete generated batch to 250,000
 characters. Requests exceeding a limit return `SQL_REQUEST_LIMIT_EXCEEDED` before SAP access;
 split a large IN list across smaller calls. The generated `TABLE_QUERY` statement shares the
 100,000-character limit.
