@@ -32,7 +32,8 @@ export function logEffectivePolicy(config: ServerConfig, sources: Record<string,
     blockedDataSourcesCount: config.blockedDataSources.length,
     blockedDataSourcesFingerprint: dataSourcePolicyFingerprint(config.blockedDataSources),
     allowedPackages: config.allowedPackages,
-    userPackageAuthorization: config.userPackageAuthorization,
+    // Not `userPackageAuthorization`: the logger redacts every key containing "authorization".
+    userPackageMode: config.userPackageAuthorization,
     allowedTransports: config.allowedTransports,
     denyActionsCount: config.denyActions.length,
   };
