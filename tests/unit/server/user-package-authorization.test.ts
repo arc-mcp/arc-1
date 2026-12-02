@@ -93,7 +93,10 @@ describe('per-user package list: two-list runtime check', () => {
   });
 
   it('names the per-user grant, not the server configuration, when only the user list refuses', async () => {
-    await expect(checkPackage(cfg, 'ZMM_CORE', resolver)).rejects.toThrow(/per-user package grant.*arc1_packages/);
+    await expect(checkPackage(cfg, 'ZMM_CORE', resolver)).rejects.toThrow(
+      "Operations on package 'ZMM_CORE' are blocked by your per-user package grant (arc1_packages) (allowed: [ZFI*])",
+    );
+    await expect(checkPackage(cfg, 'ZMM_CORE', resolver)).rejects.not.toThrow(/safety configuration/);
     await expect(checkPackage(cfg, 'ZFI_OUTSIDE', resolver)).rejects.not.toThrow(/arc1_packages/);
   });
 

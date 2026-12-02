@@ -53,6 +53,8 @@ export const USER_PACKAGE_GRANT_MISSING =
   'your per-user package grant (XSUAA attribute arc1_packages) is missing or malformed. ' +
   'An administrator must assign a role with arc1_packages values; SAP_ALLOW_WRITES and SAP_ALLOWED_PACKAGES do not change it';
 
+const BLOCKED_BY_SAFETY = 'blocked by safety configuration';
+
 function userGrantMissing(config: SafetyConfig): boolean {
   return config.userAllowedPackages?.length === 0;
 }
@@ -303,9 +305,9 @@ export async function checkPackage(
       );
     } catch (err) {
       if (!(err instanceof AdtSafetyError)) throw err;
+      const refusal = err.message.replace(BLOCKED_BY_SAFETY, 'blocked by your per-user package grant (arc1_packages)');
       throw new AdtSafetyError(
-        `${err.message}. The refusing list is your per-user package grant (XSUAA attribute arc1_packages); ` +
-          'only an administrator can widen it with a role whose arc1_packages value covers this package.',
+        `${refusal}. Only an administrator can widen it with a role whose arc1_packages value covers this package.`,
       );
     }
     return;
@@ -325,7 +327,7 @@ export async function checkPackage(
   if (decision === 'allowed') return;
   if (decision === 'denied') {
     throw new AdtSafetyError(
-      `Operations on package '${pkg}' are blocked by safety configuration (allowed: ${displayAllowList(config.allowedPackages)})`,
+      `Operations on package '${pkg}' are ${BLOCKED_BY_SAFETY} (allowed: ${displayAllowList(config.allowedPackages)})`,
     );
   }
 
@@ -361,7 +363,7 @@ export async function checkPackage(
   }
   if (matched) return;
   throw new AdtSafetyError(
-    `Operations on package '${pkg}' are blocked by safety configuration (allowed: ${displayAllowList(config.allowedPackages)})`,
+    `Operations on package '${pkg}' are ${BLOCKED_BY_SAFETY} (allowed: ${displayAllowList(config.allowedPackages)})`,
   );
 }
 
