@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { FULL, featuresOff } from './handler-test-config.js';
@@ -253,18 +253,24 @@ it('runs the RAP preflight on the edit_content result: abap.quan without a unit 
   expect(state.source).toBe(initial);
 });
 
-it('refuses a TABL edit_content that would leave no source, writes nothing and releases the lock', async () => {
-  const state = backend();
-  const result = await handleToolCall(createClient(), config, 'SAPWrite', {
-    ...quanEdit,
-    oldContent: initial,
-    newContent: '',
+describe.each(['TABL', 'TABL/DT', 'TABL/DS', 'STRU/DS'])('edit_content on %s', (type) => {
+  it.each([true, false])('refuses an empty definition with dryRun=%s', async (dryRun) => {
+    const state = backend({ subtype: type === 'TABL/DT' ? 'TABL/DT' : 'TABL/DS' });
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', {
+      ...quanEdit,
+      type,
+      oldContent: initial,
+      newContent: '',
+      dryRun,
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('without source; no write was made');
+    expect(result.content[0]!.text).not.toContain('resultHash');
+    expect(puts(state)).toHaveLength(0);
+    const lockActions = state.calls.map((call) => call.url.searchParams.get('_action')).filter(Boolean);
+    expect(lockActions).toEqual(dryRun ? [] : ['LOCK', 'UNLOCK']);
+    expect(state.source).toBe(initial);
   });
-  expect(result.isError).toBe(true);
-  expect(result.content[0]!.text).toContain('without source; no write was made');
-  expect(puts(state)).toHaveLength(0);
-  expect(state.locked).toBe(false);
-  expect(state.source).toBe(initial);
 });
 
 it('lets preflightBeforeWrite=false bypass the edit_content preflight', async () => {

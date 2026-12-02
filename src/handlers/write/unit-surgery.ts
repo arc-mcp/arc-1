@@ -9,6 +9,7 @@ import { spliceContent } from '../../context/content-splice.js';
 import { insertUnit, spliceUnit } from '../../context/unit-surgery.js';
 import { supportsEditContent } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
+import { canonicalTablType } from '../object-types.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
 import { runPreWriteLint, runPreWriteSyntaxCheck, runRapPreflightValidation } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
@@ -68,7 +69,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
         : spliceUnit(currentSource, name, unit, source, abaplintVersion);
     if (!spliced.success) return errorResult(spliced.error ?? `Failed to splice unit "${unit}" in ${name}.`);
     // Same rule as a whole-source TABL update: never PUT an empty definition.
-    if (type === 'TABL' && !spliced.newSource.trim()) {
+    if (canonicalTablType(type) === 'TABL' && !spliced.newSource.trim()) {
       return errorResult(`edit_content would leave TABL ${name} without source; no write was made.`);
     }
 
