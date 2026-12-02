@@ -411,7 +411,7 @@ export function getToolDefinitions(
             description:
               'TABL includes structures. KTD aliases SKTD; MESSAGES aliases MSAG. ' +
               (btp ? '' : 'FTG2 aliases FEATURE_TOGGLE. ') +
-              'SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. ' +
+              'SRVC: model properties (JSON). SYNTAX requires objectType+name. Server-driven: discovery-gated XML metadata, AFF JSON source; DTSC/DSFD/DTDC/DRTY use DDL text. ENQU: JSON. TYPE: classic TYPE-POOLS source. XSLT (XSLT/VT): metadata and verbatim XML. TABL/DTI: TABLE~INDEX, prefers pending JSON. DTIX/DF: active DDL. SIA6: active IAM app XML. ' +
               'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields.',
           },
           name: { type: 'string', description: 'Repository object name' },
@@ -468,8 +468,8 @@ export function getToolDefinitions(
             type: 'string',
             maxLength: MAX_GREP_PATTERN_LENGTH,
             description:
-              'Case-insensitive source regex: matching lines, 1-based numbers and ±3 context; invalid regex becomes literal. CLAS adds owning class/method; include scopes a section. Never combine with method. ' +
-              'Works for source-bearing types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL' +
+              'Case-insensitive regex; 1-based lines and ±3 context. Invalid regex becomes literal. CLAS shows owning class/method; include scopes a section. Incompatible with method. ' +
+              'Source types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, TYPE' +
               (btp ? '' : ', PROG, FUNC, FUGR, INCL, VIEW') +
               ').',
           },
@@ -478,9 +478,9 @@ export function getToolDefinitions(
             type: 'integer',
             minimum: 1,
             description:
-              'First source line (1-based, inclusive); requires lineEnd. Text reads only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL' +
+              'First line (1-based, inclusive); requires lineEnd. Text only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL, TYPE' +
               (btp ? '' : ', PROG, FUNC, INCL') +
-              '. Supports CLAS include; incompatible with grep, method, diff, structured/editable output and signature/element extraction.',
+              '. CLAS include supported. Excludes grep, method, diff, structured/editable output and signature/element extraction.',
           },
           lineEnd: {
             type: 'integer',
@@ -507,7 +507,7 @@ export function getToolDefinitions(
             type: 'string',
             enum: ['active', 'inactive', 'auto'],
             description:
-              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). Server-driven types return an error for unconfirmed explicit versions, as does XSLT.',
+              'Defaults active. Inactive may fall back to active. Auto selects developer view (default for DTEL/ENQU/XSLT/server-driven types). TYPE, XSLT and server-driven types reject unconfirmed explicit versions.',
           },
           includeSignature: {
             type: 'boolean',
