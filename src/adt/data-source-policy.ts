@@ -62,7 +62,10 @@ const CDS_TABLE_INDEPENDENT_CALLS = new Set([
   'UNIT',
   'IN',
   'EXISTS',
-  // Parenthesized CDS conditions and join groups are syntax, not callable functions.
+  // Parenthesized CDS conditions, CASE branches and join groups are syntax, not callable functions.
+  'WHEN',
+  'THEN',
+  'ELSE',
   'WHERE',
   'HAVING',
   'AND',

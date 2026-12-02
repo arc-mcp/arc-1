@@ -225,6 +225,14 @@ describe('catalog replacement policy through the real client', () => {
     expect(appPosts()).toHaveLength(1);
   });
 
+  it('accepts parenthesized CASE branches as syntax', async () => {
+    catalogBody = replacement;
+    activeDdlBody =
+      "define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID, case when ( CARRID = 'LH' ) then ( 'X' ) else ( 'Y' ) end as flag }";
+    await expect(client(['USR02']).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+  });
+
   it('accepts a grouped UNION ALL branch as syntax', async () => {
     catalogBody = replacement;
     activeDdlBody =
