@@ -1434,15 +1434,18 @@ source='{"businessObject":{"dataModel":{"tables":[{},{"name":"ZCODEITEM","entity
 
 - SAP proposes the referenced table and its text table only. Further tables go in as added list
   entries, as in ADT's wizard: `tables` takes child tables, `text_tables` their text tables. An
-  added entry is flat and uses the keys of the list's first entry; give every name, SAP fills none.
-  Lists may grow but not shrink. The proposed table names (`basisTableName`, `name` of the proposed
-  entries) and `options.overwriteExistingObjects=true` are refused.
+  added entry is flat and uses the keys of the list's first entry (an empty `text_tables` those of
+  `tables`), sent in SAP's key order; give every name, SAP fills none. These two lists may grow to 20
+  entries but not shrink; no other list grows. An added table must exist and have been activated,
+  like the referenced table. The proposed table names (`basisTableName`, `name` of the proposed
+  entries) and `options.overwriteExistingObjects=true` are refused, also when SAP proposes `true`.
 - SAP's validation requires a client-specific table with delivery class `C`, a domain on every
   character-like key field, and for each added table a key foreign key to the referenced table
   (a grandchild needs one to the referenced table as well as to its parent). DDIC allows one text
   table per table.
 - The preview names the transport object `<name>`; ADT serves it and the request records it as
-  `<name>T`, which the existence check and the read-back follow. Like the service generators, the run
+  `<name>T`. The existence check and the read-back ask `<name>t` first, then the preview URI.
+  Like the service generators, the run
   also records a `G4BA` and a `SUSH` object.
 - SAP's validation reports missing table prerequisites, for example the field a deprecate action needs.
 - Objects on 8.16: 12 for a table without text table, 23 with one, one more with `addCopyAction`;
