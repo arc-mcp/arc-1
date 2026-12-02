@@ -4,7 +4,7 @@
  *
  * Documents come back with ignorable whitespace added (src/context/document-lines.ts) so that grep and
  * lineStart/lineEnd work on SAP's single-line EDMX/WSDL/ORD output; a document above
- * SOD2_MAX_DOCUMENT_CHARS needs one of the two instead of a full read.
+ * MAX_SOURCE_CHARS needs one of the two instead of a full read.
  */
 import {
   getApiPackageAssignment,

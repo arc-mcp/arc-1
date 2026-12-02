@@ -48,7 +48,8 @@ describe('SAPRead TYPE', () => {
     const namedBody = body.replace('TYPE-POOL abap', `TYPE-POOL ${name.toLowerCase()}`);
     respond(discovery(), metadata({ name, generation }), source(namedBody));
     const encoded = encodeURIComponent(name.toLowerCase());
-    const result = await read({ name: name.toLowerCase() });
+    // SAPSearch reports the native TYPE/DG identity and upper-case names.
+    const result = await read({ type: 'TYPE/DG', name });
     expect(result).toEqual({ content: [{ type: 'text', text: namedBody }] });
     expect(
       mockFetch.mock.calls.map(([url, opts]) => {
@@ -93,6 +94,14 @@ describe('SAPRead TYPE', () => {
     respond(discovery(), metadata(), source(''));
     expect(await read()).toEqual({ content: [{ type: 'text', text: '' }] });
   });
+  it('rechecks a collection missing from startup discovery with the caller', async () => {
+    const client = readOnlyClient();
+    client.http.setDiscoveryMap(new Map([['/sap/bc/adt/oo/classes', []]]));
+    respond(discovery(), metadata(), source(body));
+    const r = await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', { type: 'TYPE', name: 'ABAP' });
+    expect(r.content[0]?.text).toBe(body);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
   it('refuses a collection missing from the caller\u2019s discovery before an object GET', async () => {
     respond(discovery('/sap/bc/adt/oo/classes'));
     const r = await read();
@@ -135,12 +144,14 @@ describe('SAPRead TYPE', () => {
     { name: '' },
     { name: '../ABAP' },
     { name: 'BAPIRET2' },
+    { name: 'A/B' },
+    { name: 'A?B' },
+    { name: '..' },
     { columns: ['NAME'] },
     { where: [{ field: 'X', op: '=', value: 'Y' }] },
     { maxResults: 5 },
     { name: '%2FABAP' },
     { name: 'ABAP?x=1' },
-    { type: 'TYPE/DG' },
     { action: 'diff' },
     { format: 'editable' },
     { method: '*' },
