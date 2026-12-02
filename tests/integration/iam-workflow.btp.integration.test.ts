@@ -289,7 +289,9 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
     await fixtures.locked(app, async () => {
       const blocked = await response(concurrent, 'SAPWrite', args);
       expect(blocked.error).toBe(true);
-      expect(blocked.text).toMatch(/is locked|lock to be released|being edited/i);
+      expect(blocked.text).toMatch(/is locked|being edited/i);
+      expect(blocked.text).toContain('ADT editor holding the lock');
+      expect(blocked.text).not.toMatch(/SM12|SE80/);
       expect(await fixtures.read(link)).toBeNull();
     });
     // The failed app lock must release the catalog lock before another session can acquire it.
