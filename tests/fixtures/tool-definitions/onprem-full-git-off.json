@@ -376,6 +376,7 @@
         "type": {
           "type": "string",
           "enum": [
+            "SIA1",
             "PROG",
             "CLAS",
             "INTF",

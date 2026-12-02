@@ -2,6 +2,7 @@
 
 import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
+import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
@@ -36,6 +37,7 @@ import type { SapWriteContext } from './write/context.js';
 import { writeActionBatchCreate, writeActionCreate } from './write/create.js';
 import { withSourcePreview } from './write/dry-run.js';
 import { writeActionGenerate } from './write/generate.js';
+import { writeLocalIamObject } from './write/iam.js';
 import { writeActionGenerateBehaviorImplementation, writeActionScaffoldRapHandlers } from './write/rap.js';
 import { writeTableSettings } from './write/table-settings.js';
 import { writeUiad } from './write/uiad.js';
@@ -85,10 +87,10 @@ async function dispatchWrite(
   const preflightOverride = args.preflightBeforeWrite as boolean | undefined;
   const checkOverride = args.checkBeforeWrite as boolean | undefined;
 
-  // type and name are required for all actions except batch_create
   if (action !== 'batch_create' && (!type || !name)) {
     return errorResult('"type" and "name" are required for this action.');
   }
+  if (isLocalIamCreateType(type)) return writeLocalIamObject(client, type, name, args, cachingLayer, cacheSecurity);
   // Before any table resolution: generate refuses without a single SAP request when writes are off.
   if (action === 'generate') return writeActionGenerate(client, args, config, cachingLayer, cacheSecurity);
 
@@ -155,7 +157,6 @@ async function dispatchWrite(
           '"group" is required to create a FUNC. Create the parent function group first (SAPWrite type=FUGR) or pass group explicitly.',
         );
       }
-      // For update/delete try to auto-resolve the group via search
       const resolved = cachingLayer
         ? await cachingLayer.resolveFuncGroup(client, name)
         : await client.resolveFunctionGroup(name);
@@ -168,7 +169,6 @@ async function dispatchWrite(
     }
     objectUrl = functionModuleObjectUrl(group, name);
     srcUrl = `${objectUrl}/source/main`;
-    // Pass the resolved group through to buildCreateXml via args.group
     (args as Record<string, unknown>).group = group;
   } else if (type === 'INCL' && String(args.group ?? '').trim()) {
     // FUGR structural include (LZ<grp>TOP global data, form/PBO/PAI/event includes): addressed by
