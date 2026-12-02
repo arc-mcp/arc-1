@@ -1,4 +1,4 @@
-import { IAM_DEFINITION_LABELS, isIamDefinitionName, isIamDefinitionType } from '../adt/iam-definition-type.js';
+import { IAM_DEFINITIONS, isIamDefinitionName, isIamDefinitionType } from '../adt/iam-definition-type.js';
 import { enhancementSpotInputIssue } from './enhancement-spot-input.js';
 import { pcfnReadInputIssue } from './object-types.js';
 import { searchHelpInputIssue } from './search-help-input.js';
@@ -36,7 +36,7 @@ export const SAPREAD_INPUT_CHECKS = new Map([
 
 export function readObjectNameIssue(type: string, name: string | undefined) {
   if (isIamDefinitionType(type) && !isIamDefinitionName(name)) {
-    return { key: 'name', message: `${type} requires an exact ${IAM_DEFINITION_LABELS[type]} name.` };
+    return { key: 'name', message: `${type} requires an exact ${IAM_DEFINITIONS[type].label} name.` };
   }
   return pcfnReadInputIssue(type, name);
 }

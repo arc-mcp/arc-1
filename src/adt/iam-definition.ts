@@ -3,7 +3,7 @@ import { getCurrentContext } from '../server/context.js';
 import { DataResponseBudget } from './data-result-context.js';
 import { AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { IAM_DEFINITION_LABELS, type IamDefinitionType, isIamDefinitionName } from './iam-definition-type.js';
+import { IAM_DEFINITIONS, type IamDefinitionType, isIamDefinitionName } from './iam-definition-type.js';
 import { encodeObjectNameSegment } from './path-safety.js';
 import { RequestAttemptBudget } from './request-attempt-budget.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
@@ -19,7 +19,7 @@ type IamDefinition = {
   '@_type'?: string;
   '@_name'?: string;
   packageRef?: { '@_name'?: string };
-  content?: { appType?: string };
+  content?: { appType?: string; businessCatalogAppAssignmentID?: string; businessCatalogID?: string; appID?: string };
 };
 
 function parseResponseXml(body: string, subject: string): Record<string, unknown> {
@@ -40,16 +40,11 @@ export async function readIamDefinition(
   type: IamDefinitionType,
   name: string,
 ) {
-  checkOperation(
-    safety,
-    OperationType.Read,
-    type === 'SIA6' ? 'ReadIamAppDefinition' : 'ReadBusinessCatalogDefinition',
-  );
-  const label = IAM_DEFINITION_LABELS[type];
+  const { label, operation, family } = IAM_DEFINITIONS[type];
+  checkOperation(safety, OperationType.Read, operation);
   if (!isIamDefinitionName(name)) throw new AdtError(`${type} requires an exact ${label} name.`);
   const term = type.toLowerCase();
   const collectionPath = `/sap/bc/adt/aps/cloud/iam/${term}`;
-  const family = type === 'SIA6' ? 'iam-app' : 'iam-catalog';
   const request = {
     signal: getCurrentContext()?.signal,
     deadline: Date.now() + 15_000,
@@ -87,6 +82,22 @@ export async function readIamDefinition(
     throw new AdtError(`${type} definition identity does not match the requested name and type.`);
   }
 
+  if (type === 'SIA7') {
+    const assignmentId = stringOrNull(object.content?.businessCatalogAppAssignmentID);
+    const catalogId = stringOrNull(object.content?.businessCatalogID);
+    const appId = stringOrNull(object.content?.appID);
+    if (assignmentId?.toUpperCase() !== name.toUpperCase() || !catalogId || !appId)
+      throw new AdtError('SIA7 definition has missing or inconsistent assignment IDs.');
+    return {
+      type,
+      name: object['@_name'],
+      package: stringOrNull(object.packageRef?.['@_name']),
+      assignmentId,
+      catalogId,
+      appId,
+      definition: response.body,
+    };
+  }
   // Keep the XML verbatim so nested fields, namespaces, omission and empty containers survive.
   return {
     type,

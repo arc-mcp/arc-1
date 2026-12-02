@@ -17,6 +17,7 @@ import {
   AdtSafetyError,
   classifySapDomainError,
 } from '../adt/errors.js';
+import { IAM_DEFINITIONS } from '../adt/iam-definition-type.js';
 import { AdtAnalysisDeadlineError, AdtRequestBudgetError } from '../adt/request-attempt-budget.js';
 /**
  * Scope required for each tool.
@@ -239,15 +240,13 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
     return `${message} Inspect the predefined field enabling in SAP ADT.`;
   }
-  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-catalog-discovery')
-    return `${message} No business catalog definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
-  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-catalog-definition')
-    return `${message} Inspect the business catalog in SAP ADT. No partial definition was returned.`;
-  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-discovery') {
-    return `${message} No IAM app definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
-  }
-  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'iam-app-definition') {
-    return `${message} Inspect the IAM app in SAP ADT. No partial definition was returned.`;
+  if (err instanceof AdtResponseLimitError) {
+    for (const { family, label } of Object.values(IAM_DEFINITIONS)) {
+      if (err.endpointFamily === `${family}-discovery`)
+        return `${message} No ${label} definition was requested. Ask your SAP administrator to check the ADT discovery response.`;
+      if (err.endpointFamily === `${family}-definition`)
+        return `${message} Inspect the ${label} in SAP ADT. No partial definition was returned.`;
+    }
   }
   if (err instanceof AdtResponseLimitError) {
     const mebibytes = err.limitBytes / (1024 * 1024);

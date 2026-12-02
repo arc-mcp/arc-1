@@ -88,6 +88,7 @@ const SAPREAD_TYPE_TABLE = [
   { type: 'SHLP', btp: false },
   { type: 'SIA1', btp: true },
   { type: 'SIA6', btp: true },
+  { type: 'SIA7', btp: true },
   { type: 'ENHS', btp: true },
   { type: 'TRAN', btp: true }, // BTP admits only the explicit native definition selector.
   { type: 'TYPE', btp: true },
