@@ -97,9 +97,8 @@ export async function handleSAPWrite(
     );
   }
 
-  const requestError =
-    sourcePreconditionError(type, action, args.expectedSourceHash) ?? dryRunError(type, action, args);
-  if (requestError) return errorResult(requestError);
+  const refusal = sourcePreconditionError(type, action, args.expectedSourceHash) ?? dryRunError(type, action, args);
+  if (refusal) return errorResult(refusal);
 
   if (type === 'TABL/DTT') return writeTableSettings(client, action, name, args, cachingLayer, cacheSecurity);
   if (type === 'SOD1' || type === 'SOD2')
