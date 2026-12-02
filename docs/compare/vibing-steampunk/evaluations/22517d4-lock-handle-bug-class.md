@@ -1,5 +1,7 @@
 # Evaluation: 22517d4 — Fix lock-handle bug class: Stateful + ModificationSupport guard
 
+**2026-12-01 update.** ARC-1 now reads ModificationSupport and keeps lock, mutation and unlock in one tool call. Its HTTP client also falls back to GET when discovery HEAD is refused. See [lock lifecycle](../../../../src/adt/crud.ts) and [CSRF discovery](../../../../src/adt/http.ts). The historical implementation recommendation below is closed. Other causes of 423 remain release-specific.
+
 **Priority**: High
 **Source**: oisee/vibing-steampunk commit 22517d4 (2026-04-15)
 **ARC-1 Component**: `src/adt/crud.ts`, `src/adt/http.ts`

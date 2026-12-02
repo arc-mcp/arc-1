@@ -1,5 +1,7 @@
 # Code Coverage and Check Run Results
 
+**2026-12-01 update.** ARC-1 now exposes ABAP Unit coverage through [SAPDiagnose](../../../../src/handlers/diagnose.ts). The implementation recommendation below is historical.
+
 > **Priority**: Medium
 > **Source**: VSP v2.33.0 — commit 333f462 (2026-04-04)
 > **ARC-1 component**: `src/adt/devtools.ts`
