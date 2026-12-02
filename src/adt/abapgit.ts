@@ -10,6 +10,7 @@ import type { AdtHttpClient } from './http.js';
 import type { PackageHierarchyResolver } from './package-hierarchy.js';
 import { assertCanonicalHostRelativeAdtPath } from './path-safety.js';
 import {
+  asUserGrantRefusal,
   checkGit,
   checkOperation,
   checkPackage,
@@ -908,7 +909,9 @@ export async function enforceRepoPackageAllowed(
       );
     } catch (err) {
       if (!(err instanceof AdtSafetyError)) throw err;
-      throw new AdtSafetyError(`${err.message} (per-user package grant, XSUAA attribute arc1_packages)`);
+      throw new AdtSafetyError(
+        asUserGrantRefusal(err.message) ?? `${err.message} (per-user package grant, XSUAA attribute arc1_packages)`,
+      );
     }
     return;
   }

@@ -55,6 +55,12 @@ export const USER_PACKAGE_GRANT_MISSING =
 
 const BLOCKED_BY_SAFETY = 'blocked by safety configuration';
 
+/** A package-list refusal reworded to name the per-user grant; undefined when `message` is no list refusal. */
+export function asUserGrantRefusal(message: string): string | undefined {
+  if (!message.includes(BLOCKED_BY_SAFETY)) return undefined;
+  return message.replace(BLOCKED_BY_SAFETY, 'blocked by your per-user package grant (arc1_packages)');
+}
+
 function userGrantMissing(config: SafetyConfig): boolean {
   return config.userAllowedPackages?.length === 0;
 }
@@ -305,8 +311,8 @@ export async function checkPackage(
       );
     } catch (err) {
       // Only a list refusal is the grant's doing; a failed hierarchy lookup keeps its own text.
-      if (!(err instanceof AdtSafetyError) || !err.message.includes(BLOCKED_BY_SAFETY)) throw err;
-      const refusal = err.message.replace(BLOCKED_BY_SAFETY, 'blocked by your per-user package grant (arc1_packages)');
+      const refusal = err instanceof AdtSafetyError ? asUserGrantRefusal(err.message) : undefined;
+      if (!refusal) throw err;
       throw new AdtSafetyError(
         `${refusal}. Only an administrator can widen it with a role whose arc1_packages value covers this package.`,
       );

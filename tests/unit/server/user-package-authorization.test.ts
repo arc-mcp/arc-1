@@ -162,6 +162,15 @@ describe('per-user package list: object-URL and abapGit gates', () => {
     await expect(enforceRepoPackageAllowed(subtree, 'ZROOT', resolver)).resolves.toBeUndefined();
   });
 
+  it('a repo outside the user subtree is refused in the words of the package gate', async () => {
+    const cfg = { ...server(['*']), userAllowedPackages: ['ZFI_CORE/**'] };
+    const refusal = enforceRepoPackageAllowed(cfg, 'ZMM_CORE', resolver);
+    await expect(refusal).rejects.toThrow(
+      "Operations on package 'ZMM_CORE' are blocked by your per-user package grant (arc1_packages) (allowed: [ZFI_CORE/**])",
+    );
+    await expect(refusal).rejects.not.toThrow(/safety configuration/);
+  });
+
   it('an unrestricted server list does not skip the user list; a missing grant refuses', async () => {
     const cfg = { ...server([]), userAllowedPackages: ['ZFI_CORE/**'] };
     await expect(enforceRepoPackageAllowed(cfg, 'ZMM_CORE', resolver)).rejects.toThrow();
