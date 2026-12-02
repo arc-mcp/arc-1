@@ -157,6 +157,7 @@ export const KNOWN_BASE_TYPES = new Set([
 const READ_TYPE_ALIASES = new Map<string, string>([
   ['PCFN/PCF', 'PCFN'],
   ['SRVC/SVM', 'SRVC'],
+  ['TYPE/DG', 'TYPE'],
   ['XSLT/VT', 'XSLT'],
 ]);
 
