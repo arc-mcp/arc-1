@@ -321,8 +321,10 @@ function buildBaseErrorMessage(
     // Pass the detected SAP_BASIS release so the 423 lock-handle hint can specialize
     // (< 7.51 → point at abapfs_extensions; see issue #293). cachedFeatures is set by the
     // startup probe; config.abapRelease is the manual SAP_ABAP_RELEASE override fallback.
-    const abapRelease = getCachedFeatures()?.abapRelease ?? config.abapRelease;
-    const classification = classifySapDomainError(err.statusCode, err.responseBody, err.path, abapRelease);
+    const features = getCachedFeatures();
+    const abapRelease = features?.abapRelease ?? config.abapRelease;
+    const systemType = config.systemType === 'auto' ? features?.systemType : config.systemType;
+    const classification = classifySapDomainError(err.statusCode, err.responseBody, err.path, abapRelease, systemType);
 
     if (classification) {
       const transactionLine = classification.transaction ? `\nSAP Transaction: ${classification.transaction}` : '';
