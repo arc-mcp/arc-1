@@ -15,7 +15,7 @@ export async function writeLocalIamObject(
 ) {
   const action = args.action;
   if (action !== 'create') return errorResult(`${type} supports single-object create only.`);
-  const supported = new Set(['type', 'name', 'action', 'description', 'package']);
+  const supported = new Set(['type', 'name', 'action', 'package', type === 'SIA7' ? 'source' : 'description']);
   const extra = Object.keys(args).find((key) => args[key] !== undefined && !supported.has(key));
   if (extra) return errorResult(`${type} create does not support ${extra}.`);
   try {
@@ -25,6 +25,7 @@ export async function writeLocalIamObject(
       name,
       String(args.package ?? ''),
       String(args.description ?? ''),
+      args.source,
     );
     return textResult(JSON.stringify(result));
   } finally {

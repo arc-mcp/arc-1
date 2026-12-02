@@ -28,7 +28,7 @@
  */
 
 import { ATC_BATCH_TYPES } from '../adt/atc-batch.js';
-import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
+import { isLocalIamCreateType, LOCAL_IAM_CREATE_TYPES } from '../adt/iam-definition-type.js';
 import { isServerDrivenObjectType, SDO_TYPES } from '../adt/server-driven.js';
 import type { ResolvedFeatures } from '../adt/types.js';
 import type { ServerConfig } from '../server/types.js';
@@ -144,8 +144,7 @@ export const ATC_BATCH_TYPES_BTP = ATC_BATCH_TYPES.filter((type) =>
 // ─── SAPWrite ───────────────────────────────────────────────────────
 
 const SAPWRITE_TYPE_TABLE = [
-  { type: 'SIA1', btp: true },
-  { type: 'SIA6', btp: true },
+  ...LOCAL_IAM_CREATE_TYPES.map((type) => ({ type, btp: true })),
   { type: 'PROG', btp: false },
   { type: 'CLAS', btp: true },
   { type: 'INTF', btp: true },

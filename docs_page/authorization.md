@@ -388,6 +388,7 @@ BTP users receive scopes through role collections. The shipped `xs-security.json
 | `MCPSqlUser` | `data`, `sql` |
 | `MCPDeveloper` | `read`, `write`, `transports`, `git` |
 | `MCPAdmin` | all 7 |
+| `MCPPackageDeveloper` | `read`, `write`, plus the `arc1_packages` attribute — see [Per-user package allowlist](#per-user-package-allowlist) |
 
 Common role collections:
 
@@ -445,6 +446,34 @@ operator grants or deliberately add All Targets. Missing/malformed grants never 
 partial wildcards and XSUAA Unrestricted are unsupported. Only supported verified XSUAA user tokens
 enter enforced routes; a machine token, API key or generic OIDC token is not an alternative.
 Target grants do not create SAP users, prove PP access, or enable multi-target writes.
+
+### Per-user package allowlist
+
+A single-target BTP deployment can narrow writes per user with the XSUAA attribute `arc1_packages`. It is off unless the deployment sets `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`, which requires `SAP_XSUAA_AUTH=true` and is rejected together with `ARC1_MULTI_TARGET_ENDPOINTS=true`.
+
+Each attribute value is one rule in `SAP_ALLOWED_PACKAGES` syntax: exact (`ZMIG`, `$TMP`, `/NS/PKG`), prefix (`ZFI*`, `/NS/*`) or subtree (`ZMIG/**`). Package names follow SAP's package name syntax, including hyphens. Values are uppercased; a comma inside a value is not a separator but makes the value malformed. Every mutation checks the object's real package against **both** lists: the server `SAP_ALLOWED_PACKAGES` ceiling and the user's rules. Server `ZROOT/**` with user `ZFI*` allows only packages below `ZROOT` that start with `ZFI`. The user list never widens the server list.
+
+```text
+write allowed = server ceiling ∩ union of the user's arc1_packages values ∩ SAP authorization
+```
+
+| Situation | Effect |
+|---|---|
+| Valid values | Mutations only in packages matching both lists |
+| Literal `*` among otherwise valid values | No per-user narrowing; the server list still applies |
+| Attribute missing, malformed, or any value invalid (`ZA*,ZB*`, `**`, `Z*X`) | Every mutation is refused with its own reason; reads keep working |
+| `admin` scope | No bypass. Give administrators a role with the value `*` |
+| API key | Unchanged; the API-key profile applies |
+| OIDC token, client-credentials token | No attribute, so no writes while the switch is on |
+
+The shipped `MCPPackageDeveloper` role template supplies `read` and `write` and references `arc1_packages` without a default value. Create a role from it per user group with static values, for example `ZMIG/**`, and put it into a role collection. Transport and Git capability still come from the existing roles, because XSUAA unions scopes across all assigned roles.
+
+- **Union across roles.** XSUAA sends the values of all roles a user holds as one list. A user with a `ZMIG/**` role and a `*` role is unrestricted. Narrowing a user means removing the broader role.
+- **Revocation is not immediate.** The current access token stays valid until it expires (1 hour in the shipped descriptor). A refresh after a role removal can still carry the old values when the removed role contributed only attribute values; with the shipped 30-day refresh-token validity, a narrowed user can keep the old list until a fresh sign-in. If the removed role also contributed a scope, the refresh fails and the user must sign in again.
+- **Not narrowed by the list:** transport actions (`SAPTransport`), FLP mutations and extension tools have no package check. With a valid grant they follow the server flags and scopes; with a missing or malformed grant they are refused like every other mutation.
+- Tool descriptions still list the server's package list, not the user's.
+- The startup line `effective safety: … userPackages=xsuaa-attribute` confirms the mode; `cf env` alone shows only what was requested.
+- Tested with static role values on SAP_BASIS 816 through principal propagation (BTP Cloud Foundry, Cloud Connector) and on SAP_BASIS 758 with basic authentication. Values supplied by the identity provider are untested.
 
 ---
 

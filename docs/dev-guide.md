@@ -1147,6 +1147,7 @@ Mutating ops gate the object's real package via the module-level `enforceAllowed
 SRVB publish/unpublish is gated the same way since #403: `src/handlers/activate.ts` passes `SERVICEBINDING_V2_ACCEPT` as the Accept override to `enforceAllowedPackageForObjectUrl` (the SRVB URL's default Accept returns JSON without `packageRef`;
 the servicebinding XML renders it). The shared HTTP layer retries v1 XML once when a binding GET rejects v2 without advertising a type (#991;
 `docs/research/2026-10-13-srvb-v1-compatibility.md`).
+Per-user package list (#1307, `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`): `src/server/user-package-authorization.ts` parses the verified XSUAA attribute `arc1_packages` (verifier status before values, each value one rule, roots through `normalizePackageName`) and `userSafetyFromToken` in `src/server/server.ts` sets `SafetyConfig.userAllowedPackages` for token identities, never for API keys. `checkPackage`/`decidePackageAllowed` and the abapGit gate check it as a second list at runtime, like `multiTargetWrite`; never merge it into `allowedPackages` statically, because `covers()` turns server `ZROOT/**` plus user `ZFI*` into deny-all. Early returns on an unrestricted server list must use `hasPackageRestriction`. An empty user list means the grant is missing or malformed: every mutation is refused with `USER_PACKAGE_GRANT_MISSING` (also in `checkTransport`/`checkGit`), not with `allowWrites=false`, so the model does not suggest `SAP_ALLOW_WRITES`.
 
 ### Add feature probe
 
@@ -1863,5 +1864,10 @@ Migrated from Go to TypeScript on 2026-03-26. Handler monolith split into per-to
 | Integration (+slow/crud) | `npm run test:integration[:slow|:crud]` | `TEST_SAP_URL` creds |
 | BTP (+smoke) | `npm run test:integration:btp[:smoke]` | service key (local only) |
 | E2E (+slow) | `npm run test:e2e[:slow]` | running MCP server |
+| BTP IAM E2E | `npm run test:e2e:btp:iam` | Named-user service key and two caller-owned local development packages |
+
+Run the IAM suite against BTP ABAP Environment SAP_BASIS 921 SP03. Set `TEST_BTP_SERVICE_KEY_FILE`, `TEST_BTP_IAM_PACKAGE` and `TEST_BTP_IAM_OTHER_PACKAGE` to the service-key path and two distinct disposable ZLOCAL development packages with change recording disabled. The named-user browser login can also be supplied through `TEST_BTP_ACCESS_TOKEN`. Running the named npm command opts into fixture writes. For a direct Vitest invocation set `TEST_BTP_IAM_WRITE_TESTS=true`.
+
+The suite starts a loopback Streamable HTTP MCP server, invokes the built CLI and stdio server, and uses independent native ADT reads to verify packages, XML, membership and cleanup. The local author API key uses the admin profile with a server ceiling of the two test packages. The built-in developer profile restricts writes to `$TMP`. The viewer reads the stored definitions. The tests also exercise competing writes, native parent locks and a published disposable catalog. Generated names are logged so a stopped run can be inspected. [SAP’s IAM app and catalog tutorial](https://developers.sap.com/tutorials/abap-environment-authorization)
 
 - Stack: TypeScript 6.0, Node 22+, `@modelcontextprotocol/sdk`, `@abaplint/core`, `undici`, `fast-xml-parser` v5, `better-sqlite3`, `commander`, `ajv` (2020-12), `zod` v4, `vitest`, `biome`.
