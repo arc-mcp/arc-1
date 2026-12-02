@@ -148,11 +148,12 @@ export async function handleSAPSearch(
 
         // Split-brain detection: an object is divergent if exactly one source has matches.
         // (Zero matches on both sides = consistent absence; matches on both = consistent presence.)
-        if (adtMatches.length > 0 !== dbMatches.length > 0) {
+        // A row deleted in an unreleased request (DELFLAG) is absent for ADT as well: no divergence.
+        if (adtMatches.length > 0 !== dbMatches.some((m) => !m.deleted)) {
           splitBrain.push(rawName);
         }
 
-        return { name: rawName, found: mergedMatches.length > 0, matches: mergedMatches };
+        return { name: rawName, found: mergedMatches.some((m) => !m.deleted), matches: mergedMatches };
       });
 
       // Compose human-friendly warnings per split-brain name. Keep them grounded in
@@ -162,7 +163,7 @@ export async function handleSAPSearch(
         const adt = adtByName.get(name.toUpperCase());
         const db = dbByName.get(name.toUpperCase());
         const adtHas = (adt?.matches.length ?? 0) > 0;
-        const dbHas = (db?.matches.length ?? 0) > 0;
+        const dbHas = db?.matches.some((m) => !m.deleted) ?? false;
         if (dbHas && !adtHas) {
           warnings.push(
             `${name} exists in TADIR (DB) but ADT cannot resolve it — likely a TADIR ghost from an aborted create/delete cycle. Consider RS_DD_TADIR_CLEANUP or manual SE03 cleanup.`,
@@ -172,6 +173,14 @@ export async function handleSAPSearch(
             `${name} resolves via ADT but is not present in the TADIR row scan — likely a release-time mismatch or a type filter excluding the row. Re-run with broader objectTypes or no filter to confirm.`,
           );
         }
+      }
+    }
+
+    for (const lookup of finalLookups) {
+      if (lookup.matches.length > 0 && lookup.matches.every((m) => m.deleted)) {
+        warnings.push(
+          `${lookup.name} is deleted (TADIR DELFLAG='X'); the deletion is recorded in a request that is not released yet.`,
+        );
       }
     }
 

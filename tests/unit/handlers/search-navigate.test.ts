@@ -262,9 +262,9 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
     // ─── source: 'adt' | 'db' | 'both' ──────────────────────────────
 
     describe('tadir_lookup with source parameter', () => {
-      /** Build a freestyle SQL response over the four TADIR columns. */
+      /** Build a freestyle SQL response over the five TADIR columns. */
       function tadirSqlResponse(
-        rows: Array<{ pgmid: string; object: string; obj_name: string; devclass: string }>,
+        rows: Array<{ pgmid: string; object: string; obj_name: string; devclass: string; delflag?: string }>,
       ): string {
         const datasetCol = (data: string[]) =>
           data.length > 0 ? `<DATASET>${data.map((d) => `<DATA>${d}</DATA>`).join('')}</DATASET>` : '<DATASET/>';
@@ -276,6 +276,7 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
       <COLUMN><METADATA name="OBJECT" type="CHAR" description="" length="4" keyAttribute="false"/>${datasetCol(rows.map((r) => r.object))}</COLUMN>
       <COLUMN><METADATA name="OBJ_NAME" type="CHAR" description="" length="40" keyAttribute="false"/>${datasetCol(rows.map((r) => r.obj_name))}</COLUMN>
       <COLUMN><METADATA name="DEVCLASS" type="CHAR" description="" length="30" keyAttribute="false"/>${datasetCol(rows.map((r) => r.devclass))}</COLUMN>
+      <COLUMN><METADATA name="DELFLAG" type="CHAR" description="" length="1" keyAttribute="false"/>${datasetCol(rows.map((r) => r.delflag ?? ''))}</COLUMN>
     </COLUMNS>
   </asx:values>
 </asx:abap>`;
@@ -404,6 +405,70 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
         expect(payload.warnings).toBeDefined();
         expect(payload.warnings[0]).toContain('ZGHOST');
         expect(payload.warnings[0]).toMatch(/TADIR ghost|aborted create\/delete/);
+      });
+
+      it.each(['both', 'db'] as const)(
+        "source='%s' reports a deletion awaiting transport, not a ghost",
+        async (source) => {
+          mockFetch.mockReset();
+          mockFetch.mockImplementation((url: any) => {
+            const u = String(url);
+            if (u.includes('/repository/informationsystem/search')) {
+              return Promise.resolve(mockResponse(200, '<objectReferences/>'));
+            }
+            if (u.includes('/datapreview/freestyle')) {
+              const row = { pgmid: 'R3TR', object: 'SRVB', obj_name: 'ZDEL_O4', devclass: 'ZPKG', delflag: 'X' };
+              return Promise.resolve(mockResponse(200, tadirSqlResponse([row])));
+            }
+            return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+          });
+
+          const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPSearch', {
+            searchType: 'tadir_lookup',
+            names: ['ZDEL_O4'],
+            source,
+          });
+
+          const payload = JSON.parse(result.content[0]?.text ?? '{}');
+          expect(payload.lookups[0].found).toBe(false);
+          expect(payload.missing).toEqual(['ZDEL_O4']);
+          expect(payload.lookups[0].matches[0]).toMatchObject({ objectType: 'SRVB', deleted: true });
+          expect(payload.splitBrain).toBeUndefined();
+          expect(payload.warnings).toEqual([
+            "ZDEL_O4 is deleted (TADIR DELFLAG='X'); the deletion is recorded in a request that is not released yet.",
+          ]);
+        },
+      );
+
+      it("source='both' explains a name ADT resolves while TADIR only holds its deleted row", async () => {
+        mockFetch.mockReset();
+        mockFetch.mockImplementation((url: any) => {
+          const u = String(url);
+          if (u.includes('/repository/informationsystem/search')) {
+            return Promise.resolve(
+              mockResponse(
+                200,
+                '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="/sap/bc/adt/businessservices/bindings/zdel_o4" adtcore:type="SRVB/SVB" adtcore:name="ZDEL_O4" adtcore:packageName="ZPKG"/></adtcore:objectReferences>',
+              ),
+            );
+          }
+          if (u.includes('/datapreview/freestyle')) {
+            const row = { pgmid: 'R3TR', object: 'SRVB', obj_name: 'ZDEL_O4', devclass: 'ZPKG', delflag: 'X' };
+            return Promise.resolve(mockResponse(200, tadirSqlResponse([row])));
+          }
+          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+        });
+
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPSearch', {
+          searchType: 'tadir_lookup',
+          names: ['ZDEL_O4'],
+          source: 'both',
+        });
+
+        const payload = JSON.parse(result.content[0]?.text ?? '{}');
+        expect(payload.splitBrain).toEqual(['ZDEL_O4']);
+        expect(payload.warnings).toHaveLength(1);
+        expect(payload.warnings[0]).toContain('resolves via ADT but is not present in the TADIR row scan');
       });
 
       it("source='both' reports no splitBrain when both sources return zero matches", async () => {
