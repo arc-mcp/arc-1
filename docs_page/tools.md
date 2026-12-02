@@ -1430,11 +1430,12 @@ SAPWrite(action="generate", generator="smbc", type="TABL", name="ZCODES", packag
 
 - Lists in `source` keep the length of SAP's proposal. Table names (`basisTableName`, `name` in
   `tables` and `text_tables`) and `options.overwriteExistingObjects=true` are refused.
-- The preview names the transport object `<name>`; the request records it as `<name>T`, which the
-  read-back accepts. SAP also adds one `STOB` per CDS view.
+- The preview names the transport object `<name>`; ADT serves it and the request records it as
+  `<name>T`, which the existence check and the read-back follow. Like the service generators, the run
+  also records a `G4BA` and a `SUSH` object.
 - SAP's validation reports missing table prerequisites, for example the field a deprecate action needs.
-- Run on 8.16. BTP ABAP Environment lists `smbc` under the same path; 7.58 lists it under another path,
-  which ARC-1 refuses.
+- Run on 8.16 (about 40 s for 24 objects). BTP ABAP Environment lists `smbc` under the same path;
+  7.58 lists it under another path, which ARC-1 refuses.
 
 ### Source preconditions
 
