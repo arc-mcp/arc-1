@@ -7,7 +7,6 @@ and per-user principal propagation. This is the FEAT-61 extension framework.
 !!! info "Experimental"
     The extension API (`arc-1/public`) is **`@experimental`** — it may break in any release. A plugin
     declares a single `apiVersion` integer as the compatibility fuse. No semver guarantee yet.
-    The package root (`arc-1`) is not importable; `arc-1/public` is the API.
 
 - **Worked sample:** [`arc-mcp/arc-1-extension-sample`](https://github.com/arc-mcp/arc-1-extension-sample) — ADT + OData reads, a manifest tool, gated class/report execution, an OData write, and a full LISA custom-ICF integration, **all live-verified against S/4HANA**.
 - **Guided setup:** the **`create-arc1-extension`** skill (`.claude/skills/create-arc1-extension/`) walks you through the decisions, scaffolds the plugin, and points out the security implications for your use case.

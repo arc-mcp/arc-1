@@ -20,7 +20,12 @@
     "arc1-source": "./bin/arc1-source.js"
   },
   "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
+    ".": {
+      "types": "./dist/package-root.d.ts",
+      "default": "./dist/package-root.js"
+    },
     "./public": {
       "types": "./dist/public/index.d.ts",
       "default": "./dist/public/index.js"
