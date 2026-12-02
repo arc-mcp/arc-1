@@ -2125,6 +2125,8 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
       }
       expect(text).toContain('If the listed dependents were just deleted, wait briefly and retry');
       expect(text).toContain('activate first');
+      // SAP rejects activating a stripped RAP composition tree member by member (#1403).
+      expect(text).not.toContain('temporarily strip');
 
       // Remediation-first ordering: DDIC diagnostics come BEFORE the blocker hint
       // so the LLM sees the raw SAP error → structured diagnostics → remediation.

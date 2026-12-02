@@ -274,9 +274,6 @@ export async function buildCdsDeleteDependencyHint(
   lines.push(
     'If the listed dependents were just deleted, wait briefly and retry; SAP active dependency/index state can lag in the same cleanup session.',
   );
-  lines.push(
-    'For cyclic CDS projection graphs, temporarily strip redirected/composition associations, activate stripped DDLS, then delete.',
-  );
   lines.push('If source was already stripped, activate first — delete checks active version dependencies.');
 
   return lines.join('\n');
