@@ -19,7 +19,7 @@ import { type ApiReleaseVisibility, parseApiReleaseState, setApiReleaseState } f
 import { BSP_OBJECTS_PATH, bspContentPath, resolveBspNameAndPath } from './bsp-path.js';
 import type { AdtClientConfig } from './config.js';
 import { defaultAdtClientConfig } from './config.js';
-import { type DataResponseBudget, DataResultScope } from './data-result-context.js';
+import { DataResponseBudget, DataResultScope } from './data-result-context.js';
 import { canonicalDataSourceName } from './data-source-name.js';
 import { CDS_DEPENDENCY_GRAPH_PATH, DataSourceBlocklistGuard, parseTableReplacement } from './data-source-policy.js';
 import { parseTableType, type TableTypeInfo } from './ddic-xml.js';
@@ -1243,6 +1243,8 @@ export class AdtClient {
 
   /** A fresh guard per logical request; instrumentation never leaks between decisions. */
   private dataSourceBlocklistGuard(budget: DataResponseBudget, signal?: AbortSignal): DataSourceBlocklistGuard {
+    // DDLS reads get their own per-request budget so policy metadata never shrinks the caller's result budget.
+    const ddlBudget = new DataResponseBudget(this.maxDataPreviewResponseBytes, 'data-source-policy');
     return new DataSourceBlocklistGuard(this.safety.blockedDataSources, {
       searchObject: (name, maxResults) => this.searchObject(name, maxResults),
       readTableReplacement: async (name) => {
@@ -1257,10 +1259,10 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
       readActiveDdlMetadata: async (name) => {
         checkOperation(this.safety, OperationType.Read, 'GetDdlSourceMetadata');
         const path = `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`;
-        return (await this.http.get(path, undefined, { responseBudget: budget, signal })).body;
+        return (await this.http.get(path, undefined, { responseBudget: ddlBudget, signal })).body;
       },
       readActiveDdlSource: async (name) => {
-        return (await this.getDdls(name, { version: 'active', responseBudget: budget, signal })).source;
+        return (await this.getDdls(name, { version: 'active', responseBudget: ddlBudget, signal })).source;
       },
       dependencyGraphAccept: () => this.http.discoveryAcceptFor(CDS_DEPENDENCY_GRAPH_PATH),
       readDependencyGraph: async (path, accept) => {

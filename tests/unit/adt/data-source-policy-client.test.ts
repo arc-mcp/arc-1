@@ -319,6 +319,13 @@ describe('catalog replacement policy through the real client', () => {
     expect(appPosts()).toHaveLength(0);
   });
 
+  it('keeps active DDLS reads out of the caller result budget', async () => {
+    catalogBody = replacement;
+    activeDdlBody = `define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID } // ${'x'.repeat(50_000)}`;
+    await expect(client(['USR02'], 51_000).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    expect(appPosts()).toHaveLength(1);
+  });
+
   it('counts catalog and application bytes in one cumulative budget', async () => {
     const limit = Math.max(Buffer.byteLength(catalog), Buffer.byteLength(data)) + 1;
     await expect(client(['USR02'], limit).runTableQuery('SCARR')).rejects.toThrow(/limit|budget|large/i);
