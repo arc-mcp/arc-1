@@ -81,7 +81,6 @@ export async function handleSAPWrite(
   const preflightOverride = args.preflightBeforeWrite as boolean | undefined;
   const checkOverride = args.checkBeforeWrite as boolean | undefined;
 
-  // type and name are required for all actions except batch_create
   if (action !== 'batch_create' && (!type || !name)) {
     return errorResult('"type" and "name" are required for this action.');
   }
@@ -120,7 +119,7 @@ export async function handleSAPWrite(
   // mutation (resolveTablObjectUrlForWrite). For 'create' the default /tables/ URL is correct (we only
   // create transparent tables today; structure creation is out of scope).
   //
-  // FUNC URLs include the parent group, resolved below and passed to the create XML builder (#250).
+  // FUNC URLs include the owning group; create requires it, while existing functions can resolve it.
   let objectUrl: string;
   let srcUrl: string;
   if (type === 'INCL' && ['update', 'edit_unit', 'add_unit', 'edit_content'].includes(action)) {
@@ -152,7 +151,6 @@ export async function handleSAPWrite(
           '"group" is required to create a FUNC. Create the parent function group first (SAPWrite type=FUGR) or pass group explicitly.',
         );
       }
-      // For update/delete try to auto-resolve the group via search
       const resolved = cachingLayer
         ? await cachingLayer.resolveFuncGroup(client, name)
         : await client.resolveFunctionGroup(name);
@@ -165,7 +163,6 @@ export async function handleSAPWrite(
     }
     objectUrl = functionModuleObjectUrl(group, name);
     srcUrl = `${objectUrl}/source/main`;
-    // Pass the resolved group through to buildCreateXml via args.group
     (args as Record<string, unknown>).group = group;
   } else if (type === 'INCL' && String(args.group ?? '').trim()) {
     // FUGR structural include (LZ<grp>TOP global data, form/PBO/PAI/event includes): addressed by
