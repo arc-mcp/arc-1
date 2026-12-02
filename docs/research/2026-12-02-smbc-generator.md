@@ -75,7 +75,7 @@ Dry runs on purpose-built tables, then one run:
 | `transportSelectionType="invalidValue"`, a 57-character description, a 17-character draft table name, a maintenance object ID outside the customer namespace | validation answered OK; not run |
 | Service binding name longer than 26 characters | HTTP 400 from SAP's JSON parser on the validation POST, before any validation message |
 
-SAP derives no child tables from foreign keys: the proposal lists only the referenced table and its text table, and ADT's wizard shows both lists as editable tables with a value help on database tables (`sap.adt.types: DTAB` in the UI configuration). ARC-1 therefore lets these two lists grow to 20 entries; added entries are flat, use the keys of the first entry (an empty `text_tables` those of `tables`) in SAP's order, and name tables that must exist and have been activated, as the referenced table must.
+SAP derives no child tables from foreign keys: the proposal lists only the referenced table and its text table, and ADT's wizard shows both lists as editable tables with a value help on database tables (`sap.adt.types: DTAB` in the UI configuration). ARC-1 therefore lets these two lists grow to 20 entries; added entries are flat, use the keys of the first entry (an empty `text_tables` those of `tables` plus `textFieldName`: a text table entry without it fails validation with "Enter a different name in section Data Model - Text Tables, field Text Field") in SAP's order, and name tables that must exist and have been activated, as the referenced table must.
 
 ## Not verified
 

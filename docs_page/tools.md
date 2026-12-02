@@ -1435,8 +1435,8 @@ source='{"businessObject":{"dataModel":{"tables":[{},{"name":"ZCODEITEM","entity
 - SAP proposes the referenced table and its text table only. Further tables go in as added list
   entries, as in ADT's wizard: `tables` takes child tables, `text_tables` their text tables. An
   added entry is flat and uses the keys of the list's first entry (an empty `text_tables` those of
-  `tables`), sent in SAP's key order; give every name, SAP fills none. These two lists may grow to 20
-  entries but not shrink; no other list grows. An added table must exist and have been activated,
+  `tables` plus `textFieldName`, the text field SAP requires), sent in SAP's key order; give every
+  name, SAP fills none. These two lists may grow to 20 entries but not shrink; no other list grows. An added table must exist and have been activated,
   like the referenced table. The proposed table names (`basisTableName`, `name` of the proposed
   entries) and `options.overwriteExistingObjects=true` are refused, also when SAP proposes `true`.
 - SAP's validation requires a client-specific table with delivery class `C`, a domain on every
