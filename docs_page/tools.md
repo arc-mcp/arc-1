@@ -2415,12 +2415,14 @@ Returns the target object's KTD first when available, followed by public API con
 
 **Filtering and selection.** The ABAP extractor excludes built-ins and selected SAP standard prefixes
 such as `CL_ABAP_*`, `IF_ABAP_*` and `CX_SY_*`. When candidates exceed `maxDeps` for an object,
-it reserves slots for literal function names and explicit OO references such as `INTERFACES`,
-`INHERITING FROM`, static calls and qualified types (`owner=>type`). Bare type names can use the
-remaining slots. Within each group, custom names (`Z*`, `Y*`) come first, then names are selected
-alphabetically. A failed lookup consumes its slot. A class or interface declared in the analyzed
-source and the variable operand of a dynamic `CALL FUNCTION` are not repository names and are
-never looked up.
+it reserves slots for names whose kind is known: literal function names, explicit OO references
+(`INTERFACES`, `INHERITING FROM`, static calls, `RAISING` and `CATCH` classes, qualified types
+`owner=>type`) and type names that follow the class and interface naming convention (`CL_`, `IF_`,
+`CX_`, with an optional `Z`, `Y` or namespace prefix), for example behind `TYPE REF TO`, `NEW` or
+`CAST`. Other bare type names can use the remaining slots. Within each group, custom names (`Z*`,
+`Y*`) come first, then names are selected alphabetically. A failed lookup consumes its slot. A class
+or interface declared in the analyzed source and the variable operand of a dynamic `CALL FUNCTION`
+are not repository names and are never looked up.
 
 **Dependency detection:** Uses `@abaplint/core` AST parsing to find `TYPE REF TO`, `NEW`, `CAST`, `INHERITING FROM`, `INTERFACES`, `CALL FUNCTION`, `RAISING`, `CATCH`, and static method calls (`=>`).
 

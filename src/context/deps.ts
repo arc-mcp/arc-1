@@ -9,10 +9,9 @@
  * Extracted dependency kinds:
  * - inheritance:    CLASS ... INHERITING FROM <name>
  * - interface:      INTERFACES <name>
- * - type_ref:       TYPE REF TO <name>, NEW <name>(), CAST <name>()
- * - class_ref:      Class/interface name in OO syntax, including <name>=>method()
+ * - type_ref:       TYPE <name>, TYPE REF TO <name>, NEW <name>(), CAST <name>()
+ * - class_ref:      Class/interface name in OO syntax: <name>=>method(), <name>=>type, RAISING, CATCH
  * - function_call:  CALL FUNCTION '<name>'
- * - exception:      RAISING <name>, CATCH <name>
  */
 
 import {
@@ -229,23 +228,14 @@ export function extractDependencies(
       const funcNames = stmt.findAllExpressions(Expressions.FunctionName);
       for (const node of funcNames) {
         // Only a literal names a function. A variable operand or CUSTOMER-FUNCTION number is not a repository name.
-        const literal = /^(['`])([\w/]+)\1$/.exec(node.concatTokens());
+        const literal = /^(['`])([\w/]+) *\1$/.exec(node.concatTokens());
         if (literal && stmt.getTokens()[1]?.getStr().toUpperCase() === 'FUNCTION') {
           addDep(rawDeps, literal[2]!, 'function_call', stmt.getFirstToken().getRow());
         }
       }
     }
 
-    // 6. CATCH — exception classes via ClassName in Catch statements
-    const catches = structure.findAllStatements(Statements.Catch);
-    for (const stmt of catches) {
-      const exNames = stmt.findAllExpressionsRecursive(Expressions.ClassName);
-      for (const node of exNames) {
-        addDep(rawDeps, node.concatTokens(), 'exception', stmt.getFirstToken().getRow());
-      }
-    }
-
-    // 7. NEW and CAST — via dedicated expression types (v7.40+)
+    // 6. NEW and CAST — via dedicated expression types (v7.40+)
     const newObjs = structure.findAllExpressionsRecursive(Expressions.NewObject);
     for (const node of newObjs) {
       const typeNode = node.findFirstExpression(Expressions.TypeNameOrInfer);
@@ -329,7 +319,10 @@ function deduplicateAndFilter(
   return result;
 }
 
-/** Identifies source syntax that names an OO owner, exception, interface or function. */
+/**
+ * True when the target kind is known: OO or function syntax, or a bare type that follows the
+ * class/interface naming convention (so a custom class held by TYPE REF TO outranks an SAP exception).
+ */
 export function hasExplicitTarget(dep: Dependency): boolean {
-  return dep.kind !== 'type_ref';
+  return dep.kind !== 'type_ref' || /^(?:\/\w+\/)?[zy]?(?:cl|if|cx)_/i.test(dep.name);
 }

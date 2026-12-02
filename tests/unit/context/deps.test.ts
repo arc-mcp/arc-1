@@ -248,6 +248,17 @@ ENDCLASS.`;
     ]);
   });
 
+  it('upgrades a bare type to its explicit owner and keeps a function that shares a local class name', () => {
+    const source =
+      "REPORT zroot. CLASS z_fm DEFINITION. ENDCLASS. DATA a TYPE worker. DATA b TYPE worker=>row. CALL FUNCTION 'Z_FM '.";
+    expect(
+      extractDependencies(source, 'ZROOT').map((dep) => [dep.name, inferObjectType(dep), hasExplicitTarget(dep)]),
+    ).toEqual([
+      ['Z_FM', 'FUNC', true],
+      ['worker', 'CLAS', true],
+    ]);
+  });
+
   it('ignores function operands that are not literal function names', () => {
     const source = "REPORT zroot. DATA name TYPE string. CALL FUNCTION name. CALL CUSTOMER-FUNCTION '001'.";
     expect(extractDependencies(source, 'ZROOT', true, Version.v758)).toEqual([]);

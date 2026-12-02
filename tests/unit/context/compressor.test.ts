@@ -214,6 +214,30 @@ START-OF-SELECTION.
     expect(client.getInterface).not.toHaveBeenCalled();
   });
 
+  it('keeps custom collaborators held by reference ahead of SAP exception classes', async () => {
+    const source = `CLASS zcl_root DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS run RAISING cx_static_check.
+  PRIVATE SECTION.
+    DATA mo_repo TYPE REF TO zcl_order_repo.
+    DATA mo_calc TYPE REF TO zif_price_calc.
+    DATA ms_row TYPE zaaa_row.
+ENDCLASS.
+CLASS zcl_root IMPLEMENTATION.
+  METHOD run.
+    TRY. mo_repo->load( ). CATCH cx_root. ENDTRY.
+  ENDMETHOD.
+ENDCLASS.`;
+    const client = mockClient({
+      ZCL_ORDER_REPO: dependencyClassSource('zcl_order_repo'),
+      ZIF_PRICE_CALC: 'INTERFACE zif_price_calc PUBLIC. METHODS price. ENDINTERFACE.',
+    });
+    const result = await compressContext(client, source, 'ZCL_ROOT', 'CLAS', 2);
+    expect(result).toMatchObject({ depsFound: 5, depsResolved: 2, depsFailed: 0, depsFiltered: 3 });
+    expect(vi.mocked(client.getClass).mock.calls.map(([name]) => name)).toEqual(['zcl_order_repo']);
+    expect(vi.mocked(client.getInterface).mock.calls.map(([name]) => name)).toEqual(['zif_price_calc']);
+  });
+
   it('spends remaining slots on type guesses in the original custom-first order', async () => {
     const declarations = 'DATA a TYPE alpha. DATA b TYPE zbravo. DATA c TYPE zcharlie.';
     const client = mockClient({ ZBRAVO: dependencyClassSource('zbravo'), WORKER: dependencyClassSource('worker') });
@@ -474,7 +498,7 @@ describe('inferObjectType', () => {
   });
 
   it('infers CLAS from CX_ exception naming', () => {
-    expect(inferObjectType({ name: 'ZCX_NOT_FOUND', kind: 'exception', line: 1 })).toBe('CLAS');
+    expect(inferObjectType({ name: 'ZCX_NOT_FOUND', kind: 'class_ref', line: 1 })).toBe('CLAS');
   });
 
   it('infers INTF from namespaced interface', () => {
