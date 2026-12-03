@@ -13,6 +13,8 @@ ARC-1 uses a request-driven cache to reduce repeated SAP ADT work while keeping 
 
 `auto` uses memory for both stdio and HTTP deployments. Select SQLite only when persistence across restarts is worth storing source bodies on disk.
 
+SQLite uses the native `better-sqlite3` addon. It is an optional dependency: where it cannot be installed (no build tools), the install still succeeds and `ARC1_CACHE=sqlite` uses Node's built-in `node:sqlite` instead, which prints an `ExperimentalWarning` on stderr.
+
 ```bash
 # Default: request-driven, process-local cache
 ARC1_CACHE=auto npx arc-1
