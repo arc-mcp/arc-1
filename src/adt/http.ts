@@ -639,7 +639,7 @@ export class AdtHttpClient {
         options,
         this.config.retryUnauthorized !== false && options?.noReplay !== true,
       );
-      let responseBody = await readResponseText(response, options);
+      let responseBody = options?.discardResponseBody ? '' : await readResponseText(response, options);
 
       // Detect broken DB connection on the assigned work process.
       // SAP's ICM routes all requests with the same session cookie to the same
