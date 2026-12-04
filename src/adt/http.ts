@@ -236,10 +236,11 @@ export class AdtHttpClient {
       this.dispatcher =
         dispatcher ?? (config.forwardProxyFromEnv ? createForwardProxyDispatcher(config.insecure) : undefined);
       // Never shared with another client: a certificate's connections and TLS sessions stay with its caller.
+      const { cert, key } = config.clientCertificate ?? {}; // No other TLS option from the host reaches the socket.
       this.dispatcher ??=
         config.insecure || config.clientCertificate
           ? new Agent({
-              connect: { ...config.clientCertificate, rejectUnauthorized: !config.insecure },
+              connect: { cert, key, rejectUnauthorized: !config.insecure },
               headersTimeout: 0,
               bodyTimeout: 0,
             })

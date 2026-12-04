@@ -10,17 +10,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdtToolHost } from '../../../src/embed/index.js';
 import { logger } from '../../../src/server/logger.js';
 
-type Certificate = { cert: string; key: string };
 const READ_ZHELLO = { type: 'PROG', name: 'ZHELLO' };
 
 /** Throwaway CA plus server and client certificates, made with the OpenSSL CLI like tests/helpers/saml-material.ts. */
 function makeCertificates(dir: string) {
   const path = (name: string) => join(dir, name);
-  const openssl = (...args: string[]) => execFileSync('openssl', args, { encoding: 'utf8' });
+  const config = path('openssl.cnf');
   writeFileSync(
-    path('openssl.cnf'),
-    '[req]\ndistinguished_name = dn\n[dn]\n[ca]\nbasicConstraints = critical,CA:true\nkeyUsage = critical,keyCertSign\n[leaf]\nsubjectAltName = IP:127.0.0.1\n',
+    config,
+    '[req]\ndistinguished_name = dn\n[dn]\n[ca]\nbasicConstraints = critical,CA:true\n[leaf]\nsubjectAltName = IP:127.0.0.1\n',
   );
+  const openssl = (args: string[], input?: string) => execFileSync('openssl', args, { input, encoding: 'utf8' });
   const newKey = (name: string) => {
     const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     const key = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -28,32 +28,31 @@ function makeCertificates(dir: string) {
     return key;
   };
   newKey('ca');
-  openssl(
-    ...['req', '-new', '-x509', '-config', path('openssl.cnf'), '-extensions', 'ca', '-days', '1'],
-    ...['-key', path('ca.key'), '-subj', '/CN=arc1-test-ca', '-out', path('ca.crt')],
-  );
+  const ca = openssl([
+    'req',
+    '-new',
+    '-x509',
+    '-config',
+    config,
+    '-extensions',
+    'ca',
+    '-days',
+    '1',
+    '-key',
+    path('ca.key'),
+    '-subj',
+    '/CN=arc1-test-ca',
+  ]);
+  writeFileSync(path('ca.crt'), ca);
   let serial = 1;
-  const leaf = (cn: string): Certificate => {
+  const leaf = (cn: string) => {
     const key = newKey(cn);
-    openssl(
-      'req',
-      '-new',
-      '-config',
-      path('openssl.cnf'),
-      '-key',
-      path(`${cn}.key`),
-      '-subj',
-      `/CN=${cn}`,
-      '-out',
-      path(`${cn}.csr`),
-    );
-    const cert = openssl(
-      ...['x509', '-req', '-in', path(`${cn}.csr`), '-CA', path('ca.crt'), '-CAkey', path('ca.key')],
-      ...['-set_serial', String(++serial), '-days', '1', '-extfile', path('openssl.cnf'), '-extensions', 'leaf'],
-    );
+    const csr = openssl(['req', '-new', '-config', config, '-key', path(`${cn}.key`), '-subj', `/CN=${cn}`]);
+    const signing = ['-CA', path('ca.crt'), '-CAkey', path('ca.key'), '-set_serial', String(++serial), '-days', '1'];
+    const cert = openssl(['x509', '-req', ...signing, '-extfile', config, '-extensions', 'leaf'], csr);
     return { cert, key };
   };
-  return { ca: openssl('x509', '-in', path('ca.crt')), sap: leaf('sap'), alice: leaf('alice'), bob: leaf('bob') };
+  return { ca, sap: leaf('sap'), alice: leaf('alice'), bob: leaf('bob') };
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'arc1-embed-mtls-'));
