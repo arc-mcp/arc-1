@@ -90,7 +90,8 @@ const BUDGETS = {
   // and stateful clone lifecycle; no separate transport or cross-user session pool is introduced.
   // +28: ADR-0011 pinned write barrier (no transient retry, CSRF-only 403 resend, dual request ceiling on corrNr).
   // +5: arc-1/embed requestHeadersProvider, applied at the doFetch choke point.
-  'src/adt/http.ts': 1663, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
+  // +2: the same-cookie logoff also ends arc-1/embed sessions, without the host's headers.
+  'src/adt/http.ts': 1665, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3008, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
   'src/adt/transport.ts': 1479, // ABAP task-owner resolution shares the system-information helper.
@@ -98,7 +99,8 @@ const BUDGETS = {
   // XSUAA startup from main.
   // PP pool wiring and secret-free reuse audit status; logic lives in per-user-transport.ts (#1085).
   // +8: arc-1/embed per-caller client hook and its per-user probe flag.
-  'src/server/server.ts': 1505,
+  // +6: the hook runs before every other identity branch and logs off after dispatch.
+  'src/server/server.ts': 1511,
 };
 
 const DEFAULT_SRC = 1500;
