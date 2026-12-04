@@ -213,8 +213,10 @@ const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }
 await host.close();
 ```
 
-Every call names its user and gets its own SAP session. Like `arc-1/public`, the API is
-`@experimental` and may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
+Every call names its user and gets its own SAP session, which ends when the call returns. Read
+access includes ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
+Audit events go to the process logger on stderr. Like `arc-1/public`, the API is `@experimental` and
+may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
 
 ## Hardening checklist
 
