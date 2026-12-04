@@ -192,6 +192,32 @@ cf set-env arc1-mcp-server SAP_BTP_DESTINATION ABAP_PP
 
 ---
 
+## Embedded in a Node.js host (experimental)
+
+`arc-1/embed` runs ARC-1's tools inside another Node.js process, one host per SAP system. The host
+application signs its users in and supplies each calling user's own SAP authentication; ARC-1
+stores no credentials. Tools are read-only: writes, table data preview and free SQL stay off.
+
+```ts
+import { createAdtToolHost, EMBED_API_VERSION } from 'arc-1/embed';
+
+if (EMBED_API_VERSION !== 1) throw new Error('Unsupported arc-1 embedding API');
+const host = await createAdtToolHost({
+  id: 'erp-dev',
+  url: 'https://erp-dev.example.com',
+  client: '100',
+  requestHeaders: async ({ user }) => ({ Authorization: `Bearer ${await sapTokenFor(user)}` }),
+});
+const tools = await host.listTools();
+const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }, { user: 'alice' });
+await host.close();
+```
+
+Every call names its user and gets its own SAP session, which ends when the call returns. Read
+access includes ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
+Audit events go to the process logger on stderr. Like `arc-1/public`, the API is `@experimental` and
+may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
+
 ## Hardening checklist
 
 For any deployment visible to a network, before you open the gate:

@@ -309,6 +309,7 @@ export class AdtClient {
       retryUnauthorized: config.retryUnauthorized,
       pinnedWrite: config.safety?.multiTargetWrite,
       onUnauthorized: config.onUnauthorized,
+      requestHeadersProvider: config.requestHeadersProvider,
       // Prefer the process-wide cap for per-user clients.
       // Stdio/tests with only maxConcurrent get a private cap.
       semaphore: config.adtSemaphore ?? (config.maxConcurrent ? new Semaphore(config.maxConcurrent) : undefined),

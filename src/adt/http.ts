@@ -170,6 +170,8 @@ export interface AdtHttpConfig {
   onUnauthorized?: (context: { path: string; statusCode: 401 }) => void;
   /** Optional concurrency limiter shared across requests */
   semaphore?: Semaphore;
+  /** Embedding hook: headers resolved before every send, overriding ARC-1's own auth headers. */
+  requestHeadersProvider?: () => Promise<Record<string, string>>;
 }
 
 /** Response from an ADT HTTP request */
@@ -349,7 +351,8 @@ export class AdtHttpClient {
       } catch {
         logger.warn('Failed to close stateful Connectivity proxy client.');
       }
-      if (this.config.samlAuthorization) this.rememberSamlSession(sessionClient.cookieJar);
+      if (this.config.samlAuthorization || this.config.requestHeadersProvider)
+        this.rememberSamlSession(sessionClient.cookieJar);
     }
   }
 
@@ -358,9 +361,9 @@ export class AdtHttpClient {
     if (session) this.samlSessionJars.set(`${session[0]}=${session[1]}`, new Map(jar));
   }
 
-  /** End only security sessions owned by this local-SAML tool call, after its dispatch has returned. */
+  /** End only security sessions owned by this local-SAML or arc-1/embed tool call, after its dispatch has returned. */
   async logoffSamlSecuritySessions(timeoutMs = 2_000): Promise<void> {
-    if (!this.config.samlAuthorization) return;
+    if (!this.config.samlAuthorization && !this.config.requestHeadersProvider) return;
     this.rememberSamlSession(this.cookieJar);
     const jars = [...this.samlSessionJars.values()];
     this.samlSessionJars.clear();
@@ -368,11 +371,12 @@ export class AdtHttpClient {
     for (const jar of jars) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
-      // The assertion must not accompany logoff: it could create a replacement session.
+      // The assertion or host headers must not accompany logoff: they could create a replacement session.
       const logoff = new AdtHttpClient(
         {
           ...this.config,
           samlAuthorization: undefined,
+          requestHeadersProvider: undefined,
           username: undefined,
           password: undefined,
           cookies: Object.fromEntries(jar),
@@ -1504,6 +1508,9 @@ export class AdtHttpClient {
     // Injected here because doFetch is the single outbound choke point (the proxy branch below
     // spreads these headers too).
     const outbound = { ...headers, 'User-Agent': this.userAgent, ...traceHeaders(getCurrentContext()) };
+    if (this.config.requestHeadersProvider) {
+      Object.assign(outbound, await awaitWithinRequestBudget(this.config.requestHeadersProvider(), options));
+    }
 
     let response: Response;
     if (this.config.btpProxy) {
