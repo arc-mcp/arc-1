@@ -79,7 +79,7 @@ caller, and each host has its own caching layer and semaphores.
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Refactor `createServer` now? | No. Keep the two inert hooks. Revisit on the triggers under "Deferred" |
-| D2 | May the read-only embed run ABAP Unit tests? They execute existing test code as the calling user | Deny `SAPDiagnose.unittest` and `unittest_ci` in v1 through the embed's fixed config; reopen with a use case. ATC, dumps and traces stay, under the user's own SAP authorizations |
+| D2 | May the read-only embed run ABAP Unit tests? They execute existing test code as the calling user | Allow, as in every other ARC-1 deployment: the `read` scope includes unit runs (`docs_page/authorization.md`), and the documented concern is running code the agent *authored* (`docs/security-model.md` R23), which a host without writes cannot do. Say so in the embed docs. Revisit when writes are added to the embed |
 | D3 | Is stderr enough for the audit trail in v1? | Yes for v1, documented. Add an audit callback when Neptune asks for it |
 | D4 | Client-certificate hook | Second PR directly after the first, embed-only, with the gate in Phase 3 |
 | D5 | Who writes the contract tests? | We do, pushed to Alex's PR branch or as a follow-up PR the same week, so the contract is ours |
@@ -97,7 +97,7 @@ Scope as agreed on the issue: `createAdtToolHost`, `listTools`, `callTool`, `clo
 3. **F4:** refuse host headers that ARC-1 manages itself (`cookie`, `x-csrf-token`, `host`,
    `content-length`, `content-type`, `accept`); document the allowed ones.
 4. **F5:** redact every host-supplied header value in debug logs.
-5. **D2:** apply the decision.
+5. **D2:** the embed docs state that read access includes ABAP Unit and ATC runs.
 6. Depends on #1317 (importing the package root must not start a server). #1406 and #1407 are
    independent.
 
@@ -186,7 +186,7 @@ Uses the existing `vi.mock('undici')` and `mockResponse` helpers.
 | One system's feature state reaches another host | Medium | Medium | T7, T8, F2 fix |
 | SAP session exhaustion under load | Medium | Medium | P1, then logoff or reuse |
 | Neptune depends on behaviour we later change | Medium | Low | `EMBED_API_VERSION`, T2, experimental label |
-| "Read-only" surprises a customer (unit tests run) | Medium | Medium | D2 |
+| "Read-only" surprises a customer (unit tests run) | Low | Low | Documented (D2); existing tests only, under the user's own SAP authorizations |
 
 Rollback: the API is experimental and additive. Reverting the embed PR removes the export and the
 two hooks; no stored data, config or released behaviour depends on them.
