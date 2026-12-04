@@ -195,8 +195,8 @@ cf set-env arc1-mcp-server SAP_BTP_DESTINATION ABAP_PP
 ## Embedded in a Node.js host (experimental)
 
 `arc-1/embed` runs ARC-1's tools inside another Node.js process, one host per SAP system. The host
-application signs its users in and supplies each calling user's own SAP authentication; ARC-1
-stores no credentials. Tools are read-only: writes, table data preview and free SQL stay off.
+application signs its users in and supplies each calling user's own SAP authentication (headers or
+a client certificate); ARC-1 stores no credentials. Tools are read-only: writes, table data preview and free SQL stay off.
 
 ```ts
 import { createAdtToolHost, EMBED_API_VERSION } from 'arc-1/embed';
@@ -211,6 +211,22 @@ const host = await createAdtToolHost({
 const tools = await host.listTools();
 const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }, { user: 'alice' });
 await host.close();
+```
+
+For a system that signs users in with an X.509 client certificate (mapped by `CERTRULE`), return the
+caller's certificate and private key in PEM instead of, or together with, `requestHeaders`. A host
+must supply at least one of the two. ARC-1 resolves the certificate once per call and presents it on
+every TLS connection of that call only; it never creates certificates. SAP's server certificate is
+still verified unless the host sets `insecure`, so the process must trust its CA
+([`NODE_EXTRA_CA_CERTS`](configuration-reference.md#self-signed-certificate-or-access-by-ip-address-without-sap_insecure)).
+
+```ts
+const host = await createAdtToolHost({
+  id: 'erp-dev',
+  url: 'https://erp-dev.example.com:44300',
+  client: '100',
+  clientCertificate: async ({ user }) => issueShortLivedCertificate(user), // { cert, key }
+});
 ```
 
 Every call names its user and gets its own SAP session, which ends when the call returns. Read
