@@ -91,8 +91,8 @@ const BUDGETS = {
   // +28: ADR-0011 pinned write barrier (no transient retry, CSRF-only 403 resend, dual request ceiling on corrNr).
   // +5: arc-1/embed requestHeadersProvider, applied at the doFetch choke point.
   // +2: the same-cookie logoff also ends arc-1/embed sessions, without the host's headers.
-  // +10: arc-1/embed clientCertificate in the client's own Agent, also used by its logoff.
-  'src/adt/http.ts': 1675, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
+  // +11: arc-1/embed clientCertificate (only cert and key) in the client's own Agent, also used by its logoff.
+  'src/adt/http.ts': 1676, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3008, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
   'src/adt/transport.ts': 1479, // ABAP task-owner resolution shares the system-information helper.
