@@ -1,6 +1,6 @@
 // `arc-1/embed` (@experimental): one host per SAP system inside another Node.js process. The embedder
-// supplies each calling user's own SAP authentication through `requestHeaders`, so ARC-1 holds no
-// credentials. Tools are read-only: writes, table data preview and free SQL stay off.
+// supplies each calling user's own SAP authentication through `requestHeaders` or `clientCertificate`,
+// so ARC-1 stores no credentials. Tools are read-only: writes, table data preview and free SQL stay off.
 // Stability: like `arc-1/public`, this may break in any release; an embedder checks
 // `EMBED_API_VERSION` and refuses a mismatch.
 
@@ -39,7 +39,10 @@ export interface AdtToolHostOptions {
   /** Skip TLS certificate verification, for a system whose certificate the process does not trust. */
   insecure?: boolean;
   /** The calling user's own SAP authentication, resolved before every SAP send. */
-  requestHeaders: (caller: { user: string }) => Promise<Record<string, string>>;
+  requestHeaders?: (caller: { user: string }) => Promise<Record<string, string>>;
+  /** The calling user's X.509 certificate and private key (PEM), resolved once per call and presented on every
+   *  TLS connection of that call only. Server certificate verification stays on unless `insecure` is set. */
+  clientCertificate?: (caller: { user: string }) => Promise<{ cert: string; key: string }>;
 }
 
 export interface AdtToolCallContext {
@@ -78,6 +81,8 @@ function embeddedConfig(options: AdtToolHostOptions): ServerConfig {
 }
 
 export async function createAdtToolHost(options: AdtToolHostOptions): Promise<AdtToolHost> {
+  const { requestHeaders, clientCertificate } = options;
+  if (!requestHeaders && !clientCertificate) throw new Error('arc-1/embed needs requestHeaders or clientCertificate.');
   const config = embeddedConfig(options);
   const adtSemaphore = new Semaphore(config.maxConcurrent);
   const dataResultSemaphore = createDataResultSemaphore(config);
@@ -87,7 +92,11 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
   // reach another. The first call probes features; user-specific authorization denials are not kept.
   const callerClient = async (user: string | undefined) => {
     if (!user) throw new Error(NEEDS_USER);
-    const client = new AdtClient({ ...adtConfig, requestHeadersProvider: () => options.requestHeaders({ user }) });
+    const client = new AdtClient({
+      ...adtConfig,
+      requestHeadersProvider: requestHeaders && (() => requestHeaders({ user })),
+      clientCertificate: await clientCertificate?.({ user }),
+    });
     try {
       await ensureMultiTargetFeatureProbe(
         options.id,

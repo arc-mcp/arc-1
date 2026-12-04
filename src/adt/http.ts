@@ -172,6 +172,8 @@ export interface AdtHttpConfig {
   semaphore?: Semaphore;
   /** Embedding hook: headers resolved before every send, overriding ARC-1's own auth headers. */
   requestHeadersProvider?: () => Promise<Record<string, string>>;
+  /** Embedding hook: the caller's X.509 certificate and key (PEM), presented on every TLS connection of this client. */
+  clientCertificate?: { cert: string; key: string };
 }
 
 /** Response from an ADT HTTP request */
@@ -233,9 +235,15 @@ export class AdtHttpClient {
     if (!config.btpProxy) {
       this.dispatcher =
         dispatcher ?? (config.forwardProxyFromEnv ? createForwardProxyDispatcher(config.insecure) : undefined);
-      this.dispatcher ??= config.insecure
-        ? new Agent({ connect: { rejectUnauthorized: false }, headersTimeout: 0, bodyTimeout: 0 })
-        : undefined;
+      // Never shared with another client: a certificate's connections and TLS sessions stay with its caller.
+      this.dispatcher ??=
+        config.insecure || config.clientCertificate
+          ? new Agent({
+              connect: { ...config.clientCertificate, rejectUnauthorized: !config.insecure },
+              headersTimeout: 0,
+              bodyTimeout: 0,
+            })
+          : undefined;
     }
   }
 
@@ -351,7 +359,7 @@ export class AdtHttpClient {
       } catch {
         logger.warn('Failed to close stateful Connectivity proxy client.');
       }
-      if (this.config.samlAuthorization || this.config.requestHeadersProvider)
+      if (this.config.samlAuthorization || this.config.requestHeadersProvider || this.config.clientCertificate)
         this.rememberSamlSession(sessionClient.cookieJar);
     }
   }
@@ -363,7 +371,7 @@ export class AdtHttpClient {
 
   /** End only security sessions owned by this local-SAML or arc-1/embed tool call, after its dispatch has returned. */
   async logoffSamlSecuritySessions(timeoutMs = 2_000): Promise<void> {
-    if (!this.config.samlAuthorization && !this.config.requestHeadersProvider) return;
+    if (!this.config.samlAuthorization && !this.config.requestHeadersProvider && !this.config.clientCertificate) return;
     this.rememberSamlSession(this.cookieJar);
     const jars = [...this.samlSessionJars.values()];
     this.samlSessionJars.clear();
@@ -372,6 +380,7 @@ export class AdtHttpClient {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       // The assertion or host headers must not accompany logoff: they could create a replacement session.
+      // The client certificate does, over this client's own connections: ICM may require one on every TLS connection.
       const logoff = new AdtHttpClient(
         {
           ...this.config,
@@ -382,6 +391,7 @@ export class AdtHttpClient {
           cookies: Object.fromEntries(jar),
         },
         this.authenticationAttemptState,
+        this.dispatcher,
       );
       try {
         await logoff.get(
