@@ -11,7 +11,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import { AdtClient } from '../adt/client.js';
 import { Semaphore } from '../adt/semaphore.js';
-import { hasCompletedFeatureProbe, setCachedFeatures } from '../handlers/feature-cache.js';
+import { deleteCachedFeatures, hasCompletedFeatureProbe, setCachedFeatures } from '../handlers/feature-cache.js';
 import { ensureMultiTargetFeatureProbe } from '../server/multi-target-feature-state.js';
 import { createDataResultSemaphore } from '../server/runtime-memory.js';
 import { buildAdtConfig, createServer, probeClientFeatures } from '../server/server.js';
@@ -139,6 +139,7 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
     async close() {
       await client.close();
       await server.close();
+      deleteCachedFeatures(options.id);
     },
   };
 }

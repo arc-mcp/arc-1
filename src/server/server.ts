@@ -925,6 +925,14 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       return { ...result } as Record<string, unknown>;
     };
 
+    // arc-1/embed: the host's caller client is the only identity source; no other branch may run.
+    if (options.callerClient) {
+      return dispatchWithClient(
+        await options.callerClient(extra.authInfo?.extra?.userName as string | undefined),
+        true,
+      );
+    }
+
     if (selectedTarget?.authentication === 'BasicAuthentication') {
       return handleSharedBasicCall({
         isJwt,
@@ -1043,11 +1051,6 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       }
     } else if (activeConfig.ppStrictExplicit && activeConfig.ppStrict && activeConfig.ppEnabled && !isJwt) {
       return strictPpNonJwtError(!!multiTarget, multiError);
-    }
-
-    if (options.callerClient) {
-      client = await options.callerClient(extra.authInfo?.extra?.userName as string | undefined);
-      isPerUserClient = true;
     }
 
     if (!client) {

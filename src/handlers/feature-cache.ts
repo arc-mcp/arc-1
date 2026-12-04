@@ -46,6 +46,11 @@ export function resetCachedFeatures(): void {
   stores.clear();
 }
 
+/** Forget one destination, so a later client under the same key probes again. */
+export function deleteCachedFeatures(destination: string): void {
+  stores.delete(destination);
+}
+
 /** Install a completed probe directly, or clear it (also used by test fixtures). */
 export function setCachedFeatures(features: Partial<ResolvedFeatures> | undefined, destination?: string): void {
   const store = storeFor(destination);
