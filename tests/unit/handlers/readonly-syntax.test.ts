@@ -187,6 +187,28 @@ describe('read-only syntax entry point', () => {
     expect(result.content[0].text).toContain('Not checked');
   });
 
+  // SAP 7.54 and 7.58 return one message list; a report split into several lists must not hide an error.
+  it.each([
+    { label: 'a stored', options: {} },
+    { label: 'an unsaved', options: { source: 'REPORT ztest.' } },
+  ])('reports errors from every message list of $label check', async ({ options }) => {
+    const msg = (type: string, text: string) =>
+      `<chkrun:checkMessage chkrun:uri="/sap/bc/adt/programs/programs/ztest/source/main#start=3,1" chkrun:type="${type}" chkrun:shortText="${text}"/>`;
+    const split = `<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="/sap/bc/adt/programs/programs/ztest" chkrun:status="processed"><chkrun:checkMessageList>${msg('I', 'Program is not used.')}</chkrun:checkMessageList><chkrun:checkMessageList>${msg('E', 'Field LV_MISSING is unknown.')}</chkrun:checkMessageList></chkrun:checkReport></chkrun:checkRunReports>`;
+    mockFetch.mockImplementation(async (_url, o) =>
+      mockResponse(200, o?.method === 'POST' ? split : '', { 'x-csrf-token': 't' }),
+    );
+    const result = await handleToolCall(client(), DEFAULT_CONFIG, 'SAPRead', { ...args, ...options }, reader);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({
+      checked: true,
+      hasErrors: true,
+      messages: [
+        { severity: 'info', text: 'Program is not used.' },
+        { severity: 'error', text: 'Field LV_MISSING is unknown.' },
+      ],
+    });
+  });
+
   describe('unsaved source for an object that may not exist', () => {
     // SAP checks unsaved text for an absent PROG as a standalone include with fixed-point arithmetic
     // off and reports it as processed (live on SAP_BASIS 750 and 758) — so ARC-1 must ask first.

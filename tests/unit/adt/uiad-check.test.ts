@@ -50,4 +50,67 @@ describe('UIAD JSON candidate check', () => {
     });
     expect(result.checked).toBe(false);
   });
+
+  const processed = (lists: string) =>
+    `<chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="${uri}" chkrun:status="processed">${lists}</chkrun:checkReport>`;
+  const msg = (type: string, text: string) =>
+    `<chkrun:checkMessage chkrun:type="${type}" chkrun:shortText="${text}" chkrun:uri="${uri}/source/main#start=1,1"/>`;
+  const list = (messages: string) => `<chkrun:checkMessageList>${messages}</chkrun:checkMessageList>`;
+  const candidate = (body: string) =>
+    syntaxCheck(http(body), defaultSafetyConfig(), uri, { content: '{}', artifactContentType: 'application/json' });
+
+  it('reads an error in a second message list after an information message', async () => {
+    const result = await candidate(report(processed(`${list(msg('I', 'Note.'))}${list(msg('E', 'ID is initial.'))}`)));
+    expect(result).toMatchObject({
+      checked: true,
+      hasErrors: true,
+      messages: [
+        { severity: 'info', text: 'Note.' },
+        { severity: 'error', text: 'ID is initial.' },
+      ],
+    });
+  });
+
+  it('does not accept a message of unknown severity in a second message list', async () => {
+    const result = await candidate(report(processed(`${list(msg('I', 'Note.'))}${list(msg('X', 'Unclassified.'))}`)));
+    expect(result.checked).toBe(false);
+  });
+
+  const clean = report(processed(list('')));
+  it.each([
+    ['after the report', `${clean}<x/>`],
+    ['before the report', `<x/>${clean}`],
+    ['repeated empty', `${clean}<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"/>`],
+  ])('does not accept an extra empty root element %s', async (_label, body) => {
+    expect(await candidate(body)).toMatchObject({
+      checked: false,
+      statusText: 'SAP did not return a processed JSON candidate check for this object.',
+    });
+  });
+
+  const reportOf = (target: string, inner: string) =>
+    `<chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="${target}" chkrun:status="processed">${inner}</chkrun:checkReport>`;
+  const otherError = list(msg('E', 'Error of another object.'));
+  it.each([
+    [
+      'in another container',
+      report(`<chkrun:a>${processed('')}</chkrun:a><chkrun:b>${reportOf('/other', otherError)}</chkrun:b>`),
+    ],
+    ['nested in the candidate report', report(processed(reportOf('/other', otherError)))],
+    ['outside any report', report(`${processed('')}${otherError}`)],
+  ])('does not attribute to the candidate a report or message %s', async (_label, body) => {
+    expect(await candidate(body)).toMatchObject({
+      checked: false,
+      statusText: 'SAP did not return a processed JSON candidate check for this object.',
+    });
+  });
+
+  it('does not accept a message element without attributes', async () => {
+    expect((await candidate(report(processed(list('<chkrun:checkMessage/>'))))).checked).toBe(false);
+  });
+
+  it('still accepts the report with an XML declaration and a comment', async () => {
+    const result = await candidate(`<?xml version="1.0" encoding="utf-8"?>${clean}<!-- end -->`);
+    expect(result).toMatchObject({ checked: true, hasErrors: false });
+  });
 });
