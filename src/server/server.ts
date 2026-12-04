@@ -927,10 +927,13 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
 
     // arc-1/embed: the host's caller client is the only identity source; no other branch may run.
     if (options.callerClient) {
-      return dispatchWithClient(
-        await options.callerClient(extra.authInfo?.extra?.userName as string | undefined),
-        true,
-      );
+      const callerClient = await options.callerClient(extra.authInfo?.extra?.userName as string | undefined);
+      try {
+        return await dispatchWithClient(callerClient, true);
+      } finally {
+        // Each call logs on anew; end its SAP security sessions once dispatch has settled.
+        await callerClient.http.logoffSamlSecuritySessions();
+      }
     }
 
     if (selectedTarget?.authentication === 'BasicAuthentication') {
