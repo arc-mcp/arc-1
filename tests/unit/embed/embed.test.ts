@@ -132,9 +132,7 @@ describe('createAdtToolHost', () => {
 
       expect(alice.isError).not.toBe(true);
       expect(bob.isError).not.toBe(true);
-      const sent = mockFetch.mock.calls
-        .filter(([url]) => !String(url).includes('/icf/logoff')) // logoff carries only the session cookie
-        .map(([, init]) => init?.headers as Record<string, string>);
+      const sent = mockFetch.mock.calls.map(([, init]) => init?.headers as Record<string, string>);
       expect(new Set(sent.map((headers) => headers.Authorization))).toEqual(new Set(['Bearer alice', 'Bearer bob']));
       const bobRequests = sent.filter((headers) => headers.Authorization === 'Bearer bob');
       expect(bobRequests.length).toBeGreaterThan(0);
@@ -190,6 +188,29 @@ function componentsFeed(btp: boolean): string {
 function systemStub(url: string, init?: RequestInit): Response {
   if (url.includes('/sap/bc/adt/system/components')) return mockResponse(200, componentsFeed(url.includes('btp')));
   return sapStub(url, [`SAP_SESSIONID_A4H_001=${bearerUser(init)}; path=/`]);
+}
+
+/** SAP's logon: every request without a session cookie gets a new numbered session for its caller. */
+function loginStub() {
+  let logins = 0;
+  return async (url: string, init: RequestInit) => {
+    const fresh = (init.headers as Record<string, string>).Cookie ? [] : [`${bearerUser(init)}.${++logins}`];
+    const cookies = fresh.map((session) => `SAP_SESSIONID_A4H_001=${session}; path=/`);
+    if (url.includes('/sap/bc/adt/system/components')) return mockResponse(200, componentsFeed(false), {}, cookies);
+    return sapStub(url, cookies);
+  };
+}
+
+function sessionsSentBy(caller: string): Set<string | undefined> {
+  const sent = mockFetch.mock.calls.filter(([, init]) => bearerUser(init) === caller);
+  return new Set(sent.map(([, init]) => (init.headers as Record<string, string>).Cookie));
+}
+
+/** Sessions named by logoff requests, which must never carry the host's headers. */
+function loggedOff(): string[] {
+  const logoffs = mockFetch.mock.calls.filter(([url]) => String(url).includes('/sap/public/bc/icf/logoff'));
+  for (const [, init] of logoffs) expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  return logoffs.map(([, init]) => (init.headers as Record<string, string>).Cookie.split('=')[1]).sort();
 }
 
 const SHLP_BTP_REFUSAL = 'SHLP metadata is not qualified for BTP ABAP.';
@@ -286,19 +307,13 @@ describe('embed boundaries', () => {
       const calls = mockFetch.mock.calls as Array<[string, RequestInit]>;
       const seen = new Set<string>();
       for (const [url, init] of calls) {
-        const cookie = (init.headers as Record<string, string>).Cookie;
-        // "<host id>:<user>"; the logoff request carries only the caller's session cookie.
-        const caller = bearerUser(init) || String(cookie).replace('SAP_SESSIONID_A4H_001=', '');
+        const caller = bearerUser(init); // "<host id>:<user>"
         seen.add(caller);
         expect(url.startsWith(urls[caller.split(':')[0]])).toBe(true);
+        const cookie = (init.headers as Record<string, string>).Cookie;
         if (cookie) expect(cookie).toBe(`SAP_SESSIONID_A4H_001=${caller}`);
       }
       expect(seen).toEqual(new Set(['p9-a:alice', 'p9-a:bob', 'p9-b:alice', 'p9-b:bob']));
-      const logoffs = calls.filter(([url]) => url.includes('/sap/public/bc/icf/logoff'));
-      expect(logoffs).toHaveLength(4);
-      expect(logoffs.map(([, init]) => (init.headers as Record<string, string>).Authorization)).toEqual(
-        Array(4).fill(undefined),
-      );
     } finally {
       await Promise.all([a.close(), b.close()]);
     }
@@ -334,6 +349,46 @@ describe('embed boundaries', () => {
       expect(JSON.stringify(result.content)).not.toContain(SHLP_BTP_REFUSAL);
     } finally {
       await second.close();
+    }
+  });
+
+  it('reuses one SAP login per user, also when its first calls run in parallel', async () => {
+    mockFetch.mockImplementation(loginStub());
+    const host = await hostFor('p9-reuse', BASE_URL);
+    try {
+      const first = [1, 2, 3].map(() => host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' }));
+      expect((await Promise.all(first)).map((result) => result.isError)).not.toContain(true);
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'bob' });
+      expect(sessionsSentBy('p9-reuse:alice')).toEqual(new Set([undefined, 'SAP_SESSIONID_A4H_001=p9-reuse:alice.1']));
+      expect(sessionsSentBy('p9-reuse:bob')).toEqual(new Set([undefined, 'SAP_SESSIONID_A4H_001=p9-reuse:bob.2']));
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('logs off an expired login when it is replaced, and every login on close', async () => {
+    const { SHARED_TRANSPORT_MAX_AGE_MS } = await import('../../../src/server/server.js');
+    mockFetch.mockImplementation(loginStub());
+    const realNow = performance.now.bind(performance);
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => realNow() + elapsed);
+    const host = await hostFor('p9-expiry', BASE_URL);
+    try {
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'bob' });
+      elapsed = SHARED_TRANSPORT_MAX_AGE_MS;
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+
+      expect(sessionsSentBy('p9-expiry:alice')).toEqual(
+        new Set([undefined, 'SAP_SESSIONID_A4H_001=p9-expiry:alice.1', 'SAP_SESSIONID_A4H_001=p9-expiry:alice.3']),
+      );
+      await vi.waitFor(() => expect(loggedOff()).toEqual(['p9-expiry:alice.1', 'p9-expiry:bob.2']));
+      await host.close();
+      expect(loggedOff()).toEqual(['p9-expiry:alice.1', 'p9-expiry:alice.3', 'p9-expiry:bob.2']);
+    } finally {
+      clock.mockRestore();
+      await host.close();
     }
   });
 

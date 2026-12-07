@@ -99,8 +99,8 @@ const BUDGETS = {
   // XSUAA startup from main.
   // PP pool wiring and secret-free reuse audit status; logic lives in per-user-transport.ts (#1085).
   // +8: arc-1/embed per-caller client hook and its per-user probe flag.
-  // +6: the hook runs before every other identity branch and logs off after dispatch.
-  'src/server/server.ts': 1511,
+  // +3: the hook runs before every other identity branch.
+  'src/server/server.ts': 1508,
 };
 
 const DEFAULT_SRC = 1500;
