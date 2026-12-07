@@ -118,8 +118,9 @@ PR 1 and stored before any await, so parallel first calls of one user resolve it
 `requestHeaders` became optional; a host must supply at least one of the two. The certificate lives
 in an undici `Agent` that belongs to the login's client, so stateful sessions, long operations and
 logoff use it and no other user does. The logoff presents the certificate, because ICM may require
-one on every TLS connection (`icm/HTTPS/verify_client = 2`). The agent is not closed when the
-login ends; idle connections end at undici's keep-alive timeout, as with `insecure` (F4).
+one on every TLS connection (`icm/HTTPS/verify_client = 2`). A login ends after ten minutes or at
+the certificate's expiry, whichever comes first; its agent is closed after the logoff, so no
+connection or key outlives the login.
 
 ## Later, one PR per use case
 

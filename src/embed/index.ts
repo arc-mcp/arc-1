@@ -5,6 +5,7 @@
 // `EMBED_API_VERSION` and refuses a mismatch.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { X509Certificate } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
@@ -47,9 +48,9 @@ export interface AdtToolHostOptions {
   requestHeaders?: (caller: { user: string }) => Promise<Record<string, string>>;
   /**
    * The calling user's X.509 certificate and private key (PEM), resolved once per SAP login and presented on
-   * every TLS connection of that login only; throwing fails the call. A login ends within ten minutes or on
-   * `close()`, so a withdrawn or renewed certificate takes effect by then. Server certificate verification
-   * stays on unless `insecure` is set.
+   * every TLS connection of that login only; throwing fails the call. A login ends within ten minutes, at the
+   * certificate's expiry or on `close()`, so a withdrawn or renewed certificate takes effect by then. Server
+   * certificate verification stays on unless `insecure` is set.
    */
   clientCertificate?: (caller: { user: string }) => Promise<{ cert: string; key: string }>;
 }
@@ -108,8 +109,8 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
   // like the PP pool (#1085), so calls do not log on again; requestHeaders still runs before every send.
   type Login = { http: Promise<AdtClient['http']>; deadline: number };
   const transports = new Map<string, Login>();
-  // Best-effort; SAP also ends an idle session. A call still running on a retired login logs on again,
-  // and that session ends at SAP's idle timeout.
+  // Best-effort; SAP also ends an idle session. A call still running on a retired login logs on again, and
+  // that session ends at SAP's idle timeout; a certificate login's connections close, so such a call fails.
   const logoff = (user: string) => {
     const http = transports.get(user)?.http;
     transports.delete(user);
@@ -131,11 +132,15 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
       throw error;
     }
   };
-  // The certificate is resolved once per login, as its TLS agent takes it at construction. A failure fails
-  // the call and leaves no login behind.
+  // The certificate is resolved once per login, as its TLS agent takes it at construction, and the login
+  // lives no longer than the certificate. A failure fails the call and leaves no login behind.
   const connect = async (user: string, login: Login) => {
     try {
       const certificate = await options.clientCertificate?.({ user });
+      if (certificate) {
+        const validFor = new X509Certificate(certificate.cert).validToDate.getTime() - Date.now();
+        login.deadline = Math.min(login.deadline, performance.now() + validFor);
+      }
       const requestHeadersProvider = options.requestHeaders && (() => headersFor(user));
       return new AdtClient({ ...adtConfig, requestHeadersProvider, clientCertificate: certificate }).http;
     } catch (error) {

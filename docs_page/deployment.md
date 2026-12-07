@@ -228,8 +228,9 @@ For a system that signs users in with an X.509 client certificate (mapped by `CE
 caller's certificate and private key in PEM instead of, or together with, `requestHeaders`; a host
 must supply at least one of the two. ARC-1 never creates certificates. It reads the certificate once
 per login and presents it on every TLS connection of that login only, so a withdrawn or renewed
-certificate takes effect within ten minutes or on `close()`. SAP's server certificate is still
-verified unless the host sets `insecure`, so the process must trust its CA
+certificate takes effect within ten minutes, at the certificate's expiry, or on `close()`. The
+login's connections close when it ends. SAP's server certificate is still verified unless the host
+sets `insecure`, so the process must trust its CA
 ([`NODE_EXTRA_CA_CERTS`](configuration-reference.md#self-signed-certificate-or-access-by-ip-address-without-sap_insecure)).
 
 ```ts

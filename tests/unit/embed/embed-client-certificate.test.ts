@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, X509Certificate } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -92,6 +92,11 @@ afterAll(async () => {
   rmSync(dir, { recursive: true });
 });
 
+const openConnections = () =>
+  new Promise<number>((resolve, reject) =>
+    server.getConnections((error, count) => (error ? reject(error) : resolve(count))),
+  );
+
 /** The process does not trust the test CA, so only an `insecure` host reaches the server. */
 async function callOnce(id: string, user: 'alice' | 'bob', insecure?: boolean) {
   const host = await createAdtToolHost({ id, url, insecure, clientCertificate: async () => certificates[user] });
@@ -141,6 +146,35 @@ describe('arc-1/embed clientCertificate', () => {
     expect(seen.filter((request) => request.cookie !== undefined && request.cookie !== request.cn)).toEqual([]);
     const logoffs = seen.filter((request) => request.path.startsWith('/sap/public/bc/icf/logoff'));
     expect(logoffs.map((request) => request.cn).sort()).toEqual(['alice', 'bob']);
+    // Each logoff runs over its login's own connections, which then close with the key.
+    await vi.waitFor(async () => expect(await openConnections()).toBe(0));
+  });
+
+  it("ends a login at its certificate's expiry when that comes before ten minutes", async () => {
+    seen.length = 0;
+    const realNow = performance.now.bind(performance);
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => realNow() + elapsed);
+    // The wall clock reads one minute before the certificate expires.
+    const notAfter = new X509Certificate(certificates.alice.cert).validToDate.getTime();
+    const wallClock = vi.spyOn(Date, 'now').mockReturnValue(notAfter - 60_000);
+    const resolver = vi.fn(async () => certificates.alice);
+    const host = await createAdtToolHost({ id: 'cert-expiry', url, insecure: true, clientCertificate: resolver });
+    try {
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      elapsed = 30_000;
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      expect(resolver).toHaveBeenCalledTimes(1);
+
+      elapsed = 60_000;
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      expect(resolver).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => expect(seen.filter((request) => request.path.includes('/icf/logoff'))).toHaveLength(1));
+    } finally {
+      clock.mockRestore();
+      wallClock.mockRestore();
+      await host.close();
+    }
   });
 
   it('fails the call whose certificate cannot be resolved and resolves it again on the next', async () => {

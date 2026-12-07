@@ -412,6 +412,8 @@ export class AdtHttpClient {
         });
       }
     }
+    // No authenticated connection or private key outlives a certificate login.
+    if (this.config.clientCertificate) await this.dispatcher?.close();
   }
 
   /** Close the SAP application context without changing the completed operation's result. */
