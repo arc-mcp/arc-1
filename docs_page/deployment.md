@@ -213,8 +213,14 @@ const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }
 await host.close();
 ```
 
-Every call names its user and gets its own SAP session, which ends when the call returns. Read
-access includes ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
+Every call names its user. ARC-1 keeps one SAP login (session cookie and CSRF token) per user and
+host in memory, reuses it for up to ten minutes, and logs it off when a later call finds it expired
+and on `close()`; `requestHeaders` still runs before every SAP request. While a login lives, SAP
+accepts its session cookie without checking the headers again, so a user whose access the host has
+withdrawn keeps the SAP session until the ten minutes end or the host calls `close()`. To stop such
+a user's calls at once, make `requestHeaders` throw for that user: the call then fails before any
+SAP request. Read access includes ABAP Unit and ATC runs, as in every ARC-1 deployment
+([authorization](authorization.md)).
 Audit events go to the process logger on stderr. Like `arc-1/public`, the API is `@experimental` and
 may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
 

@@ -46,7 +46,7 @@ call carries `scopes: ['read']`, and tool listing follows the config.
 
 | # | Finding | Action in PR 1 |
 |---|---|---|
-| F1 | Each call builds a new `AdtClient`, so each call logs on to SAP and nothing logs off. ADR-0011 measured one security session per call on 758 for the SAML path and added logoff | Measure on a4h 758. If sessions build up, log off after each call the way `src/server/saml-bearer-client.ts` does. Record the numbers |
+| F1 | Each call builds a new `AdtClient`, so each call logs on to SAP and nothing logs off. ADR-0011 measured one security session per call on 758 for the SAML path and added logoff | Measured on a4h 758: one session per call. Logoff after each call ended them on 758, but not in Neptune's principal-propagation header mode (756), so each call keeps its own `AdtClient` over one reused SAP login per user and host, as the PP pool does (#1085): ten minutes, 500 entries, logged off when a later call finds it expired and on `close()`. Record the numbers |
 | F2 | `close()` leaves the feature cache for that `id` (`src/handlers/feature-cache.ts:31` is a module-level map), so a host recreated with the same `id` inherits the old probe result | `close()` removes the host's entry |
 | F3 | `callerClient` is checked after the principal-propagation branches, so precedence depends on config | Check it first and return; no other branch can then run for an embed host |
 | F4 | With `insecure: true` every call creates an undici `Agent` that is never closed (`src/adt/http.ts:235`) | Probe locally under load; fix only if sockets or memory grow |
@@ -87,6 +87,8 @@ call without a user. Add only what is missing (mocked SAP, in `npm test`):
 | T6 | Close a host and recreate the same `id` against a system with different features: it probes again | F2 |
 | T7 | With `callerClient` set, the default client is never used | F3 |
 | T8 | An aborted `signal` cancels the SAP request | Wiring of `context.signal` |
+| T9 | Parallel and later calls of one user share one SAP login; another user gets their own | F1 reuse, isolation |
+| T10 | An expired login is replaced and logged off; `close()` logs off every login, never with the host's headers | F1 lifetime |
 
 Regression for existing deployments: the full unit suite passes with no existing test edited
 (35 unit test files with 457 cases call `createServer`), tool-definition snapshots are unchanged,
@@ -97,7 +99,8 @@ credentials): a host whose `requestHeaders` returns the test user's Basic header
 runs a search; two hosts on the same system run parallel reads.
 
 Probes recorded in the PR, not in CI: SAP session count after 50 sequential and 10 parallel reads
-(F1), and sockets and memory after 500 calls with `insecure: true` (F4).
+and after `close()`, plus a read after SAP has ended the reused login (F1), and sockets and memory
+after 500 calls with `insecure: true` (F4).
 
 Not covered: real SAML, OIDC and certificate sign-in. That evidence comes from Neptune's system
 (SAP_BASIS 756 SP01). Releases other than 758 are untested; nothing in the embed is release-specific.
@@ -124,9 +127,10 @@ is refused.
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | The hooks change behaviour for existing users | Low | High | Unchanged unit suite, snapshots |
-| One caller's identity reaches another caller's request | Low | High | New client per call, T4 |
+| One caller's identity reaches another caller's request | Low | High | New client per call, one login per user and host, T4, T9 |
+| A user whose access the host withdraws keeps the SAP session | Medium | Medium | Ten-minute reuse bound (R21); a throwing `requestHeaders` stops the user's calls; `close()` |
 | One system's feature state reaches another host | Medium | Medium | T5, T6 |
-| SAP session exhaustion under load | Medium | Medium | F1 probe, then logoff |
+| SAP session exhaustion under load | Medium | Medium | F1 probe; one login per user and host |
 | Neptune depends on behaviour we later change | Medium | Low | `EMBED_API_VERSION`, T1, experimental label |
 
 Rollback: the API is experimental and additive. Reverting the PR removes the export and the two
