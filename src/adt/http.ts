@@ -351,8 +351,7 @@ export class AdtHttpClient {
       } catch {
         logger.warn('Failed to close stateful Connectivity proxy client.');
       }
-      if (this.config.samlAuthorization || this.config.requestHeadersProvider)
-        this.rememberSamlSession(sessionClient.cookieJar);
+      if (this.config.samlAuthorization) this.rememberSamlSession(sessionClient.cookieJar);
     }
   }
 
@@ -361,7 +360,7 @@ export class AdtHttpClient {
     if (session) this.samlSessionJars.set(`${session[0]}=${session[1]}`, new Map(jar));
   }
 
-  /** End only security sessions owned by this local-SAML or arc-1/embed tool call, after its dispatch has returned. */
+  /** End this client's own security sessions: after a local-SAML call, or when an arc-1/embed login retires. */
   async logoffSamlSecuritySessions(timeoutMs = 2_000): Promise<void> {
     if (!this.config.samlAuthorization && !this.config.requestHeadersProvider) return;
     this.rememberSamlSession(this.cookieJar);

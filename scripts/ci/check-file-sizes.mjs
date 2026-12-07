@@ -90,8 +90,8 @@ const BUDGETS = {
   // and stateful clone lifecycle; no separate transport or cross-user session pool is introduced.
   // +28: ADR-0011 pinned write barrier (no transient retry, CSRF-only 403 resend, dual request ceiling on corrNr).
   // +5: arc-1/embed requestHeadersProvider, applied at the doFetch choke point.
-  // +2: the same-cookie logoff also ends arc-1/embed sessions, without the host's headers.
-  'src/adt/http.ts': 1665, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
+  // +1: the same-cookie logoff also ends arc-1/embed logins, without the host's headers.
+  'src/adt/http.ts': 1664, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3008, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
   'src/adt/transport.ts': 1479, // ABAP task-owner resolution shares the system-information helper.
