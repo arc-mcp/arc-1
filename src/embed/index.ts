@@ -26,9 +26,10 @@ export type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 export const EMBED_API_VERSION = 1;
 
 const NEEDS_USER = 'arc-1/embed needs context.user on every call.';
+let hostCount = 0;
 
 export interface AdtToolHostOptions {
-  /** Unique per SAP system within the process; keys ARC-1's per-system feature cache. */
+  /** Names the SAP system; the audit log shows it per host instance as `<id>#<n>`. */
   id: string;
   url: string;
   client?: string;
@@ -39,12 +40,19 @@ export interface AdtToolHostOptions {
   maxConcurrent?: number;
   /** Skip TLS certificate verification, for a system whose certificate the process does not trust. */
   insecure?: boolean;
-  /** The calling user's own SAP authentication, resolved before every SAP send. */
+  /**
+   * The calling user's own SAP authentication, resolved before every SAP send. Throwing, or returning no
+   * headers or a value with CR, LF or NUL, fails the call and logs off the user's SAP login.
+   */
   requestHeaders: (caller: { user: string }) => Promise<Record<string, string>>;
 }
 
 export interface AdtToolCallContext {
-  /** The calling user: passed to `requestHeaders`, keys per-user caches and is named in ARC-1's audit log. */
+  /**
+   * The host's stable unique user id, not a display name: passed to `requestHeaders`, keys the user's SAP
+   * login and per-user caches, and is named in ARC-1's audit log. While a login lives SAP authenticates by
+   * its cookie, so a changed user-to-SAP mapping takes effect within ten minutes or on `close()`.
+   */
   user: string;
   signal?: AbortSignal;
 }
@@ -57,7 +65,7 @@ export interface AdtToolHost {
   close(): Promise<void>;
 }
 
-function embeddedConfig(options: AdtToolHostOptions): ServerConfig {
+function embeddedConfig(options: AdtToolHostOptions, destinationName: string): ServerConfig {
   return {
     ...DEFAULT_CONFIG,
     url: options.url,
@@ -65,7 +73,7 @@ function embeddedConfig(options: AdtToolHostOptions): ServerConfig {
     language: options.language ?? DEFAULT_CONFIG.language,
     serverName: `arc-1:${options.id}`,
     systemLabel: options.label ?? '',
-    destinationName: options.id,
+    destinationName,
     toolMode: options.toolMode ?? DEFAULT_CONFIG.toolMode,
     maxConcurrent: options.maxConcurrent ?? DEFAULT_CONFIG.maxConcurrent,
     insecure: options.insecure ?? false,
@@ -79,7 +87,10 @@ function embeddedConfig(options: AdtToolHostOptions): ServerConfig {
 }
 
 export async function createAdtToolHost(options: AdtToolHostOptions): Promise<AdtToolHost> {
-  const config = embeddedConfig(options);
+  // Feature state per host instance: a probe that ends after close(), or another live host with this id,
+  // never leaves or shares another system's features.
+  const featureKey = `${options.id}#${++hostCount}`;
+  const config = embeddedConfig(options, featureKey);
   const adtSemaphore = new Semaphore(config.maxConcurrent);
   const dataResultSemaphore = createDataResultSemaphore(config);
   const adtConfig = buildAdtConfig(config, undefined, undefined, { perUser: true }, adtSemaphore, dataResultSemaphore);
@@ -94,6 +105,22 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
     transports.delete(user);
     return http?.logoffSamlSecuritySessions();
   };
+  // Fails closed and drops the login, so a host that withdraws credentials is not served from the stored
+  // session. Names the header, never the value: undici echoes a rejected value in its error.
+  const headersFor = async (user: string) => {
+    try {
+      const headers = await options.requestHeaders({ user });
+      const entries = Object.entries(headers ?? {});
+      if (entries.length === 0) throw new Error('arc-1/embed requestHeaders returned no headers.');
+      for (const [name, value] of entries)
+        if (typeof value !== 'string' || /[\r\n\0]/.test(value))
+          throw new Error(`arc-1/embed requestHeaders returned an invalid value for ${name}.`);
+      return headers;
+    } catch (error) {
+      void logoff(user);
+      throw error;
+    }
+  };
   const transportFor = (user: string) => {
     const now = performance.now();
     for (const [key, entry] of transports) if (now >= entry.deadline) void logoff(key);
@@ -101,24 +128,23 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
     if (!entry) {
       if (transports.size >= PER_USER_TRANSPORT_MAX_ENTRIES) void logoff(transports.keys().next().value as string);
       // Stored before any await, so parallel first calls of one user share one login.
-      const { http } = new AdtClient({ ...adtConfig, requestHeadersProvider: () => options.requestHeaders({ user }) });
+      const { http } = new AdtClient({ ...adtConfig, requestHeadersProvider: () => headersFor(user) });
       entry = { http, deadline: now + SHARED_TRANSPORT_MAX_AGE_MS };
       transports.set(user, entry);
     }
     return entry.http;
   };
 
-  // Each call gets its own client over its user's login. The first call probes features;
-  // user-specific authorization denials are not kept.
+  // Each call gets its own client over its user's login; callTool has checked the user. The first call
+  // probes features; user-specific authorization denials are not kept.
   const callerClient = async (user: string | undefined) => {
-    if (!user) throw new Error(NEEDS_USER);
-    const client = new AdtClient({ ...adtConfig, http: transportFor(user) });
+    const client = new AdtClient({ ...adtConfig, http: transportFor(user as string) });
     try {
       await ensureMultiTargetFeatureProbe(
-        options.id,
-        hasCompletedFeatureProbe(options.id),
+        featureKey,
+        hasCompletedFeatureProbe(featureKey),
         () => probeClientFeatures(config, client, undefined, false, true),
-        () => setCachedFeatures(undefined, options.id),
+        () => setCachedFeatures(undefined, featureKey),
       );
     } catch {
       // Feature evidence stays unknown; the call still gets one direct attempt.
@@ -145,7 +171,8 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
   return {
     instructions: client.getInstructions(),
     async listTools() {
-      const { tools } = await client.listTools();
+      // Listed under the read scope every call carries, so only callable actions appear.
+      const { tools } = await caller.run({ token: '', clientId: 'embed', scopes: ['read'] }, () => client.listTools());
       return tools;
     },
     async callTool(name, args, context) {
@@ -154,10 +181,13 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
         token: '',
         clientId: `embed:${context.user}`,
         scopes: ['read'],
-        extra: { userName: context.user },
+        // iss/sub bind remembered ATC runs to this caller, not to the host.
+        extra: { userName: context.user, iss: 'arc-1/embed', sub: context.user },
       };
+      // No MCP-layer limit (the SDK default is 60 s): ARC-1's own budgets and the host's signal end a call.
+      // 2^31 - 1 ms is the largest delay setTimeout accepts.
       const result = await caller.run(authInfo, () =>
-        client.callTool({ name, arguments: args }, undefined, { signal: context.signal }),
+        client.callTool({ name, arguments: args }, undefined, { signal: context.signal, timeout: 2 ** 31 - 1 }),
       );
       return result as CallToolResult;
     },
@@ -165,7 +195,7 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
       await client.close();
       await server.close();
       await Promise.all([...transports.keys()].map(logoff));
-      deleteCachedFeatures(options.id);
+      deleteCachedFeatures(featureKey);
     },
   };
 }

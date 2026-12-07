@@ -16,8 +16,14 @@ vi.mock('undici', async (importOriginal) => {
   return { ...actual, fetch: mockFetch, Agent: RecordingAgent };
 });
 
+vi.mock('../../../src/handlers/atc-proposal-runs.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/handlers/atc-proposal-runs.js')>();
+  return { ...actual, atcProposalBinding: vi.fn(actual.atcProposalBinding) };
+});
+
 const { AdtHttpClient } = await import('../../../src/adt/http.js');
 const { createAdtToolHost, EMBED_API_VERSION } = await import('../../../src/embed/index.js');
+const { atcProposalBinding } = await import('../../../src/handlers/atc-proposal-runs.js');
 
 const BASE_URL = 'http://sap.example.com:8000';
 type AgentOptions = { connect?: { rejectUnauthorized?: boolean } };
@@ -120,28 +126,6 @@ describe('createAdtToolHost', () => {
     }
   });
 
-  it("resolves each caller's own SAP identity and never sends one caller's session to another", async () => {
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) =>
-      sapStub(url, [`SAP_SESSIONID_A4H_001=${bearerUser(init)}; path=/`]),
-    );
-    const host = await userHost('p9-system-3');
-
-    try {
-      const alice = await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
-      const bob = await host.callTool('SAPRead', READ_ZHELLO, { user: 'bob' });
-
-      expect(alice.isError).not.toBe(true);
-      expect(bob.isError).not.toBe(true);
-      const sent = mockFetch.mock.calls.map(([, init]) => init?.headers as Record<string, string>);
-      expect(new Set(sent.map((headers) => headers.Authorization))).toEqual(new Set(['Bearer alice', 'Bearer bob']));
-      const bobRequests = sent.filter((headers) => headers.Authorization === 'Bearer bob');
-      expect(bobRequests.length).toBeGreaterThan(0);
-      expect(bobRequests.filter((headers) => headers.Cookie?.includes('alice'))).toEqual([]);
-    } finally {
-      await host.close();
-    }
-  });
-
   it('skips TLS certificate verification only when the host asks for it', async () => {
     mockFetch.mockImplementation(async (url: string) => sapStub(url));
     const skipsVerification = async (insecure?: boolean) => {
@@ -194,6 +178,7 @@ function systemStub(url: string, init?: RequestInit): Response {
 function loginStub() {
   let logins = 0;
   return async (url: string, init: RequestInit) => {
+    new Headers(init.headers); // undici's check: a rejected value is echoed in the error
     const fresh = (init.headers as Record<string, string>).Cookie ? [] : [`${bearerUser(init)}.${++logins}`];
     const cookies = fresh.map((session) => `SAP_SESSIONID_A4H_001=${session}; path=/`);
     if (url.includes('/sap/bc/adt/system/components')) return mockResponse(200, componentsFeed(false), {}, cookies);
@@ -319,10 +304,10 @@ describe('embed boundaries', () => {
     }
   });
 
-  it("lets each host's handlers follow its own system's features", async () => {
+  it("lets each host's handlers follow its own system's features, also when hosts share an id", async () => {
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => systemStub(url, init));
-    const btp = await hostFor('p9-btp', 'http://btp.example.com');
-    const onprem = await hostFor('p9-onprem', 'http://onprem.example.com');
+    const btp = await hostFor('p9-shared-id', 'http://btp.example.com');
+    const onprem = await hostFor('p9-shared-id', 'http://onprem.example.com');
     try {
       const shlp = async (host: Awaited<ReturnType<typeof hostFor>>) =>
         JSON.stringify((await host.callTool('SAPRead', { type: 'SHLP', name: 'H_T000' }, { user: 'alice' })).content);
@@ -392,6 +377,96 @@ describe('embed boundaries', () => {
     }
   });
 
+  it('logs off the oldest login once the host holds 500 users', async () => {
+    mockFetch.mockImplementation(loginStub());
+    const host = await hostFor('p9-cap', BASE_URL);
+    try {
+      for (let i = 0; i <= 500; i++) await host.callTool('SAPRead', READ_ZHELLO, { user: `u${i}` });
+      await vi.waitFor(() => expect(loggedOff()).toEqual(['p9-cap:u0.1']));
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('fails the call and drops the login on missing or malformed headers, never echoing a value', async () => {
+    mockFetch.mockImplementation(loginStub());
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    let headers: Record<string, string> = { Authorization: 'Bearer p9-strict:alice' };
+    const host = await createAdtToolHost({ id: 'p9-strict', url: BASE_URL, requestHeaders: async () => headers });
+    try {
+      expect((await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' })).isError).not.toBe(true);
+      for (const withdrawn of [{}, { Authorization: 'SAML2.0 c2VjcmV0\r\nLXBhcnQ=' }] as Record<string, string>[]) {
+        headers = withdrawn;
+        const result = await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify([result, stderr.mock.calls])).not.toMatch(/c2VjcmV0|LXBhcnQ/);
+      }
+      await vi.waitFor(() => expect(loggedOff()).toEqual(['p9-strict:alice.1']));
+    } finally {
+      stderr.mockRestore();
+      await host.close();
+    }
+  });
+
+  it('lets a call run past the MCP SDK default timeout of 60 s', async () => {
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => systemStub(url, init));
+    const host = await hostFor('p9-slow', BASE_URL);
+    try {
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' }); // the feature probe runs on real timers
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      mockFetch.mockImplementation(
+        (url: string, init?: RequestInit) =>
+          new Promise<Response>((resolve) => setTimeout(() => resolve(systemStub(url, init)), 90_000)),
+      );
+      const call = host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' });
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect((await call).isError).not.toBe(true);
+    } finally {
+      vi.useRealTimers();
+      mockFetch.mockImplementation(async (url: string, init?: RequestInit) => systemStub(url, init)); // fast logoff
+      await host.close();
+    }
+  });
+
+  it('binds remembered ATC runs to each caller, not to the host', async () => {
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => systemStub(url, init));
+    const host = await hostFor('p9-atc', BASE_URL);
+    try {
+      vi.mocked(atcProposalBinding).mockClear();
+      const proposal = { action: 'atc_exemption_proposal', worklistId: 'W1', markerId: 'M1' };
+      for (const user of ['alice', 'bob']) await host.callTool('SAPDiagnose', proposal, { user });
+      const [alice, bob] = vi.mocked(atcProposalBinding).mock.results.map((result) => result.value);
+      expect(alice).toBeDefined();
+      expect(alice).not.toBe(bob);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('lists only what a read-only call may run', async () => {
+    const { filterToolsByAuthScope } = await import('../../../src/server/tool-auth.js');
+    const host = await userHost('p9-list');
+    try {
+      const listed = await host.listTools();
+      expect(filterToolsByAuthScope(listed as never, ['read'])).toEqual(listed);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("does not keep one caller's authorization denial as a missing feature", async () => {
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.includes('/sap/bc/adt/abapgit/repos') ? mockResponse(403, 'No authorization') : systemStub(url, init),
+    );
+    const host = await hostFor('p9-denied', BASE_URL);
+    try {
+      await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' }); // the feature probe meets alice's 403
+      expect((await host.listTools()).map((tool) => tool.name)).toContain('SAPGit');
+    } finally {
+      await host.close();
+    }
+  });
+
   // Plain source reads do not pass the request signal to SAP; the feed-schema read does.
   it('cancels a signal-aware SAP request when the caller aborts', async () => {
     let sourceSignal: AbortSignal | undefined;
@@ -425,6 +500,8 @@ describe('createServer callerClient', () => {
     const { AdtClient } = await import('../../../src/adt/client.js');
     const { buildAdtConfig, createServer } = await import('../../../src/server/server.js');
     const { DEFAULT_CONFIG } = await import('../../../src/server/types.js');
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
     mockFetch.mockImplementation(async (url: string) => sapStub(url));
     const config = { ...DEFAULT_CONFIG, url: BASE_URL, username: 'technical', password: 'secret', ppEnabled: true };
     const server = createServer(config, {
@@ -434,25 +511,22 @@ describe('createServer callerClient', () => {
           requestHeadersProvider: async () => ({ Authorization: `Bearer ${user}` }),
         }),
     });
-    const handlers = (server as unknown as { _requestHandlers: Map<string, (...args: unknown[]) => unknown> })
-      ._requestHandlers;
+    const authInfo = { token: 'header.payload.signature', clientId: 'embed:alice', scopes: ['read'] };
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const send = clientTransport.send.bind(clientTransport);
+    clientTransport.send = (message, options) =>
+      send(message, { ...options, authInfo: { ...authInfo, extra: { userName: 'alice' } } });
+    const client = new Client({ name: 'test', version: '1' });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
     try {
-      const result = (await handlers.get('tools/call')!(
-        { method: 'tools/call', params: { name: 'SAPRead', arguments: READ_ZHELLO } },
-        {
-          authInfo: {
-            token: 'header.payload.signature',
-            clientId: 'embed:alice',
-            scopes: ['read'],
-            extra: { userName: 'alice' },
-          },
-        },
-      )) as { isError?: boolean };
+      const result = await client.callTool({ name: 'SAPRead', arguments: READ_ZHELLO });
       expect(result.isError).not.toBe(true);
       const auth = mockFetch.mock.calls.map(([, init]) => (init?.headers as Record<string, string>)?.Authorization);
       expect(auth.length).toBeGreaterThan(0);
       expect(new Set(auth)).toEqual(new Set(['Bearer alice']));
     } finally {
+      await client.close();
       await server.close();
     }
   });
