@@ -1461,8 +1461,13 @@ writing it. ARC-1 runs the action up to its final source on the same uncached ed
 lint, and the syntax check when requested). It
 takes no lock, writes nothing and activates nothing. Like `SAPRead`, the preview is not limited by the
 package allowlist, while the write still is; a server whose `SAP_DENY_ACTIONS` denies `SAPRead` for
-the type also refuses the preview before resolving the object. ARC-1 verifies any supplied source hash
-before running the syntax check.
+the type also refuses the preview before resolving the object. For the same reason a server with
+`SAP_ALLOW_WRITES=false` answers a preview when `SAPWrite` is called directly, although it does not
+list the tool; over HTTP the call still needs the `write` scope. ARC-1 verifies any supplied source
+hash before running the syntax check.
+
+`batch_create` has no preview: `dryRun=true` at the top level or inside an `objects[]` entry is refused
+before any SAP call.
 
 The response starts with `Dry run for <TYPE> <NAME> — nothing was written.`, followed by
 `{"changed", "linesAdded", "linesRemoved", "sourceHash", "resultHash"}`, any check output, and the
