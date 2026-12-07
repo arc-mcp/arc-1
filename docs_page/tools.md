@@ -740,7 +740,7 @@ standalone-include filter; prefer it for broad standalone scans. This does not c
 | `db` | `POST /sap/bc/adt/datapreview/freestyle` with `SELECT pgmid, object, obj_name, devclass, delflag FROM tadir WHERE obj_name IN (…)` | `sql` (server-side: `SAP_ALLOW_FREE_SQL=true`) | One round-trip for any number of names — much faster for large lists, and surfaces orphan TADIR rows the ADT route hides. |
 | `both` | Parallel `adt` + `db` calls; merge by `(base type, name)` with dedupe | `sql` | Explicit split-brain detection. Returns `splitBrain: [name, ...]` and a `warnings` array when the two sources disagree (e.g. a TADIR ghost from an aborted create/delete). |
 
-A TADIR row with `DELFLAG='X'` belongs to an object deleted in a request that is not released yet. It comes back with `deleted: true`, counts neither as found nor as a split-brain, and adds a warning that the deletion waits for the transport release.
+A TADIR row with `DELFLAG='X'` records a pending deletion. The DB lookup marks that row with `deleted: true` and counts the name as found only if it also has a live row. With `source="both"`, an ADT match still counts as found and takes precedence in the merged list. If ADT finds the name while TADIR only reports pending deletions, ARC-1 reports the disagreement in `splitBrain` and explains it in `warnings`.
 
 Every match in the result set is stamped with an `_origin: 'adt' | 'db'` field so callers can colour-code or filter rows by provenance. The `'db'` path also covers legacy SEGW types (`IWSV`/`IWMO`/`IWPR`) that the ADT info-system does not return; the URL is left empty for types that aren't addressable via a single ADT base URL (e.g. function modules, which need the parent group).
 

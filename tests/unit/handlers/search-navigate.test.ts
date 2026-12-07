@@ -468,8 +468,50 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
         const payload = JSON.parse(result.content[0]?.text ?? '{}');
         expect(payload.splitBrain).toEqual(['ZDEL_O4']);
         expect(payload.warnings).toHaveLength(1);
-        expect(payload.warnings[0]).toContain('resolves via ADT but is not present in the TADIR row scan');
+        expect(payload.lookups[0].found).toBe(true);
+        expect(payload.warnings[0]).toContain(
+          "resolves via ADT, but all matching TADIR rows are marked for deletion (DELFLAG='X')",
+        );
       });
+
+      it.each(['DTEL', 'TABL'])(
+        'retains the live %s row alongside a pending deletion when ADT returns no match',
+        async (liveType) => {
+          const name = 'ZSHARED';
+          const row = { pgmid: 'R3TR', obj_name: name, devclass: 'ZPKG' };
+          mockFetch.mockReset();
+          mockFetch.mockImplementation((url: string | URL) => {
+            const u = String(url);
+            if (u.includes('/repository/informationsystem/search'))
+              return Promise.resolve(mockResponse(200, '<objectReferences/>'));
+            if (u.includes('/datapreview/freestyle')) {
+              return Promise.resolve(
+                mockResponse(
+                  200,
+                  tadirSqlResponse([
+                    { ...row, object: 'TABL', delflag: 'X' },
+                    { ...row, object: liveType, pgmid: 'LIMU' },
+                  ]),
+                ),
+              );
+            }
+            return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+          });
+          const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPSearch', {
+            searchType: 'tadir_lookup',
+            names: [name],
+            source: 'both',
+          });
+          const payload = JSON.parse(result.content[0]!.text);
+          expect(payload.lookups[0].found).toBe(true);
+          expect(payload.splitBrain).toEqual([name]);
+          expect(
+            payload.lookups[0].matches.find((m: { objectType: string }) => m.objectType === liveType),
+          ).not.toHaveProperty('deleted');
+          expect(payload.warnings.join(' ')).toContain("DELFLAG='X'");
+          expect(payload.warnings.join(' ')).not.toContain('RS_DD_TADIR_CLEANUP');
+        },
+      );
 
       it("source='both' reports no splitBrain when both sources return zero matches", async () => {
         mockFetch.mockReset();
