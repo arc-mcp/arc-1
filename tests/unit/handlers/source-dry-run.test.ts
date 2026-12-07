@@ -580,6 +580,17 @@ describe('SAPWrite dryRun on source edits', () => {
     expect(mutations(state)).toEqual([]);
   });
 
+  it('previews on a server with writes off like SAPRead; the write is still refused', async () => {
+    const state = backend();
+    const client = createClient();
+    const readOnly = client.withSafety({ ...client.safety, allowWrites: false });
+    const preview = await call({ ...actions[0]!.args, dryRun: true }, readOnly);
+    expect(text(preview)).toMatch(/^Dry run for CLAS ZDRY/);
+    const write = await call(actions[0]!.args, readOnly);
+    expect(write.isError).toBe(true);
+    expect(mutations(state)).toEqual([]);
+  });
+
   it.each([
     { action: 'create', type: 'PROG', name: 'ZNEW', source: 'REPORT znew.', package: '$TMP' },
     { action: 'delete', type: 'PROG', name: 'ZDRYP' },
@@ -591,5 +602,19 @@ describe('SAPWrite dryRun on source edits', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('No write was made; omit dryRun');
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  const batch = (dryRun: unknown) =>
+    call({ action: 'batch_create', objects: [{ type: 'PROG', name: 'ZNEW', source: 'REPORT znew.', dryRun }] });
+
+  it.each([true, 'true', 1])('refuses dryRun=%j inside a batch_create item instead of creating it', async (dryRun) => {
+    const result = await batch(dryRun);
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('batch_create has no dryRun preview');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps an item-level dryRun="false" a real batch_create', async () => {
+    expect(text(await batch('false'))).not.toContain('batch_create has no dryRun preview');
   });
 });
