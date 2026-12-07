@@ -1130,25 +1130,28 @@ export async function handleSAPDiagnose(
         // Get trace analysis
         const analysis = String(args.analysis ?? 'hitlist');
         switch (analysis) {
-          case 'hitlist': {
-            const hitlist = await getTraceHitlist(client.http, client.safety, id);
+          case 'hitlist':
+          case 'statements': {
+            // ponytail: statements keep call order (callLevel nesting); hot spots by time are the hit list.
+            const isHitlist = analysis === 'hitlist';
+            const rows = isHitlist
+              ? await getTraceHitlist(client.http, client.safety, id)
+              : await getTraceStatements(client.http, client.safety, id);
             const limit = args.maxResults
               ? Math.max(1, Math.min(TRACE_HITLIST_MAX, Math.trunc(Number(args.maxResults))))
               : TRACE_HITLIST_LIMIT;
-            const result = textResult(toolJson(hitlist.slice(0, limit)));
-            if (hitlist.length > limit) {
+            const result = textResult(toolJson(rows.slice(0, limit)));
+            if (rows.length > limit) {
               result.content.push({
                 type: 'text',
                 text:
-                  `Showing the first ${limit} of ${hitlist.length} hit list entries (SAP orders them by net time).` +
+                  (isHitlist
+                    ? `Showing the first ${limit} of ${rows.length} hit list entries (SAP orders them by net time).`
+                    : `Showing the first ${limit} of ${rows.length} statements in call order. Use analysis="hitlist" for hot spots across the whole trace.`) +
                   (limit < TRACE_HITLIST_MAX ? ` Pass maxResults (up to ${TRACE_HITLIST_MAX}) for more.` : ''),
               });
             }
             return result;
-          }
-          case 'statements': {
-            const statements = await getTraceStatements(client.http, client.safety, id);
-            return textResult(toolJson(statements));
           }
           case 'dbAccesses': {
             const dbAccesses = await getTraceDbAccesses(client.http, client.safety, id);
