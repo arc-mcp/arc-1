@@ -126,7 +126,7 @@
     "express-rate-limit": "^8.7.5",
     "fast-xml-parser": "^5.12.1",
     "helmet": "^8.3.0",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "on-headers": "^1.1.0",
     "rate-limiter-flexible": "^11.6.1",
     "undici": "^8.13.1",
