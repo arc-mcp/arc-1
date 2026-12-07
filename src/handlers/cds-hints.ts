@@ -255,6 +255,7 @@ export async function buildCdsDeleteDependencyHint(
   lines.push(
     ...formatCdsImpactBuckets(downstream, canHaveReciprocalDependencies ? CDS_OBJECT_PREVIEW_LIMIT : undefined),
   );
+  lines.push('If source was already stripped, activate first — delete checks active version dependencies.');
   if (canHaveReciprocalDependencies) {
     lines.push(
       '- Check the active CDS dependencies before choosing a delete order. DDLS dependencies can be reciprocal.',
@@ -274,7 +275,6 @@ export async function buildCdsDeleteDependencyHint(
   lines.push(
     'If the listed dependents were just deleted, wait briefly and retry; SAP active dependency/index state can lag in the same cleanup session.',
   );
-  lines.push('If source was already stripped, activate first — delete checks active version dependencies.');
 
   return lines.join('\n');
 }

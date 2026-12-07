@@ -2117,6 +2117,7 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
         for (const view of omittedViews) expect(text).not.toContain(view);
         expect(text).toContain('DDLS dependencies can be reciprocal');
         expect(text).toContain('select both in Eclipse ADT');
+        expect(text.indexOf('activate first')).toBeLessThan(text.indexOf('select both in Eclipse ADT'));
         expect(text).not.toContain('Suggested delete order');
         expect(text).not.toContain('Delete/refactor these dependents first');
       } else {
