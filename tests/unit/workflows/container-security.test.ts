@@ -110,7 +110,7 @@ describe('container security workflows', () => {
 
     const smoke = namedStep(scheduled, 'trivy-release-gate-preview', 'Verify runtime packages and native addon');
     expect(smoke.run).toContain('apk list --installed libcrypto3 libssl3');
-    expect(smoke.run).toContain('require(\\"better-sqlite3\\")');
+    expect(smoke.run).toContain('require(\\"better-sqlite3\\")(\\":memory:\\").close()');
     expect(smoke.run).toContain(githubExpression('matrix.platform'));
   });
 });
