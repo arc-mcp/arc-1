@@ -12,6 +12,7 @@ import { parseUiadSource, type UiadValidation, uiadValidationSummary, validateUi
 import type { CachingLayer } from '../../cache/caching-layer.js';
 import type { ServerConfig } from '../../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from '../cache-security.js';
+import type { PreWriteCheckState } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, toolJson } from '../shared.js';
 import { enforceAllowedPackageForObjectUrl } from '../write-helpers.js';
 
@@ -24,6 +25,7 @@ export async function writeUiad(
   config: ServerConfig,
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
+  preWriteCheck: PreWriteCheckState,
 ): Promise<ToolResult> {
   const create = action === 'create';
   checkOperation(client.safety, create ? OperationType.Create : OperationType.Update, 'WriteUIAD');
@@ -49,6 +51,8 @@ export async function writeUiad(
   }
   let validation: UiadValidation = { schema: 'notRun', semantic: 'notRun', configuration: 'notRun', issues: [] };
   if (parsed) validation = await validateUiadSource(client.http, client.safety, uri, source, parsed.value, create);
+  // The result's validation.semantic states SAP's candidate check, so checkBeforeWrite=true needs no notice.
+  if (validation.check && args.checkBeforeWrite === true) preWriteCheck.reported = true;
   const manifest: {
     type: 'UIAD';
     name: string;

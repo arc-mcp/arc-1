@@ -66,6 +66,16 @@ describe('TABL/DTT public routing and safety', () => {
     expect(unlock?.[0]).toContain('_action=UNLOCK');
   });
 
+  it('states that checkBeforeWrite=true did not run a syntax check on table settings', async () => {
+    xml = fixture.replace('<ts:storageType/>', '<ts:storageType>C</ts:storageType>');
+    const r = await write({ source: '{"loadUnit":"P"}', checkBeforeWrite: true });
+    expect(r.isError, JSON.stringify(r)).toBeUndefined();
+    expect(r.content.at(-1)?.text).toContain(
+      'Server syntax check not run (checkBeforeWrite=true): this update path does not run the pre-write check.',
+    );
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/checkruns'))).toBe(false);
+  });
+
   it('unlocks without a PUT when the pending settings do not confirm column storage', async () => {
     const r = await write({ source: '{"loadUnit":"P"}' });
     expect(r.isError).toBe(true);

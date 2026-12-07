@@ -10,8 +10,9 @@ import { insertUnit, spliceUnit } from '../../context/unit-surgery.js';
 import { supportsEditContent } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import { canonicalTablType } from '../object-types.js';
+import { runPreWriteSyntaxCheck } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
-import { runPreWriteLint, runPreWriteSyntaxCheck, runRapPreflightValidation } from '../write-helpers.js';
+import { runPreWriteLint, runRapPreflightValidation } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
 import {
   checkPreviewCandidate,
@@ -102,6 +103,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       config,
       checkOverride,
       dryRun ? previewReadOptions() : undefined,
+      ctx.preWriteCheck,
     );
     const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     if (!write) {

@@ -1788,6 +1788,7 @@ src/
 │   ├── search.ts, query.ts, activate.ts, navigate.ts, diagnose.ts, git.ts, transport.ts, context.ts, lint.ts, manage.ts
 │   ├── object-types.ts         # type normalization, SLASH_TYPE_MAP/EVIDENCE, objectBasePath, LLM arg-stripping
 │   ├── write-helpers.ts        # buildCreateXml, pre-write gates, server-driven write engine, package enforcement
+│   ├── pre-write-syntax-check.ts # checkBeforeWrite: SAP check of proposed source + per-call outcome notice
 │   ├── cds-hints.ts            # CDS dependency/impact hints + reserved-keyword guard
 │   ├── tool-registry.ts        # SINGLE SOURCE of per-tool type tables ({type,btp} rows → derived ONPREM/BTP arrays)
 │   ├── feature-cache.ts        # cached ADT discovery + features, keyed by target/destination (ALS fallback)

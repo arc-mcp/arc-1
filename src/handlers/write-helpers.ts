@@ -29,7 +29,7 @@ import {
   parseBadiImplementationDefinition,
   resolveBadiFilters,
 } from '../adt/enhancement-impl.js';
-import { AdtApiError, AdtError, AdtResponseLimitError, AdtSafetyError } from '../adt/errors.js';
+import { AdtApiError, AdtError, AdtSafetyError } from '../adt/errors.js';
 import {
   buildLockObjectXml,
   getLockObject,
@@ -1345,77 +1345,6 @@ export function runPreWriteLint(
   } catch {
     // If lint itself fails, don't block the write
     return { blocked: false };
-  }
-}
-
-/** Types that carry source code that SAP's /checkruns endpoint can meaningfully compile.
- *  Metadata-write types (DOMA/DTEL/MSAG/DEVC/SKTD) have no /source/main artifact. TABL (DDL
- *  source) is checked at the URL the write path resolved (/ddic/tables/ or /ddic/structures/). */
-const SYNTAX_CHECKABLE_TYPES = new Set([
-  'TABL',
-  'PROG',
-  'CLAS',
-  'INTF',
-  'FUNC',
-  'FUGR',
-  'INCL',
-  'DDLS',
-  'DCLS',
-  'DDLX',
-  'BDEF',
-  'SRVD',
-]);
-
-/** Pre-write SAP server-side syntax check via /checkruns with inline <chkrun:content>.
- *  Sends the proposed source to SAP's compiler without writing. Surfaces errors AND
- *  warnings as informational text appended to the write's success message — never
- *  blocks the write. Rationale: multi-file edits have inter-object dependencies, so
- *  intermediate writes legitimately trip compile errors that resolve once the whole
- *  sequence lands. Real blocking is deferred to SAPActivate, which runs after all
- *  dependencies are in place. Best-effort: network/endpoint failures return ''. */
-export async function runPreWriteSyntaxCheck(
-  client: Pick<AdtClient, 'http' | 'safety'>,
-  type: string,
-  source: string,
-  objectUrl: string,
-  config: ServerConfig,
-  perCallOverride?: boolean,
-  requestOptions?: import('../adt/http.js').AdtRequestOptions,
-): Promise<string> {
-  const enabled = perCallOverride ?? config.checkBeforeWrite;
-  if (!enabled || !source) return '';
-  const checkType = canonicalTablType(type.toUpperCase());
-  if (!SYNTAX_CHECKABLE_TYPES.has(checkType)) return '';
-
-  try {
-    const result = await syntaxCheck(
-      client.http,
-      client.safety,
-      objectUrl,
-      { content: source, version: 'active' },
-      requestOptions,
-    );
-    // Object not created yet → SAP checked nothing. Silent: pre-write on a create is the normal case.
-    if (!result.checked || result.messages.length === 0) return '';
-
-    const errors = result.messages.filter((m) => m.severity === 'error');
-    const warnings = result.messages.filter((m) => m.severity === 'warning');
-    const parts: string[] = [];
-
-    if (errors.length > 0) {
-      const lines = errors.map((m) => `  Line ${m.line || '?'}${m.column ? `:${m.column}` : ''}: ${m.text}`).join('\n');
-      parts.push(
-        `Server syntax check errors (source was still written — activate to confirm whether these resolve once dependencies are in place):\n${lines}`,
-      );
-    }
-    if (warnings.length > 0) {
-      const lines = warnings.map((m) => `  Line ${m.line || '?'}: ${m.text}`).join('\n');
-      parts.push(`Server syntax check warnings:\n${lines}`);
-    }
-    return parts.join('\n\n');
-  } catch (error) {
-    if (error instanceof AdtResponseLimitError && error.endpointFamily === 'source-preview') throw error;
-    return '';
   }
 }
 

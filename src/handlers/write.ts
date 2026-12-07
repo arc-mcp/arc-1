@@ -23,6 +23,7 @@ import {
   objectUrlForType,
   sourceUrlForType,
 } from './object-types.js';
+import { type PreWriteCheckState, withUnrunCheckNotice } from './pre-write-syntax-check.js';
 import { errorResult, type ToolResult } from './shared.js';
 import { writeApiCatalogObject } from './write/api-catalog.js';
 import {
@@ -61,10 +62,11 @@ export async function handleSAPWrite(
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
   const type = normalizeWriteObjectType(String(args.type ?? ''));
-  const dispatch = () => dispatchWrite(client, args, config, cachingLayer, cacheSecurity, action, type);
-  return args.dryRun === true && isSourcePreviewAction(type, action)
-    ? withSourcePreview(client, type, args, dispatch)
-    : dispatch();
+  const check = { reported: false };
+  const run = () => dispatchWrite(client, args, config, cachingLayer, cacheSecurity, action, type, check);
+  const dispatch = async () => withUnrunCheckNotice(action, args.checkBeforeWrite, check, await run());
+  const preview = args.dryRun === true && isSourcePreviewAction(type, action);
+  return preview ? withSourcePreview(client, type, args, dispatch) : dispatch();
 }
 
 async function dispatchWrite(
@@ -75,6 +77,7 @@ async function dispatchWrite(
   cacheSecurity: CacheSecurityContext,
   action: string,
   type: string,
+  preWriteCheck: PreWriteCheckState,
 ): Promise<ToolResult> {
   const name = String(args.name ?? '');
   const source = String(args.source ?? '');
@@ -115,7 +118,7 @@ async function dispatchWrite(
   // Types in SDO_REGISTRY use the shared engine (POST metadata → PUT source → activate).
   if (isServerDrivenObjectType(type)) {
     if (type === 'UIAD' && (action === 'create' || action === 'update')) {
-      return writeUiad(client, action, name, args, config, cachingLayer, cacheSecurity);
+      return writeUiad(client, action, name, args, config, cachingLayer, cacheSecurity, preWriteCheck);
     }
     return handleServerDrivenObjectWrite(client, action, type, name, args, cachingLayer, cacheSecurity);
   }
@@ -253,6 +256,7 @@ async function dispatchWrite(
     lintOverride,
     preflightOverride,
     checkOverride,
+    preWriteCheck,
     objectUrl,
     srcUrl,
     invalidateWrittenObject,

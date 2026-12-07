@@ -109,6 +109,24 @@ beforeEach(() => {
 });
 
 describe('UIAD write orchestration', () => {
+  describe('checkBeforeWrite=true', () => {
+    it('relies on the UIAD candidate check instead of adding a not-run notice', async () => {
+      const { result, data } = await write('update', { checkBeforeWrite: true });
+      expect(result.isError, result.content[0].text).toBeUndefined();
+      expect(data.validation.semantic).toBe('passed');
+      expect(result.content).toHaveLength(1);
+    });
+
+    it('keeps the JSON result parseable when no candidate check ran', async () => {
+      const { result, data } = await write('create', { source: undefined, checkBeforeWrite: true });
+      expect(result.isError, result.content[0].text).toBeUndefined();
+      expect(data.validation.semantic).toBe('notRun');
+      expect(result.content[1]?.text).toContain(
+        'Server syntax check not run (checkBeforeWrite=true): the pre-write check does not run on create.',
+      );
+    });
+  });
+
   it.each(['pattern', 'patternProperties', 'format'])(
     'does not execute backend %s constraints or claim a schema pass',
     async (keyword) => {

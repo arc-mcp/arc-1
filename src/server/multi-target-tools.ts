@@ -134,6 +134,7 @@ export function multiTargetInvocationDecision(
 const EXCLUDED_GUIDANCE: ReadonlyArray<readonly [string, string]> = [
   ['; edit_content (also TABL) replaces one exact match and requires expectedSourceHash.', '.'],
   ['Required for edit_content; otherwise optional', 'Optional'],
+  [', add_unit and edit_content run', ' and add_unit run'],
   ['Whole RAP OData service for an existing table: action="generate", dryRun=true first. ', ''],
   [
     " generate: SAP's generator builds a whole RAP OData service (CDS, BDEF, class, SRVD, SRVB) from a table: type=TABL, name, generator; always dryRun=true first and show the user; source=JSON renames.",
