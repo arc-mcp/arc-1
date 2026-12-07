@@ -5,7 +5,7 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
-## [1.12.0](https://github.com/arc-mcp/arc-1/compare/v1.11.0...v1.12.0) (2026-12-07)
+## [1.12.0](https://github.com/arc-mcp/arc-1/compare/v1.11.0...v1.12.0) (2026-12-08)
 
 
 ### Features

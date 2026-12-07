@@ -22,7 +22,7 @@ important `0.7.0` authorization migration retained below.
      release-please rebuilds that branch from main with `force: true`, so a commit added there is
      lost the next time a feat:/fix: merges. See .claude/commands/release-notes.md. -->
 
-## 1.12.0 — per-user package grants, write previews and more object types (unreleased)
+## 1.12.0 — per-user package grants, write previews and more object types (2026-12-08)
 
 Check the upgrade actions if the server process has `HTTP_PROXY` or `HTTPS_PROXY` set or uses
 `SAP_BLOCKED_DATA_SOURCES`. Refresh your MCP client's tool list.

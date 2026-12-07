@@ -15,6 +15,25 @@ sign-in and token refresh. Deployments without the XSUAA OAuth proxy are unaffec
 
 See the [xsuaa-auth 1.2.1 upgrade notes](https://github.com/arc-mcp/xsuaa-auth/releases/tag/v1.2.1).
 
+## v1.12.0 — proxy variables, data-source blocklist and result limits
+
+- **Forward proxy.** A directly configured `SAP_URL` now follows `HTTP_PROXY`, `HTTPS_PROXY` and
+  `NO_PROXY`, which Docker and CI runners often set. A proxy value without `http://` or
+  `https://` stops startup. To reach SAP directly, add its host to `NO_PROXY` or unset the
+  variables. See the [proxy notes](configuration-reference.md#tls-proxy-notes).
+- **Data-source blocklist.** With `SAP_BLOCKED_DATA_SOURCES` set, CDS views with access
+  control, extensions, table functions or unreviewed function calls are refused as
+  `DATA_LINEAGE_UNRESOLVED`, including views 1.11.0 served such as `I_Country`. Test the views
+  your users query before upgrading. Nothing changes without a blocklist. See
+  [the blocklist](authorization.md#experimental-data-source-blocklist).
+- **SQL request limits.** Free SQL above 100,000 characters or with an `IN` list above 1,024
+  values returns `SQL_REQUEST_LIMIT_EXCEEDED` before SAP is called, with or without a
+  blocklist. Split large `IN` lists across calls.
+- **Bounded results.** Trace `statements` return the first 100 rows and the total; pass
+  `maxResults` (up to 5000) for more. Function-group include expansion stops at 40,000 source
+  characters; read a known function module or include directly.
+- **Tool list.** Refresh your MCP client's tool list after upgrading.
+
 ## v1.11.0 — renamed result field and audit content
 
 - **`SAPQuery` result field.** The optional `totalRows` of a free-SQL result is now
