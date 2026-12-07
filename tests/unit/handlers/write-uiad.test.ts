@@ -242,6 +242,31 @@ describe('UIAD write orchestration', () => {
       messages: [{ severity: 'warning' }],
     });
   });
+  // Answers that do not tie their messages to the candidate: an error still blocks (refuse an unverified
+  // mutation) and stays visible; without an error the check is unavailable and the write goes on.
+  const otherReport = (inner: string) =>
+    `<chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="/sap/bc/adt/fiori/uiad/zother" chkrun:status="processed">${inner}</chkrun:checkReport>`;
+  const withOwnReport = (extra: string) =>
+    semantic().replace('</chkrun:checkRunReports>', `${extra}</chkrun:checkRunReports>`);
+  const ambiguous: Array<[string, (message: string) => string]> = [
+    ['in a report of another object', (m) => withOwnReport(otherReport(m))],
+    ['outside any report', (m) => withOwnReport(`<chkrun:checkMessageList>${m}</chkrun:checkMessageList>`)],
+    ['for another object only', (m) => semantic(m, 'processed', '/sap/bc/adt/fiori/uiad/zother')],
+  ];
+  it.each(ambiguous)('blocks on an error %s and keeps it visible', async (_label, body) => {
+    checkBody = body(catalogError);
+    const { result, data } = await write('update');
+    expect(result.isError).toBe(true);
+    expect(data.validation).toMatchObject({ semantic: 'failed', messages: [{ severity: 'error' }] });
+    expect(mutations()).toHaveLength(0);
+  });
+  it.each(ambiguous)('reports a warning %s as unavailable and writes', async (_label, body) => {
+    checkBody = body(catalogError.replace('type="E"', 'type="W"'));
+    const { result, data } = await write('update');
+    expect(result.isError).toBeUndefined();
+    expect(data.validation).toMatchObject({ semantic: 'unavailable', messages: [{ severity: 'warning' }] });
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+  });
   it.each([401, 403, 500])('propagates HTTP %i during preflight before mutation', async (status) => {
     statuses.schema = status;
     await expect(write()).rejects.toMatchObject({ statusCode: status });

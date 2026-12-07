@@ -92,7 +92,7 @@ const BUDGETS = {
   // +5: arc-1/embed requestHeadersProvider, applied at the doFetch choke point.
   // +1: the same-cookie logoff also ends arc-1/embed logins, without the host's headers.
   'src/adt/http.ts': 1664, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
-  'tests/unit/adt/http.test.ts': 3008, // Same-cookie logoff must omit SAML Authorization.
+  'tests/unit/adt/http.test.ts': 3013, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
   'src/adt/transport.ts': 1479, // ABAP task-owner resolution shares the system-information helper.
   // Target-authorization helpers are extracted; retain shared transport renewal and fail-closed

@@ -1157,6 +1157,22 @@ export function extractShortText(m: Record<string, unknown>): string {
   return '';
 }
 
+/** Unlike findDeepNodes, retain matches from every sibling container. Shared by single and batch checks. */
+export function collectNodes(node: unknown, key: string, depth = 0): Record<string, unknown>[] {
+  if (depth > 32) throw new Error('Syntax report nesting exceeds the parser limit.');
+  if (!node || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap((item) => collectNodes(item, key, depth + 1));
+  const matches: Record<string, unknown>[] = [];
+  for (const [name, value] of Object.entries(node)) {
+    if (name === key) {
+      for (const item of Array.isArray(value) ? value : [value])
+        matches.push(item && typeof item === 'object' ? item : { '#text': item });
+    }
+    matches.push(...collectNodes(value, key, depth + 1));
+  }
+  return matches;
+}
+
 /** Map one native syntax message; shared by single and batch checks. */
 export function parseSyntaxMessage(m: Record<string, unknown>): SyntaxMessage {
   const type = String(m['@_type'] ?? '');
@@ -1192,23 +1208,31 @@ function parseSyntaxCheckResult(xml: string, expectedJsonUri?: string): SyntaxCh
   //   - <msg type="E" shortText="..." line="..." col="..."/> (older / some variants)
   //   - <chkrun:checkMessage chkrun:type="E" chkrun:shortText="..." chkrun:uri="...#start=LINE,COL"/>
   //     (NW 7.50 /checkruns response — uri carries the position via #start=line,col)
-  const msgs = [...findDeepNodes(parsed, 'msg'), ...findDeepNodes(parsed, 'checkMessage')];
+  // Every message list counts: an error after an information message in another list is still an error.
+  const msgNodes = (node: unknown) => [...collectNodes(node, 'msg'), ...collectNodes(node, 'checkMessage')];
+  const allMsgs = msgNodes(parsed);
+  const msgs = allMsgs.filter(isElementNode);
   const messages = msgs.map(parseSyntaxMessage);
 
   // SAP reports refusal to check via <chkrun:checkReport chkrun:status="notProcessed"
   // chkrun:statusText="Resource CLASS ZCL_X does not exist."/> — with zero messages, which would
   // otherwise read as "clean". Legacy <msg> shapes carry no report → treat as checked.
-  const reports = findDeepNodes(parsed, 'checkReport');
+  const allReports = collectNodes(parsed, 'checkReport');
+  const reports = allReports.filter(isElementNode);
   // An empty native envelope is missing evidence, not the legacy message-only success shape.
   const emptyNativeReport = Object.hasOwn(parsed, 'checkRunReports') && reports.length === 0 && msgs.length === 0;
   const unprocessed = reports.find((r) => r['@_status'] && String(r['@_status']) !== 'processed');
+  // The candidate owns only the messages of its single report: nothing nested, beside or outside it.
   const jsonReportValid =
     !expectedJsonUri ||
-    (parsed.checkRunReports !== undefined &&
+    (onlyReportRoot(parsed) &&
+      allReports.length === 1 &&
       reports.length === 1 &&
       reports[0]['@_status'] === 'processed' &&
       reports[0]['@_reporter'] === 'abapCheckRun' &&
       String(reports[0]['@_triggeringUri'] ?? '').toLowerCase() === expectedJsonUri.toLowerCase() &&
+      msgs.length === allMsgs.length &&
+      msgNodes(reports[0]).length === allMsgs.length &&
       msgs.every((m) => ['E', 'W', 'I'].includes(String(m['@_type'] ?? ''))));
 
   return {
@@ -1221,6 +1245,17 @@ function parseSyntaxCheckResult(xml: string, expectedJsonUri?: string): SyntaxCh
       ? { statusText: 'SAP did not return a processed JSON candidate check for this object.' }
       : {}),
   };
+}
+
+/** collectNodes wraps an element without attributes or children as `#text`; it carries no report or message. */
+function isElementNode(node: Record<string, unknown>): boolean {
+  return !(Object.keys(node).length === 1 && Object.hasOwn(node, '#text'));
+}
+
+/** XMLValidator accepts an extra empty root element; a strict reading requires the report as the only one. */
+function onlyReportRoot(parsed: Record<string, unknown>): boolean {
+  const roots = Object.keys(parsed).filter((key) => !key.startsWith('?'));
+  return roots.length === 1 && roots[0] === 'checkRunReports' && !Array.isArray(parsed.checkRunReports);
 }
 
 function toNodeRecord(value: unknown): Record<string, unknown> | undefined {

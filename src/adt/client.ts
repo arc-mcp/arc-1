@@ -1083,7 +1083,7 @@ export class AdtClient {
 
     const quoteSqlLiteral = (v: string): string => `'${v.replace(/'/g, "''")}'`;
     const namesClause = cleanedNames.map(quoteSqlLiteral).join(', ');
-    let sql = `SELECT pgmid, object, obj_name, devclass FROM tadir WHERE obj_name IN (${namesClause})`;
+    let sql = `SELECT pgmid, object, obj_name, devclass, delflag FROM tadir WHERE obj_name IN (${namesClause})`;
     if (objectTypes.length > 0) {
       const typesClause = objectTypes.map(quoteSqlLiteral).join(', ');
       sql += ` AND object IN (${typesClause})`;
@@ -1099,14 +1099,14 @@ export class AdtClient {
       const objName = String(row.OBJ_NAME ?? '').toUpperCase();
       if (!objName) continue;
       const objectType = String(row.OBJECT ?? '');
-      const packageName = String(row.DEVCLASS ?? '');
       const match: AdtSearchResult = {
         objectType,
         objectName: objName,
         description: '',
-        packageName,
+        packageName: String(row.DEVCLASS ?? ''),
         uri: tadirObjectUrl(objectType, objName),
         _origin: 'db',
+        ...(String(row.DELFLAG ?? '') === 'X' ? { deleted: true as const } : {}),
       };
       const existing = byName.get(objName);
       if (existing) existing.push(match);
@@ -1116,7 +1116,7 @@ export class AdtClient {
     // Preserve the caller's input order — the cleaned, deduped, uppercased list.
     return cleanedNames.map((name) => {
       const matches = byName.get(name) ?? [];
-      return { name, found: matches.length > 0, matches };
+      return { name, found: matches.some((m) => !m.deleted), matches };
     });
   }
 

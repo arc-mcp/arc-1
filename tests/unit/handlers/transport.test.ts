@@ -2117,6 +2117,7 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
         for (const view of omittedViews) expect(text).not.toContain(view);
         expect(text).toContain('DDLS dependencies can be reciprocal');
         expect(text).toContain('select both in Eclipse ADT');
+        expect(text.indexOf('activate first')).toBeLessThan(text.indexOf('select both in Eclipse ADT'));
         expect(text).not.toContain('Suggested delete order');
         expect(text).not.toContain('Delete/refactor these dependents first');
       } else {
@@ -2125,6 +2126,10 @@ describe('SAPTransport + SAPWrite transport behavior', () => {
       }
       expect(text).toContain('If the listed dependents were just deleted, wait briefly and retry');
       expect(text).toContain('activate first');
+      // SAP rejects activating a stripped RAP composition tree member by member (#1403).
+      expect(text).not.toContain('temporarily strip');
+      expect(text.includes('delete them together')).toBe(views.length > 0);
+      expect(text.includes('refused activation of already stripped RAP tree members')).toBe(views.length > 0);
 
       // Remediation-first ordering: DDIC diagnostics come BEFORE the blocker hint
       // so the LLM sees the raw SAP error → structured diagnostics → remediation.

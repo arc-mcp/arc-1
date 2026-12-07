@@ -255,12 +255,13 @@ export async function buildCdsDeleteDependencyHint(
   lines.push(
     ...formatCdsImpactBuckets(downstream, canHaveReciprocalDependencies ? CDS_OBJECT_PREVIEW_LIMIT : undefined),
   );
+  lines.push('If source was already stripped, activate first — delete checks active version dependencies.');
   if (canHaveReciprocalDependencies) {
     lines.push(
       '- Check the active CDS dependencies before choosing a delete order. DDLS dependencies can be reciprocal.',
     );
     lines.push(
-      '- For mutually referencing DDLS, select both in Eclipse ADT and delete them together if SAP supports set deletion.',
+      '- For mutually referencing DDLS, select both in Eclipse ADT and delete them together if SAP supports set deletion. This also applies if SAP refused activation of already stripped RAP tree members.',
     );
   } else {
     const orderedDelete = collectOrderedCdsObjects(downstream, CDS_DELETE_BUCKET_ORDER);
@@ -274,10 +275,6 @@ export async function buildCdsDeleteDependencyHint(
   lines.push(
     'If the listed dependents were just deleted, wait briefly and retry; SAP active dependency/index state can lag in the same cleanup session.',
   );
-  lines.push(
-    'For cyclic CDS projection graphs, temporarily strip redirected/composition associations, activate stripped DDLS, then delete.',
-  );
-  lines.push('If source was already stripped, activate first — delete checks active version dependencies.');
 
   return lines.join('\n');
 }
