@@ -47,10 +47,10 @@ call carries `scopes: ['read']`, and tool listing follows the config.
 | # | Finding | Action in PR 1 |
 |---|---|---|
 | F1 | Each call builds a new `AdtClient`, so each call logs on to SAP and nothing logs off. ADR-0011 measured one security session per call on 758 for the SAML path and added logoff | Measured on a4h 758: one session per call. Logoff after each call ended them on 758, but not in Neptune's principal-propagation header mode (756), so each call keeps its own `AdtClient` over one reused SAP login per user and host, as the PP pool does (#1085): ten minutes, 500 entries, logged off when a later call finds it expired and on `close()`. Record the numbers |
-| F2 | `close()` leaves the feature cache for that `id` (`src/handlers/feature-cache.ts:31` is a module-level map), so a host recreated with the same `id` inherits the old probe result | `close()` removes the host's entry |
+| F2 | `close()` leaves the feature cache for that `id` (`src/handlers/feature-cache.ts:31` is a module-level map), so a host recreated with the same `id` inherits the old probe result | Key the cache per host instance (`<id>#<n>`); `close()` removes the entry |
 | F3 | `callerClient` is checked after the principal-propagation branches, so precedence depends on config | Check it first and return; no other branch can then run for an embed host |
 | F4 | With `insecure: true` every call creates an undici `Agent` that is never closed (`src/adt/http.ts:235`) | Probe locally under load; fix only if sockets or memory grow |
-| F5 | 60 handler call sites read the feature cache without a key and rely on the request context's `destination` (the host `id`, `dispatch.ts:1205-1211`) | Two-system test (T5) |
+| F5 | 60 handler call sites read the feature cache without a key and rely on the request context's `destination` (the host's `<id>#<n>` key, `dispatch.ts:1205-1211`) | Two-system test (T5) |
 
 Checked and dropped:
 

@@ -215,7 +215,7 @@ Not every invariant bites in every deployment. State the mode before triaging.
 | **stdio (local dev)** | the developer's own creds | N/A — single user, scope checks skipped (no identity) |
 | **HTTP, shared service account** | one technical user for all MCP users | I2 mostly moot — every user already *is* that identity; but I5/I4/I1/I6/I7 fully apply |
 | **HTTP + principal propagation** | per-user SAP session | **I2 and I3 are critical** — this is where cross-user leaks (R1, R3) and fallback-identity (R6) bite |
-| **Embedded (`arc-1/embed`, experimental)** | headers the host supplies for each call's user | As for PP: a new client per call over one SAP login per user and host, reused for ten minutes (R21). The host is **trusted for caller identity**: ARC-1 cannot verify `context.user` or the headers. A user whose access the host withdraws keeps the SAP session until the login is replaced or the host calls `close()`. |
+| **Embedded (`arc-1/embed`, experimental)** | headers the host supplies for each call's user | As for PP: a new client per call over one SAP login per user and host, reused for ten minutes (R21). The host is **trusted for caller identity**: ARC-1 cannot verify `context.user` or the headers. A `requestHeaders` that throws or returns no headers fails the call and logs off that user's login; otherwise a withdrawn or remapped user keeps the SAP session until the login is replaced or the host calls `close()`. |
 
 R1, R3, R6 are **principal-propagation-mode risks**. They are the cost of the per-user identity
 feature; under a single shared service account they do not produce a cross-user boundary to cross.

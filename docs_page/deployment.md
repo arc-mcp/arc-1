@@ -213,14 +213,15 @@ const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }
 await host.close();
 ```
 
-Every call names its user. ARC-1 keeps one SAP login (session cookie and CSRF token) per user and
-host in memory, reuses it for up to ten minutes, and logs it off when a later call finds it expired
-and on `close()`; `requestHeaders` still runs before every SAP request. While a login lives, SAP
-accepts its session cookie without checking the headers again, so a user whose access the host has
-withdrawn keeps the SAP session until the ten minutes end or the host calls `close()`. To stop such
-a user's calls at once, make `requestHeaders` throw for that user: the call then fails before any
-SAP request. Read access includes ABAP Unit and ATC runs, as in every ARC-1 deployment
-([authorization](authorization.md)).
+Every call names its user: the host's stable unique user id, not a display name. ARC-1 keeps one
+SAP login (session cookie and CSRF token) per user and host in memory, reuses it for up to ten
+minutes, and logs it off when a later call finds it expired and on `close()`; `requestHeaders` still
+runs before every SAP request. While a login lives, SAP accepts its session cookie without checking
+the headers again, so a changed user-to-SAP mapping takes effect within ten minutes or on `close()`.
+To cut a user off at once, make `requestHeaders` throw or return no headers for that user: the call
+fails before any SAP request and the user's login is logged off. A header value containing CR, LF or
+NUL fails the call the same way; the error names the header, never its value. Read access includes
+ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
 Audit events go to the process logger on stderr. Like `arc-1/public`, the API is `@experimental` and
 may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
 
