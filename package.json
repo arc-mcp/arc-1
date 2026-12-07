@@ -110,7 +110,7 @@
     "audit:ci": "audit-ci --config audit-ci.json"
   },
   "dependencies": {
-    "@abaplint/core": "^2.120.121",
+    "@abaplint/core": "^2.120.130",
     "@arc-mcp/xsuaa-auth": "^1.2.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@sap-cloud-sdk/connectivity": "^4.10.0",
