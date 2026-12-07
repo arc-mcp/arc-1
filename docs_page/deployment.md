@@ -196,7 +196,8 @@ cf set-env arc1-mcp-server SAP_BTP_DESTINATION ABAP_PP
 
 `arc-1/embed` runs ARC-1's tools inside another Node.js process, one host per SAP system. The host
 application signs its users in and supplies each calling user's own SAP authentication (headers or
-a client certificate); ARC-1 stores no credentials. Tools are read-only: writes, table data preview and free SQL stay off.
+a client certificate); ARC-1 stores no credentials. Tools are read-only: writes, table data preview
+and free SQL stay off.
 
 ```ts
 import { createAdtToolHost, EMBED_API_VERSION } from 'arc-1/embed';
@@ -213,11 +214,22 @@ const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }
 await host.close();
 ```
 
+Every call names its user: the host's stable unique user id, not a display name. ARC-1 keeps one
+SAP login (session cookie and CSRF token) per user and host in memory, reuses it for up to ten
+minutes, and logs it off when a later call finds it expired and on `close()`; `requestHeaders` still
+runs before every SAP request. While a login lives, SAP accepts its session cookie without checking
+the headers again, so a changed user-to-SAP mapping takes effect within ten minutes or on `close()`.
+To cut a user off at once, make `requestHeaders` throw or return no headers for that user: the call
+fails before any SAP request and the user's login is logged off. A header value containing CR, LF or
+NUL fails the call the same way; the error names the header, never its value. Read access includes
+ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
+
 For a system that signs users in with an X.509 client certificate (mapped by `CERTRULE`), return the
-caller's certificate and private key in PEM instead of, or together with, `requestHeaders`. A host
-must supply at least one of the two. ARC-1 resolves the certificate once per call and presents it on
-every TLS connection of that call only; it never creates certificates. SAP's server certificate is
-still verified unless the host sets `insecure`, so the process must trust its CA
+caller's certificate and private key in PEM instead of, or together with, `requestHeaders`; a host
+must supply at least one of the two. ARC-1 never creates certificates. It reads the certificate once
+per login and presents it on every TLS connection of that login only, so a withdrawn or renewed
+certificate takes effect within ten minutes or on `close()`. SAP's server certificate is still
+verified unless the host sets `insecure`, so the process must trust its CA
 ([`NODE_EXTRA_CA_CERTS`](configuration-reference.md#self-signed-certificate-or-access-by-ip-address-without-sap_insecure)).
 
 ```ts
@@ -229,8 +241,6 @@ const host = await createAdtToolHost({
 });
 ```
 
-Every call names its user and gets its own SAP session, which ends when the call returns. Read
-access includes ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
 Audit events go to the process logger on stderr. Like `arc-1/public`, the API is `@experimental` and
 may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
 

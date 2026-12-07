@@ -103,7 +103,7 @@ async function callOnce(id: string, user: 'alice' | 'bob', insecure?: boolean) {
 }
 
 describe('arc-1/embed clientCertificate', () => {
-  it("presents each caller's own certificate on every request of its call, logoff included", async () => {
+  it("resolves each user's certificate once per login and presents it on every request, logoff included", async () => {
     seen.length = 0;
     const resolved: string[] = [];
     const host = await createAdtToolHost({
@@ -115,21 +115,41 @@ describe('arc-1/embed clientCertificate', () => {
         return certificates[user as 'alice' | 'bob'];
       },
     });
+    let results: Awaited<ReturnType<typeof host.callTool>>[];
     try {
-      const [alice, bob] = await Promise.all([
-        host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' }),
-        host.callTool('SAPRead', READ_ZHELLO, { user: 'bob' }),
-      ]);
+      // Two parallel first calls of alice share one login.
+      const users = ['alice', 'alice', 'bob'];
+      results = await Promise.all(users.map((user) => host.callTool('SAPRead', READ_ZHELLO, { user })));
+    } finally {
+      await host.close();
+    }
 
-      expect(resolved.sort()).toEqual(['alice', 'bob']);
-      expect(JSON.stringify(alice.content)).toContain('served to alice');
-      expect(JSON.stringify(bob.content)).toContain('served to bob');
-      // Every later request of a call carries its session cookie, so one sent over the other caller's
-      // connection would arrive with a cookie that names a different certificate.
-      expect(seen.filter((request) => request.cookie !== undefined).length).toBeGreaterThan(2);
-      expect(seen.filter((request) => request.cookie !== undefined && request.cookie !== request.cn)).toEqual([]);
-      const logoffs = seen.filter((request) => request.path.startsWith('/sap/public/bc/icf/logoff'));
-      expect(logoffs.map((request) => request.cn).sort()).toEqual(['alice', 'bob']);
+    expect(resolved.sort()).toEqual(['alice', 'bob']);
+    // A logon is the one request of a login that arrives without its session cookie.
+    expect(
+      seen
+        .filter((request) => request.cookie === undefined)
+        .map((request) => request.cn)
+        .sort(),
+    ).toEqual(['alice', 'bob']);
+    expect(JSON.stringify(results.map((result) => result.content))).toMatch(
+      /served to alice.*served to alice.*served to bob/,
+    );
+    // Every later request carries its login's session cookie, so one sent over the other user's
+    // connection would arrive with a cookie that names a different certificate.
+    expect(seen.filter((request) => request.cookie !== undefined).length).toBeGreaterThan(2);
+    expect(seen.filter((request) => request.cookie !== undefined && request.cookie !== request.cn)).toEqual([]);
+    const logoffs = seen.filter((request) => request.path.startsWith('/sap/public/bc/icf/logoff'));
+    expect(logoffs.map((request) => request.cn).sort()).toEqual(['alice', 'bob']);
+  });
+
+  it('fails the call whose certificate cannot be resolved and resolves it again on the next', async () => {
+    const resolver = vi.fn().mockRejectedValueOnce(new Error('no certificate')).mockResolvedValue(certificates.alice);
+    const host = await createAdtToolHost({ id: 'cert-unresolved', url, insecure: true, clientCertificate: resolver });
+    try {
+      await expect(host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' })).rejects.toThrow('no certificate');
+      expect((await host.callTool('SAPRead', READ_ZHELLO, { user: 'alice' })).isError).not.toBe(true);
+      expect(resolver).toHaveBeenCalledTimes(2);
     } finally {
       await host.close();
     }

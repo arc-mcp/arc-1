@@ -136,10 +136,10 @@ npm run dev:http           # builds + runs HTTP streamable on 0.0.0.0:8080
 npm run build && npm start # production-style: compile to dist/, run from there
 ```
 
-**`npm ci` fails looking for Python or Visual Studio.** An [npm bug](https://github.com/npm/cli/issues/9837)
+**`better-sqlite3` is missing after `npm ci` (Python or Visual Studio not found).** An [npm bug](https://github.com/npm/cli/issues/9837)
 can run `node-gyp rebuild` for `better-sqlite3` 13 when installing from a lockfile, despite its
-bundled prebuilt binaries. This commonly affects Windows machines without the build toolchain.
-For this specific failure, skip install scripts for this one install:
+bundled prebuilt binaries. It is an optional dependency, so the cache and its tests use Node's built-in SQLite when it is absent. This commonly affects Windows machines without the build toolchain.
+To exercise the native driver on an affected machine, try the bundled prebuilt binary:
 
 ```powershell
 npm ci --ignore-scripts

@@ -142,36 +142,39 @@ export async function handleSAPSearch(
         for (const m of adtMatches) seen.set(baseKey(m), m);
         for (const m of dbMatches) {
           const k = baseKey(m);
-          if (!seen.has(k)) seen.set(k, m);
+          if (!seen.has(k) || (seen.get(k)?.deleted && !m.deleted)) seen.set(k, m);
         }
         const mergedMatches = [...seen.values()];
 
-        // Split-brain detection: an object is divergent if exactly one source has matches.
-        // (Zero matches on both sides = consistent absence; matches on both = consistent presence.)
-        if (adtMatches.length > 0 !== dbMatches.length > 0) {
+        const adtFound = adt?.found ?? false;
+        const dbFound = db?.found ?? false;
+        if (adtFound !== dbFound) {
           splitBrain.push(rawName);
+          if (dbMatches.some((m) => m.deleted)) {
+            warnings.push(
+              adtFound
+                ? `${rawName} resolves via ADT, but all matching TADIR rows are marked for deletion (DELFLAG='X').`
+                : `${rawName} has both live TADIR rows and rows marked for deletion (DELFLAG='X'), and ADT cannot resolve it. Inspect the object types and their transport entries.`,
+            );
+          } else if (dbFound) {
+            warnings.push(
+              `${rawName} exists in TADIR (DB) but ADT cannot resolve it — likely a TADIR ghost from an aborted create/delete cycle. Consider RS_DD_TADIR_CLEANUP or manual SE03 cleanup.`,
+            );
+          } else {
+            warnings.push(
+              `${rawName} resolves via ADT but is not present in the TADIR row scan — likely a release-time mismatch or a type filter excluding the row. Re-run with broader objectTypes or no filter to confirm.`,
+            );
+          }
         }
-
-        return { name: rawName, found: mergedMatches.length > 0, matches: mergedMatches };
+        return { name: rawName, found: adtFound || dbFound, matches: mergedMatches };
       });
+    }
 
-      // Compose human-friendly warnings per split-brain name. Keep them grounded in
-      // the most common cause (TADIR ghost from aborted create/delete) so LLM clients
-      // can suggest the right cleanup path without inventing a new pointer.
-      for (const name of splitBrain) {
-        const adt = adtByName.get(name.toUpperCase());
-        const db = dbByName.get(name.toUpperCase());
-        const adtHas = (adt?.matches.length ?? 0) > 0;
-        const dbHas = (db?.matches.length ?? 0) > 0;
-        if (dbHas && !adtHas) {
-          warnings.push(
-            `${name} exists in TADIR (DB) but ADT cannot resolve it — likely a TADIR ghost from an aborted create/delete cycle. Consider RS_DD_TADIR_CLEANUP or manual SE03 cleanup.`,
-          );
-        } else if (adtHas && !dbHas) {
-          warnings.push(
-            `${name} resolves via ADT but is not present in the TADIR row scan — likely a release-time mismatch or a type filter excluding the row. Re-run with broader objectTypes or no filter to confirm.`,
-          );
-        }
+    for (const lookup of finalLookups) {
+      if (lookup.matches.length > 0 && lookup.matches.every((m) => m.deleted)) {
+        warnings.push(
+          `${lookup.name} is deleted (TADIR DELFLAG='X'); the deletion is recorded in a request that is not released yet.`,
+        );
       }
     }
 

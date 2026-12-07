@@ -193,12 +193,17 @@ describe('AdtHttpClient', () => {
     });
 
     it('logs off with the same security cookie and without replaying the assertion', async () => {
+      const { logger } = await import('../../../src/server/logger.js');
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       mockFetch
         .mockResolvedValueOnce(mockResponse(200, 'ok', {}, ['SAP_SESSIONID_A4H_001=test-session; Path=/; HttpOnly']))
-        .mockResolvedValueOnce(mockResponse(200, 'logged off'));
+        // A native body can be read once: the discarded logoff page must not be read again.
+        .mockResolvedValueOnce(new Response('logged off', { status: 200 }));
       const client = new AdtHttpClient(samlConfig());
       await client.get('/sap/bc/adt/core/discovery');
       await client.logoffSamlSecuritySessions();
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
 
       expect(fetchUrl(1)).toContain('/sap/public/bc/icf/logoff');
       expect(fetchHeaders(1).Cookie).toContain('SAP_SESSIONID_A4H_001=test-session');
