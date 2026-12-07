@@ -75,7 +75,13 @@ import { getCurrentContext } from '../server/context.js';
 import { atcProposalRuns } from './atc-proposal-runs.js';
 import { handleCiQuality } from './diagnose-ci.js';
 import { cacheFeatureEvidence, getCachedFeatures, isBtpSystem } from './feature-cache.js';
-import { classIncludeUrl, normalizeObjectType, objectUrlForType, sourceUrlForType } from './object-types.js';
+import {
+  classIncludeUrl,
+  functionModuleObjectUrl,
+  normalizeObjectType,
+  objectUrlForType,
+  sourceUrlForType,
+} from './object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import { handleSyntaxCheck } from './syntax.js';
 
@@ -996,16 +1002,30 @@ export async function handleSAPDiagnose(
         );
       }
       if (!name || !type) return errorResult('"name" and "type" are required for "object_state" action.');
+      let mainUri: string;
+      if (type === 'FUNC') {
+        // A function module URI needs its parent group; objectBasePath('FUNC') throws by design (#928, #1160).
+        const group = await client.resolveFunctionGroup(name);
+        if (!group) {
+          return errorResult(
+            `The parent function group for FUNC ${name} could not be resolved by the bounded search; object_state compared nothing. ` +
+              'Read both versions with SAPRead(type="FUNC", group=..., version="active" or "inactive") instead.',
+          );
+        }
+        mainUri = `${functionModuleObjectUrl(group, name)}/source/main`;
+      } else {
+        mainUri = sourceUrlForType(type, name);
+      }
       const sections =
         type === 'CLAS'
           ? [
-              { section: 'main', uri: sourceUrlForType(type, name) },
+              { section: 'main', uri: mainUri },
               { section: 'definitions', uri: classIncludeUrl(name, 'definitions'), optional: true },
               { section: 'implementations', uri: classIncludeUrl(name, 'implementations'), optional: true },
               { section: 'macros', uri: classIncludeUrl(name, 'macros'), optional: true },
               { section: 'testclasses', uri: classIncludeUrl(name, 'testclasses'), optional: true },
             ]
-          : [{ section: 'main', uri: sourceUrlForType(type, name) }];
+          : [{ section: 'main', uri: mainUri }];
 
       const result = await getObjectState(client.http, client.safety, { type, name, sections });
       return textResult(toolJson(result));
