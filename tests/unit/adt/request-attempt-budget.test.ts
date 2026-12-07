@@ -57,6 +57,17 @@ async function setup(proxy: boolean, listener: RequestListener) {
     }),
   };
 }
+it('discards the body on both attempts of a retried control request', async () => {
+  let attempts = 0;
+  const { client } = await setup(false, (_req, res) => {
+    res.writeHead(++attempts === 1 ? 429 : 200, { 'Retry-After': '0' });
+    res.end('ignored');
+  });
+  const result = await client.get('/control', undefined, { discardResponseBody: true });
+  expect(result).toMatchObject({ statusCode: 200, body: '' });
+  expect(attempts).toBe(2);
+});
+
 it('charges review CSRF and retry sends against the actual 180-send page cap', async () => {
   const methods: string[] = [];
   let posts = 0;
