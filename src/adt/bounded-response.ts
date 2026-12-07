@@ -6,6 +6,7 @@ import { AdtApiError } from './errors.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 
 export async function readResponseText(response: Response, options?: AdtRequestOptions): Promise<string> {
+  if (options?.discardResponseBody) return '';
   if (options?.preserveUtf8Bom && response.ok) {
     return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
   }
