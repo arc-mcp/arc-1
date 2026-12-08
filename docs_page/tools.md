@@ -409,14 +409,23 @@ Returned object types may differ from their folder type. An unknown selector
 returns the advertised choices.
 
 The response shape is unchanged. Direct `listing` adds `scope: "direct"`,
-`coverage: "adt-nodestructure"`, and `unexpandedTypes` (including folders omitted
-by narrowing). `possiblyTruncated` is true when the result cap is reached or
-folders remain unexpanded. Completeness and total remain unknown.
+`coverage: "adt-nodestructure"`, `unexpandedTypes` (including folders omitted
+by narrowing), and `failedTypes`. `possiblyTruncated` is true when the result cap
+is reached or folders remain unexpanded or failed. Completeness and total remain
+unknown.
+
+SAP can answer a folder it cannot load with HTTP 200 and a node that has no type
+and no URI, only a message as its name (seen on 816 for a `VIEW/DV` folder of a
+package without views). ARC-1 assigns such a node to the requested folder that
+the expansion does not echo, returns the other folders, and lists the failed
+folder in `failedTypes`. If no folder explains the node, the whole listing fails;
+if every selected folder failed, the error names them.
 
 Each call has one root read and at most one expansion: 16 folder IDs, 2 MiB of
 cumulative response data, 10 seconds, and eight HTTP sends including CSRF/retries.
 `maxResults` caps the returned entries only; use `objectType` or a smaller package
-to reduce SAP's response. A failed request returns an error, not partial results.
+to reduce SAP's response. A failed request returns an error, not partial results;
+only a folder load error that SAP reports inside the tree is narrowed to that folder.
 Cancellation cannot undo backend work already started. ARC-1 sends no user filter
 for `$TMP`; whether SAP includes other users' local objects is unverified.
 
