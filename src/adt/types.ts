@@ -21,6 +21,8 @@ export interface AdtSearchResult {
    * `SAPSearch(searchType='tadir_lookup', source='both')`).
    */
   _origin?: 'adt' | 'db';
+  /** TADIR row with DELFLAG='X' (db source): deleted, the deletion waits for the transport release. */
+  deleted?: true;
 }
 
 /** Exact object-directory lookup grouped by requested object name */

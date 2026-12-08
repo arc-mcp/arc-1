@@ -3,21 +3,22 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hashSource } from '../../../src/cache/cache.js';
 import { SqliteCache } from '../../../src/cache/sqlite.js';
+import type { SqliteDb } from '../../../src/cache/sqlite-driver.js';
 
 function fileMode(filePath: string): number {
   return fs.statSync(filePath).mode & 0o777;
 }
 
 // Compatibility fixtures use raw SQL: retired aggregate access is not a runtime API.
-function legacyDb(cache: SqliteCache): Database.Database {
-  return (cache as unknown as { db: Database.Database }).db;
+function legacyDb(cache: SqliteCache): SqliteDb {
+  return (cache as unknown as { db: SqliteDb }).db;
 }
 
-describe.each(['better-sqlite3', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => {
+describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => {
   let cache: SqliteCache;
 
   beforeEach(() => {
@@ -193,7 +194,7 @@ describe.each(['better-sqlite3', 'node:sqlite'] as const)('SqliteCache (%s)', (d
 
   it('migrates an old sources table by dropping and recreating', () => {
     const dbPath = path.join(os.tmpdir(), `arc1-migrate-test-${Date.now()}.db`);
-    const rawDb = new Database(dbPath);
+    const rawDb = new DatabaseSync(dbPath);
     rawDb.exec(
       'CREATE TABLE sources (cache_key TEXT PRIMARY KEY, object_type TEXT, object_name TEXT, source TEXT, hash TEXT, cached_at TEXT);',
     );
@@ -203,7 +204,7 @@ describe.each(['better-sqlite3', 'node:sqlite'] as const)('SqliteCache (%s)', (d
     rawDb.close();
 
     const migrated = new SqliteCache(dbPath, driver);
-    const cols = (migrated as unknown as { db: Database.Database }).db
+    const cols = legacyDb(migrated)
       .prepare("PRAGMA table_info('sources')")
       .all()
       .map((c) => (c as { name: string }).name);
@@ -219,7 +220,7 @@ describe.each(['better-sqlite3', 'node:sqlite'] as const)('SqliteCache (%s)', (d
     const dbPath = path.join(dir, 'cache.db');
     const source = 'CLASS zcl_keep DEFINITION. ENDCLASS.';
     const sourceHash = hashSource(source);
-    const rawDb = new Database(dbPath);
+    const rawDb = new DatabaseSync(dbPath);
     rawDb.exec(`
       CREATE TABLE nodes (id TEXT PRIMARY KEY, object_type TEXT, object_name TEXT, package_name TEXT, cached_at TEXT, valid INTEGER);
       CREATE TABLE edges (from_id TEXT, to_id TEXT, edge_type TEXT, discovered_at TEXT, valid INTEGER, PRIMARY KEY (from_id, to_id, edge_type));
@@ -247,7 +248,7 @@ describe.each(['better-sqlite3', 'node:sqlite'] as const)('SqliteCache (%s)', (d
         legacyDb(migrated).prepare('SELECT object_name FROM dep_graphs WHERE source_hash = ?').get(sourceHash),
       ).toEqual({ object_name: 'ZCL_KEEP' });
       expect(migrated.stats().contractCount).toBe(1);
-      const tables = (migrated as unknown as { db: Database.Database }).db
+      const tables = legacyDb(migrated)
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
         .all()
         .map((row) => (row as { name: string }).name);

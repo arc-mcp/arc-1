@@ -737,8 +737,10 @@ standalone-include filter; prefer it for broad standalone scans. This does not c
 | `source` | Underlying call | Scope required | When to use |
 |----------|-----------------|----------------|-------------|
 | `adt` (default) | `GET /sap/bc/adt/repository/informationsystem/search?operation=quickSearch&query=...` (one per name) | `read` | Default; workbench-resolvable objects only. Skips TADIR ghost rows by design. |
-| `db` | `POST /sap/bc/adt/datapreview/freestyle` with `SELECT pgmid, object, obj_name, devclass FROM tadir WHERE obj_name IN (…)` | `sql` (server-side: `SAP_ALLOW_FREE_SQL=true`) | One round-trip for any number of names — much faster for large lists, and surfaces orphan TADIR rows the ADT route hides. |
+| `db` | `POST /sap/bc/adt/datapreview/freestyle` with `SELECT pgmid, object, obj_name, devclass, delflag FROM tadir WHERE obj_name IN (…)` | `sql` (server-side: `SAP_ALLOW_FREE_SQL=true`) | One round-trip for any number of names — much faster for large lists, and surfaces orphan TADIR rows the ADT route hides. |
 | `both` | Parallel `adt` + `db` calls; merge by `(base type, name)` with dedupe | `sql` | Explicit split-brain detection. Returns `splitBrain: [name, ...]` and a `warnings` array when the two sources disagree (e.g. a TADIR ghost from an aborted create/delete). |
+
+A TADIR row with `DELFLAG='X'` records a pending deletion. The DB lookup marks that row with `deleted: true` and counts the name as found only if it also has a live row. With `source="both"`, an ADT match still counts as found and takes precedence in the merged list. If ADT finds the name while TADIR only reports pending deletions, ARC-1 reports the disagreement in `splitBrain` and explains it in `warnings`.
 
 Every match in the result set is stamped with an `_origin: 'adt' | 'db'` field so callers can colour-code or filter rows by provenance. The `'db'` path also covers legacy SEGW types (`IWSV`/`IWMO`/`IWPR`) that the ADT info-system does not return; the URL is left empty for types that aren't addressable via a single ADT base URL (e.g. function modules, which need the parent group).
 
@@ -1257,7 +1259,6 @@ This helps pinpoint the exact failing field/annotation instead of retrying blind
 **CDS dependency-aware CRUD hints (DDLS):**
 - `SAPWrite(action="update", type="DDLS", ...)` appends downstream where-used impact buckets and a concrete re-activation order + `SAPActivate(objects=[...])` template.
 - `SAPWrite(action="delete", type="DDLS", ...)` enriches dependency-style delete failures (for example DDIC message `039`) with blocking dependents. When those include other DDLS objects, check the active dependencies before choosing a delete order. For mutually referencing DDLS, select both in Eclipse ADT and delete them together if the backend supports it.
-- Delete hints include cycle-break guidance for mutually-dependent projection graphs (strip redirected/composition clauses, activate stripped versions, then delete).
 - If delete guidance lists dependents that were just deleted, treat it as possible stale SAP active dependency/index state and retry after a short wait before deeper cleanup.
 - If SAP reports a delete dependency error but current where-used results are empty, ARC-1 now adds stale active-dependency guidance: wait/retry after recent cleanup, activate restored/stripped sources first, then re-check references/locks.
 - CDS hints use one unfiltered ADT where-used request and deduplicate its results.
@@ -1501,8 +1502,13 @@ writing it. ARC-1 runs the action up to its final source on the same uncached ed
 lint, and the syntax check when requested). It
 takes no lock, writes nothing and activates nothing. Like `SAPRead`, the preview is not limited by the
 package allowlist, while the write still is; a server whose `SAP_DENY_ACTIONS` denies `SAPRead` for
-the type also refuses the preview before resolving the object. ARC-1 verifies any supplied source hash
-before running the syntax check.
+the type also refuses the preview before resolving the object. For the same reason a server with
+`SAP_ALLOW_WRITES=false` answers a preview when `SAPWrite` is called directly, although it does not
+list the tool; over HTTP the call still needs the `write` scope. ARC-1 verifies any supplied source
+hash before running the syntax check.
+
+`batch_create` has no preview: `dryRun=true` at the top level or inside an `objects[]` entry is refused
+before any SAP call.
 
 The response starts with `Dry run for <TYPE> <NAME> — nothing was written.`, followed by
 `{"changed", "linesAdded", "linesRemoved", "sourceHash", "resultHash"}`, any check output, and the
@@ -2963,12 +2969,12 @@ Both CI actions are excluded from multi-target mode. Software-component selectio
 
 - **Server-driven types:** Syntax/ATC and transport check/history use the registered URL; ATC may remain incomplete. ABAP Unit and ATC batches reject these types. `object_state` refuses them until version identity can be verified.
 
-- **`object_state`** — Compare active and inactive source versions for one object. For `CLAS`, ARC-1 checks main, definitions, implementations, macros, and testclasses includes (up to 10 parallel reads per class; sequence calls when sweeping many classes). Returns ETags, byte lengths, SHA-256 hashes, and divergence flags without returning full source. Useful for diagnosing activation failures where active and inactive class includes disagree. Server-driven types are refused because SAP may substitute one version for another; matching hashes alone cannot prove version identity. Use `SAPRead` with an explicit `version` for those types.
+- **`object_state`** — Compare active and inactive source versions for one object. For `CLAS`, ARC-1 checks main, definitions, implementations, macros, and testclasses includes (up to 10 parallel reads per class; sequence calls when sweeping many classes). For `FUNC`, ARC-1 resolves the parent function group through search, as for syntax checks, and compares the module's source; if that bounded lookup cannot resolve the group, nothing is compared. Returns ETags, byte lengths, SHA-256 hashes, and divergence flags without returning full source. Useful for diagnosing activation failures where active and inactive class includes disagree. Server-driven types are refused because SAP may substitute one version for another; matching hashes alone cannot prove version identity. Use `SAPRead` with an explicit `version` for those types.
 - **`quickfix`** — Get SAP quickfix proposals for a specific source position (`name`, `type`, `source`, `line`, optional `column`). Classes/interfaces must already exist in SAP; activation and saving the supplied edits are not required. Returns proposal entries with `uri`, `type`, `name`, `description`, `userContent`.
 - **`apply_quickfix`** — Apply one proposal (`proposalUri` + `proposalUserContent`) and return text deltas (range + replacement content). The class/interface must still exist. Preserve the returned whitespace, review affected objects, and syntax-check the edited buffer: SAP can suggest incomplete types. This does not write source; use `SAPWrite` to persist.
 - **`dumps`** — List short dumps (ST22), newest first, with `user`, `from`, `to`, `maxResults` and optional typed `filters`. With `id`: read full detail including error type, exception, program, stack trace and formatted output; filters are refused in detail mode. SAP_BASIS 7.50 has no ADT dump-detail resource: there the detail is the summary from SAP's dump feed (header, what happened, error analysis, termination point, source extract, active calls), marked `origin: "feed-summary"` and returned whole by default. That feed only covers the last 24 hours on 7.50; variable values and older dumps stay in ST22. Below 7.53 the older handler may apply that limit (its window was verified on 7.50). A request reaching beyond it carries a second text block after the unchanged JSON array, giving the estimated effective start from SAP's clock. An empty list there can also mean missing ST22 authorization.
 - **`feed_schema`** — Optional discovery of supported dump attributes/operators; accepts only `action`. Known filters can be called directly.
-- **`traces`** — List ABAP profiler traces. Without `id`: returns the trace list with state, runtime (µs) and `isAggregated`. With `id` + `analysis`: `hitlist` = hot spots with hit counts and gross/net time (µs), the first 100 in SAP's net-time order (`maxResults` up to 5000 returns more); `statements` = the call sequence, only for non-aggregated traces (observed on 7.50–8.16: SAP leaves out calls that took 0 µs, and rows carry no `hitCount`, so take call counts from `hitlist`); `dbAccesses` = tables with access counts, buffered counts, access time (µs) and calling program.
+- **`traces`** — List ABAP profiler traces. Without `id`: returns the trace list with state, runtime (µs) and `isAggregated`. With `id` + `analysis`: `hitlist` = hot spots with hit counts and gross/net time (µs), the first 100 in SAP's net-time order (`maxResults` up to 5000 returns more); `statements` = the call sequence, only for non-aggregated traces, the first 100 rows in call order with the same `maxResults` (up to 5000) and a second text block giving the total when rows were left out (observed on 7.50–8.16: SAP leaves out calls that took 0 µs, and rows carry no `hitCount`, so take call counts from `hitlist`); `dbAccesses` = tables with access counts, buffered counts, access time (µs) and calling program.
   Each `statements` read has a 4 MiB budget for decoded response bytes across all attempts, including
   retries. If the read exceeds the budget, use `hitlist` for hot spots or open the call sequence in SAP ADT.
 - **`trace_start`** — Arm an ABAP profiler request for the next matching execution. Defaults to the next HTTP request by the connected user, with SQL capture on. This changes SAP trace-request state and needs `write` scope plus `SAP_ALLOW_WRITES=true`; reproduce the workload, then read it through `traces`.

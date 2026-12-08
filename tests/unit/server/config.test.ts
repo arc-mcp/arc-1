@@ -1465,6 +1465,21 @@ describe('validateConfig', () => {
     cacheMode: 'none' as const,
   };
 
+  it('rejects an unparsable proxy value only where a direct SAP_URL would use it', () => {
+    const direct = { ...DEFAULT_CONFIG, url: 'https://sap.example' };
+    for (const key of ['SAP_BTP_DESTINATION', 'http_proxy', 'https_proxy', 'HTTP_PROXY']) vi.stubEnv(key, undefined);
+    try {
+      vi.stubEnv('HTTPS_PROXY', 'proxy.corp:8080');
+      expect(() => validateConfig(direct)).toThrow(/Invalid HTTP_PROXY or HTTPS_PROXY value/);
+      expect(() => validateConfig({ ...direct, btpServiceKeyFile: '/key.json' })).not.toThrow();
+      expect(() => validateConfig({ ...direct, url: '' })).not.toThrow();
+      vi.stubEnv('HTTPS_PROXY', 'http://proxy.corp:8080');
+      expect(() => validateConfig(direct)).not.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('accepts the conservative multi-target prerequisite set', () => {
     expect(() => validateConfig(validMultiTargetConfig)).not.toThrow();
   });

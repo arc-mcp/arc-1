@@ -2,7 +2,7 @@
 import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { DataResponseBudget } from './data-result-context.js';
-import { extractShortText, parseSyntaxMessage, storedCheckVersionAttr } from './devtools.js';
+import { collectNodes, extractShortText, parseSyntaxMessage, storedCheckVersionAttr } from './devtools.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr, parseXml } from './xml-parser.js';
@@ -13,22 +13,6 @@ export interface SyntaxBatchObject {
   type: string;
   name: string;
   uri: string;
-}
-
-/** Unlike findDeepNodes, retain matches from every sibling container. */
-function collectNodes(node: unknown, key: string, depth = 0): Record<string, unknown>[] {
-  if (depth > 32) throw new Error('Syntax report nesting exceeds the parser limit.');
-  if (!node || typeof node !== 'object') return [];
-  if (Array.isArray(node)) return node.flatMap((item) => collectNodes(item, key, depth + 1));
-  const matches: Record<string, unknown>[] = [];
-  for (const [name, value] of Object.entries(node)) {
-    if (name === key) {
-      for (const item of Array.isArray(value) ? value : [value])
-        matches.push(item && typeof item === 'object' ? item : { '#text': item });
-    }
-    matches.push(...collectNodes(value, key, depth + 1));
-  }
-  return matches;
 }
 
 function reportMatches(report: Record<string, unknown>, object: SyntaxBatchObject): boolean {

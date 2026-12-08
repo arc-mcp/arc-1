@@ -17,6 +17,7 @@
  */
 
 import { parseBlockedDataSourcesCsv } from '../adt/data-source-name.js';
+import { createForwardProxyDispatcher } from '../adt/forward-proxy.js';
 import type { SafetyConfig } from '../adt/safety.js';
 import { resolveSapUserAgent } from '../adt/user-agent.js';
 import { assertClientIpAllowlistPlatform, parseAllowedClientIps } from './client-ip-allowlist.js';
@@ -1201,6 +1202,11 @@ export function validateConfig(config: ServerConfig): void {
   }
   if (config.ideLinks === 'eclipse' && !config.multiTargetEndpoints && !config.ideSystemId) {
     throw new Error('ARC1_IDE_LINKS=eclipse requires ARC1_IDE_SYSTEM_ID for a single-target connection.');
+  }
+
+  // Fail at startup, not inside the shared client: the same condition as buildAdtConfig's forwardProxyFromEnv.
+  if (config.url && !config.btpServiceKey && !config.btpServiceKeyFile && !process.env.SAP_BTP_DESTINATION) {
+    void createForwardProxyDispatcher(config.insecure)?.close();
   }
 
   if (config.multiTargetAuthorization !== 'standard' && config.multiTargetAuthorization !== 'xsuaa-attribute') {
