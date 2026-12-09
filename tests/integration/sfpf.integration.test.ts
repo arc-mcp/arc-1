@@ -4,7 +4,9 @@
  *   TEST_SFPF_FORM          an active ADT form with a layout, in a writable package (upload round trip)
  *   TEST_SFPF_PENDING_FORM  optional: an active form with a pending inactive version (upload refusal)
  *   TEST_SFPF_PACKAGE       optional: a writable package for a disposable form (create lifecycle)
- *   TEST_SFPF_DATA_PROVIDER optional: an active service definition usable as form data provider
+ *   TEST_SFPF_DATA_PROVIDER optional: an active service definition usable from ABAP for Cloud Development
+ *                           (same software component as TEST_SFPF_PACKAGE, or released); otherwise SAP
+ *                           refuses the activation ("Language Version/Release_Contract does not match")
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AdtClient } from '../../src/adt/client.js';

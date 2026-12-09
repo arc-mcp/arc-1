@@ -36,3 +36,6 @@ Accept `…simple.result.v1+xml` (ST `SADT_SD_ACTION_INPUT` / `SADT_SD_ACTION_RE
   with `SWB_TOOL(004)`, and an upload into that inactive version is stored in `FPLAYOUTT` under an
   empty name (`CL_SFPF_ACTION_HANDLER_SIMPLE`, `CL_SFPF_AFF_PERSISTENCE`). ARC-1 refuses that upload.
 - Activation does not validate the XDP (a non-well-formed layout activated).
+- Activation does check the data provider against the form's ABAP language version. A `cloudDevelopment` form
+  whose service definition sits in another software component and is not released fails with
+  "Language Version/Release_Contract does not match" (live 816, 2026-12-09).
