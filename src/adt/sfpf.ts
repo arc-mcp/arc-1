@@ -22,7 +22,7 @@
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, OperationType, type OperationTypeCode, type SafetyConfig } from './safety.js';
-import { getServerDrivenObject, serverDrivenObjectUrl } from './server-driven.js';
+import { getServerDrivenObject, readFormVersion, serverDrivenObjectUrl } from './server-driven.js';
 import { escapeXmlAttr, parseXml } from './xml-parser.js';
 
 const ACTION_INPUT_TYPE = 'application/vnd.sap.adt.serverdriven.actions.simple.input.v1+xml';
@@ -146,6 +146,22 @@ function fileFromResult(name: string, actionId: string, result: SimpleActionResu
   return Buffer.from(file, 'base64');
 }
 
+/** MCP carries XDP as UTF-8 text. Preserve a UTF-8 BOM, and refuse lossy conversions. */
+function decodeLayout(bytes: Buffer): string {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new AdtError('SFPF layouts must use UTF-8. Convert the XDP before editing it with ARC-1.');
+  }
+  // BOM-less UTF-16/32 containing ASCII can decode as UTF-8 with interleaved NULs.
+  const encoding = /^\uFEFF?<\?xml\s+[^?]*?\bencoding\s*=\s*["']([^"']+)["']/i.exec(text)?.[1];
+  if (text.includes('\0') || (encoding && encoding.toUpperCase() !== 'UTF-8')) {
+    throw new AdtError('SFPF layouts must use UTF-8. Convert the XDP before editing it with ARC-1.');
+  }
+  return text;
+}
+
 /** Read the XDP layout of a form (UTF-8 text). */
 export async function getFormLayout(
   http: AdtHttpClient,
@@ -154,7 +170,7 @@ export async function getFormLayout(
   version: FormVersion = 'active',
 ): Promise<string> {
   const result = await runFormAction(http, safety, name, 'download', version, OperationType.Read);
-  return fileFromResult(name, 'download', result).toString('utf8');
+  return decodeLayout(fileFromResult(name, 'download', result));
 }
 
 /**
@@ -177,21 +193,12 @@ export async function resolveUploadVersion(
   safety: SafetyConfig,
   name: string,
 ): Promise<FormVersion> {
-  const developerView = await getServerDrivenObject(http, safety, 'SFPF', name);
-  if (developerView.version !== 'inactive') return 'active';
-  // An inactive developer view is fine for a never-activated form; on a form that also has an active
-  // version it is the incomplete version left by a source save (see module comment).
-  let hasActive = false;
-  try {
-    hasActive = (await getServerDrivenObject(http, safety, 'SFPF', name, 'active')).version === 'active';
-  } catch {
-    hasActive = false;
-  }
-  if (hasActive) {
+  // An explicit inactive lookup also sees drafts which the developer view can hide.
+  if ((await readFormVersion(http, safety, name, 'inactive')) === 'active') return 'active';
+  if ((await readFormVersion(http, safety, name, 'active')) === 'active') {
     throw new AdtError(
       `SFPF ${name} has an active version and a pending inactive version. SAP stores a layout uploaded into ` +
-        'that inactive version under an empty form name (SAP_BASIS 816). Activate or discard the pending ' +
-        'version in ADT first, then upload again. No layout was uploaded.',
+        'that inactive version under an empty form name (SAP_BASIS 816). Resolve the pending version in ADT before uploading.',
     );
   }
   return 'inactive';
@@ -209,8 +216,9 @@ export async function uploadFormLayout(
   xdp: string,
 ): Promise<{ version: FormVersion; bytes: number }> {
   checkOperation(safety, OperationType.Update, 'UploadFormLayout');
-  const version = await resolveUploadVersion(http, safety, name);
   const bytes = Buffer.from(xdp, 'utf8');
+  if (decodeLayout(bytes) !== xdp) throw new AdtError('SFPF layout contains text that cannot round-trip as UTF-8.');
+  const version = await resolveUploadVersion(http, safety, name);
   await runFormAction(http, safety, name, 'upload', version, OperationType.Update, { file: bytes.toString('base64') });
   const stored = fileFromResult(
     name,

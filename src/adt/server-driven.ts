@@ -524,6 +524,33 @@ function confirmServerDrivenVersion(
   }
 }
 
+/**
+ * SAP 816 returns the available version when the requested form version does not exist.
+ * Only a successful metadata response identifying this form and version proves that fallback.
+ */
+export async function readFormVersion(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  name: string,
+  requested: 'active' | 'inactive',
+): Promise<'active' | 'inactive'> {
+  checkOperation(safety, OperationType.Read, 'ReadFormVersion');
+  const entry = SDO_REGISTRY.SFPF;
+  const response = await http.get(`${serverDrivenObjectUrl('SFPF', name)}?version=${requested}`, {
+    Accept: entry.metadataContentType,
+    'Cache-Control': 'no-cache',
+  });
+  const metadata = parseServerDrivenMetadata(response.body, entry.metadataRootLocalName);
+  if (
+    metadata.name.toUpperCase() !== name.toUpperCase() ||
+    metadata.type !== entry.createType ||
+    (metadata.version !== 'active' && metadata.version !== 'inactive')
+  ) {
+    throw new AdtError(`SAP returned unexpected version metadata for form ${name}.`);
+  }
+  return metadata.version;
+}
+
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -742,6 +769,13 @@ export async function updateServerDrivenObjectSource(
     let unconfirmedStatus: number | undefined;
     let unlockError: unknown;
     try {
+      // Check under the same modify lock as the PUT. Saving active metadata on 816
+      // starts a draft without its layout, which cannot subsequently be activated.
+      if (code === 'SFPF' && (await readFormVersion(session, safety, name, 'active')) === 'active') {
+        throw new AdtError(
+          `Cannot update the AFF source of active form ${name}: SAP creates a draft without its layout. Use ADT to edit the form, or create a new form in ARC-1. For a layout-only change use include="layout".`,
+        );
+      }
       const params = [`lockHandle=${encodeURIComponent(lock.lockHandle)}`];
       if (transport) params.push(`corrNr=${encodeURIComponent(transport)}`);
       opts.onSourceWrite?.('attempted');

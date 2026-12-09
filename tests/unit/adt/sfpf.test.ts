@@ -41,6 +41,7 @@ interface FakeForm {
   /** Simulate SAP storing something else than what was uploaded. */
   corruptUpload?: boolean;
   actionStatus?: string;
+  activeLookupError?: number;
 }
 
 /** Fake ADT backend for one form object; records every request. */
@@ -55,7 +56,9 @@ function fakeSap(form: FakeForm): {
     get: vi.fn(async (path: string) => {
       if (path.includes('/source/main')) return { statusCode: 200, headers: {}, body: SOURCE };
       const asked = /version=(\w+)/.exec(path)?.[1];
-      const version = asked === 'active' && form.hasActive ? 'active' : asked ? 'inactive' : form.developerView;
+      if (asked === 'active' && form.activeLookupError)
+        throw new AdtApiError('Version lookup failed', form.activeLookupError, path);
+      const version = asked === 'active' && form.hasActive ? 'active' : form.developerView;
       return { statusCode: 200, headers: {}, body: metadata(version) };
     }),
     post: vi.fn(async (path: string, body: string, contentType?: string, headers?: Record<string, string>) => {
@@ -164,7 +167,7 @@ describe('SFPF layout upload', () => {
     const { http, posts } = fakeSap({ developerView: 'inactive', hasActive: true, layouts: {} });
     const error = await uploadFormLayout(http, safety(), NAME, XDP).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AdtError);
-    expect(String((error as Error).message)).toMatch(/pending inactive version.*No layout was uploaded/s);
+    expect(String((error as Error).message)).toMatch(/pending inactive version/s);
     expect(posts).toHaveLength(0);
   });
 
@@ -181,4 +184,66 @@ describe('SFPF layout upload', () => {
     expect(posts).toHaveLength(0);
     expect(http.get).not.toHaveBeenCalled();
   });
+});
+
+describe('SFPF version and encoding regressions', () => {
+  it.each([403, 404, 503])('stops before upload when the active metadata lookup returns %s', async (status) => {
+    const { http, posts } = fakeSap({
+      developerView: 'inactive',
+      hasActive: true,
+      layouts: {},
+      activeLookupError: status,
+    });
+    await expect(uploadFormLayout(http, safety(), NAME, XDP)).rejects.toMatchObject({ statusCode: status });
+    expect(posts).toHaveLength(0);
+  });
+
+  it.each(['missing version', 'different object', 'different type'])(
+    'refuses ambiguous metadata: %s',
+    async (fault) => {
+      const { http, posts } = fakeSap({ developerView: 'active', hasActive: true, layouts: {} });
+      const xml = metadata('active');
+      vi.spyOn(http, 'get').mockResolvedValue({
+        statusCode: 200,
+        headers: {},
+        body:
+          fault === 'missing version'
+            ? xml.replace('adtcore:version="active"', '')
+            : fault === 'different object'
+              ? xml.replace(NAME, 'ZOTHER')
+              : xml.replace('SFPF/5F', 'CLAS/OC'),
+      });
+      await expect(uploadFormLayout(http, safety(), NAME, XDP)).rejects.toThrow(/metadata/i);
+      expect(posts).toHaveLength(0);
+    },
+  );
+
+  const unsupported = [
+    Buffer.from(`\uFEFF${XDP}`, 'utf16le'),
+    Buffer.from(XDP, 'utf16le'),
+    Buffer.from([0xc3, 0x28]),
+    Buffer.from(XDP.replace('UTF-8', 'ISO-8859-1')),
+  ];
+  it.each(unsupported.map((bytes, index) => ({ bytes, index })))(
+    'rejects unsupported layout bytes ($index)',
+    async ({ bytes }) => {
+      const { http } = fakeSap({ developerView: 'active', hasActive: true, layouts: { active: bytes } });
+      await expect(getFormLayout(http, safety(), NAME)).rejects.toThrow(/UTF-8/);
+    },
+  );
+  it('preserves a UTF-8 byte order mark and Unicode text on read and upload', async () => {
+    const source = `\uFEFF${XDP.replace('<template/>', '<template>Москва</template>')}`;
+    const bytes = Buffer.from(source);
+    const { http } = fakeSap({ developerView: 'active', hasActive: true, layouts: { active: bytes } });
+    expect(await getFormLayout(http, safety(), NAME)).toBe(source);
+    expect(await uploadFormLayout(http, safety(), NAME, source)).toEqual({ version: 'active', bytes: bytes.length });
+  });
+  it.each([XDP.replace('UTF-8', 'UTF-16'), `${XDP}\ud800`])(
+    'refuses an upload that cannot round-trip as UTF-8',
+    async (source) => {
+      const { http, posts } = fakeSap({ developerView: 'active', hasActive: true, layouts: {} });
+      await expect(uploadFormLayout(http, safety(), NAME, source)).rejects.toThrow(/UTF-8/);
+      expect(posts).toHaveLength(0);
+    },
+  );
 });

@@ -152,3 +152,44 @@ it('keeps the normal success result and invalidates caches when SAP unlocks', as
   expect(store.getSource('UIPG', 'ZPAGE', 'inactive')).toBeNull();
   expect(cache.inactiveLists.getCached(userKey)).toBeNull();
 });
+
+it.each(['active', 'inactive'])(
+  'protects the existing layout on an SFPF source update (developer view %s)',
+  async (developerVersion) => {
+    const collection = '/sap/bc/adt/formobjects/sfpf5f';
+    const steps: string[] = [];
+    mockFetch.mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      const action = url.searchParams.get('_action');
+      if (isDiscoveryRequest(url))
+        return mockResponse(
+          200,
+          `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="${collection}"><app:accept>application/vnd.sap.adt.blues.v1+xml</app:accept></app:collection></app:workspace></app:service>`,
+          { 'x-csrf-token': 'T' },
+        );
+      if (init?.method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'T' });
+      if (action === 'LOCK' || action === 'UNLOCK') {
+        steps.push(action);
+        return mockResponse(200, action === 'LOCK' ? '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>' : '');
+      }
+      if (init?.method === 'PUT') {
+        steps.push('PUT');
+        return mockResponse(200, '');
+      }
+      const version = url.searchParams.get('version') === 'active' ? 'active' : developerVersion;
+      return mockResponse(
+        200,
+        `<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="ZFORM_TEST" adtcore:type="SFPF/5F" adtcore:version="${version}"><adtcore:packageRef adtcore:name="$TMP"/></blue:blueSource>`,
+      );
+    });
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'SFPF',
+      name: 'ZFORM_TEST',
+      source: '{"generalInformation":{"fontEmbed":true}}',
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/active.*form|form.*active/i);
+    expect(steps).toEqual(['LOCK', 'UNLOCK']);
+  },
+);

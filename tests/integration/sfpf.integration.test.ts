@@ -117,6 +117,12 @@ describe('SFPF Adobe form objects', () => {
       const activation = await activate(client.http, safety, serverDrivenObjectUrl('SFPF', name), { name });
       expect(activation.success, activation.messages.join('\n')).toBe(true);
 
+      // Saving the active AFF source on SAP 816 strands a layout-less draft.
+      const editedSource = JSON.parse(source);
+      editedSource.generalInformation.fontEmbed = true;
+      await expect(
+        updateServerDrivenObjectSource(client.http, safety, 'SFPF', name, JSON.stringify(editedSource)),
+      ).rejects.toThrow(/AFF source of active form/);
       const form = await getServerDrivenObject(client.http, safety, 'SFPF', name, 'active');
       expect(form.version).toBe('active');
       const stored = form.source as { generalInformation?: { dataprovider?: string } };

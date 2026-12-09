@@ -453,7 +453,7 @@
             "testclasses",
             "layout"
           ],
-          "description": "CLAS-ONLY (except SFPF update: include=layout, source=XDP). Do NOT send unless type=CLAS AND action is update / edit_method / edit_class_definition. OMIT it entirely for every other type and for delete / batch_create / add_method / edit_method_signature / delete_method / change_method_visibility (those use /source/main). Targets a class-local include: definitions (CCDEF), implementations (CCIMP), macros, testclasses. edit_method auto-detects it from the method specifier (lhc_*/lcl_* → implementations, ltc_* → testclasses), so you rarely pass it; use include=testclasses to create a new local test class. Whole-include writes auto-create a missing include and produce an inactive draft (read with SAPRead version=\"inactive\" before activation)."
+          "description": "SFPF update: include=layout uploads source as UTF-8 XDP. CLAS-ONLY includes: definitions, implementations, macros, testclasses for update / edit_method / edit_class_definition. edit_method auto-detects the include; whole-include updates can create a missing include (read version=\"inactive\" before activation). Do NOT send include for other actions or types. OMIT it entirely for change_method_visibility and other /source/main operations."
         },
         "textPart": {
           "type": "string",

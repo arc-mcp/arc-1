@@ -588,6 +588,8 @@ describe('Tool Definitions', () => {
     const sapWrite = tools.find((t) => t.name === 'SAPWrite')!;
     const schema = sapWrite.inputSchema as Record<string, any>;
     const includeDesc: string = schema.properties.include.description;
+    expect(includeDesc).toContain('SFPF update');
+    expect(includeDesc).not.toMatch(/Do NOT send unless type=CLAS/i);
     expect(includeDesc).toMatch(/CLAS-ONLY/);
     expect(includeDesc).toMatch(/Do NOT send/i);
     expect(includeDesc).toMatch(/OMIT it entirely/i);

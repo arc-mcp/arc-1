@@ -4,7 +4,6 @@
  */
 
 import type { AdtClient } from '../adt/client.js';
-import { DataResponseBudget } from '../adt/data-result-context.js';
 import {
   adtResponsibleAttr,
   buildDataElementXml,
@@ -38,7 +37,6 @@ import {
   mergeLockObjectDefinition,
   parseLockObjectDefinition,
 } from '../adt/lock-object.js';
-import { checkAgainstObjectSchema, getObjectSchema } from '../adt/object-schema.js';
 import { formatRapPreflightFindings, validateRapSource } from '../adt/rap-preflight.js';
 import { checkPackage, hasPackageRestriction } from '../adt/safety.js';
 import {
@@ -49,7 +47,6 @@ import {
   serverDrivenCreateSchemaUrl,
   serverDrivenCreationProperty,
   serverDrivenObjectUrl,
-  serverDrivenSchemaCheck,
   serverDrivenSourceFormat,
   serverDrivenUnavailableMessage,
   updateServerDrivenObjectSource,
@@ -66,6 +63,7 @@ import { getCachedFeatures } from './feature-cache.js';
 import { isFunctionProcessingType, isFunctionUpdateTaskKind } from './function-processing.js';
 import { canonicalTablType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
+import { checkServerDrivenSourceSchema } from './write/server-driven-schema.js';
 import { writeSfpfLayout } from './write/sfpf.js';
 import { hasDuplicateUistPages } from './write/uist.js';
 
@@ -121,8 +119,6 @@ const FUNCTION_MODULE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fmodules
 // FUGR structural include create. The unversioned type is refused by SAP with an explicit
 // "Supported Media Types: …fincludes.v2+xml" — verified on npl 7.50 and a4h 758.
 const FUNCTION_INCLUDE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fincludes.v2+xml';
-// Measured APLO v1 schemas were about 2.5 KiB. Leave room for schema growth and negotiation responses.
-const APLO_SCHEMA_LIMIT_BYTES = 64 * 1024;
 
 export function isMetadataWriteType(type: string): boolean {
   return (
@@ -996,8 +992,8 @@ export async function handleServerDrivenObjectWrite(
 
   const transport = args.transport as string | undefined;
   const objUrl = serverDrivenObjectUrl(type, name);
-  const schemaCheck = serverDrivenSchemaCheck(type);
   const { metadataContentType } = support;
+  const operation = { type, action, name };
   const activationHint =
     type === 'APLO'
       ? 'APLO changes are active immediately; no activation is required.'
@@ -1031,25 +1027,6 @@ export async function handleServerDrivenObjectWrite(
         ),
       };
     }
-  };
-
-  // A string is a note to include after a successful write. A tool error stops the write.
-  const checkSchema = async (schemaUrl: string, json: unknown): Promise<string | ToolResult> => {
-    if (!schemaCheck) return '';
-    const responseBudget =
-      type === 'APLO' ? new DataResponseBudget(APLO_SCHEMA_LIMIT_BYTES, 'object-schema', true) : undefined;
-    const schema = await getObjectSchema(client.http, client.safety, schemaUrl, responseBudget);
-    if (schema === undefined) {
-      if (schemaCheck === 'full') {
-        return errorResult(`SAP's source schema for ${type} is unavailable. Nothing was written.`);
-      }
-      return `\nSAP's schema for ${type} could not be read; values SAP does not accept may have been dropped. Read the source back to compare.`;
-    }
-    const problems = checkAgainstObjectSchema(schema, json, schemaCheck === 'full');
-    if (!problems.length) return '';
-    return errorResult(
-      `SAPWrite ${action} for ${type} ${name}: the source does not match SAP's schema for this object. Nothing was written.\n- ${problems.join('\n- ')}`,
-    );
   };
 
   switch (action) {
@@ -1089,7 +1066,9 @@ export async function handleServerDrivenObjectWrite(
         }
         creationProperties = { [field]: value };
       }
-      const schemaNote = parsed ? await checkSchema(serverDrivenCreateSchemaUrl(type), parsed.json) : '';
+      const schemaNote = parsed
+        ? await checkServerDrivenSourceSchema(client, operation, serverDrivenCreateSchemaUrl(type), parsed.json)
+        : '';
       if (typeof schemaNote !== 'string') return schemaNote;
       await createServerDrivenObject(client.http, client.safety, type, name, {
         package: pkg,
@@ -1132,7 +1111,7 @@ export async function handleServerDrivenObjectWrite(
       const parsed = parseSource();
       if ('error' in parsed) return parsed.error;
       await enforceAllowedPackageForObjectUrl(client, objUrl, `Operations on ${type} '${name}'`, metadataContentType);
-      const schemaNote = await checkSchema(`${objUrl}/schema`, parsed.json);
+      const schemaNote = await checkServerDrivenSourceSchema(client, operation, `${objUrl}/schema`, parsed.json);
       if (typeof schemaNote !== 'string') return schemaNote;
       let sourceSaved = false;
       try {

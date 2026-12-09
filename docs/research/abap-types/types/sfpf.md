@@ -34,7 +34,9 @@ Accept `…simple.result.v1+xml` (ST `SADT_SD_ACTION_INPUT` / `SADT_SD_ACTION_RE
   active version, then activation; no lock and no source save.
 - A source re-save of an active form creates only an inactive `FPCONTEXT` row; activation then fails
   with `SWB_TOOL(004)`, and an upload into that inactive version is stored in `FPLAYOUTT` under an
-  empty name (`CL_SFPF_ACTION_HANDLER_SIMPLE`, `CL_SFPF_AFF_PERSISTENCE`). ARC-1 refuses that upload.
+  empty name (`CL_SFPF_ACTION_HANDLER_SIMPLE`, `CL_SFPF_AFF_PERSISTENCE`). ARC-1 refuses that upload. It also checks for an active version under the modify lock before saving AFF source.
+- On A4H 816 an explicit metadata GET for a missing version returns HTTP 200 with the available version. Only a response identifying the expected form, type, and version can select an upload target. A failed lookup stops the operation.
+- The MCP layout interface takes UTF-8 text. It preserves a UTF-8 BOM and rejects incompatible encodings.
 - Activation does not validate the XDP (a non-well-formed layout activated).
 - Activation does check the data provider against the form's ABAP language version. A `cloudDevelopment` form
   whose service definition sits in another software component and is not released fails with
