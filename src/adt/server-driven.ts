@@ -551,6 +551,78 @@ export async function readFormVersion(
   return metadata.version;
 }
 
+/**
+ * SFPF source save of an active form, as Eclipse ADT does it (816): PUT the AFF source, then PUT the
+ * active metadata back under the same lock. The metadata PUT gives the new inactive version the
+ * layout; without it activation fails with "Please upload layout". SAP takes the description only
+ * from `adtcore:description`, so the metadata carries `header.description` of the source.
+ * Returns undefined for a form without an active version (source PUT only). Refuses a pending draft.
+ */
+async function activeFormMetadataForSave(
+  session: AdtHttpClient,
+  safety: SafetyConfig,
+  name: string,
+  source: string,
+): Promise<string | undefined> {
+  // An explicit inactive lookup also sees drafts which the developer view can hide.
+  if ((await readFormVersion(session, safety, name, 'inactive')) === 'inactive') {
+    if ((await readFormVersion(session, safety, name, 'active')) === 'inactive') return undefined;
+    throw new AdtError(
+      `Cannot update the AFF source of form ${name}: it has an active version and a pending inactive version, ` +
+        'which may have lost its layout (SAP_BASIS 816). Resolve the pending version in ADT first.',
+    );
+  }
+  const entry = SDO_REGISTRY.SFPF;
+  const response = await session.get(`${serverDrivenObjectUrl('SFPF', name)}?version=active`, {
+    Accept: entry.metadataContentType,
+    'Cache-Control': 'no-cache',
+  });
+  const metadata = parseServerDrivenMetadata(response.body, entry.metadataRootLocalName);
+  if (
+    metadata.name.toUpperCase() !== name.toUpperCase() ||
+    metadata.type !== entry.createType ||
+    metadata.version !== 'active'
+  ) {
+    throw new AdtError(`SAP returned unexpected active metadata for form ${name}. Nothing was saved.`);
+  }
+  let description: unknown;
+  try {
+    description = (JSON.parse(source) as { header?: { description?: unknown } } | null)?.header?.description;
+  } catch {
+    // The source PUT reports invalid JSON; keep the stored description.
+  }
+  return typeof description === 'string'
+    ? withRootDescription(response.body, entry.metadataRootQName, description)
+    : response.body;
+}
+
+/** Set `adtcore:description` on the metadata root element (replaced in place, or added). */
+function withRootDescription(xml: string, rootQName: string, description: string): string {
+  const root = new RegExp(`<${rootQName}\\b[^>]*>`).exec(xml);
+  if (!root) throw new AdtError(`SAP returned metadata without a ${rootQName} element.`);
+  const attribute = `adtcore:description="${escapeXmlAttr(description)}"`;
+  const existing = /(\s)adtcore:description="[^"]*"/;
+  const tag = existing.test(root[0])
+    ? root[0].replace(existing, (_, space: string) => `${space}${attribute}`)
+    : `<${rootQName} ${attribute}${root[0].slice(rootQName.length + 1)}`;
+  return xml.slice(0, root.index) + tag + xml.slice(root.index + root[0].length);
+}
+
+async function putActiveFormMetadata(session: AdtHttpClient, url: string, name: string, xml: string): Promise<void> {
+  let failure: string;
+  try {
+    const { statusCode } = await session.put(url, xml, SDO_REGISTRY.SFPF.metadataContentType);
+    if (statusCode === 200 || statusCode === 204) return;
+    failure = `HTTP ${statusCode}`;
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  }
+  throw new AdtError(
+    `SFPF ${name}: the AFF source was saved, but the metadata save failed (${failure}). The pending inactive ` +
+      'version may have no layout and fail to activate. Check the form in ADT.',
+  );
+}
+
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -769,13 +841,8 @@ export async function updateServerDrivenObjectSource(
     let unconfirmedStatus: number | undefined;
     let unlockError: unknown;
     try {
-      // Check under the same modify lock as the PUT. Saving active metadata on 816
-      // starts a draft without its layout, which cannot subsequently be activated.
-      if (code === 'SFPF' && (await readFormVersion(session, safety, name, 'active')) === 'active') {
-        throw new AdtError(
-          `Cannot update the AFF source of active form ${name}: SAP creates a draft without its layout. Use ADT to edit the form, or create a new form in ARC-1. For a layout-only change use include="layout".`,
-        );
-      }
+      // Read under the same modify lock as the PUTs.
+      const formMetadata = code === 'SFPF' ? await activeFormMetadataForSave(session, safety, name, source) : undefined;
       const params = [`lockHandle=${encodeURIComponent(lock.lockHandle)}`];
       if (transport) params.push(`corrNr=${encodeURIComponent(transport)}`);
       opts.onSourceWrite?.('attempted');
@@ -790,6 +857,9 @@ export async function updateServerDrivenObjectSource(
       // HTTP 200 and 204 confirm an existing resource's PUT (RFC 9110 §9.3.4).
       if (statusCode === 200 || statusCode === 204) opts.onSourceWrite?.('confirmed');
       else unconfirmedStatus = statusCode;
+      if (formMetadata !== undefined && unconfirmedStatus === undefined) {
+        await putActiveFormMetadata(session, `${objUrl}?${params.join('&')}`, name, formMetadata);
+      }
     } finally {
       try {
         await unlockObject(session, objUrl, lock.lockHandle);

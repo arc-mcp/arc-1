@@ -32,9 +32,20 @@ Accept `…simple.result.v1+xml` (ST `SADT_SD_ACTION_INPUT` / `SADT_SD_ACTION_RE
   The uploaded XDP reads back byte-identical.
 - Update of the layout of an active form (ADT 3.x communication log): stateless `upload` into the
   active version, then activation; no lock and no source save.
-- A source re-save of an active form creates only an inactive `FPCONTEXT` row; activation then fails
-  with `SWB_TOOL(004)`, and an upload into that inactive version is stored in `FPLAYOUTT` under an
-  empty name (`CL_SFPF_ACTION_HANDLER_SIMPLE`, `CL_SFPF_AFF_PERSISTENCE`). ARC-1 refuses that upload. It also checks for an active version under the modify lock before saving AFF source.
+- Update of the properties of an active form (ADT 3.x communication log): lock → PUT source → GET
+  `?version=inactive` → PUT the `blue:blueSource` metadata as read from the active version (still
+  `adtcore:version="active"`) → unlock → activate. The metadata PUT gives the new inactive version the
+  layout. SAP takes the description only from `adtcore:description` in that metadata; `header.description`
+  of the AFF source alone does not reach the active form (A4H 816 SP01). ARC-1 does the same: under the
+  modify lock it reads the active metadata, PUTs the source, then PUTs the metadata with the source's
+  `header.description`. Verified on 816 SP01 (`fontEmbed`, `reduceDataVolume`, description) and
+  through `SAPWrite` on 816 SP00 (`fontEmbed`, description `A & B`): layout and schema unchanged, no
+  inactive version left.
+- A source save without the metadata PUT creates only an inactive `FPCONTEXT` row; activation then fails
+  with "Please upload layout and click Save/Check" (`SWB_TOOL(004)`), and an upload into that inactive
+  version is stored in `FPLAYOUTT` under an empty name (`CL_SFPF_ACTION_HANDLER_SIMPLE`,
+  `CL_SFPF_AFF_PERSISTENCE`). ARC-1 refuses a source save and an upload while an active form has such a
+  pending inactive version.
 - On A4H 816 an explicit metadata GET for a missing version returns HTTP 200 with the available version. Only a response identifying the expected form, type, and version can select an upload target. A failed lookup stops the operation.
 - The MCP layout interface takes UTF-8 text. It preserves a UTF-8 BOM and rejects incompatible encodings.
 - Activation does not validate the XDP (a non-well-formed layout activated).

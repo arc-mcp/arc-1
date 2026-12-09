@@ -15,8 +15,9 @@
  * - `downloadxsd` calls the deprecated `IF_FP_FDP_API->get_xsd` (v1): element names are upper-case,
  *   unlike the data the form receives (`read_to_xml_v2`, CDS casing).
  * - Eclipse ADT uploads a layout without lock or source save, then activates (communication log).
- *   Re-saving the source of an active form first creates an incomplete inactive version on 816;
- *   an upload into that version is stored under an empty form name. uploadFormLayout refuses that state.
+ *   A source save of an active form needs the metadata PUT after it (updateServerDrivenObjectSource);
+ *   without it the inactive version has no layout, and an upload into that version is stored under an
+ *   empty form name. uploadFormLayout refuses that state.
  */
 
 import { AdtApiError, AdtError } from './errors.js';

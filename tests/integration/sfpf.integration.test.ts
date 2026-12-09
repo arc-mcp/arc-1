@@ -17,6 +17,7 @@ import {
   createServerDrivenObject,
   deleteServerDrivenObject,
   getServerDrivenObject,
+  readFormVersion,
   serverDrivenObjectUrl,
   supportsServerDrivenObject,
   updateServerDrivenObjectSource,
@@ -90,7 +91,7 @@ describe('SFPF Adobe form objects', () => {
     }
   });
 
-  it('creates a form, uploads a layout into the inactive version, activates it and reads it back', async (ctx) => {
+  it('creates a form, uploads a layout, activates it, edits its properties and description, and reactivates', async (ctx) => {
     requireForm(ctx, 'disposable');
     requireOrSkip(ctx, PACKAGE, `${SkipReason.NO_FIXTURE}: set TEST_SFPF_PACKAGE`);
     requireOrSkip(ctx, DATA_PROVIDER, `${SkipReason.NO_FIXTURE}: set TEST_SFPF_DATA_PROVIDER`);
@@ -117,18 +118,31 @@ describe('SFPF Adobe form objects', () => {
       const activation = await activate(client.http, safety, serverDrivenObjectUrl('SFPF', name), { name });
       expect(activation.success, activation.messages.join('\n')).toBe(true);
 
-      // Saving the active AFF source on SAP 816 strands a layout-less draft.
+      const schema = await getFormSchema(client.http, safety, name);
+      expect(schema).toMatch(/<schema[\s>]/);
+
+      // Edit the active form: a property and the description in one save (source + metadata PUT), then activate.
       const editedSource = JSON.parse(source);
+      editedSource.header.description = 'A & B';
       editedSource.generalInformation.fontEmbed = true;
-      await expect(
-        updateServerDrivenObjectSource(client.http, safety, 'SFPF', name, JSON.stringify(editedSource)),
-      ).rejects.toThrow(/AFF source of active form/);
+      await updateServerDrivenObjectSource(client.http, safety, 'SFPF', name, JSON.stringify(editedSource));
+      const reactivation = await activate(client.http, safety, serverDrivenObjectUrl('SFPF', name), { name });
+      expect(reactivation.success, reactivation.messages.join('\n')).toBe(true);
+
       const form = await getServerDrivenObject(client.http, safety, 'SFPF', name, 'active');
       expect(form.version).toBe('active');
-      const stored = form.source as { generalInformation?: { dataprovider?: string } };
+      expect(form.description).toBe('A & B');
+      const stored = form.source as {
+        header?: { description?: string };
+        generalInformation?: { dataprovider?: string; fontEmbed?: boolean };
+      };
+      expect(stored.header?.description).toBe('A & B');
+      expect(stored.generalInformation?.fontEmbed).toBe(true);
       expect(stored.generalInformation?.dataprovider?.toUpperCase()).toBe(DATA_PROVIDER?.toUpperCase());
       expect(await getFormLayout(client.http, safety, name)).toBe(MINIMAL_XDP);
-      expect(await getFormSchema(client.http, safety, name)).toMatch(/<schema[\s>]/);
+      expect(await getFormSchema(client.http, safety, name)).toBe(schema);
+      // No pending draft: the inactive lookup falls back to the active version.
+      expect(await readFormVersion(client.http, safety, name, 'inactive')).toBe('active');
     } finally {
       if (created) {
         // best-effort-cleanup

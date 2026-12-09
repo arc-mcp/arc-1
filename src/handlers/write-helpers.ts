@@ -1114,16 +1114,21 @@ export async function handleServerDrivenObjectWrite(
       const schemaNote = await checkServerDrivenSourceSchema(client, operation, `${objUrl}/schema`, parsed.json);
       if (typeof schemaNote !== 'string') return schemaNote;
       let sourceSaved = false;
+      let unlockFailed = false;
       try {
         await updateServerDrivenObjectSource(client.http, client.safety, type, name, source, {
           transport,
           onSourceWrite: (state) => {
             sourceSaved = state === 'confirmed';
           },
+          onUnlockFailure: () => {
+            unlockFailed = true;
+          },
         });
       } catch (error) {
         if (!sourceSaved) throw error;
         invalidate({ bestEffort: true });
+        if (!unlockFailed) throw error; // SFPF: the metadata save after the source failed
         const status = error instanceof AdtApiError ? ` (HTTP ${error.statusCode})` : '';
         return errorResult(
           `SAP confirmed the source save for ${type} ${name}. Unlock failed${status} and a SAP lock may remain. Inspect the object and lock state before further edits.`,

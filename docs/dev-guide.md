@@ -893,7 +893,7 @@ npl (7.50) gates all (no crash).
 context (`objectUri`, `OBJECT_NAME`, `model_version`) or SAP answers OK without content; results are
 double base64 (`uiInfo/content` = JSON `{"file": base64}`); `downloadxsd` is the v1 (UPPER-CASE)
 schema; uploads target the form's current version and are read back, and an active form with a pending
-inactive version is refused (SAP stores that upload under an empty name). Create passes `header.abapLanguageVersion` of the AFF source into the create body (`affHeaderLanguageVersion`): SAP ignores the AFF header for it, and `CL_FP_FORM_READER` rejects non-cloudDevelopment forms as "legacy". Routing: `SAPRead`
+inactive version is refused (SAP stores that upload under an empty name). A source update of an active form PUTs the source and then the active metadata with `header.description` under one lock (`activeFormMetadataForSave` in `server-driven.ts`); without the metadata PUT the draft has no layout. Create passes `header.abapLanguageVersion` of the AFF source into the create body (`affHeaderLanguageVersion`): SAP ignores the AFF header for it, and `CL_FP_FORM_READER` rejects non-cloudDevelopment forms as "legacy". Routing: `SAPRead`
 `include=layout|schema` in `read.ts`, `SAPWrite update include=layout` in `write-helpers.ts` →
 `write/sfpf.ts`; include rules in `object-types.ts` (`SAPREAD_TYPE_INCLUDES`, `sapWriteIncludeError`).
 
