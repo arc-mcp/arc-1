@@ -3,18 +3,40 @@
  * Form objects are system-specific, so the forms come from the environment:
  *   TEST_SFPF_FORM          an active ADT form with a layout, in a writable package (upload round trip)
  *   TEST_SFPF_PENDING_FORM  optional: an active form with a pending inactive version (upload refusal)
+ *   TEST_SFPF_PACKAGE       optional: a writable package for a disposable form (create lifecycle)
+ *   TEST_SFPF_DATA_PROVIDER optional: an active service definition usable as form data provider
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AdtClient } from '../../src/adt/client.js';
+import { activate } from '../../src/adt/devtools.js';
 import { fetchDiscoveryDocument } from '../../src/adt/discovery.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
-import { getServerDrivenObject, supportsServerDrivenObject } from '../../src/adt/server-driven.js';
+import {
+  createServerDrivenObject,
+  deleteServerDrivenObject,
+  getServerDrivenObject,
+  serverDrivenObjectUrl,
+  supportsServerDrivenObject,
+  updateServerDrivenObjectSource,
+} from '../../src/adt/server-driven.js';
 import { getFormLayout, getFormSchema, uploadFormLayout } from '../../src/adt/sfpf.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
+import { generateUniqueName } from './crud-harness.js';
 import { getTestClient, requireSapCredentials } from './helpers.js';
 
 const FORM = process.env.TEST_SFPF_FORM;
 const PENDING_FORM = process.env.TEST_SFPF_PENDING_FORM;
+const PACKAGE = process.env.TEST_SFPF_PACKAGE;
+const DATA_PROVIDER = process.env.TEST_SFPF_DATA_PROVIDER;
+
+/** A minimal XFA 3.3 layout: one page, one static text. */
+const MINIMAL_XDP =
+  '<?xml version="1.0" encoding="UTF-8"?><xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">' +
+  '<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1" layout="tb">' +
+  '<pageSet><pageArea name="Page1"><contentArea x="20mm" y="20mm" w="170mm" h="257mm"/>' +
+  '<medium stock="a4" short="210mm" long="297mm"/></pageArea></pageSet>' +
+  '<subform name="body" w="170mm" layout="tb"><draw name="title" w="170mm" h="10mm">' +
+  '<value><text>ARC-1 integration</text></value></draw></subform></subform></template></xdp:xdp>';
 
 describe('SFPF Adobe form objects', () => {
   let client: AdtClient;
@@ -63,6 +85,51 @@ describe('SFPF Adobe form objects', () => {
     } finally {
       // best-effort-cleanup: put the original layout back
       await uploadFormLayout(client.http, safety, name, original);
+    }
+  });
+
+  it('creates a form, uploads a layout into the inactive version, activates it and reads it back', async (ctx) => {
+    requireForm(ctx, 'disposable');
+    requireOrSkip(ctx, PACKAGE, `${SkipReason.NO_FIXTURE}: set TEST_SFPF_PACKAGE`);
+    requireOrSkip(ctx, DATA_PROVIDER, `${SkipReason.NO_FIXTURE}: set TEST_SFPF_DATA_PROVIDER`);
+    const name = generateUniqueName('ZARC1SFPF');
+    const source = JSON.stringify({
+      formatVersion: '1',
+      header: { description: 'ARC-1 SFPF create', originalLanguage: 'en', abapLanguageVersion: 'cloudDevelopment' },
+      generalInformation: { dataprovider: DATA_PROVIDER },
+    });
+    let created = false;
+    try {
+      // The same sequence as SAPWrite create (with source) + update include=layout + SAPActivate.
+      await createServerDrivenObject(client.http, safety, 'SFPF', name, {
+        package: PACKAGE as string,
+        description: 'ARC-1 SFPF create',
+        languageVersion: 'cloudDevelopment',
+      });
+      created = true;
+      await updateServerDrivenObjectSource(client.http, safety, 'SFPF', name, source);
+      expect(await uploadFormLayout(client.http, safety, name, MINIMAL_XDP)).toEqual({
+        version: 'inactive',
+        bytes: Buffer.byteLength(MINIMAL_XDP, 'utf8'),
+      });
+      const activation = await activate(client.http, safety, serverDrivenObjectUrl('SFPF', name), { name });
+      expect(activation.success, activation.messages.join('\n')).toBe(true);
+
+      const form = await getServerDrivenObject(client.http, safety, 'SFPF', name, 'active');
+      expect(form.version).toBe('active');
+      const stored = form.source as { generalInformation?: { dataprovider?: string } };
+      expect(stored.generalInformation?.dataprovider?.toUpperCase()).toBe(DATA_PROVIDER?.toUpperCase());
+      expect(await getFormLayout(client.http, safety, name)).toBe(MINIMAL_XDP);
+      expect(await getFormSchema(client.http, safety, name)).toMatch(/<schema[\s>]/);
+    } finally {
+      if (created) {
+        // best-effort-cleanup
+        try {
+          await deleteServerDrivenObject(client.http, safety, 'SFPF', name);
+        } catch {
+          // leave the object; generateUniqueName gives the next run a fresh name
+        }
+      }
     }
   });
 
