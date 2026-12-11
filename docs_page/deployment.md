@@ -219,6 +219,9 @@ SAP login (session cookie and CSRF token) per user and host in memory, reuses it
 minutes, and logs it off when a later call finds it expired and on `close()`; `requestHeaders` still
 runs before every SAP request. While a login lives, SAP accepts its session cookie without checking
 the headers again, so a changed user-to-SAP mapping takes effect within ten minutes or on `close()`.
+Where SAP does not end the session on logoff (seen with header sign-in through a Web Dispatcher on
+SAP_BASIS 756), a replaced login's session stays until SAP's idle timeout, so a continuously active
+user can hold a few sessions at once: up to four with a 30-minute timeout.
 To cut a user off at once, make `requestHeaders` throw or return no headers for that user: the call
 fails before any SAP request and the user's login is logged off. A header value containing CR, LF or
 NUL fails the call the same way; the error names the header, never its value. Read access includes
@@ -266,7 +269,7 @@ For any deployment visible to a network, before you open the gate:
 - [ ] If using cookies: `SAP_PP_ENABLED=true` and cookies both set? → refuses unless `SAP_PP_ALLOW_SHARED_COOKIES=true` escape hatch is explicit
 - [ ] Audit log sink configured (file or BTP Audit Log Service) — payload bodies and result previews are centrally redacted, but logs still contain identities, paths, statuses, sizes, and timing metadata; restrict permissions and rotation
 - [ ] `ARC1_CACHE=memory`/`none` or an encrypted volume on IP-sensitive landscapes — the SQLite cache stores SAP source in cleartext at `.arc1-cache.db`
-- [ ] Image pinned to an exact version (for example `:1.11.0`), not `:latest` <!-- x-release-please-version -->
+- [ ] Image pinned to an exact version (for example `:1.12.0`), not `:latest` <!-- x-release-please-version -->
 - [ ] Update procedure rehearsed → [updating.md](updating.md)
 
 Full production hardening guide: [security-guide.md](security-guide.md).

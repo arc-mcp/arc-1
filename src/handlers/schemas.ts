@@ -463,6 +463,9 @@ const messageClassMessageSchema = z.object({
 });
 
 const deleteMessagesUsage = 'deleteMessages requires action="update" and type="MSAG"; nothing was changed.';
+/** batch_create has no preview; a stripped item-level dryRun would otherwise create the object. */
+const batchItemDryRunUsage = 'batch_create has no dryRun preview; remove dryRun from objects[]. No write was made.';
+const batchItemDryRun = looseOptionalBoolean.refine((v) => v !== true, batchItemDryRunUsage);
 const deleteMessagesSchema = z
   .array(messageClassMessageSchema.shape.number)
   .max(1000)
@@ -712,6 +715,7 @@ const batchObjectSchemaOnprem = z
     changeDocument: looseOptionalBoolean,
     messages: z.array(messageClassMessageSchema).optional(),
     deleteMessages: z.custom<never>(() => false, deleteMessagesUsage).optional(),
+    dryRun: batchItemDryRun,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),
@@ -769,6 +773,7 @@ const batchObjectSchemaBtp = z
     changeDocument: looseOptionalBoolean,
     messages: z.array(messageClassMessageSchema).optional(),
     deleteMessages: z.custom<never>(() => false, deleteMessagesUsage).optional(),
+    dryRun: batchItemDryRun,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),
