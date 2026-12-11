@@ -152,3 +152,89 @@ it('keeps the normal success result and invalidates caches when SAP unlocks', as
   expect(store.getSource('UIPG', 'ZPAGE', 'inactive')).toBeNull();
   expect(cache.inactiveLists.getCached(userKey)).toBeNull();
 });
+
+/** SFPF backend: `inactiveLookup` is what SAP 816 reports for ?version=inactive (the active version when no draft exists). */
+function sfpfBackend(
+  inactiveLookup: 'active' | 'inactive',
+  activeLookup: 'active' | 'inactive' = 'active',
+  metadataPutStatus = 200,
+) {
+  const collection = '/sap/bc/adt/formobjects/sfpf5f';
+  const steps: string[] = [];
+  const bodies: string[] = [];
+  mockFetch.mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    const action = url.searchParams.get('_action');
+    if (isDiscoveryRequest(url))
+      return mockResponse(
+        200,
+        `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="${collection}"><app:accept>application/vnd.sap.adt.blues.v1+xml</app:accept></app:collection></app:workspace></app:service>`,
+        { 'x-csrf-token': 'T' },
+      );
+    if (init?.method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'T' });
+    if (action === 'LOCK' || action === 'UNLOCK') {
+      steps.push(action);
+      return mockResponse(200, action === 'LOCK' ? '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>' : '');
+    }
+    if (init?.method === 'PUT') {
+      const source = url.pathname.endsWith('/source/main');
+      steps.push(source ? 'PUT source' : 'PUT metadata');
+      bodies.push(String(init.body));
+      return mockResponse(source ? 200 : metadataPutStatus, '');
+    }
+    const version = url.searchParams.get('version') === 'active' ? activeLookup : inactiveLookup;
+    return mockResponse(
+      200,
+      `<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="Old" adtcore:name="ZFORM_TEST" adtcore:type="SFPF/5F" adtcore:version="${version}"><adtcore:packageRef adtcore:name="$TMP"/></blue:blueSource>`,
+    );
+  });
+  return { steps, bodies };
+}
+
+const sfpfUpdate = (source: string) =>
+  handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+    action: 'update',
+    type: 'SFPF',
+    name: 'ZFORM_TEST',
+    source,
+  });
+
+it('saves an active SFPF form like ADT: source, then the active metadata with the new description', async () => {
+  const { steps, bodies } = sfpfBackend('active');
+  const result = await sfpfUpdate('{"header":{"description":"A & B $&"},"generalInformation":{"fontEmbed":true}}');
+  expect(result.isError).toBeFalsy();
+  expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
+  expect(bodies[0]).toContain('"fontEmbed":true');
+  expect(bodies[1]).toContain('adtcore:description="A &amp; B $&amp;"');
+  expect(bodies[1]).not.toContain('Old');
+  expect(bodies[1]).toContain('adtcore:version="active"');
+});
+
+it('keeps the stored description when the SFPF source has none', async () => {
+  const { steps, bodies } = sfpfBackend('active');
+  expect((await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}')).isError).toBeFalsy();
+  expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
+  expect(bodies[1]).toContain('adtcore:description="Old"');
+});
+
+it('saves only the source of an SFPF form that was never activated', async () => {
+  const { steps } = sfpfBackend('inactive', 'inactive');
+  expect((await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}')).isError).toBeFalsy();
+  expect(steps).toEqual(['LOCK', 'PUT source', 'UNLOCK']);
+});
+
+it('refuses an SFPF source update while an active form has a pending inactive version', async () => {
+  const { steps } = sfpfBackend('inactive', 'active');
+  const result = await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}');
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toMatch(/pending inactive version/);
+  expect(steps).toEqual(['LOCK', 'UNLOCK']);
+});
+
+it('reports a failed SFPF metadata save after the source was saved', async () => {
+  const { steps } = sfpfBackend('active', 'active', 400);
+  const result = await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}');
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toMatch(/source was saved, but the metadata save failed/);
+  expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
+});

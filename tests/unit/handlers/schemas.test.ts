@@ -2389,3 +2389,32 @@ describe('looseOptionalBoolean coercion (issue #360 — replaces z.coerce.boolea
     expect(garbage.success).toBe(false);
   });
 });
+
+describe('SFPF layout and schema includes', () => {
+  it('SAPRead accepts include=layout|schema for SFPF and rejects other values', () => {
+    expect(SAPReadSchema.safeParse({ type: 'SFPF', name: 'ZFORM_X', include: 'layout' }).success).toBe(true);
+    expect(SAPReadSchema.safeParse({ type: 'SFPF', name: 'ZFORM_X', include: 'schema' }).success).toBe(true);
+    const bad = SAPReadSchema.safeParse({ type: 'SFPF', name: 'ZFORM_X', include: 'definitions' });
+    expect(bad.success).toBe(false);
+    if (!bad.success) expect(bad.error.issues[0]?.message).toContain('Valid values: layout, schema');
+  });
+
+  it('SAPWrite allows include=layout only with type=SFPF and action=update', () => {
+    const ok = SAPWriteSchema.safeParse({
+      action: 'update',
+      type: 'SFPF',
+      name: 'ZFORM_X',
+      include: 'layout',
+      source: '<xdp/>',
+    });
+    expect(ok.success).toBe(true);
+    for (const args of [
+      { action: 'create', type: 'SFPF', name: 'ZFORM_X', include: 'layout', source: '<xdp/>' },
+      { action: 'update', type: 'CLAS', name: 'ZCL_X', include: 'layout', source: 'x' },
+      { action: 'update', type: 'SFPF', name: 'ZFORM_X', include: 'testclasses', source: '{}' },
+    ]) {
+      const result = SAPWriteSchema.safeParse(args);
+      expect(result.success, JSON.stringify(args)).toBe(false);
+    }
+  });
+});

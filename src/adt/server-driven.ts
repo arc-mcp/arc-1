@@ -177,6 +177,7 @@ export const SDO_TYPES = [
   'TABL/DTI',
   'SMBC',
   'UIPG',
+  'SFPF',
 ] as const;
 
 /** Curated registry of high-value server-driven object types — keys are exactly SDO_TYPES. */
@@ -291,6 +292,16 @@ export const SDO_REGISTRY = {
     ...BLUE_METADATA,
     sourceFormat: 'json',
     schemaCheck: true,
+  },
+  // Adobe form object (ADT form, data provider = service definition). The XDP layout is not part of
+  // the AFF JSON source; it travels via the server-driven actions in src/adt/sfpf.ts.
+  SFPF: {
+    href: '/sap/bc/adt/formobjects/sfpf5f',
+    label: 'Adobe Form',
+    createType: 'SFPF/5F',
+    metadataContentType: BLUES_V1,
+    ...BLUE_METADATA,
+    sourceFormat: 'json',
   },
   // Application Job Catalog Entry / Template: blues v2, and SAP reports the bare code (no subtype)
   // as adtcore:type. Verified 816: docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md
@@ -513,6 +524,105 @@ function confirmServerDrivenVersion(
   }
 }
 
+/**
+ * SAP 816 returns the available version when the requested form version does not exist.
+ * Only a successful metadata response identifying this form and version proves that fallback.
+ */
+export async function readFormVersion(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  name: string,
+  requested: 'active' | 'inactive',
+): Promise<'active' | 'inactive'> {
+  checkOperation(safety, OperationType.Read, 'ReadFormVersion');
+  const entry = SDO_REGISTRY.SFPF;
+  const response = await http.get(`${serverDrivenObjectUrl('SFPF', name)}?version=${requested}`, {
+    Accept: entry.metadataContentType,
+    'Cache-Control': 'no-cache',
+  });
+  const metadata = parseServerDrivenMetadata(response.body, entry.metadataRootLocalName);
+  if (
+    metadata.name.toUpperCase() !== name.toUpperCase() ||
+    metadata.type !== entry.createType ||
+    (metadata.version !== 'active' && metadata.version !== 'inactive')
+  ) {
+    throw new AdtError(`SAP returned unexpected version metadata for form ${name}.`);
+  }
+  return metadata.version;
+}
+
+/**
+ * SFPF source save of an active form, as Eclipse ADT does it (816): PUT the AFF source, then PUT the
+ * active metadata back under the same lock. The metadata PUT gives the new inactive version the
+ * layout; without it activation fails with "Please upload layout". SAP takes the description only
+ * from `adtcore:description`, so the metadata carries `header.description` of the source.
+ * Returns undefined for a form without an active version (source PUT only). Refuses a pending draft.
+ */
+async function activeFormMetadataForSave(
+  session: AdtHttpClient,
+  safety: SafetyConfig,
+  name: string,
+  source: string,
+): Promise<string | undefined> {
+  // An explicit inactive lookup also sees drafts which the developer view can hide.
+  if ((await readFormVersion(session, safety, name, 'inactive')) === 'inactive') {
+    if ((await readFormVersion(session, safety, name, 'active')) === 'inactive') return undefined;
+    throw new AdtError(
+      `Cannot update the AFF source of form ${name}: it has an active version and a pending inactive version, ` +
+        'which may have lost its layout (SAP_BASIS 816). Resolve the pending version in ADT first.',
+    );
+  }
+  const entry = SDO_REGISTRY.SFPF;
+  const response = await session.get(`${serverDrivenObjectUrl('SFPF', name)}?version=active`, {
+    Accept: entry.metadataContentType,
+    'Cache-Control': 'no-cache',
+  });
+  const metadata = parseServerDrivenMetadata(response.body, entry.metadataRootLocalName);
+  if (
+    metadata.name.toUpperCase() !== name.toUpperCase() ||
+    metadata.type !== entry.createType ||
+    metadata.version !== 'active'
+  ) {
+    throw new AdtError(`SAP returned unexpected active metadata for form ${name}. Nothing was saved.`);
+  }
+  let description: unknown;
+  try {
+    description = (JSON.parse(source) as { header?: { description?: unknown } } | null)?.header?.description;
+  } catch {
+    // The source PUT reports invalid JSON; keep the stored description.
+  }
+  return typeof description === 'string'
+    ? withRootDescription(response.body, entry.metadataRootQName, description)
+    : response.body;
+}
+
+/** Set `adtcore:description` on the metadata root element (replaced in place, or added). */
+function withRootDescription(xml: string, rootQName: string, description: string): string {
+  const root = new RegExp(`<${rootQName}\\b[^>]*>`).exec(xml);
+  if (!root) throw new AdtError(`SAP returned metadata without a ${rootQName} element.`);
+  const attribute = `adtcore:description="${escapeXmlAttr(description)}"`;
+  const existing = /(\s)adtcore:description="[^"]*"/;
+  const tag = existing.test(root[0])
+    ? root[0].replace(existing, (_, space: string) => `${space}${attribute}`)
+    : `<${rootQName} ${attribute}${root[0].slice(rootQName.length + 1)}`;
+  return xml.slice(0, root.index) + tag + xml.slice(root.index + root[0].length);
+}
+
+async function putActiveFormMetadata(session: AdtHttpClient, url: string, name: string, xml: string): Promise<void> {
+  let failure: string;
+  try {
+    const { statusCode } = await session.put(url, xml, SDO_REGISTRY.SFPF.metadataContentType);
+    if (statusCode === 200 || statusCode === 204) return;
+    failure = `HTTP ${statusCode}`;
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  }
+  throw new AdtError(
+    `SFPF ${name}: the AFF source was saved, but the metadata save failed (${failure}). The pending inactive ` +
+      'version may have no layout and fail to activate. Check the form in ADT.',
+  );
+}
+
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -624,12 +734,29 @@ export async function getServerDrivenObject(
  */
 export type UiadLanguageVersion = 'standard' | 'keyUser' | 'cloudDevelopment';
 
+/**
+ * Types whose create body carries `adtcore:abapLanguageVersion`. SFPF: SAP takes the version only from
+ * the create body (the AFF header is not applied), and the released form reader CL_FP_FORM_READER
+ * refuses forms that are not ABAP for Cloud Development (live 816).
+ */
+const CREATE_LANGUAGE_VERSION_TYPES = new Set(['UIAD', 'SFPF']);
+const LANGUAGE_VERSIONS: readonly string[] = ['standard', 'keyUser', 'cloudDevelopment'];
+
+/** `header.abapLanguageVersion` of an AFF JSON source when it is a known value; otherwise undefined. */
+export function affHeaderLanguageVersion(json: unknown): UiadLanguageVersion | undefined {
+  const header = (json as { header?: { abapLanguageVersion?: unknown } } | null | undefined)?.header;
+  const version = header?.abapLanguageVersion;
+  return typeof version === 'string' && LANGUAGE_VERSIONS.includes(version)
+    ? (version as UiadLanguageVersion)
+    : undefined;
+}
+
 export function buildServerDrivenMetadataXml(
   code: string,
   name: string,
   pkg: string,
   description: string,
-  uiadLanguageVersion?: UiadLanguageVersion,
+  languageVersion?: UiadLanguageVersion,
   creationProperties?: Record<string, string>,
 ): string {
   const entry = sdoEntry(code);
@@ -639,7 +766,7 @@ export function buildServerDrivenMetadataXml(
       ? `  <adtcore:containerRef adtcore:name="${escapeXmlAttr(parseTableIndexName(name).table)}" adtcore:type="TABL/DT" adtcore:uri="${escapeXmlAttr(tableIndexParentUrl(name))}"/>\n`
       : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
-<${entry.metadataRootQName} xmlns:${prefix}="${entry.metadataNamespace}" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:type="${escapeXmlAttr(entry.createType)}" adtcore:name="${escapeXmlAttr(name)}" adtcore:description="${escapeXmlAttr(description)}"${code === 'UIAD' && uiadLanguageVersion ? ` adtcore:abapLanguageVersion="${escapeXmlAttr(uiadLanguageVersion)}"` : ''}>
+<${entry.metadataRootQName} xmlns:${prefix}="${entry.metadataNamespace}" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:type="${escapeXmlAttr(entry.createType)}" adtcore:name="${escapeXmlAttr(name)}" adtcore:description="${escapeXmlAttr(description)}"${CREATE_LANGUAGE_VERSION_TYPES.has(code) && languageVersion ? ` adtcore:abapLanguageVersion="${escapeXmlAttr(languageVersion)}"` : ''}>
   <adtcore:packageRef adtcore:name="${escapeXmlAttr(pkg)}"/>
 ${container}${creationProperties ? `  <blue:additionalCreationProperties><adtcore:content adtcore:type="application/vnd.sap.adt.objecttype.new.content.additional.v1+json">${escapeXmlAttr(JSON.stringify(creationProperties))}</adtcore:content></blue:additionalCreationProperties>\n` : ''}</${entry.metadataRootQName}>`;
 }
@@ -666,7 +793,7 @@ export async function createServerDrivenObject(
     package: string;
     description: string;
     transport?: string;
-    uiadLanguageVersion?: UiadLanguageVersion;
+    languageVersion?: UiadLanguageVersion;
     creationProperties?: Record<string, string>;
     metadataContentType?: string;
   },
@@ -678,7 +805,7 @@ export async function createServerDrivenObject(
     name,
     opts.package,
     opts.description,
-    opts.uiadLanguageVersion,
+    opts.languageVersion,
     opts.creationProperties,
   );
   const url = opts.transport ? `${entry.href}?corrNr=${encodeURIComponent(opts.transport)}` : entry.href;
@@ -714,6 +841,8 @@ export async function updateServerDrivenObjectSource(
     let unconfirmedStatus: number | undefined;
     let unlockError: unknown;
     try {
+      // Read under the same modify lock as the PUTs.
+      const formMetadata = code === 'SFPF' ? await activeFormMetadataForSave(session, safety, name, source) : undefined;
       const params = [`lockHandle=${encodeURIComponent(lock.lockHandle)}`];
       if (transport) params.push(`corrNr=${encodeURIComponent(transport)}`);
       opts.onSourceWrite?.('attempted');
@@ -728,6 +857,9 @@ export async function updateServerDrivenObjectSource(
       // HTTP 200 and 204 confirm an existing resource's PUT (RFC 9110 §9.3.4).
       if (statusCode === 200 || statusCode === 204) opts.onSourceWrite?.('confirmed');
       else unconfirmedStatus = statusCode;
+      if (formMetadata !== undefined && unconfirmedStatus === undefined) {
+        await putActiveFormMetadata(session, `${objUrl}?${params.join('&')}`, name, formMetadata);
+      }
     } finally {
       try {
         await unlockObject(session, objUrl, lock.lockHandle);

@@ -588,6 +588,8 @@ describe('Tool Definitions', () => {
     const sapWrite = tools.find((t) => t.name === 'SAPWrite')!;
     const schema = sapWrite.inputSchema as Record<string, any>;
     const includeDesc: string = schema.properties.include.description;
+    expect(includeDesc).toContain('SFPF update');
+    expect(includeDesc).not.toMatch(/Do NOT send unless type=CLAS/i);
     expect(includeDesc).toMatch(/CLAS-ONLY/);
     expect(includeDesc).toMatch(/Do NOT send/i);
     expect(includeDesc).toMatch(/OMIT it entirely/i);
@@ -1251,7 +1253,8 @@ describe('Tool Definitions', () => {
         const include = schema.properties.include;
         expect(include).toBeDefined();
         expect(include.type).toContain('string');
-        expect(include.enum).toEqual(['definitions', 'implementations', 'macros', 'testclasses']);
+        // `layout` is the SFPF XDP upload (type=SFPF, action=update only; enforced in schemas.ts).
+        expect(include.enum).toEqual(['definitions', 'implementations', 'macros', 'testclasses', 'layout']);
         // PR-D + issue #303: include= valid for update, edit_method, and the
         // four class-section surgery actions on CLAS.
         expect(include.description).toMatch(/edit_class_definition|edit_method/);

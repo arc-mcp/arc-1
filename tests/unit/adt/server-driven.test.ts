@@ -4,6 +4,7 @@ import { AdtApiError, AdtSafetyError } from '../../../src/adt/errors.js';
 import type { AdtHttpClient } from '../../../src/adt/http.js';
 import { type SafetyConfig, unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import {
+  affHeaderLanguageVersion,
   buildServerDrivenMetadataXml,
   createServerDrivenObject,
   deleteServerDrivenObject,
@@ -125,6 +126,20 @@ describe('SDO registry + gate', () => {
       'abapLanguageVersion',
     );
     expect(buildServerDrivenMetadataXml('UIAD', 'ZTEST', '$TMP', 'Test')).not.toContain('abapLanguageVersion');
+  });
+  it('honors the SFPF creation language version (the form reader only accepts cloudDevelopment forms)', () => {
+    expect(buildServerDrivenMetadataXml('SFPF', 'ZAF_TEST', '$TMP', 'Test', 'cloudDevelopment')).toContain(
+      'adtcore:abapLanguageVersion="cloudDevelopment"',
+    );
+    expect(buildServerDrivenMetadataXml('SFPF', 'ZAF_TEST', '$TMP', 'Test')).not.toContain('abapLanguageVersion');
+  });
+  it('reads a known header.abapLanguageVersion from AFF JSON and ignores anything else', () => {
+    expect(affHeaderLanguageVersion({ header: { abapLanguageVersion: 'cloudDevelopment' } })).toBe('cloudDevelopment');
+    expect(affHeaderLanguageVersion({ header: { abapLanguageVersion: 'standard' } })).toBe('standard');
+    expect(affHeaderLanguageVersion({ header: { abapLanguageVersion: 'evil" x="1' } })).toBeUndefined();
+    expect(affHeaderLanguageVersion({ header: {} })).toBeUndefined();
+    expect(affHeaderLanguageVersion(null)).toBeUndefined();
+    expect(affHeaderLanguageVersion(undefined)).toBeUndefined();
   });
   it('preserves the PUT failure when unlock also fails', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -375,7 +390,8 @@ describe('SDO registry write metadata', () => {
   it('every entry carries a createType and a metadata content-type', () => {
     for (const e of Object.values(SDO_REGISTRY)) {
       // SAJC/SAJT report the bare code (no subtype) as adtcore:type — verified live on 816.
-      expect(e.createType).toMatch(/^[A-Z]{4}(\/[A-Z]+)?$/);
+      // Subtypes are letters except SFPF/5F (Adobe form; adtcore:type as SAP reports it on 816).
+      expect(e.createType).toMatch(/^[A-Z]{4}(\/[A-Z0-9]+)?$/);
       expect(e.metadataContentType).toMatch(/^application\/vnd\.sap\.adt\./);
     }
   });
