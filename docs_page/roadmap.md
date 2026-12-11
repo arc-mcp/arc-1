@@ -67,7 +67,7 @@ sequence.
 |---|---|---:|---:|---|---|
 | [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Needs research | Architecture |
 | [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
-| [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Revisit on trigger | Architecture |
+| [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Implementing (#1321) | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
@@ -196,7 +196,7 @@ document the limits of separate GETs. Qualify other types before enabling them. 
 <a id="feat-59"></a>
 ### FEAT-59 — Embeddable multi-tenant server API
 
-- **Priority / effort / status:** P3 / L / Revisit on trigger
+- **Priority / effort / status:** P3 / L / Implementing (#1321)
 - **Category:** Architecture
 
 **Idea.** Offer a supported library API for hosts that need to create isolated ARC-1 server
@@ -209,6 +209,10 @@ instances. [Pinned write contract](multi-target-writes.md).
 
 **Resume when.** A concrete embedding customer can define lifecycle, isolation, writable-safety,
 and upgrade requirements. Keep the existing multi-target route gates in place.
+
+**First slice ([#1321](https://github.com/arc-mcp/arc-1/issues/1321)).** Experimental `arc-1/embed`:
+one host per SAP system, read-only tools, and the host supplies each calling user's own SAP
+headers. Writes, shared accounts and client certificates can follow as optional capabilities.
 
 <a id="feat-93"></a>
 ### FEAT-93 — Broader pinned PP mutation capabilities

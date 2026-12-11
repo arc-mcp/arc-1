@@ -133,6 +133,8 @@ export interface AdtClientConfig {
   /** Existing SAP transport (login cookies, CSRF token) to reuse instead of building one. Object-resolution
    *  caches stay on the AdtClient, so a request-local client over a shared transport never sees stale routes. */
   http?: import('./http.js').AdtHttpClient;
+  /** Embedding hook: headers resolved before every SAP send (see AdtHttpConfig). */
+  requestHeadersProvider?: () => Promise<Record<string, string>>;
 }
 
 /** Create default ADT client config */

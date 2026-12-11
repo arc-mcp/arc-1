@@ -34,6 +34,10 @@
       "types": "./dist/public/testing.d.ts",
       "default": "./dist/public/testing.js"
     },
+    "./embed": {
+      "types": "./dist/embed/index.d.ts",
+      "default": "./dist/embed/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
