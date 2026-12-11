@@ -93,6 +93,24 @@ function runPackedNpx(tarballSpec, args) {
 }
 
 try {
+  // The package root is inert when imported and starts the server when run as a program.
+  const rootOptions = { encoding: 'utf8', input: '', timeout: 60_000, env: { ...process.env, SAP_URL: '' } };
+  const rootImport = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', "await import('arc-1'); console.log('imported')"],
+    { ...rootOptions, cwd: repoRoot },
+  );
+  if (rootImport.status !== 0 || rootImport.stdout !== 'imported\n') {
+    fail('Importing the package root did not return cleanly.', rootImport);
+  }
+  const rootRun = spawnSync(process.execPath, [fileURLToPath(import.meta.resolve('arc-1'))], {
+    ...rootOptions,
+    cwd: tempDir,
+  });
+  if (rootRun.status !== 0 || !rootRun.stdout.includes('"jsonrpc":"2.0"')) {
+    fail('Running the package root did not start the MCP server.', rootRun);
+  }
+
   const version = runBuiltBin('arc1.js', ['version']);
   if (!/^ARC-1 v\d+\.\d+\.\d+/m.test(version.stdout)) {
     fail('Built arc1 version output was malformed.', version);

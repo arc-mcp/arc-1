@@ -75,7 +75,13 @@ import { getCurrentContext } from '../server/context.js';
 import { atcProposalRuns } from './atc-proposal-runs.js';
 import { handleCiQuality } from './diagnose-ci.js';
 import { cacheFeatureEvidence, getCachedFeatures, isBtpSystem } from './feature-cache.js';
-import { classIncludeUrl, normalizeObjectType, objectUrlForType, sourceUrlForType } from './object-types.js';
+import {
+  classIncludeUrl,
+  functionModuleObjectUrl,
+  normalizeObjectType,
+  objectUrlForType,
+  sourceUrlForType,
+} from './object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import { handleSyntaxCheck } from './syntax.js';
 
@@ -996,16 +1002,30 @@ export async function handleSAPDiagnose(
         );
       }
       if (!name || !type) return errorResult('"name" and "type" are required for "object_state" action.');
+      let mainUri: string;
+      if (type === 'FUNC') {
+        // A function module URI needs its parent group; objectBasePath('FUNC') throws by design (#928, #1160).
+        const group = await client.resolveFunctionGroup(name);
+        if (!group) {
+          return errorResult(
+            `The parent function group for FUNC ${name} could not be resolved by the bounded search; object_state compared nothing. ` +
+              'Read both versions with SAPRead(type="FUNC", group=..., version="active" or "inactive") instead.',
+          );
+        }
+        mainUri = `${functionModuleObjectUrl(group, name)}/source/main`;
+      } else {
+        mainUri = sourceUrlForType(type, name);
+      }
       const sections =
         type === 'CLAS'
           ? [
-              { section: 'main', uri: sourceUrlForType(type, name) },
+              { section: 'main', uri: mainUri },
               { section: 'definitions', uri: classIncludeUrl(name, 'definitions'), optional: true },
               { section: 'implementations', uri: classIncludeUrl(name, 'implementations'), optional: true },
               { section: 'macros', uri: classIncludeUrl(name, 'macros'), optional: true },
               { section: 'testclasses', uri: classIncludeUrl(name, 'testclasses'), optional: true },
             ]
-          : [{ section: 'main', uri: sourceUrlForType(type, name) }];
+          : [{ section: 'main', uri: mainUri }];
 
       const result = await getObjectState(client.http, client.safety, { type, name, sections });
       return textResult(toolJson(result));
@@ -1130,25 +1150,28 @@ export async function handleSAPDiagnose(
         // Get trace analysis
         const analysis = String(args.analysis ?? 'hitlist');
         switch (analysis) {
-          case 'hitlist': {
-            const hitlist = await getTraceHitlist(client.http, client.safety, id);
+          case 'hitlist':
+          case 'statements': {
+            // ponytail: statements keep call order (callLevel nesting); hot spots by time are the hit list.
+            const isHitlist = analysis === 'hitlist';
+            const rows = isHitlist
+              ? await getTraceHitlist(client.http, client.safety, id)
+              : await getTraceStatements(client.http, client.safety, id);
             const limit = args.maxResults
               ? Math.max(1, Math.min(TRACE_HITLIST_MAX, Math.trunc(Number(args.maxResults))))
               : TRACE_HITLIST_LIMIT;
-            const result = textResult(toolJson(hitlist.slice(0, limit)));
-            if (hitlist.length > limit) {
+            const result = textResult(toolJson(rows.slice(0, limit)));
+            if (rows.length > limit) {
               result.content.push({
                 type: 'text',
                 text:
-                  `Showing the first ${limit} of ${hitlist.length} hit list entries (SAP orders them by net time).` +
+                  (isHitlist
+                    ? `Showing the first ${limit} of ${rows.length} hit list entries (SAP orders them by net time).`
+                    : `Showing the first ${limit} of ${rows.length} statements in call order. Use analysis="hitlist" for hot spots across the whole trace.`) +
                   (limit < TRACE_HITLIST_MAX ? ` Pass maxResults (up to ${TRACE_HITLIST_MAX}) for more.` : ''),
               });
             }
             return result;
-          }
-          case 'statements': {
-            const statements = await getTraceStatements(client.http, client.safety, id);
-            return textResult(toolJson(statements));
           }
           case 'dbAccesses': {
             const dbAccesses = await getTraceDbAccesses(client.http, client.safety, id);
