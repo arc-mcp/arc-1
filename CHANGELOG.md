@@ -5,6 +5,18 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
+## [1.13.0](https://github.com/arc-mcp/arc-1/compare/v1.12.0...v1.13.0) (2026-12-11)
+
+
+### Features
+
+* experimental read-only arc-1/embed API for in-process hosts ([#1409](https://github.com/arc-mcp/arc-1/issues/1409)) ([f51a210](https://github.com/arc-mcp/arc-1/commit/f51a210d836ad8002e19ed4471e7478f9ce4afc7))
+
+
+### Bug Fixes
+
+* importing the package root no longer starts the MCP server ([#1317](https://github.com/arc-mcp/arc-1/issues/1317)) ([1deb12a](https://github.com/arc-mcp/arc-1/commit/1deb12a56d5cc5e20d017299994a87ea83a04c03))
+
 ## [1.12.0](https://github.com/arc-mcp/arc-1/compare/v1.11.0...v1.12.0) (2026-12-08)
 
 
