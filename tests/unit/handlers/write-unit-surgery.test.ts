@@ -383,3 +383,71 @@ describe('automatic function-group include routing', () => {
     },
   );
 });
+
+describe('edit_content on a function module', () => {
+  const objectPath = '/sap/bc/adt/functions/groups/zgrp/fmodules/zfm_x';
+  const nbsp = ' ';
+  const newStyle = [
+    'FUNCTION zfm_x',
+    '  IMPORTING',
+    "    VALUE(iv_a) TYPE c DEFAULT 'a.b'",
+    '  EXCEPTIONS',
+    '    failed.',
+    '',
+    `  DATA lv TYPE string VALUE ' ${nbsp} '.`,
+    '  lv = 1.',
+    '  lv = 2.',
+    'ENDFUNCTION.',
+    '',
+  ].join('\n');
+  const run = async (initial: string, oldContent: string, newContent: string) => {
+    const calls = mockEditUnitFlow({ objectPath, activeSource: initial });
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_content',
+      type: 'FUNC',
+      name: 'ZFM_X',
+      group: 'ZGRP',
+      oldContent,
+      newContent,
+      expectedSourceHash: sourceHash(initial),
+    });
+    return { result, calls, put: calls.find((c) => c.method === 'PUT') };
+  };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    resetCachedFeatures();
+  });
+
+  it('replaces one body line and leaves every other byte, including a non-breaking space, untouched', async () => {
+    const { result, put } = await run(newStyle, 'lv = 2.', 'lv = 3.');
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.url).toContain(`${objectPath}/source/main`);
+    expect(put?.body).toBe(newStyle.replace('lv = 2.', 'lv = 3.'));
+    expect(put?.body).toContain(`' ${nbsp} '`);
+  });
+
+  it.each([
+    ['the FUNCTION keyword line', 'FUNCTION zfm_x', 'FUNCTION zfm_y'],
+    ['a parameter', 'VALUE(iv_a) TYPE c', 'VALUE(iv_a) TYPE i'],
+    ['a default literal containing a period', "'a.b'", "'a.c'"],
+  ])('refuses a match inside the signature (%s) and writes nothing', async (_label, oldContent, newContent) => {
+    const { result, calls } = await run(newStyle, oldContent, newContent);
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain('must not change the FUNCTION statement or signature');
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('strips *" parameter comment blocks from the written source and says so', async () => {
+    const old = ['FUNCTION zfm_x.', '*"----', '*"  IMPORTING', '*"----', '  lv = 1.', 'ENDFUNCTION.', ''].join('\n');
+    const { result, put } = await run(old, 'lv = 1.', 'lv = 2.');
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.body).toBe(['FUNCTION zfm_x.', '  lv = 2.', 'ENDFUNCTION.', ''].join('\n'));
+    expect(JSON.stringify(result)).toContain('Stripped');
+  });
+
+  it('refuses when the source has no FUNCTION statement', async () => {
+    const { result, calls } = await run('  lv = 1.\n', 'lv = 1.', 'lv = 2.');
+    expect(result.isError).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+});

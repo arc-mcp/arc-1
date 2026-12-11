@@ -17,7 +17,7 @@ import { errorResult, type ToolResult, textResult, toolJson } from './shared.js'
 
 const TYPES = new Set(['PROG', 'INCL', 'CLAS', 'INTF', 'FUNC', 'DDLS', 'DCLS', 'BDEF', 'SRVD', 'DDLX', 'TABL']);
 /** Types whose exact-text replacement (`edit_content`) is supported. TABL covers its slash forms. */
-const EDIT_CONTENT_TYPES = new Set(['PROG', 'INCL', 'TABL']);
+const EDIT_CONTENT_TYPES = new Set(['PROG', 'INCL', 'TABL', 'FUNC']);
 export const supportsEditContent = (type: string): boolean => EDIT_CONTENT_TYPES.has(canonicalTablType(type));
 const CLASS_EDITS = new Set([
   'edit_method',

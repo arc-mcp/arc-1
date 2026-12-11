@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFmSignatureClause,
   type FmParameter,
+  findFmSignatureEnd,
   parseFmSignature,
   spliceFmSignature,
 } from '../../../src/adt/fm-signature.js';
@@ -318,5 +319,21 @@ describe('round-trip: parseFmSignature(buildFmSignatureClause(p)) === p', () => 
     expect(importing[0]?.default).toBe("'hello'");
     expect(importing[0]?.optional).toBe(true);
     expect(importing[1]?.byValue).toBeFalsy();
+  });
+});
+
+describe('findFmSignatureEnd', () => {
+  it('ends after the period of an old-style FUNCTION statement', () => {
+    const src = 'FUNCTION zfm.\n  x = 1.\nENDFUNCTION.\n';
+    expect(src.slice(0, findFmSignatureEnd(src))).toBe('FUNCTION zfm.');
+  });
+  it('skips periods in literals and comments of a new-style signature', () => {
+    const src =
+      "function zfm\n  importing\n    a type c default 'x.y' \" note.\n* full line.\n  exceptions\n    e.\n  x = 1.\n";
+    expect(src.slice(0, findFmSignatureEnd(src))).toMatch(/exceptions\n {4}e\.$/);
+  });
+  it('returns undefined without a FUNCTION statement or terminating period', () => {
+    expect(findFmSignatureEnd('x = 1.')).toBeUndefined();
+    expect(findFmSignatureEnd('FUNCTION zfm\n  importing a type c')).toBeUndefined();
   });
 });

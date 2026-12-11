@@ -63,6 +63,32 @@ export function findFmHeader(source: string): { start: number; end: number } | u
   return undefined;
 }
 
+/**
+ * End (exclusive) of the FUNCTION statement, including a new-style signature, i.e. just past its closing period.
+ * shortcut: skips `"` comments, full-line `*` comments and '/` literals only (no |string templates|);
+ * upgrade if a signature default ever uses a template with a period.
+ */
+export function findFmSignatureEnd(source: string): number | undefined {
+  const header = findFmHeader(source);
+  if (!header) return undefined;
+  let quote = '';
+  for (let i = header.end; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === "'" || ch === '`') {
+      quote = ch;
+    } else if (ch === '"' || (ch === '*' && (i === 0 || source[i - 1] === '\n'))) {
+      const eol = source.indexOf('\n', i);
+      if (eol < 0) return undefined;
+      i = eol;
+    } else if (ch === '.') {
+      return i + 1;
+    }
+  }
+  return undefined;
+}
+
 function findFmEnd(source: string, bodyStart: number): number {
   const match = /^[ \t]*ENDFUNCTION[ \t]*\./im.exec(source.slice(bodyStart));
   return match ? bodyStart + match.index : source.length;
