@@ -59,6 +59,8 @@ const dir = mkdtempSync(join(tmpdir(), 'arc1-embed-mtls-'));
 const certificates = makeCertificates(dir);
 /** One entry per SAP request: the CN of the client certificate on its TLS connection, and its session cookie. */
 const seen: Array<{ path: string; cn: string; cookie?: string }> = [];
+/** The mock's opaque session id per certificate CN, so the cookie carries no certificate data. */
+const sessionIds = new Map<string, string>();
 let server: Server;
 let url: string;
 
@@ -71,7 +73,8 @@ beforeAll(async () => {
       const path = String(req.url);
       seen.push({ path, cn, cookie: /SAP_SESSIONID_TST_001=(\w+)/.exec(req.headers.cookie ?? '')?.[1] });
       // The session belongs to the certificate that opened it, as with SAP's X.509 logon.
-      res.setHeader('set-cookie', `SAP_SESSIONID_TST_001=${cn}; path=/`);
+      if (!sessionIds.has(cn)) sessionIds.set(cn, `S${sessionIds.size}`);
+      res.setHeader('set-cookie', `SAP_SESSIONID_TST_001=${sessionIds.get(cn)}; path=/; secure; HttpOnly`);
       if (path.startsWith('/sap/bc/adt/core/discovery')) {
         res.setHeader('x-csrf-token', 'T0K3N');
         res.end('<app:service xmlns:app="http://www.w3.org/2007/app"/>');
@@ -143,7 +146,9 @@ describe('arc-1/embed clientCertificate', () => {
     // Every later request carries its login's session cookie, so one sent over the other user's
     // connection would arrive with a cookie that names a different certificate.
     expect(seen.filter((request) => request.cookie !== undefined).length).toBeGreaterThan(2);
-    expect(seen.filter((request) => request.cookie !== undefined && request.cookie !== request.cn)).toEqual([]);
+    expect(
+      seen.filter((request) => request.cookie !== undefined && request.cookie !== sessionIds.get(request.cn)),
+    ).toEqual([]);
     const logoffs = seen.filter((request) => request.path.startsWith('/sap/public/bc/icf/logoff'));
     expect(logoffs.map((request) => request.cn).sort()).toEqual(['alice', 'bob']);
     // Each logoff runs over its login's own connections, which then close with the key.
