@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+    <DATA>
+      <TREE_CONTENT/>
+      <OBJECT_TYPES>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>MSAG/N</OBJECT_TYPE>
+          <NODE_ID>000077</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>NONT/NOT</OBJECT_TYPE>
+          <NODE_ID>000071</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>RONT/ROT</OBJECT_TYPE>
+          <NODE_ID>000073</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>VIEW/DV</OBJECT_TYPE>
+          <NODE_ID>000098</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+      </OBJECT_TYPES>
+    </DATA>
+  </asx:values>
+</asx:abap>

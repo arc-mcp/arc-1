@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+    <DATA>
+      <TREE_CONTENT>
+        <SEU_ADT_REPOSITORY_OBJ_NODE>
+          <OBJECT_TYPE/>
+          <OBJECT_NAME>Fehler beim Laden des Knotens:</OBJECT_NAME>
+          <TECH_NAME>Redacted unrelated message text</TECH_NAME>
+          <OBJECT_URI/>
+          <OBJECT_VIT_URI/>
+          <NODE_ID/>
+          <DESCRIPTION/>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+        <SEU_ADT_REPOSITORY_OBJ_NODE>
+          <OBJECT_TYPE>MSAG/N</OBJECT_TYPE>
+          <OBJECT_NAME>ZC1425_MESSAGES</OBJECT_NAME>
+          <TECH_NAME>ZC1425_MESSAGES</TECH_NAME>
+          <OBJECT_URI>/sap/bc/adt/messageclass/zc1425_messages</OBJECT_URI>
+          <DESCRIPTION/>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+        <SEU_ADT_REPOSITORY_OBJ_NODE>
+          <OBJECT_TYPE>NONT/NOT</OBJECT_TYPE>
+          <OBJECT_NAME>ZC1425_OBJECT_TYPE</OBJECT_NAME>
+          <TECH_NAME>ZC1425_OBJECT_TYPE</TECH_NAME>
+          <OBJECT_URI>/sap/bc/adt/businessobjects/nontnot/zc1425_object_type</OBJECT_URI>
+          <DESCRIPTION/>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+        <SEU_ADT_REPOSITORY_OBJ_NODE>
+          <OBJECT_TYPE>RONT/ROT</OBJECT_TYPE>
+          <OBJECT_NAME>ZC1425_OBJECT_TYPE</OBJECT_NAME>
+          <TECH_NAME>ZC1425_OBJECT_TYPE</TECH_NAME>
+          <OBJECT_URI>/sap/bc/adt/businessobjects/rontrot/zc1425_object_type</OBJECT_URI>
+          <DESCRIPTION>Redacted</DESCRIPTION>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+      </TREE_CONTENT>
+      <OBJECT_TYPES>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>MSAG/N</OBJECT_TYPE>
+          <NODE_ID>000078</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>NONT/NOT</OBJECT_TYPE>
+          <NODE_ID>000072</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+        <SEU_ADT_OBJECT_TYPE_INFO>
+          <OBJECT_TYPE>RONT/ROT</OBJECT_TYPE>
+          <NODE_ID>000074</NODE_ID>
+        </SEU_ADT_OBJECT_TYPE_INFO>
+      </OBJECT_TYPES>
+    </DATA>
+  </asx:values>
+</asx:abap>

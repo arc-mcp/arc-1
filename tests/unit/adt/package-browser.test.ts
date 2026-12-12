@@ -37,6 +37,31 @@ it.each(['750', '758'])('parses native %s projections and omits unreliable descr
   expect(post).toHaveBeenCalledTimes(2);
 });
 
+const loadError = `<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE/><OBJECT_NAME>Fehler beim Laden des Knotens:</OBJECT_NAME><OBJECT_URI/></SEU_ADT_REPOSITORY_OBJ_NODE>`;
+
+it('returns the folders that loaded and reports the one SAP could not load (816)', async () => {
+  responses(fixture('816', 'root'), fixture('816', 'expanded'));
+  const result = await read();
+  expect(result.objects.map((o) => o.type)).toEqual(['MSAG/N', 'NONT/NOT', 'RONT/ROT']);
+  expect(result.listing).toMatchObject({ failedTypes: ['VIEW/DV'], unexpandedTypes: [], possiblyTruncated: true });
+  expect(result.listing.note).toContain('SAP could not load failedTypes');
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('names the folder when the only selected folder fails to load', async () => {
+  responses(fixture('816', 'root'), tree(loadError));
+  await expect(read(200, 'VIEW/DV')).rejects.toThrow('SAP could not load package folder VIEW/DV');
+});
+
+it.each([
+  tree(loadError + node(), folder()),
+  tree(loadError + loadError + node(), folder('OTHER')),
+  tree(loadError.replace('<OBJECT_URI/>', ''), folder('OTHER')),
+])('refuses load errors that no unloaded folder explains', async (xml) => {
+  responses(tree('', folder()), xml);
+  await expect(read()).rejects.toThrow('Invalid native package-tree response');
+});
+
 it('encodes an exact namespace parent and never follows subpackages or response URIs', async () => {
   responses(
     tree(node('/NS/CHILD', 'DEVC/K', '/sap/bc/adt/packages/%2fns%2fchild'), folder('DEVC/K', '000010') + folder()),
