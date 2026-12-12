@@ -220,6 +220,44 @@ beforeEach(() => {
 });
 
 describe('SAPWrite dryRun on source edits', () => {
+  // Only these handler paths run the pre-write check; every other preview states that it did not.
+  const checked = new Set(['edit_method', 'edit_unit', 'add_unit', 'edit_content', 'update']);
+  const all = (result: { content: Array<{ text: string }> }) => result.content.map((item) => item.text).join('\n');
+  it.each(actions)('$label states the outcome of checkBeforeWrite=true', async ({ label, args }) => {
+    const uri = args.type === 'CLAS' ? classPath : progPath;
+    backend({
+      checkrun: `<?xml version="1.0" encoding="utf-8"?><chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="${uri}" chkrun:status="processed"><chkrun:checkMessageList/></chkrun:checkReport></chkrun:checkRunReports>`,
+    });
+    const result = await call({ ...args, dryRun: true, checkBeforeWrite: true });
+    expect(result.isError, text(result)).toBeUndefined();
+    const notRun = all(result).split('Server syntax check not run (checkBeforeWrite=true)').length - 1;
+    if (checked.has(label)) {
+      expect(all(result)).toContain('Server syntax check passed (checkBeforeWrite=true)');
+      expect(notRun).toBe(0);
+    } else {
+      expect(all(result)).not.toContain('Server syntax check passed');
+      expect(notRun).toBe(1);
+    }
+  });
+
+  it('keeps the not-run notice inside the 64-KiB preview bound', async () => {
+    const args = actions.find((action) => action.label === 'update include=implementations')!.args;
+    const size = (result: { content: Array<{ text: string }> }) =>
+      result.content.reduce((n, item) => n + Buffer.byteLength(item.text), 0);
+    backend();
+    const base = size(await call({ ...args, dryRun: true }));
+    // Grow the one added diff line so the preview ends 20 bytes under the bound without the notice.
+    const source = `* ${'x'.repeat(64 * 1024 - base - 20)}${String(args.source)}`;
+    backend();
+    const fits = await call({ ...args, source, dryRun: true });
+    expect(fits.isError, text(fits)).toBeUndefined();
+    expect(size(fits)).toBeLessThanOrEqual(64 * 1024);
+    backend();
+    const withNotice = await call({ ...args, source, dryRun: true, checkBeforeWrite: true });
+    expect(withNotice.isError).toBe(true);
+    expect(text(withNotice)).toContain('exceed the 64-KiB response limit');
+  });
+
   it.each(actions)('$label previews without lock, write or activation', async ({ args, url, current }) => {
     const state = backend();
     const result = await call({ ...args, dryRun: true });

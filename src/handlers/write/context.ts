@@ -7,6 +7,7 @@ import type { CachingLayer } from '../../cache/caching-layer.js';
 import type { ServerConfig } from '../../server/types.js';
 import type { CacheSecurityContext } from '../cache-security.js';
 import type { ClassWriteInclude } from '../object-types.js';
+import type { PreWriteCheckState } from '../pre-write-syntax-check.js';
 
 /**
  * Built once by handleSAPWrite after its prologue and passed to each writeAction*. Fields are
@@ -30,6 +31,8 @@ export interface SapWriteContext {
   readonly lintOverride: boolean | undefined;
   readonly preflightOverride: boolean | undefined;
   readonly checkOverride: boolean | undefined;
+  /** Set by runPreWriteSyntaxCheck when it reports an outcome for checkBeforeWrite=true. */
+  readonly preWriteCheck: PreWriteCheckState;
   readonly objectUrl: string;
   readonly srcUrl: string;
   readonly invalidateWrittenObject: (objType?: string, objName?: string) => void;

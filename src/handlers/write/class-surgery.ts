@@ -30,8 +30,9 @@ import {
   classIncludeUrl,
   detectLocalHandlerInclude,
 } from '../object-types.js';
+import { runPreWriteSyntaxCheck } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
-import { runPreWriteLint, runPreWriteSyntaxCheck } from '../write-helpers.js';
+import { runPreWriteLint } from '../write-helpers.js';
 import { withClassEdit } from './class-edit.js';
 import type { SapWriteContext } from './context.js';
 import {
@@ -121,6 +122,7 @@ export async function writeActionEditMethod(ctx: SapWriteContext): Promise<ToolR
         config,
         checkOverride,
         isDryRun(args) ? previewReadOptions() : undefined,
+        ctx.preWriteCheck,
       );
     }
 
