@@ -316,7 +316,7 @@ it.each([
   { systemType: 'auto', detected: 'btp', listed: true },
   { systemType: 'btp', detected: 'btp', listed: false },
 ] as const)(
-  'lists edit_content (naming TABL) everywhere except SAP_SYSTEM_TYPE=btp: %j',
+  'lists edit_content (naming TABL, FUNC) everywhere except SAP_SYSTEM_TYPE=btp: %j',
   async ({ systemType, detected, listed }) => {
     const { getToolDefinitions } = await import('../../../src/handlers/tools.js');
     const tools = getToolDefinitions(
@@ -326,6 +326,6 @@ it.each([
     );
     const action = (tools.find((t) => t.name === 'SAPWrite')!.inputSchema.properties as Record<string, any>).action;
     expect((action.enum as string[]).includes('edit_content')).toBe(listed);
-    expect(String(action.description).includes('edit_content (also TABL)')).toBe(listed);
+    expect(String(action.description).includes('edit_content (also TABL, FUNC)')).toBe(listed);
   },
 );

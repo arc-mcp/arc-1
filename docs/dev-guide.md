@@ -694,7 +694,8 @@ Parse raw include bodies and bypass `cachedGet` for non-MAIN sections because it
 ### Procedural edits (`edit_unit` / `add_unit` / `edit_content`)
 
 `src/context/{unit-surgery,content-splice}.ts`, `src/handlers/write/unit-surgery.ts`
-PROG/INCL only (`edit_content` also TABL); `edit_content` requires a fresh hash and unique exact match;
+PROG/INCL only (`edit_content` also TABL and FUNC); `edit_content` requires a fresh hash and unique exact match;
+FUNC splices may not touch the FUNCTION statement/signature (`write/fm-splice.ts`) and strip `*"` blocks;
 lock before read; `add_unit` appends at physical EOF without moving INCLUDEs;
 incomplete MODULEs are refused.
 

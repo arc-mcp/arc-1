@@ -1,4 +1,4 @@
-/** SAPWrite actions: locked text replacement (PROG/INCL/TABL) and FORM/MODULE surgery (PROG/INCL). */
+/** SAPWrite actions: locked text replacement (PROG/INCL/TABL/FUNC) and FORM/MODULE surgery (PROG/INCL). */
 
 import { lockObject, unlockObject, updateSource } from '../../adt/crud.js';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
@@ -20,6 +20,7 @@ import {
   readEditableForPreview,
   sourcePreviewResult,
 } from './dry-run.js';
+import { guardFmBodySplice } from './fm-splice.js';
 
 export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult> {
   const {
@@ -48,7 +49,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
   }
   if (editingContent ? !supportsEditContent(type) : type !== 'PROG' && type !== 'INCL') {
     return errorResult(
-      `${action} is only supported for type=PROG${editingContent ? ', type=INCL or type=TABL' : ' or type=INCL'}.`,
+      `${action} is only supported for type=PROG${editingContent ? ', type=INCL, type=TABL or type=FUNC' : ' or type=INCL'}.`,
     );
   }
   const dryRun = isDryRun(args);
@@ -79,10 +80,19 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       return errorResult(`edit_content would leave TABL ${name} without source; no write was made.`);
     }
 
-    checkPreviewCandidate(args, spliced.newSource);
+    let newSource = spliced.newSource;
+    let fmNote: string | undefined;
+    if (type === 'FUNC') {
+      const guarded = guardFmBodySplice(name, currentSource, newSource);
+      if ('error' in guarded) return errorResult(guarded.error);
+      newSource = guarded.source;
+      fmNote = guarded.note;
+    }
+
+    checkPreviewCandidate(args, newSource);
     // Same deterministic preflight as a whole-source update, on the complete resulting source.
     const preflight = runRapPreflightValidation(
-      spliced.newSource,
+      newSource,
       type,
       name,
       cachedFeatures,
@@ -91,30 +101,30 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
     );
     if (preflight.blocked) return preflight.result!;
 
-    const lint = runPreWriteLint(spliced.newSource, type, name, { ...config, abapRelease: release }, lintOverride);
+    const lint = runPreWriteLint(newSource, type, name, { ...config, abapRelease: release }, lintOverride);
     if (lint.blocked) return lint.result!;
 
     const checkNotes = await runPreWriteSyntaxCheck(
       { http: session, safety: client.safety },
       type,
-      spliced.newSource,
+      newSource,
       objectUrl,
       config,
       checkOverride,
       dryRun ? previewReadOptions() : undefined,
     );
-    const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
+    const extras = [fmNote, preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     if (!write) {
       return sourcePreviewResult({
         type,
         name,
         current: currentSource,
-        proposed: spliced.newSource,
+        proposed: newSource,
         notes: extras,
         expectedResultHash: args.expectedResultHash as string | undefined,
       });
     }
-    await write(spliced.newSource);
+    await write(newSource);
     const kind = spliced.unit?.kind ?? 'unit';
     const group = String(args.group ?? '').trim();
     const activationHint =

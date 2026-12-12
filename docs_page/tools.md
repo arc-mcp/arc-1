@@ -1503,7 +1503,7 @@ two to verify a write.
 
 ### Replace a small piece of source text
 
-For on-prem programs, includes and DDIC tables/structures (`TABL`), read `format="editable"` first, then pass its `sourceHash`:
+For on-prem programs, includes, function modules (`FUNC`) and DDIC tables/structures (`TABL`), read `format="editable"` first, then pass its `sourceHash`:
 
 ```text
 SAPWrite(action="edit_content", type="PROG", name="ZREPORT",
@@ -1518,6 +1518,11 @@ Snippet line endings follow the source; bytes outside the match stay unchanged.
 For `TABL`, the resulting source also passes the same RAP preflight as a whole-source update
 (`preflightBeforeWrite=false` bypasses it). TABL `edit_content` is available wherever `edit_content`
 is (not with `SAP_SYSTEM_TYPE=btp`).
+
+For `FUNC`, the edit may not touch the `FUNCTION` statement or its signature (use `update` with
+`parameters` for that), and `*"` parameter comment blocks are stripped from the written source, as in `update`.
+Only the matched text is sent by the caller; every other byte, including non-breaking spaces, is
+whatever SAP returned under the lock. Pass `group` or let ARC-1 resolve it from the function-module name.
 
 For structural includes such as `LZGROUPTOP`, edits and activation can find the function group
 from SAP search. Supply `group` when search cannot verify the owner; U01-style function-module

@@ -340,7 +340,7 @@ it.each([
   { newContent: undefined },
   { newContent: textArgs.oldContent },
   { type: 'CLAS' },
-  { type: 'FUNC' },
+  { type: 'DDLS' },
 ])('edit_content rejects invalid input %j before I/O', async (override) => {
   const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, ...override });
   expect(result.isError).toBe(true);
