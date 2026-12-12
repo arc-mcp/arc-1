@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { applyOverrides, buildInput } from '../../../src/adt/service-generator.js';
 import { DEFAULT_CONFIG, type ServerConfig } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { AdtClient, mockFetch } from './setup-undici-mock.js';
@@ -15,9 +16,13 @@ const RELEASES = {
   '816': { id: 'ui-service', root: '/sap/bc/adt/rap/generators/ui/ui-service', count: 14 },
 } as const;
 type Release = keyof typeof RELEASES;
+// smbc on 8.16: SAP's ui-service feed for the table lists it too.
+const SMBC = { id: 'smbc', root: '/sap/bc/adt/bct/generators/ui/smbc', count: 24 } as const;
 
 interface Sap {
   release?: Release;
+  smbc?: boolean;
+  tobjUnderPreviewUri?: boolean; // serve the transport object under its preview URI instead of <uri>t
   existing?: string[]; // planned "TYPE NAME" that already exist before the run
   afterRun?: (name: string) => string | undefined; // package of a planned object after the run; undefined = missing
   validation?: 'ok' | 'error' | 'empty';
@@ -28,13 +33,15 @@ interface Sap {
   transport?: string; // CTS document for GET /transportrequests/<id>
   local?: boolean; // SAP's transport check reports the package as local
   table?: 'missing' | 'never-activated';
+  tables?: Record<string, 'missing' | 'never-activated'>; // other tables by lower-case name; default active
   ctsResult?: string;
 }
 
 function sap(opts: Sap = {}) {
-  const release = opts.release ?? '758';
-  const { id, root } = RELEASES[release];
+  const release = opts.smbc ? '816' : (opts.release ?? '758');
+  const { id, root } = opts.smbc ? SMBC : RELEASES[release];
   const prefix = `${release}-${id}`;
+  const feed = opts.feed ?? fixture(opts.smbc ? '816-ui-service-feed.xml' : `${prefix}-feed.xml`);
   const preview = opts.preview ?? fixture(`${prefix}-preview.xml`);
   const planned = [...preview.matchAll(/adtcore:uri="([^"]+)" adtcore:type="([^"]+)" adtcore:name="([^"]+)"/g)].map(
     (m) => ({ uri: m[1] as string, type: m[2] as string, name: m[3] as string }),
@@ -48,7 +55,7 @@ function sap(opts: Sap = {}) {
     const ok = (body: string) => mockResponse(200, body, { 'x-csrf-token': 'T' });
     const path = url.pathname;
     if (path === '/sap/bc/adt/repository/generators') {
-      return mockResponse(opts.feedStatus ?? 200, opts.feed ?? fixture(`${prefix}-feed.xml`));
+      return mockResponse(opts.feedStatus ?? 200, feed);
     }
     if (path === `${root}/content`) return ok(fixture(`${prefix}-content.json`));
     if (path === `${root}/validation`) {
@@ -60,7 +67,10 @@ function sap(opts: Sap = {}) {
       ran = true;
       return mockResponse(opts.runStatus ?? 200, fixture(`${prefix}-run.xml`), { 'x-csrf-token': 'T' });
     }
-    const object = planned.find((p) => p.uri === path);
+    // Like 8.16: the transport object answers only under its TADIR name <name>T.
+    const served = (p: { type: string; uri: string }) =>
+      p.type.startsWith('TOBJ') && !opts.tobjUnderPreviewUri ? `${p.uri}t` : p.uri;
+    const object = planned.find((p) => served(p) === path);
     if (object) {
       const pkg = ran
         ? opts.afterRun
@@ -73,9 +83,11 @@ function sap(opts: Sap = {}) {
         ? mockResponse(404, 'not found')
         : ok(`<x adtcore:name="${object.name}"><adtcore:packageRef adtcore:name="${pkg}"/></x>`);
     }
-    if (path === '/sap/bc/adt/ddic/tables/ztravel') {
-      if (opts.table === 'missing') return mockResponse(404, 'not found');
-      return ok(`<blue:blueSource adtcore:version="${opts.table === 'never-activated' ? 'new' : 'active'}"/>`);
+    if (path.startsWith('/sap/bc/adt/ddic/tables/')) {
+      const name = path.slice('/sap/bc/adt/ddic/tables/'.length);
+      const state = name === 'ztravel' ? opts.table : opts.tables?.[name];
+      if (state === 'missing') return mockResponse(404, 'not found');
+      return ok(`<blue:blueSource adtcore:version="${state === 'never-activated' ? 'new' : 'active'}"/>`);
     }
     if (path.startsWith('/sap/bc/adt/packages/')) return ok('<pak:package/>');
     if (path === '/sap/bc/adt/cts/transportchecks') {
@@ -86,7 +98,15 @@ function sap(opts: Sap = {}) {
     if (path.startsWith('/sap/bc/adt/cts/transportrequests/')) return ok(opts.transport ?? '<tm:root/>');
     return mockResponse(404, 'unexpected');
   });
-  return { calls, planned, posts: () => calls.filter((c) => c.method === 'POST'), ran: () => ran };
+  return {
+    calls,
+    planned,
+    posts: () => calls.filter((c) => c.method === 'POST'),
+    ran: () => ran,
+    transport: (doc: string) => {
+      opts.transport = doc;
+    },
+  };
 }
 
 const client = (safety: Partial<ReturnType<typeof unrestrictedSafetyConfig>> = {}) =>
@@ -182,7 +202,7 @@ describe('SAPWrite action="generate"', () => {
     ],
     ['denied action', { config: { denyActions: ['SAPWrite.generate'] } }, 'SAP_DENY_ACTIONS'],
     ['not a table', { args: { type: 'DDLS' } }, 'type="TABL"'],
-    ['unknown generator', { args: { generator: 'smbc' } }, 'generator'],
+    ['unknown generator', { args: { generator: 'other' } }, 'generator'],
   ] as const)('refuses before any SAP request: %s', async (_label, setup, message) => {
     sap();
     const s = setup as { safety?: object; args?: object; config?: object };
@@ -354,6 +374,139 @@ describe('SAPWrite action="generate"', () => {
     const result = await generate({}, client(), { minimalErrors: true });
     expect(result.content[0].text).toContain('SAP generation failed: SAP answered HTTP 500');
     expect(result.content[0].text).toContain('"state":"found"');
+  });
+
+  describe('smbc', () => {
+    const smbc = (args: Record<string, unknown>) => generate({ generator: 'smbc', ...args });
+
+    it('dry run: 24 planned objects incl. SMBC and TOBJ, rename example on the binding', async () => {
+      const s = sap({ smbc: true });
+      const body = json((await smbc({ dryRun: true })).content[0].text);
+      expect(body).toMatchObject({ valid: true, generator: 'smbc' });
+      expect(body.objects).toHaveLength(SMBC.count);
+      expect(body.objects).toContainEqual({ type: 'TOBJ/TOB', name: 'ZARC1_CODES' });
+      expect(body.input.options.overwriteExistingObjects).toBe(false);
+      expect(body.next).toContain('{"businessService":{"serviceBindingName":"ZUI_DMO_ARC1DEMO_O4_NEW"}}');
+      expect(s.posts().map((c) => c.path)).toEqual([`${SMBC.root}/validation`, `${SMBC.root}/preview`]);
+      expect(s.ran()).toBe(false);
+    });
+
+    it('renames inside the table list entry by entry and keeps the list length', async () => {
+      const s = sap({ smbc: true });
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{ entityName: 'Codes' }] } } });
+      expect((await smbc({ dryRun: true, source })).isError).toBeUndefined();
+      const table = JSON.parse(s.posts()[0]!.body).businessObject.dataModel.tables[0];
+      expect(table).toMatchObject({ name: 'ZTRAVEL', entityName: 'Codes', draftTableName: 'ZTX_DMO_ARC1_D' });
+    });
+
+    it('adds a child table as a further list entry, like the ADT wizard', async () => {
+      const s = sap({ smbc: true });
+      const child = { draftTableName: 'ZTRAVELI_D', name: 'ZTRAVELI', entityName: 'Item' };
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, child] } } });
+      expect((await smbc({ dryRun: true, source })).isError).toBeUndefined();
+      const tables = JSON.parse(s.posts()[0]!.body).businessObject.dataModel.tables;
+      expect(tables).toHaveLength(2);
+      expect(tables[0].name).toBe('ZTRAVEL');
+      expect(tables[1]).toEqual(child);
+      // SAP's parser is order-sensitive: the added entry follows the keys of SAP's entry.
+      expect(Object.keys(tables[1])).toEqual(['name', 'entityName', 'draftTableName']);
+    });
+
+    it.each([
+      ['missing', 'ZTRAVELI is not a database table'],
+      ['never-activated', 'Table ZTRAVELI was never activated'],
+    ] as const)('refuses an added table that is %s before validation', async (state, message) => {
+      const s = sap({ smbc: true, tables: { ztraveli: state } });
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, { name: 'ZTRAVELI' }] } } });
+      const result = await smbc({ dryRun: true, source });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(message);
+      expect(s.posts()).toHaveLength(0);
+    });
+
+    it.each([
+      ['overwriteExistingObjects', { options: { overwriteExistingObjects: true } }, 'must stay false'],
+      ['the basis table', { businessObject: { dataModel: { basisTableName: 'ZOTHER' } } }, 'names the table'],
+      [
+        'a text table',
+        { businessObject: { dataModel: { text_tables: [{ name: 'ZOTHERT' }] } } },
+        '"businessObject.dataModel.text_tables[0].name" names the table',
+      ],
+      ['a shorter table list', { businessObject: { dataModel: { tables: [] } } }, 'takes 1 to 20 entries'],
+      [
+        'more than 20 tables',
+        { businessObject: { dataModel: { tables: [{}, ...Array.from({ length: 20 }, () => ({ name: 'ZCHILD' }))] } } },
+        'takes 1 to 20 entries',
+      ],
+      [
+        'an added entry with an unknown key',
+        { businessObject: { dataModel: { tables: [{}, { name: 'ZCHILD', parent: 'ZTRAVEL' }] } } },
+        '"businessObject.dataModel.tables[1]" must be a flat entry',
+      ],
+    ])('refuses %s in source before validation', async (_label, overrides, message) => {
+      const s = sap({ smbc: true });
+      const result = await smbc({ dryRun: true, source: JSON.stringify(overrides) });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(message);
+      expect(s.posts()).toHaveLength(0);
+    });
+
+    it('lets only the table lists grow; an empty text table list takes the table keys and textFieldName', () => {
+      const proposal = {
+        options: { flags: ['a'] },
+        businessObject: { dataModel: { tables: [{ name: 'ZROOT', entityName: 'Root' }], text_tables: [] } },
+      };
+      expect(() => applyOverrides(proposal, { options: { flags: ['a', 'b'] } })).toThrow('takes 1 entries');
+      const text = { textFieldName: 'DESCRIPTION', entityName: 'ChildText', name: 'ZCHILDT' };
+      const merged = applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [text] } } });
+      const dataModel = (merged.businessObject as { dataModel: { text_tables: object[] } }).dataModel;
+      expect(Object.keys(dataModel.text_tables[0]!)).toEqual(['name', 'entityName', 'textFieldName']);
+      expect(() =>
+        applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [{ parent: 'ZROOT' }] } } }),
+      ).toThrow('must be a flat entry');
+    });
+
+    it.each([
+      ['its TADIR name', false],
+      ['its preview URI', true],
+    ])('finds an existing transport object under %s before the run', async (_label, tobjUnderPreviewUri) => {
+      const s = sap({ smbc: true, tobjUnderPreviewUri, existing: ['TOBJ/TOB ZARC1_CODES'] });
+      const result = await smbc({});
+      expect(json(result.content[0].text).existing).toEqual([{ type: 'TOBJ/TOB', name: 'ZARC1_CODES' }]);
+      expect(s.ran()).toBe(false);
+    });
+
+    it('passes SAP validation errors through', async () => {
+      sap({ smbc: true, validation: 'error' });
+      const result = await smbc({ dryRun: true });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('CONFIGDEPRECATIONCODE');
+    });
+
+    it('refuses overwriteExistingObjects=true also when SAP proposes it', () => {
+      const proposal = { metadata: {}, options: { overwriteExistingObjects: true } };
+      expect(() => buildInput(proposal, {}, '$TMP', 'EN')).toThrow('must stay false');
+      const off = buildInput(proposal, { options: { overwriteExistingObjects: false } }, '$TMP', 'EN');
+      expect(off.options).toEqual({ overwriteExistingObjects: false });
+    });
+
+    it('finds the transport object on the request under its TADIR name <name>T', async () => {
+      const s = sap({ smbc: true, afterRun: () => 'ZPKG' });
+      const onRequest = s.planned.map((o) =>
+        o.type.startsWith('TOBJ') ? `TOBJ ${o.name}T` : `${o.type.split('/')[0]} ${o.name}`,
+      );
+      s.transport(
+        `<tm:root><tm:request tm:number="A4HK900001" tm:status="D"><tm:task tm:number="A4HK900002">${onRequest
+          .map((o) => `<tm:abap_object tm:pgmid="R3TR" tm:type="${o.split(' ')[0]}" tm:name="${o.split(' ')[1]}"/>`)
+          .join('')}</tm:task></tm:request></tm:root>`,
+      );
+      const result = await smbc({ package: 'ZPKG', transport: 'A4HK900001' });
+      expect(result.isError, result.content[0].text).toBeUndefined();
+      const body = json(result.content[0].text);
+      expect(body.objects.every((o: { state: string }) => o.state === 'found')).toBe(true);
+      expect(body.next).toContain('publish_srvb');
+      expect(s.posts().filter((c) => c.path === SMBC.root)).toHaveLength(1);
+    });
   });
 
   describe('transportable package', () => {

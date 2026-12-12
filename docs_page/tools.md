@@ -803,7 +803,7 @@ the operation stops.
 | `targetAlias` | string | No | For `scaffold_rap_handlers` and `generate_behavior_implementation`: optional RAP entity alias filter (scaffold only one alias/handler class) |
 | `activate` | boolean | No | For `generate_behavior_implementation`: when `true` (default), runs `SAPActivate` on the class after writing. When `false`, only the source is written. Activation failures matching the well-known `Local classes of CL_ABAP_BEHAVIOR_HANDLER…` stale-active coupling do **not** throw — they return `activation.success=false` with a guided recovery hint so the just-written CCDEF/CCIMP source remains useful. |
 | `dryRun` | boolean | No | Preview without writing. For text-source `update` and the class/procedural edits (`edit_method`, `edit_class_definition`, `add_method`, `edit_method_signature`, `change_method_visibility`, `delete_method`, `edit_unit`, `add_unit`, `edit_content`): no lock, returns the unified diff, the pre-write check results, the current `sourceHash` and the `resultHash` of the bytes the write would send — see [Preview a source change](#preview-a-source-change). For `generate`, see [RAP service generator](#rap-service-generator). For `generate_behavior_implementation`: runs discovery + cross-validation + scaffold planning and returns the report **without** writing or activating. For SKTD/KTD `update`: runs the identical validation of `source` and `shortTexts` and reports which nodes would change and which keep their text, without a PUT. `scaffold_rap_handlers` accepts it only with `autoApply=false` (its own preview mode). All other actions refuse `dryRun` instead of writing. |
-| `generator` | string | No | For `generate`: `ui-service` (OData V4 UI service with Fiori preview) or `webapi-service` (OData V4 Web API). |
+| `generator` | string | No | For `generate`: `ui-service` (OData V4 UI service with Fiori preview), `webapi-service` (OData V4 Web API) or `smbc` (Fiori maintenance app for a customizing table with SMBC and transport object; not 7.58). |
 | `description` | string | No | Object description for `create` (defaults to name if omitted, max 60 chars) |
 | `package` | string | No | Package for new objects (default `$TMP`) |
 | `transport` | string | No | Transport request number. For `update` and `delete`, if omitted ARC-1 auto-uses the correction number returned by the SAP lock (if any). Explicit value takes precedence. |
@@ -976,7 +976,7 @@ index variants and XINX extension indexes are not covered.
 | `SAJT` | Application Job Template | Blues **v2**; bare `SAJT`. Create requires `source.generalInformation.catalogName` naming an active catalog entry. Delete templates before their catalog; dependency enforcement differs by SAP release. On BTP, activating a catalog entry starts an asynchronous publishing step; deleting the catalog before it finishes returns 400 "Publishing in process". |
 | `RONT` | SAP Object Type | Supply `name` and use the exact AFF spelling for `typeCategory` (e.g. `technicalObject`). On 758 and 816, an unrecognized spelling silently saves as `businessObject`. Activate the RONT first. Delete its KTD and all node types before deleting the RONT. |
 | `NONT` | SAP Object Node Type | Set `name` and `sapObjectType` (the owning RONT). For the root, use the same name as the RONT and set `rootNode: true`. Activate it after the RONT. On 758, a node naming a nonexistent RONT activates with a warning. On 816 and BTP ABAP Environment 2611, activation rejects a missing or unknown owner or a root name mismatch. Update or delete the inactive node after a refusal. |
-| `SMBC` | Business Configuration Maintenance Object | Source is the native JSON that `SAPRead(type="SMBC")` returns (service configuration, list report, object pages, table settings). `create` posts an empty shell and then writes `source` when supplied; `update` replaces the source completely. Follow both with `SAPActivate(type="SMBC", name=...)`. Activation requires a draft-enabled service that no other SMBC uses, a `rootEntitySet` with a behavior definition, and `skipRootEntity: true` only for a singleton root; SAP checks these only on activation, not on save. On BTP, `$TMP` is refused (missing `S_ABPLNGVS`); use a cloud package under `ZLOCAL`. When the service and data model do not exist yet, SAP's `smbc` object generator in ADT creates them together with the SMBC. Before saving, ARC-1 checks the source against the schema SAP serves for the object or, on create, for `$new` (types, format version, allowed values, unknown properties and string lengths). A schema mismatch stops the write. If the schema endpoint returns 404 or 406, the result asks you to compare the saved source. Other schema retrieval errors stop the write. SAP omits values that equal their default (for example `rowCountMode: "fixed"`), so a read-back can be shorter than what was sent. `delete` removes only the SMBC; its KTD stays and is deleted separately. Also on 758 and BTP. |
+| `SMBC` | Business Configuration Maintenance Object | Source is the native JSON that `SAPRead(type="SMBC")` returns (service configuration, list report, object pages, table settings). `create` posts an empty shell and then writes `source` when supplied; `update` replaces the source completely. Follow both with `SAPActivate(type="SMBC", name=...)`. Activation requires a draft-enabled service that no other SMBC uses, a `rootEntitySet` with a behavior definition, and `skipRootEntity: true` only for a singleton root; SAP checks these only on activation, not on save. On BTP, `$TMP` is refused (missing `S_ABPLNGVS`); use a cloud package under `ZLOCAL`. When the service and data model do not exist yet, `SAPWrite(action="generate", generator="smbc")` creates them together with the SMBC and its transport object (TOBJ), which `create` does not write (see [RAP service generator](#rap-service-generator)). Before saving, ARC-1 checks the source against the schema SAP serves for the object or, on create, for `$new` (types, format version, allowed values, unknown properties and string lengths). A schema mismatch stops the write. If the schema endpoint returns 404 or 406, the result asks you to compare the saved source. Other schema retrieval errors stop the write. SAP omits values that equal their default (for example `rowCountMode: "fixed"`), so a read-back can be shorter than what was sent. `delete` removes only the SMBC; its KTD stays and is deleted separately. Also on 758 and BTP. |
 
 - **Read versions:** Omitted/`auto` returns SAP's developer view, including a draft when present. Explicit `active`/`inactive` requests return an error if SAP cannot confirm that version in metadata. See [SAPRead](#sapread).
 - **Type names and other tools:** Use the base code (for example `DRTY`), not the search result's slash code (`DRTY/STY`). Generic syntax/ATC/transport helpers use the registered URL; SAP may still return incomplete ATC results. `SAPDiagnose object_state` and `SAPRead action="diff"` refuse server-driven types; read `version="active"` and `version="inactive"` separately to compare them. [Version verification](roadmap.md#arch-02) remains required for `object_state`. Surgery, `batch_create` and RAP scaffolding are not supported for SDOs.
@@ -1414,6 +1414,47 @@ SAPWrite(action="generate", generator="ui-service", type="TABL", name="ZTRAVEL",
 - **After the run,** publish the binding with `SAPActivate(action="publish_srvb")` and check it with
   `SAPRead(type="SRVB", include="service_info")`. SAP also records a `G4BA` and a `SUSH` object that the
   preview does not list; in a transportable package they travel with the request.
+
+`smbc` runs SAP's business configuration generator on a customizing table: SMBC, transport object
+(`TOBJ`), draft tables, CDS views, access controls, metadata extensions, behavior definitions and pools,
+service definition and binding (23 objects on 8.16, 24 with `options.addCopyAction=true`). `SAPWrite
+create` of an SMBC writes the maintenance object only; the transport object that records the table
+entries comes from this generator.
+
+```text
+SAPWrite(action="generate", generator="smbc", type="TABL", name="ZCODES", package="ZCONFIG",
+  transport="A4HK900001", dryRun=true)
+# Rename inside the table lists: one entry per proposed table, {} keeps an entry
+SAPWrite(action="generate", generator="smbc", type="TABL", name="ZCODES", package="ZCONFIG",
+  transport="A4HK900001", source='{"businessObject":{"dataModel":{"tables":[{"entityName":"Codes"}]}}}')
+# Add a child table: {} keeps the proposed entry, the added entry names everything
+source='{"businessObject":{"dataModel":{"tables":[{},{"name":"ZCODEITEM","entityName":"CodeItem",
+  "entityLabel":"Code item","draftTableName":"ZCODEITEM_D","cdsInterfaceViewName":"ZI_CodeItem",
+  "cdsProjectionViewName":"ZC_CodeItem"}]}}}'
+```
+
+- SAP proposes the referenced table and its text table only. Further tables go in as added list
+  entries, as in ADT's wizard: `tables` takes child tables, `text_tables` their text tables. An
+  added entry is flat and uses the keys of the list's first entry (an empty `text_tables` those of
+  `tables` plus `textFieldName`, the text field SAP requires), sent in SAP's key order; give every
+  name, SAP fills none. These two lists may grow to 20 entries but not shrink; no other list grows. An added table must exist and have been activated,
+  like the referenced table. The proposed table names (`basisTableName`, `name` of the proposed
+  entries) and `options.overwriteExistingObjects=true` are refused, also when SAP proposes `true`.
+- SAP's validation requires a client-specific table with delivery class `C`, a domain on every
+  character-like key field, and for each added table a key foreign key to the referenced table
+  (a grandchild needs one to the referenced table as well as to its parent). DDIC allows one text
+  table per table.
+- The preview names the transport object `<name>`; ADT serves it and the request records it as
+  `<name>T`. The existence check and the read-back ask `<name>t` first, then the preview URI.
+  Like the service generators, the run
+  also records a `G4BA` and a `SUSH` object.
+- SAP's validation reports missing table prerequisites, for example the field a deprecate action needs.
+- Objects on 8.16: 12 for a table without text table, 23 with one, one more with `addCopyAction`;
+  `createProjectionLayer=false` drops the projection layer (16). Each added table adds two CDS views,
+  two access controls, a metadata extension and a draft table.
+- Run on 8.16 (about 40 s for 24 objects; also with a child, a grandchild and two text tables,
+  41 objects). BTP ABAP Environment lists `smbc` under the same path;
+  7.58 lists it under another path, which ARC-1 refuses.
 
 ### Source preconditions
 
