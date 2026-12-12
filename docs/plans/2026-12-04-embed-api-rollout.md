@@ -113,6 +113,15 @@ connection never reused across callers, server verification still on, the key ne
 gate: a capture from Neptune showing two callers map to two SAP users and an expired certificate
 is refused.
 
+As built: `clientCertificate: ({ user }) => Promise<{ cert, key }>`, resolved once per SAP login of
+PR 1 and stored before any await, so parallel first calls of one user resolve it once.
+`requestHeaders` became optional; a host must supply at least one of the two. The certificate lives
+in an undici `Agent` that belongs to the login's client, so stateful sessions, long operations and
+logoff use it and no other user does. The logoff presents the certificate, because ICM may require
+one on every TLS connection (`icm/HTTPS/verify_client = 2`). A login ends after ten minutes or at
+the certificate's expiry, whichever comes first; its agent is closed after the logoff, so no
+connection or key outlives the login.
+
 ## Later, one PR per use case
 
 | Follow-up | Gate |
@@ -146,4 +155,4 @@ hooks; no stored data, config or released behaviour depends on them.
 
 ## Roadmap impact
 
-FEAT-59 moves to "Implementing (#1321)" in PR 1. SEC-30 stays until PR 2.
+FEAT-59 moves to "Implementing (#1321)" in PR 1. PR 2 narrows SEC-30 to the standalone server.
