@@ -331,6 +331,12 @@ npm run btp:build
 both checks succeed and MBT creates
 `mta_archives/arc1-mcp_<version>.mtar`.
 
+Each [GitHub Release](https://github.com/arc-mcp/arc-1/releases) also carries
+`arc1-mcp_<version>.mtar`, built by CI from the committed `mta.yaml` and checked with the
+inspection gate below. It contains no landscape values; deploy it with your protected extension
+(`cf deploy arc1-mcp_<version>.mtar -e mta-overrides.mtaext`). The UI AppRouter variant is not
+published; build it locally with `npm run btp:build-ui-ext`.
+
 Before a customer deploy, inspect the archive in a protected workspace. Three things make a naive
 listing useless here:
 
