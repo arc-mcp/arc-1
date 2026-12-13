@@ -704,7 +704,7 @@ incomplete MODULEs are refused.
 offered under `SAP_SYSTEM_TYPE=onprem` and `auto`, including while detection is pending or reports BTP — only explicit `btp` selects the schema without it);
 `edit_unit`/`add_unit` use FORM/MODULE for on-prem PROG/INCL (including `INCL group=`);
 event blocks have no abaplint structure and stay unsupported.
-`add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures.
+`add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures, allow same-line trailing `"` comments on `ENDFORM.`/`ENDMODULE.`, and reject extra statements after the closing statement.
 Keep the fresh editable-source GET inside the SAP lock, without cached draft/version selection ([live evidence and scope](plans/2026-09-21-edit-unit-lock.md)).
 
 ### Source-write preview (`dryRun`)

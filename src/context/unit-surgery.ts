@@ -6,7 +6,7 @@
  * deliberately excluded because abaplint does not expose them as structures.
  */
 
-import { MemoryFile, Registry, Statements, Structures, type Version } from '@abaplint/core';
+import { Comment as AbapComment, MemoryFile, Registry, Statements, Structures, type Version } from '@abaplint/core';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../adt/features.js';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
 
@@ -61,8 +61,12 @@ function collectUnits(root: AstNode, kind: EditableUnitKind): EditableUnitInfo[]
   return units;
 }
 
-/** List the editable FORM and MODULE blocks in a program-style source file. */
-export function listEditableUnits(source: string, objectName: string, abaplintVersion?: Version): EditableUnitInfo[] {
+interface ParsedEditableUnits {
+  units: EditableUnitInfo[];
+  lastCodeStatement: { get(): unknown } | undefined;
+}
+
+function parseEditableUnits(source: string, objectName: string, abaplintVersion?: Version): ParsedEditableUnits {
   const normalized = source.replace(/\r\n/g, '\n');
   const config = getDefaultAbaplintConfig(abaplintVersion ?? DEFAULT_VERSION);
   const registry = new Registry(config);
@@ -70,24 +74,38 @@ export function listEditableUnits(source: string, objectName: string, abaplintVe
   registry.parse();
 
   const units: EditableUnitInfo[] = [];
+  let lastCodeStatement: { get(): unknown } | undefined;
   for (const object of registry.getObjects()) {
     const file = (object as { getMainABAPFile?: () => unknown }).getMainABAPFile?.() as
       | { getStructure(): AstNode | undefined; getStatements(): { get(): unknown }[] }
       | undefined;
     const structure = file?.getStructure();
     if (!structure) throw new Error('Source has an incomplete ABAP structure.');
+    const statements = file!.getStatements();
     const modules = collectUnits(structure, 'MODULE');
     // abaplint can retain an unterminated MODULE as flat statements in a valid root.
     // Every MODULE/ENDMODULE statement must belong to a complete structure.
-    const boundaries = file!
-      .getStatements()
-      .filter(
-        (statement) => statement.get() instanceof Statements.Module || statement.get() instanceof Statements.EndModule,
-      );
+    const boundaries = statements.filter(
+      (statement) => statement.get() instanceof Statements.Module || statement.get() instanceof Statements.EndModule,
+    );
     if (boundaries.length !== modules.length * 2) throw new Error('Source has an incomplete MODULE structure.');
+    for (let index = statements.length - 1; index >= 0; index--) {
+      if (!(statements[index]!.get() instanceof AbapComment)) {
+        lastCodeStatement = statements[index];
+        break;
+      }
+    }
     units.push(...collectUnits(structure, 'FORM'), ...modules);
   }
-  return units.sort((a, b) => a.startLine - b.startLine);
+  return {
+    units: units.sort((a, b) => a.startLine - b.startLine),
+    lastCodeStatement,
+  };
+}
+
+/** List the editable FORM and MODULE blocks in a program-style source file. */
+export function listEditableUnits(source: string, objectName: string, abaplintVersion?: Version): EditableUnitInfo[] {
+  return parseEditableUnits(source, objectName, abaplintVersion).units;
 }
 
 function replacementError(
@@ -111,27 +129,32 @@ function replacementError(
     return `Replacement declares ${replacementKind} "${replacementName}", but the selected unit is "${unit.name}".`;
   }
 
-  const terminator = unit.kind === 'FORM' ? /ENDFORM\s*\.\s*$/i : /ENDMODULE\s*\.\s*$/i;
+  const terminator = unit.kind === 'FORM' ? /ENDFORM\s*\.\s*(?:"[^\r\n]*)?$/i : /ENDMODULE\s*\.\s*(?:"[^\r\n]*)?$/i;
   if (!terminator.test(trimmed)) {
     return `Replacement source must end with END${unit.kind}.`;
   }
 
-  // The opening/terminator checks alone would accept two concatenated units as
-  // one replacement. Parse the fragment too and require the selected unit to
-  // be the only structure and to span every supplied line.
-  let replacementUnits: EditableUnitInfo[];
+  // The opening/terminator checks alone would accept two concatenated units or
+  // code followed by a fake `" ENDFORM.` comment on the closing line. Parse the
+  // fragment too and require the selected unit to be the only structure, span
+  // every supplied line, and end on its closing statement (with optional inline `"` comment).
+  let parsed: ParsedEditableUnits;
   try {
-    replacementUnits = listEditableUnits(trimmed, `${objectName}_replacement`, abaplintVersion);
+    parsed = parseEditableUnits(trimmed, `${objectName}_replacement`, abaplintVersion);
   } catch (error) {
     return `Could not parse replacement source with abaplint: ${error instanceof Error ? error.message : String(error)}`;
   }
   const replacementLineCount = trimmed.replace(/\r\n/g, '\n').split('\n').length;
   if (
-    replacementUnits.length !== 1 ||
-    replacementUnits[0]?.startLine !== 1 ||
-    replacementUnits[0]?.endLine !== replacementLineCount
+    parsed.units.length !== 1 ||
+    parsed.units[0]?.startLine !== 1 ||
+    parsed.units[0]?.endLine !== replacementLineCount
   ) {
     return `Replacement source must contain exactly one complete ${unit.kind} ${unit.name}...END${unit.kind} block.`;
+  }
+  const expectedEndStatement = unit.kind === 'FORM' ? Statements.EndForm : Statements.EndModule;
+  if (!(parsed.lastCodeStatement?.get() instanceof expectedEndStatement)) {
+    return `Only a trailing inline " comment may follow END${unit.kind}. on the closing line.`;
   }
   return undefined;
 }

@@ -336,6 +336,40 @@ describe('SAPWrite add_unit (#776)', () => {
       `MODULE first OUTPUT.\r\nENDMODULE.\r\n${wrapped.replaceAll('\n', '\r\n')}\r\n`,
     );
   });
+
+  it('preserves trailing inline comments on ENDFORM in edit_unit and add_unit', async () => {
+    const editCalls = mockEditUnitFlow({
+      objectPath: '/sap/bc/adt/programs/includes/ZINLINE_F01',
+      activeSource: 'FORM first.\r\n  WRITE 1.\r\nENDFORM.                    " first\r\n',
+    });
+    const edited = 'FORM first.\n  WRITE 2.\nENDFORM.                    " first';
+    const editResult = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_unit',
+      type: 'INCL',
+      name: 'ZINLINE_F01',
+      unit: 'first',
+      source: edited,
+      lintBeforeWrite: false,
+    });
+    expect(editResult.isError, JSON.stringify(editResult)).toBeUndefined();
+    expect(editCalls.find((c) => c.method === 'PUT')?.body).toBe(`${edited.replaceAll('\n', '\r\n')}\r\n`);
+
+    const addCalls = mockEditUnitFlow({
+      objectPath: '/sap/bc/adt/programs/includes/ZINLINE_F01',
+      activeSource: 'FORM first.\nENDFORM. " first\n',
+    });
+    const added = 'FORM second.\n  WRITE 2.\nENDFORM. " second';
+    const addResult = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'add_unit',
+      type: 'INCL',
+      name: 'ZINLINE_F01',
+      unit: 'second',
+      source: added,
+      lintBeforeWrite: false,
+    });
+    expect(addResult.isError, JSON.stringify(addResult)).toBeUndefined();
+    expect(addCalls.find((c) => c.method === 'PUT')?.body).toBe(`FORM first.\nENDFORM. " first\n${added}\n`);
+  });
 });
 
 describe('automatic function-group include routing', () => {
