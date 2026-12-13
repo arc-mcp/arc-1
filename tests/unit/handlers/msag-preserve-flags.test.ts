@@ -131,7 +131,7 @@ describe('MSAG preserves selfexplainatory and documented flags on update', () =>
     });
 
     expect(result.isError, JSON.stringify(result)).toBeUndefined();
-    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'unlock']);
+    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
     expect(bodies[0]).toContain('adtcore:description="Updated description"');
     expect(bodies[0]).toContain(
       '<mc:messages mc:msgno="001" mc:msgtext="Long text msg" mc:selfexplainatory="false" mc:documented="true"/>',
@@ -193,5 +193,71 @@ describe('MSAG preserves selfexplainatory and documented flags on update', () =>
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('lost its stored selfExplanatory/documented flags');
     expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
+  });
+
+  it('reports an error and unlocks if SAP omits previously present flags on read-back', async () => {
+    const { operations } = mockMessageClass(
+      'ZMSG',
+      [{ number: '002', shortText: 'Documented', selfExplanatory: false, documented: true }],
+      [{ number: '002', shortText: 'Documented edited' }],
+    );
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'MSAG',
+      name: 'ZMSG',
+      messages: [{ number: '002', shortText: 'Documented edited' }],
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('flags could not be verified after save');
+    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
+  });
+
+  it('verifies preserved flags on a description-only update and fails if SAP flips them', async () => {
+    const { operations } = mockMessageClass(
+      'ZMSG',
+      [{ number: '001', shortText: 'Long text msg', selfExplanatory: false, documented: true }],
+      [{ number: '001', shortText: 'Long text msg', selfExplanatory: true, documented: false }],
+    );
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'MSAG',
+      name: 'ZMSG',
+      description: 'Updated description',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('lost its stored selfExplanatory/documented flags');
+    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
+  });
+
+  it('shares a single post-save read-back when both deleting messages and preserving flags', async () => {
+    const { bodies, operations } = mockMessageClass(
+      'ZMSG',
+      [
+        { number: '001', shortText: 'Delete me', selfExplanatory: true, documented: false },
+        { number: '002', shortText: 'Documented', selfExplanatory: false, documented: true },
+      ],
+      [{ number: '002', shortText: 'Documented edited', selfExplanatory: false, documented: true }],
+    );
+
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'MSAG',
+      name: 'ZMSG',
+      messages: [{ number: '002', shortText: 'Documented edited' }],
+      deleteMessages: ['001'],
+    });
+
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(result.content[0]!.text).toContain('Deleted messages: 001');
+    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
+    expect(bodies[0]).toContain(
+      '<mc:messages mc:msgno="002" mc:msgtext="Documented edited" mc:selfexplainatory="false" mc:documented="true"/>',
+    );
+    expect(bodies[0]).toContain('<mc:deletedmessages mc:msgno="001"/>');
+    expect(bodies[0]).not.toContain('<mc:messages mc:msgno="001"');
   });
 });

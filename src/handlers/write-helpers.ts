@@ -294,9 +294,7 @@ export async function mergeMetadataWriteProperties(
       _description: existing.description,
       _package: existing.package,
       _omitUnknownMessageFlags: true,
-      _verifyPreservedMessages: changes
-        ? messages.filter((m) => m.selfExplanatory === false || m.documented === true)
-        : [],
+      _verifyPreservedMessages: messages.filter((m) => m.selfExplanatory === false || m.documented === true),
       messages,
       deleteMessages,
     };

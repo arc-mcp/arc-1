@@ -102,6 +102,14 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
               `Saved MSAG ${name}, but message ${number} lost its stored selfExplanatory/documented flags (long text may have been removed).`,
             );
           }
+          if (
+            (expected.selfExplanatory === false && after.selfExplanatory === undefined) ||
+            (expected.documented === true && after.documented === undefined)
+          ) {
+            throw new Error(
+              `Saved MSAG ${name}, but message ${number} selfExplanatory/documented flags could not be verified after save.`,
+            );
+          }
         }
         if (deleted?.length)
           return textResult(`Successfully updated MSAG ${name}. Deleted messages: ${deleted.join(', ')}.`);

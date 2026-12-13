@@ -534,11 +534,11 @@ export function mergeMessageClassUpdate(
     if (current) {
       return {
         ...message,
-        selfExplanatory: message.selfExplanatory ?? current.selfExplanatory,
-        documented: message.documented ?? current.documented,
+        selfExplanatory: current.selfExplanatory,
+        documented: current.documented,
       };
     }
-    return { ...message, selfExplanatory: message.selfExplanatory ?? true, documented: message.documented ?? false };
+    return { ...message, selfExplanatory: true, documented: false };
   });
 }
 
