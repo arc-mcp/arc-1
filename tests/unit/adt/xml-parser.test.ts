@@ -1900,9 +1900,46 @@ describe('XML Parser', () => {
       expect(result.description).toBe('Travel messages');
       expect(result.package).toBe('$TMP');
       expect(result.messages).toHaveLength(3);
-      expect(result.messages[0]).toEqual({ number: '001', shortText: 'Booking &1 created' });
-      expect(result.messages[1]).toEqual({ number: '002', shortText: 'Flight not found' });
-      expect(result.messages[2]).toEqual({ number: '003', shortText: 'Error &1 &2' });
+      expect(result.messages[0]).toEqual({
+        number: '001',
+        shortText: 'Booking &1 created',
+        selfExplanatory: true,
+        documented: false,
+      });
+      expect(result.messages[1]).toEqual({
+        number: '002',
+        shortText: 'Flight not found',
+        selfExplanatory: true,
+        documented: false,
+      });
+      expect(result.messages[2]).toEqual({
+        number: '003',
+        shortText: 'Error &1 &2',
+        selfExplanatory: true,
+        documented: false,
+      });
+    });
+
+    it('preserves selfexplainatory and documented flags and omits them when absent', () => {
+      const xml = `<?xml version="1.0" encoding="utf-8"?>
+<mc:messageClass xmlns:mc="http://www.sap.com/adt/MessageClass"
+                 xmlns:adtcore="http://www.sap.com/adt/core"
+                 adtcore:name="ZCM_DOCU" adtcore:type="MSAG/N"
+                 adtcore:description="Docu messages">
+  <adtcore:packageRef adtcore:name="$TMP"/>
+  <mc:messages mc:msgno="001" mc:msgtext="Has long text" mc:selfexplainatory="false" mc:documented="true"/>
+  <mc:messages mc:msgno="002" mc:msgtext="Self explanatory" mc:selfexplainatory="true" mc:documented="false"/>
+  <mc:messages mc:msgno="003" mc:msgtext="Minimal payload"/>
+</mc:messageClass>`;
+
+      const result = parseMessageClass(xml);
+      expect(result.messages).toEqual([
+        { number: '001', shortText: 'Has long text', selfExplanatory: false, documented: true },
+        { number: '002', shortText: 'Self explanatory', selfExplanatory: true, documented: false },
+        { number: '003', shortText: 'Minimal payload' },
+      ]);
+      expect('selfExplanatory' in result.messages[2]!).toBe(false);
+      expect('documented' in result.messages[2]!).toBe(false);
     });
 
     it('parses empty message class', () => {

@@ -85,3 +85,27 @@ numbers before the PUT and confirms their absence after saving.
 The CLI stored an empty short text on 7.58 and 8.16. On 7.50 SP02, both a mixed update and
 a standalone empty-text edit returned HTTP 500 (`Message short text is missing for message
 number 001`). Read-back after the standalone edit confirmed the original text was intact.
+
+## Preserving `selfexplainatory` and `documented` flags on update (2026-12-13)
+
+Live-verified on on-prem S/4HANA 1909 (`SAP_BASIS 754 SP00`, `S4CORE 104 SP00`) using disposable
+`$TMP` message classes (deleted after each check and confirmed absent in `T100A`/`T100`/`T100U`):
+
+- `GET /sap/bc/adt/messageclass/{name}` serializes `mc:selfexplainatory="false" mc:documented="true"`
+  for non-self-explanatory/documented messages (`T100U-SELFDEF = ''`) and
+  `mc:selfexplainatory="true" mc:documented="false"` for self-explanatory messages (`T100U-SELFDEF = '3'`).
+- In `CL_ADT_MC_RES_CONTROLLER=>DO_UPDATE`, sending `mc:selfexplainatory="true"` for an existing
+  message enters `CL_ADT_MESSAGE_CLASS_API=>UPDATE_SELF_DEF` (and `DELETE_LONG_TEXT` when
+  `mc:documented="true"`), which deletes `DOKIL`/`DOKHL` entries for `ID='NA'` and overwrites
+  `T100U-SELFDEF` with `'3'`. Prior to this fix, `buildMessageClassXml` hardcoded
+  `mc:selfexplainatory="true" mc:documented="false"`, reliably reproducing the overwrite on `754 SP00`.
+- Merging stored flags by zero-padded message number (and omitting unknown attributes on update
+  when absent on `GET`, while defaulting newly added messages to `true`/`false`) preserved
+  `T100U-SELFDEF = ''`, kept `DOKIL` untouched, and passed post-save read-back verification for:
+  1. editing a non-self-explanatory message via an unpadded input number (`"4"` → `"004"`) alongside
+     adding a new message (`"005"`),
+  2. editing with both `mc:selfexplainatory` and `mc:documented` omitted from the PUT payload, and
+  3. a description-only update retaining stored messages and their flags.
+- Other releases (`7.50`, `7.58`, `8.16`, BTP) were not live-tested in this pass; recorded probe
+  fixtures in `tests/fixtures/probe/` confirm the same `mc:selfexplainatory` / `mc:documented`
+  attributes on `750 SP02`, `750 SP31`, `758`, and `816`.

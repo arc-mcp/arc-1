@@ -5,6 +5,7 @@ import {
   formatKtdWriteReport,
   type KtdShortText,
   type KtdWriteReport,
+  type MessageClassMessage,
   rewriteKtdDocument,
 } from '../../adt/ddic-xml.js';
 import { checkOperation, OperationType } from '../../adt/safety.js';
@@ -38,6 +39,7 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
       const summary = formatKtdWriteReport(envelope, body, report, dryRun);
       return {
         body,
+        verifyPreservedMessages: [] as MessageClassMessage[],
         result: textResult(
           `${dryRun ? `Dry run for ${type} ${name} — nothing was written.` : `Successfully updated ${type} ${name}.`}\n${summary}`,
         ),
@@ -54,7 +56,10 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
       config.username || (await current.getEffectiveUser()),
       resolveWriteSystemType(config, current) === 'btp',
     );
-    return { body, result: textResult(`Successfully updated ${type} ${name}.`) };
+    const verifyPreservedMessages = Array.isArray(merged._verifyPreservedMessages)
+      ? (merged._verifyPreservedMessages as MessageClassMessage[])
+      : [];
+    return { body, verifyPreservedMessages, result: textResult(`Successfully updated ${type} ${name}.`) };
   };
 
   // A preview validates the same transformation without reserving a snapshot.
@@ -64,7 +69,7 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
     const lock = await lockObject(current.http, current.safety, objectUrl, 'MODIFY', getCachedFeatures()?.abapRelease);
     let writeAttempted = false;
     try {
-      const { body, result } = await prepare(current);
+      const { body, verifyPreservedMessages, result } = await prepare(current);
       writeAttempted = true;
       await updateObject(
         current.http,
@@ -76,14 +81,30 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
         transport ?? (lock.corrNr || undefined),
       );
       const deleted = args.deleteMessages as string[] | undefined;
-      if (deleted?.length) {
+      if (deleted?.length || verifyPreservedMessages.length) {
         const saved = await current.getMessageClassInfo(name);
-        if (saved.name !== name) throw new Error(`Saved MSAG ${name}, but could not verify its deleted messages.`);
-        const remaining = new Set(saved.messages.map((message) => message.number.padStart(3, '0')));
-        const retained = deleted.filter((number) => remaining.has(number));
-        if (retained.length)
-          throw new Error(`Saved MSAG ${name}, but messages ${retained.join(', ')} are still present.`);
-        return textResult(`Successfully updated MSAG ${name}. Deleted messages: ${deleted.join(', ')}.`);
+        if (saved.name !== name) throw new Error(`Saved MSAG ${name}, but could not verify its saved messages.`);
+        const savedByNumber = new Map(saved.messages.map((message) => [message.number.padStart(3, '0'), message]));
+        if (deleted?.length) {
+          const retained = deleted.filter((number) => savedByNumber.has(number));
+          if (retained.length)
+            throw new Error(`Saved MSAG ${name}, but messages ${retained.join(', ')} are still present.`);
+        }
+        for (const expected of verifyPreservedMessages) {
+          const number = expected.number.padStart(3, '0');
+          const after = savedByNumber.get(number);
+          if (!after) throw new Error(`Saved MSAG ${name}, but message ${number} could not be verified after save.`);
+          if (
+            (expected.selfExplanatory === false && after.selfExplanatory === true) ||
+            (expected.documented === true && after.documented === false)
+          ) {
+            throw new Error(
+              `Saved MSAG ${name}, but message ${number} lost its stored selfExplanatory/documented flags (long text may have been removed).`,
+            );
+          }
+        }
+        if (deleted?.length)
+          return textResult(`Successfully updated MSAG ${name}. Deleted messages: ${deleted.join(', ')}.`);
       }
       return result;
     } finally {

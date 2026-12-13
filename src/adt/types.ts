@@ -910,14 +910,21 @@ export interface GatewayErrorDetail {
 
 // ─── Message Class Types ────────────────────────────────────────────
 
+/** Single T100 message entry within a message class. */
+export interface MessageClassMessage {
+  number: string;
+  shortText: string;
+  /** SAP `mc:selfexplainatory` attribute; omitted when absent on GET. */
+  selfExplanatory?: boolean;
+  /** SAP `mc:documented` attribute; omitted when absent on GET. */
+  documented?: boolean;
+}
+
 /** Message class metadata from /sap/bc/adt/messageclass/{name} */
 export interface MessageClassInfo {
   name: string;
   description: string;
-  messages: Array<{
-    number: string;
-    shortText: string;
-  }>;
+  messages: MessageClassMessage[];
   package: string;
 }
 

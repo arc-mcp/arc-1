@@ -5,6 +5,7 @@
  * structured XML payloads on create/update.
  */
 
+import type { MessageClassMessage } from './types.js';
 import { escapeXmlAttr, getNestedArray, parseXml } from './xml-parser.js';
 
 export interface DomainFixedValue {
@@ -502,9 +503,43 @@ export function parseTableType(xml: string): TableTypeInfo {
   };
 }
 
-export interface MessageClassMessage {
-  number: string;
-  shortText: string;
+export type { MessageClassMessage };
+
+/** Validate MSAG update inputs and merge stored selfExplanatory/documented flags (keeps raw number like create). */
+export function mergeMessageClassUpdate(
+  existing: { name: string; messages: MessageClassMessage[] },
+  changes?: MessageClassMessage[],
+  deleteMessages?: string[],
+): MessageClassMessage[] {
+  const deleted = new Set(deleteMessages);
+  const stored = new Map(existing.messages.map((message) => [message.number.padStart(3, '0'), message]));
+  if (changes) {
+    const seen = new Set<string>();
+    for (const message of changes) {
+      const normalized = message.number.padStart(3, '0');
+      if (seen.has(normalized))
+        throw new Error(`Duplicate message number ${message.number} in messages; nothing was changed.`);
+      seen.add(normalized);
+      if (deleted.has(normalized))
+        throw new Error(`Message ${message.number} occurs in both messages and deleteMessages; nothing was changed.`);
+    }
+  }
+  for (const number of deleted) {
+    if (!stored.has(number))
+      throw new Error(`Message ${number} does not exist in ${existing.name}; nothing was changed.`);
+  }
+  if (!changes) return deleted.size ? [] : existing.messages;
+  return changes.map((message) => {
+    const current = stored.get(message.number.padStart(3, '0'));
+    if (current) {
+      return {
+        ...message,
+        selfExplanatory: message.selfExplanatory ?? current.selfExplanatory,
+        documented: message.documented ?? current.documented,
+      };
+    }
+    return { ...message, selfExplanatory: message.selfExplanatory ?? true, documented: message.documented ?? false };
+  });
 }
 
 export interface MessageClassCreateParams {
@@ -513,6 +548,8 @@ export interface MessageClassCreateParams {
   package: string;
   messages?: MessageClassMessage[];
   deleteMessages?: string[];
+  /** When true (updates), omit undefined selfexplainatory/documented attributes instead of defaulting to true/false. */
+  omitUnknownFlags?: boolean;
   /** Maintenance + master language (e.g. "EN", "DE"), emitted as BOTH
    *  adtcore:language and adtcore:masterLanguage — matching the server's own
    *  GET serialization. Live-verified on a4h (S/4HANA 2023, 7.58): the MSAG
@@ -532,10 +569,13 @@ export function buildMessageClassXml(params: MessageClassCreateParams): string {
       ? ''
       : '\n' +
         messages
-          .map(
-            (m) =>
-              `  <mc:messages mc:msgno="${escapeXmlAttr(m.number)}" mc:msgtext="${escapeXmlAttr(m.shortText)}" mc:selfexplainatory="true" mc:documented="false"/>`,
-          )
+          .map((m) => {
+            const selfExp = params.omitUnknownFlags ? m.selfExplanatory : (m.selfExplanatory ?? true);
+            const documented = params.omitUnknownFlags ? m.documented : (m.documented ?? false);
+            const selfExpAttr = selfExp !== undefined ? ` mc:selfexplainatory="${selfExp}"` : '';
+            const docAttr = documented !== undefined ? ` mc:documented="${documented}"` : '';
+            return `  <mc:messages mc:msgno="${escapeXmlAttr(m.number)}" mc:msgtext="${escapeXmlAttr(m.shortText)}"${selfExpAttr}${docAttr}/>`;
+          })
           .join('\n');
 
   const deletedXml = (params.deleteMessages ?? [])
