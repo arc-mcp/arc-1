@@ -608,6 +608,9 @@ function withRootDescription(xml: string, rootQName: string, description: string
   return xml.slice(0, root.index) + tag + xml.slice(root.index + root[0].length);
 }
 
+/** The AFF source of an active form was saved, but its metadata wasn't: the draft may have no layout. */
+export class SfpfMetadataSaveError extends AdtError {}
+
 async function putActiveFormMetadata(session: AdtHttpClient, url: string, name: string, xml: string): Promise<void> {
   let failure: string;
   try {
@@ -615,9 +618,10 @@ async function putActiveFormMetadata(session: AdtHttpClient, url: string, name: 
     if (statusCode === 200 || statusCode === 204) return;
     failure = `HTTP ${statusCode}`;
   } catch (error) {
-    failure = error instanceof Error ? error.message : String(error);
+    // Only the status: the error message carries the request URL with the lock handle.
+    failure = error instanceof AdtApiError ? `HTTP ${error.statusCode}` : 'request failed';
   }
-  throw new AdtError(
+  throw new SfpfMetadataSaveError(
     `SFPF ${name}: the AFF source was saved, but the metadata save failed (${failure}). The pending inactive ` +
       'version may have no layout and fail to activate. Check the form in ADT.',
   );
@@ -840,6 +844,7 @@ export async function updateServerDrivenObjectSource(
     const transport = opts.transport ?? (lock.corrNr || undefined);
     let unconfirmedStatus: number | undefined;
     let unlockError: unknown;
+    let metadataError: SfpfMetadataSaveError | undefined;
     try {
       // Read under the same modify lock as the PUTs.
       const formMetadata = code === 'SFPF' ? await activeFormMetadataForSave(session, safety, name, source) : undefined;
@@ -858,7 +863,13 @@ export async function updateServerDrivenObjectSource(
       if (statusCode === 200 || statusCode === 204) opts.onSourceWrite?.('confirmed');
       else unconfirmedStatus = statusCode;
       if (formMetadata !== undefined && unconfirmedStatus === undefined) {
-        await putActiveFormMetadata(session, `${objUrl}?${params.join('&')}`, name, formMetadata);
+        try {
+          await putActiveFormMetadata(session, `${objUrl}?${params.join('&')}`, name, formMetadata);
+        } catch (error) {
+          // Reported after the unlock, together with an unlock failure if there is one.
+          if (!(error instanceof SfpfMetadataSaveError)) throw error;
+          metadataError = error;
+        }
       }
     } finally {
       try {
@@ -881,6 +892,13 @@ export async function updateServerDrivenObjectSource(
       const unlockStatus = unlockError instanceof AdtApiError ? ` (HTTP ${unlockError.statusCode})` : '';
       const cleanup = unlockError === undefined ? '' : ` Unlock failed${unlockStatus} and a SAP lock may remain.`;
       throw new AdtError(`${response} The source save is unconfirmed.${cleanup} Read the object before editing again.`);
+    }
+    if (metadataError !== undefined) {
+      if (unlockError === undefined) throw metadataError;
+      const unlockStatus = unlockError instanceof AdtApiError ? ` (HTTP ${unlockError.statusCode})` : '';
+      throw new SfpfMetadataSaveError(
+        `${metadataError.message} Unlock failed${unlockStatus} and a SAP lock may remain.`,
+      );
     }
     if (unlockError !== undefined) throw unlockError;
   });

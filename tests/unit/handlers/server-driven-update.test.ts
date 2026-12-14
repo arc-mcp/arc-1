@@ -153,11 +153,14 @@ it('keeps the normal success result and invalidates caches when SAP unlocks', as
   expect(cache.inactiveLists.getCached(userKey)).toBeNull();
 });
 
+const SFPF_LOCK_HANDLE = 'SFPF-LOCK-7F3A';
+
 /** SFPF backend: `inactiveLookup` is what SAP 816 reports for ?version=inactive (the active version when no draft exists). */
 function sfpfBackend(
   inactiveLookup: 'active' | 'inactive',
   activeLookup: 'active' | 'inactive' = 'active',
   metadataPutStatus = 200,
+  unlockStatus = 200,
 ) {
   const collection = '/sap/bc/adt/formobjects/sfpf5f';
   const steps: string[] = [];
@@ -174,7 +177,9 @@ function sfpfBackend(
     if (init?.method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'T' });
     if (action === 'LOCK' || action === 'UNLOCK') {
       steps.push(action);
-      return mockResponse(200, action === 'LOCK' ? '<a><LOCK_HANDLE>L1</LOCK_HANDLE></a>' : '');
+      return action === 'LOCK'
+        ? mockResponse(200, `<a><LOCK_HANDLE>${SFPF_LOCK_HANDLE}</LOCK_HANDLE></a>`)
+        : mockResponse(unlockStatus, '');
     }
     if (init?.method === 'PUT') {
       const source = url.pathname.endsWith('/source/main');
@@ -231,10 +236,21 @@ it('refuses an SFPF source update while an active form has a pending inactive ve
   expect(steps).toEqual(['LOCK', 'UNLOCK']);
 });
 
-it('reports a failed SFPF metadata save after the source was saved', async () => {
-  const { steps } = sfpfBackend('active', 'active', 400);
-  const result = await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}');
-  expect(result.isError).toBe(true);
-  expect(result.content[0]?.text).toMatch(/source was saved, but the metadata save failed/);
-  expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
-});
+it.each([
+  [200, false],
+  [404, true],
+])(
+  'reports a failed SFPF metadata save (HTTP 400) after the source was saved, unlock HTTP %i',
+  async (unlockStatus, unlockFails) => {
+    const { steps } = sfpfBackend('active', 'active', 400, unlockStatus);
+    const result = await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}');
+    const text = result.content[0]?.text ?? '';
+    expect(result.isError).toBe(true);
+    expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
+    expect(text).toMatch(/source was saved, but the metadata save failed \(HTTP 400\)/);
+    expect(text).toMatch(/may have no layout/);
+    expect(/Unlock failed \(HTTP 404\) and a SAP lock may remain/.test(text)).toBe(unlockFails);
+    expect(text).not.toContain(SFPF_LOCK_HANDLE);
+    expect(text).not.toMatch(/lockHandle/i);
+  },
+);
