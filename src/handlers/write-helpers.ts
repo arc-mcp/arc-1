@@ -1094,8 +1094,12 @@ export async function handleServerDrivenObjectWrite(
       } finally {
         invalidate({ bestEffort: true });
       }
+      const next =
+        type === 'SFPF'
+          ? `Upload the XDP with SAPWrite(action="update", type="SFPF", name="${name}", include="layout", source=<XDP>), then use SAPActivate.`
+          : activationHint;
       return textResult(
-        `Created ${type} ${name} in package ${pkg}${hasSourceArg ? ' and wrote source' : ''}.${schemaNote}\n${activationHint}`,
+        `Created ${type} ${name} in package ${pkg}${hasSourceArg ? ' and wrote source' : ''}.${schemaNote}\n${next}`,
       );
     }
     case 'update': {

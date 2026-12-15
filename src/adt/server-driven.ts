@@ -569,7 +569,7 @@ async function activeFormMetadataForSave(
     if ((await readFormVersion(session, safety, name, 'active')) === 'inactive') return undefined;
     throw new AdtError(
       `Cannot update the AFF source of form ${name}: it has an active version and a pending inactive version, ` +
-        'which may have lost its layout (SAP_BASIS 816). Resolve the pending version in ADT first.',
+        'which may have lost its layout (SAP_BASIS 816). Review the draft first. If ready, use SAPActivate. If activation fails, resolve it in ADT.',
     );
   }
   const entry = SDO_REGISTRY.SFPF;

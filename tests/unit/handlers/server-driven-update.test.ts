@@ -175,6 +175,21 @@ function sfpfBackend(
         { 'x-csrf-token': 'T' },
       );
     if (init?.method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'T' });
+    if (url.pathname === collection && init?.method === 'POST') {
+      steps.push('CREATE');
+      return mockResponse(201, '');
+    }
+    if (url.pathname.endsWith('/source/main') && init?.method === 'GET') return mockResponse(200, '{}');
+    if (url.pathname.includes('/actions/')) {
+      steps.push(url.pathname.split('/actions/')[1]);
+      bodies.push(String(init.body));
+      const file = Buffer.from('form file').toString('base64');
+      const content = Buffer.from(JSON.stringify({ file })).toString('base64');
+      return mockResponse(
+        200,
+        `<actionResult status="OK"><uiInfo><content><content>${content}</content></content></uiInfo></actionResult>`,
+      );
+    }
     if (action === 'LOCK' || action === 'UNLOCK') {
       steps.push(action);
       return action === 'LOCK'
@@ -203,6 +218,90 @@ const sfpfUpdate = (source: string) =>
     name: 'ZFORM_TEST',
     source,
   });
+
+it.each([
+  ['layout', undefined, 'inactive', 'download'],
+  ['layout', 'auto', 'inactive', 'download'],
+  ['schema', undefined, 'inactive', 'downloadxsd'],
+  ['schema', 'auto', 'inactive', 'downloadxsd'],
+  ['layout', 'auto', 'active', 'download'],
+] as const)('reads SFPF %s with version %s from the available %s form', async (include, version, available, action) => {
+  const { steps, bodies } = sfpfBackend('inactive', available);
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+    type: 'SFPF',
+    name: 'ZFORM_TEST',
+    include,
+    version,
+  });
+  expect(result.content[0]?.text).toBe('form file');
+  expect(steps).toEqual([action]);
+  expect(bodies[0]).toContain(`key="model_version" value="${available}"`);
+});
+
+it('keeps an explicit active SFPF read strict on an inactive-only form', async () => {
+  const { steps } = sfpfBackend('inactive', 'inactive');
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+    type: 'SFPF',
+    name: 'ZFORM_TEST',
+    include: 'layout',
+    version: 'active',
+  });
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('Cannot confirm active version');
+  expect(steps).toEqual([]);
+});
+
+it('guides a new SFPF through layout upload before activation', async () => {
+  const { steps } = sfpfBackend('inactive', 'inactive');
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+    type: 'SFPF',
+    name: 'ZFORM_TEST',
+    action: 'create',
+    package: '$TMP',
+    source: '{"formatVersion":"1"}',
+  });
+  expect(result.content[0]?.text).toMatch(/include="layout".*SAPActivate/s);
+  expect(steps).toEqual(['CREATE', 'LOCK', 'PUT source', 'UNLOCK']);
+});
+
+it('never sends AFF JSON as a layout through SAPWrite', async () => {
+  const { steps } = sfpfBackend('active');
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+    type: 'SFPF',
+    name: 'ZFORM_TEST',
+    action: 'update',
+    include: 'layout',
+    source: '{"formatVersion":"1"}',
+  });
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('Omit include');
+  expect(steps).toEqual([]);
+});
+
+it('invalidates cached form state even if the uploaded layout fails verification', async () => {
+  const { steps } = sfpfBackend('active');
+  const cache = new CachingLayer(new MemoryCache());
+  const invalidate = vi.spyOn(cache, 'invalidate');
+  const result = await handleToolCall(
+    createClient(),
+    DEFAULT_CONFIG,
+    'SAPWrite',
+    {
+      type: 'SFPF',
+      name: 'ZFORM_TEST',
+      action: 'update',
+      include: 'layout',
+      source: '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"/>',
+    },
+    undefined,
+    undefined,
+    cache,
+  );
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('layout read back differs');
+  expect(steps).toEqual(['upload', 'download']);
+  expect(invalidate).toHaveBeenCalledWith('SFPF', 'ZFORM_TEST', 'all');
+});
 
 it('saves an active SFPF form like ADT: source, then the active metadata with the new description', async () => {
   const { steps, bodies } = sfpfBackend('active');
@@ -233,6 +332,7 @@ it('refuses an SFPF source update while an active form has a pending inactive ve
   const result = await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}');
   expect(result.isError).toBe(true);
   expect(result.content[0]?.text).toMatch(/pending inactive version/);
+  expect(result.content[0]?.text).toContain('SAPActivate');
   expect(steps).toEqual(['LOCK', 'UNLOCK']);
 });
 

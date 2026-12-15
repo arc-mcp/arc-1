@@ -20,6 +20,7 @@
  *   empty form name. uploadFormLayout refuses that state.
  */
 
+import { XMLValidator } from 'fast-xml-parser';
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, OperationType, type OperationTypeCode, type SafetyConfig } from './safety.js';
@@ -163,6 +164,20 @@ function decodeLayout(bytes: Buffer): string {
   return text;
 }
 
+// SAP accepts arbitrary bytes, including an AFF source accidentally sent with include=layout.
+// Check the XML envelope only. Designer and ADS remain responsible for XFA semantics.
+function checkXdpDocument(xdp: string): void {
+  const invalid = new AdtError('Expected an XDP XML document for include="layout". Omit include when saving AFF JSON.');
+  if (XMLValidator.validate(xdp) !== true) throw invalid;
+  const document = parseXml(xdp, false, true);
+  const roots = Object.keys(document).filter((key) => !key.startsWith('?'));
+  const root = roots[0] ?? '';
+  if (roots.length !== 1 || root.split(':').at(-1) !== 'xdp') throw invalid;
+  const ns = root.includes(':') ? `@_xmlns:${root.split(':')[0]}` : '@_xmlns';
+  const element = document[root] as Record<string, unknown> | undefined;
+  if (element?.[ns] !== 'http://ns.adobe.com/xdp/') throw invalid;
+}
+
 /** Read the XDP layout of a form (UTF-8 text). */
 export async function getFormLayout(
   http: AdtHttpClient,
@@ -199,7 +214,7 @@ export async function resolveUploadVersion(
   if ((await readFormVersion(http, safety, name, 'active')) === 'active') {
     throw new AdtError(
       `SFPF ${name} has an active version and a pending inactive version. SAP stores a layout uploaded into ` +
-        'that inactive version under an empty form name (SAP_BASIS 816). Resolve the pending version in ADT before uploading.',
+        'that inactive version under an empty form name (SAP_BASIS 816). Review the draft first. If ready, use SAPActivate. If activation fails, resolve it in ADT.',
     );
   }
   return 'inactive';
@@ -219,13 +234,20 @@ export async function uploadFormLayout(
   checkOperation(safety, OperationType.Update, 'UploadFormLayout');
   const bytes = Buffer.from(xdp, 'utf8');
   if (decodeLayout(bytes) !== xdp) throw new AdtError('SFPF layout contains text that cannot round-trip as UTF-8.');
+  checkXdpDocument(xdp);
   const version = await resolveUploadVersion(http, safety, name);
   await runFormAction(http, safety, name, 'upload', version, OperationType.Update, { file: bytes.toString('base64') });
-  const stored = fileFromResult(
-    name,
-    'download',
-    await runFormAction(http, safety, name, 'download', version, OperationType.Read),
-  );
+  let stored: Buffer;
+  try {
+    const result = await runFormAction(http, safety, name, 'download', version, OperationType.Read);
+    stored = fileFromResult(name, 'download', result);
+  } catch (error) {
+    const status = error instanceof AdtApiError ? ` (HTTP ${error.statusCode})` : '';
+    throw new AdtError(
+      `SFPF ${name}: SAP reported a successful upload, but ARC-1 could not verify the ${version} layout${status}. ` +
+        'Read the layout before retrying or activating.',
+    );
+  }
   if (!stored.equals(bytes)) {
     throw new AdtError(
       `SFPF ${name}: SAP reported the upload as successful, but the ${version} layout read back differs ` +

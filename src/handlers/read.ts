@@ -39,6 +39,7 @@ import {
   ensureServerDrivenSupport,
   getServerDrivenObject,
   isServerDrivenReadType,
+  readFormVersion,
   serverDrivenUnavailableMessage,
 } from '../adt/server-driven.js';
 import { getServiceConsumptionModel } from '../adt/service-consumption-model.js';
@@ -492,7 +493,11 @@ async function handleSAPReadBase(
     if (!name) return errorResult(`SAPRead SFPF include=${sfpfInclude} requires a form name.`);
     if (!(await ensureServerDrivenSupport(client.http, client.safety, 'SFPF')))
       return errorResult(serverDrivenUnavailableMessage('SAPRead', 'SFPF'));
-    const version = args.version === 'inactive' ? 'inactive' : 'active';
+    // Prefer active when both exist. Before first activation SAP returns the only available draft.
+    const version =
+      args.version === 'active' || args.version === 'inactive'
+        ? args.version
+        : await readFormVersion(client.http, client.safety, name, 'active');
     const read = sfpfInclude === 'layout' ? getFormLayout : getFormSchema;
     return textResult(await read(client.http, client.safety, name, version));
   }

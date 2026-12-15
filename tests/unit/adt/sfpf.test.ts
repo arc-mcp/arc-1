@@ -40,6 +40,7 @@ interface FakeForm {
   layouts: Record<string, Buffer>;
   /** Simulate SAP storing something else than what was uploaded. */
   corruptUpload?: boolean;
+  downloadError?: number;
   actionStatus?: string;
   activeLookupError?: number;
 }
@@ -67,6 +68,8 @@ function fakeSap(form: FakeForm): {
         return { statusCode: 200, headers: {}, body: messageResult(form.actionStatus, 'Please save') };
       const version = /key="model_version" value="(\w+)"/.exec(body)?.[1] ?? '';
       const action = path.split('/actions/')[1];
+      if (action === 'download' && form.downloadError)
+        throw new AdtApiError('Download failed', form.downloadError, path);
       if (action === 'upload') {
         const param = /<actions:parameter><adtcore:content[^>]*>([^<]+)</.exec(body)?.[1] ?? '';
         const file = Buffer.from(JSON.parse(Buffer.from(param, 'base64').toString()).file, 'base64');
@@ -147,6 +150,27 @@ describe('SFPF layout and schema reads', () => {
 });
 
 describe('SFPF layout upload', () => {
+  it.each([SOURCE, '<schema/>', '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><template></xdp:xdp>'])(
+    'refuses a non-XDP payload before overwriting an active layout (%#)',
+    async (source) => {
+      const { http, posts } = fakeSap({
+        developerView: 'active',
+        hasActive: true,
+        layouts: { active: Buffer.from(XDP) },
+      });
+      await expect(uploadFormLayout(http, safety(), NAME, source)).rejects.toThrow(/XDP/);
+      expect(posts).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    '<?xfa generator="Designer"?><xdp xmlns="http://ns.adobe.com/xdp/"><template/></xdp>',
+    '<!-- layout --><form:xdp xmlns:form="http://ns.adobe.com/xdp/"><template/></form:xdp>',
+  ])('accepts the XDP namespace regardless of the prefix (%#)', async (source) => {
+    const { http } = fakeSap({ developerView: 'inactive', hasActive: false, layouts: {} });
+    expect(await uploadFormLayout(http, safety(), NAME, source)).toEqual({ version: 'inactive', bytes: source.length });
+  });
+
   it('uploads a new form into its inactive version and confirms the stored bytes', async () => {
     const form: FakeForm = { developerView: 'inactive', hasActive: false, layouts: {} };
     const { http, posts } = fakeSap(form);
@@ -168,12 +192,21 @@ describe('SFPF layout upload', () => {
     const error = await uploadFormLayout(http, safety(), NAME, XDP).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AdtError);
     expect(String((error as Error).message)).toMatch(/pending inactive version/s);
+    expect(String((error as Error).message)).toContain('SAPActivate');
     expect(posts).toHaveLength(0);
   });
 
   it('reports a failure when SAP stores different bytes than were sent', async () => {
     const { http } = fakeSap({ developerView: 'inactive', hasActive: false, layouts: {}, corruptUpload: true });
     await expect(uploadFormLayout(http, safety(), NAME, XDP)).rejects.toThrow(/read back differs/);
+  });
+
+  it('distinguishes a failed read-back from a failed upload', async () => {
+    const form: FakeForm = { developerView: 'active', hasActive: true, layouts: {}, downloadError: 404 };
+    const { http, posts } = fakeSap(form);
+    await expect(uploadFormLayout(http, safety(), NAME, XDP)).rejects.toThrow(/reported.*upload.*could not verify/i);
+    expect(form.layouts.active?.toString()).toBe(XDP);
+    expect(posts.map((p) => p.path.split('/actions/')[1])).toEqual(['upload', 'download']);
   });
 
   it('is blocked by a read-only safety config before any request', async () => {
