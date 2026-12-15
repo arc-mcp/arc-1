@@ -258,10 +258,45 @@ it('guides a new SFPF through layout upload before activation', async () => {
     name: 'ZFORM_TEST',
     action: 'create',
     package: '$TMP',
-    source: '{"formatVersion":"1"}',
+    source: '{"formatVersion":"1","generalInformation":{"dataprovider":"ZSRVD"}}',
   });
+  expect(result.content[0]?.text).not.toContain('generalInformation.dataprovider');
   expect(result.content[0]?.text).toMatch(/include="layout".*SAPActivate/s);
   expect(steps).toEqual(['CREATE', 'LOCK', 'PUT source', 'UNLOCK']);
+});
+
+it.each([undefined, '{"formatVersion":"1"}'])(
+  'guides SFPF creation without a provider (%s) through the source step first',
+  async (source) => {
+    const { steps } = sfpfBackend('inactive', 'inactive');
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      type: 'SFPF',
+      name: 'ZFORM_TEST',
+      action: 'create',
+      package: '$TMP',
+      source,
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]?.text).toMatch(
+      /action="update".*generalInformation\.dataprovider.*include="layout".*SAPActivate/s,
+    );
+    expect(steps).toEqual(source ? ['CREATE', 'LOCK', 'PUT source', 'UNLOCK'] : ['CREATE']);
+  },
+);
+
+it('refuses a dry run of an SFPF layout upload before sending the action to SAP', async () => {
+  const { steps } = sfpfBackend('active');
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+    type: 'SFPF',
+    name: 'ZFORM_TEST',
+    action: 'update',
+    include: 'layout',
+    dryRun: true,
+    source: '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"/>',
+  });
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toMatch(/dryRun.*No write was made/);
+  expect(steps).toEqual([]);
 });
 
 it('never sends AFF JSON as a layout through SAPWrite', async () => {
@@ -314,16 +349,22 @@ it('saves an active SFPF form like ADT: source, then the active metadata with th
   expect(bodies[1]).toContain('adtcore:version="active"');
 });
 
-it('keeps the stored description when the SFPF source has none', async () => {
-  const { steps, bodies } = sfpfBackend('active');
-  expect((await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}')).isError).toBeFalsy();
-  expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
-  expect(bodies[1]).toContain('adtcore:description="Old"');
-});
+it.each([undefined, '', '   '])(
+  'keeps the stored SFPF description for an absent or blank description (%s)',
+  async (description) => {
+    const { steps, bodies } = sfpfBackend('active');
+    const source = JSON.stringify({ header: { description }, generalInformation: { fontEmbed: true } });
+    expect((await sfpfUpdate(source)).isError).toBeFalsy();
+    expect(steps).toEqual(['LOCK', 'PUT source', 'PUT metadata', 'UNLOCK']);
+    expect(bodies[1]).toContain('adtcore:description="Old"');
+  },
+);
 
 it('saves only the source of an SFPF form that was never activated', async () => {
   const { steps } = sfpfBackend('inactive', 'inactive');
-  expect((await sfpfUpdate('{"generalInformation":{"fontEmbed":true}}')).isError).toBeFalsy();
+  const result = await sfpfUpdate('{"generalInformation":{"dataprovider":"ZSRVD"}}');
+  expect(result.isError).toBeFalsy();
+  expect(result.content[0]?.text).toMatch(/no layout.*include="layout".*SAPActivate/);
   expect(steps).toEqual(['LOCK', 'PUT source', 'UNLOCK']);
 });
 

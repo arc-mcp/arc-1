@@ -591,7 +591,8 @@ async function activeFormMetadataForSave(
   } catch {
     // The source PUT reports invalid JSON; keep the stored description.
   }
-  return typeof description === 'string'
+  // SAP 816 accepts a blank AFF description but rejects a blank metadata description after saving the source.
+  return typeof description === 'string' && description.trim()
     ? withRootDescription(response.body, entry.metadataRootQName, description)
     : response.body;
 }

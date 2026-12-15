@@ -65,7 +65,7 @@ import { isFunctionProcessingType, isFunctionUpdateTaskKind } from './function-p
 import { canonicalTablType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
 import { checkServerDrivenSourceSchema } from './write/server-driven-schema.js';
-import { writeSfpfLayout } from './write/sfpf.js';
+import { sfpfCreateHint, writeSfpfLayout } from './write/sfpf.js';
 import { hasDuplicateUistPages } from './write/uist.js';
 
 /**
@@ -1094,10 +1094,7 @@ export async function handleServerDrivenObjectWrite(
       } finally {
         invalidate({ bestEffort: true });
       }
-      const next =
-        type === 'SFPF'
-          ? `Upload the XDP with SAPWrite(action="update", type="SFPF", name="${name}", include="layout", source=<XDP>), then use SAPActivate.`
-          : activationHint;
+      const next = type === 'SFPF' ? sfpfCreateHint(name, parsed?.json) : activationHint;
       return textResult(
         `Created ${type} ${name} in package ${pkg}${hasSourceArg ? ' and wrote source' : ''}.${schemaNote}\n${next}`,
       );
@@ -1137,8 +1134,9 @@ export async function handleServerDrivenObjectWrite(
         );
       }
       invalidate();
+      const next = type === 'SFPF' ? 'If the form has no layout yet, first upload the XDP with include="layout". ' : '';
       return textResult(
-        `Updated source of ${type} ${name}.${schemaNote}\n${activationHint}` +
+        `Updated source of ${type} ${name}.${schemaNote}\n${next}${activationHint}` +
           (type === 'TABL/DTI' ? ' The complete index definition replaces any pending definition.' : ''),
       );
     }

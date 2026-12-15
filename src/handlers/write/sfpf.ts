@@ -2,6 +2,17 @@ import type { AdtClient } from '../../adt/client.js';
 import { uploadFormLayout } from '../../adt/sfpf.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
 
+/** Metadata-only creation leaves the service definition empty, which blocks activation on 816. */
+export function sfpfCreateHint(name: string, source: unknown): string {
+  const form = source as { generalInformation?: { dataprovider?: unknown } } | undefined;
+  const provider = form?.generalInformation?.dataprovider;
+  const first =
+    typeof provider === 'string' && provider.trim()
+      ? ''
+      : 'First use SAPWrite(action="update") without include to save the AFF JSON with generalInformation.dataprovider set to the service definition. ';
+  return `${first}Upload the XDP with SAPWrite(action="update", type="SFPF", name="${name}", include="layout", source=<XDP>), then use SAPActivate.`;
+}
+
 /**
  * SAPWrite(action="update", type="SFPF", include="layout"): upload an XDP layout into a form object.
  * The caller (handleServerDrivenObjectWrite) has already checked discovery and the package allowlist.
