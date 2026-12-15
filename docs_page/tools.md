@@ -1028,7 +1028,7 @@ accepted deletion of a referenced type while leaving an orphan; see [#839](https
 
 **UIAD create/update:** Supply complete AFF JSON in `source`. ARC-1 checks the target's
 matching schema, then sends the exact candidate to SAP before metadata creation or locking.
-Schema and semantic errors block writes; warnings remain warnings. Unsupported checks are
+Schema and semantic errors normally block creation. Unsupported checks are
 reported as unavailable. Authorization and transient preflight failures stop the operation.
 The source header's explicit language version is honored on create; metadata-only create
 remains supported. Root readonly configuration blocks updates. For generated descriptors,
@@ -1036,6 +1036,13 @@ change the app's `manifest.json` and redeploy; see [SAP's lifecycle documentatio
 Results retain confirmed or unknown `metadata`/`source` state, the original save failure,
 and any unlock failure. Read the object before retrying. Diagnostics show at most 20 messages,
 errors first, plus the total `messageCount`; `minimalErrors` hides SAP details.
+
+On SAP_BASIS 816, SAP can reject a valid UI5 reference until the new descriptor has a
+package. For a schema-validated `cloudDevelopment` UI5 descriptor, if SAP reports exactly
+`SUI_UIAD_CHECK(354)` and `LA(020)` as errors, ARC-1 creates the requested metadata and
+checks the same source again. Only a confirmed pass allows the source save. If that check
+fails or is unavailable, the metadata remains and may already have a transport entry.
+Read the retained UIAD before updating or deleting it. Do not repeat `create`.
 
 **Function group (`FUGR`) create:** POSTs `<group:abapFunctionGroup … adtcore:type="FUGR/F">` to `/sap/bc/adt/functions/groups` with content type `application/vnd.sap.adt.functions.groups.v3+xml`. Provide `package` and (for non-`$TMP`) `transport`. Delete the FUGR only after all its function modules have been deleted.
 

@@ -8,10 +8,18 @@ import {
   serverDrivenUnavailableMessage,
   updateServerDrivenObjectSource,
 } from '../../adt/server-driven.js';
-import { parseUiadSource, type UiadValidation, uiadValidationSummary, validateUiadSource } from '../../adt/uiad.js';
+import {
+  checkUiadSemantics,
+  needsUiadPackageContext,
+  parseUiadSource,
+  type UiadValidation,
+  uiadValidationSummary,
+  validateUiadSource,
+} from '../../adt/uiad.js';
 import type { CachingLayer } from '../../cache/caching-layer.js';
 import type { ServerConfig } from '../../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from '../cache-security.js';
+import { getCachedFeatures } from '../feature-cache.js';
 import { errorResult, type ToolResult, toolJson } from '../shared.js';
 import { enforceAllowedPackageForObjectUrl } from '../write-helpers.js';
 
@@ -89,7 +97,12 @@ export async function writeUiad(
       'blocked',
       'SAP marks this UIAD read-only. For a deployment-generated descriptor, edit manifest.json and redeploy the app; use a separately created editable descriptor for independent tiles. No mutation was attempted.',
     );
-  if (validation.schema === 'failed' || validation.semantic === 'failed')
+  const recheck =
+    create &&
+    parsed &&
+    (getCachedFeatures()?.abapRelease ?? config.abapRelease) === '816' &&
+    needsUiadPackageContext(parsed, validation);
+  if (validation.schema === 'failed' || (validation.semantic === 'failed' && !recheck))
     return response(
       true,
       'blocked',
@@ -107,6 +120,23 @@ export async function writeUiad(
         languageVersion: parsed?.languageVersion,
       });
       manifest.metadata = 'created';
+      if (recheck) {
+        // The first report cannot authorize a save. Even an unavailable second check stops here.
+        validation = { ...validation, check: undefined, semantic: 'unavailable' };
+        await enforceAllowedPackageForObjectUrl(
+          client,
+          uri,
+          `Operations on UIAD '${name}'`,
+          support.metadataContentType,
+        );
+        validation = { ...validation, ...(await checkUiadSemantics(client.http, client.safety, uri, source)) };
+        if (validation.semantic !== 'passed')
+          return response(
+            true,
+            'failed',
+            'SAP did not confirm the UI5 reference after metadata creation. No source was written. Read the retained UIAD before updating or deleting it.',
+          );
+      }
     }
     if (parsed) {
       await updateServerDrivenObjectSource(client.http, client.safety, 'UIAD', name, source, {
