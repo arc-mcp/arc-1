@@ -485,6 +485,47 @@ describe('ddic-xml builders', () => {
       expect(xml).toContain('adtcore:description="Test &quot;class&quot; &lt;msgs&gt;"');
       expect(xml).toContain('mc:msgtext="Error: &amp;1 &lt; &amp;2 &quot;quoted&quot;"');
     });
+
+    it('preserves explicit selfExplanatory and documented flags and defaults omitted ones', () => {
+      const xml = buildMessageClassXml({
+        name: 'ZTEST',
+        description: 'Docu flags',
+        package: '$TMP',
+        messages: [
+          { number: '001', shortText: 'With long text', selfExplanatory: false, documented: true },
+          { number: '002', shortText: 'Non-self-exp without docu', selfExplanatory: false, documented: false },
+          { number: '003', shortText: 'New message' },
+        ],
+      });
+
+      expect(xml).toContain(
+        '<mc:messages mc:msgno="001" mc:msgtext="With long text" mc:selfexplainatory="false" mc:documented="true"/>',
+      );
+      expect(xml).toContain(
+        '<mc:messages mc:msgno="002" mc:msgtext="Non-self-exp without docu" mc:selfexplainatory="false" mc:documented="false"/>',
+      );
+      expect(xml).toContain(
+        '<mc:messages mc:msgno="003" mc:msgtext="New message" mc:selfexplainatory="true" mc:documented="false"/>',
+      );
+    });
+
+    it('omits unknown selfExplanatory/documented attributes when omitUnknownFlags is true', () => {
+      const xml = buildMessageClassXml({
+        name: 'ZTEST',
+        description: 'Update flags',
+        package: '$TMP',
+        omitUnknownFlags: true,
+        messages: [
+          { number: '001', shortText: 'Unknown flags' },
+          { number: '002', shortText: 'Known flags', selfExplanatory: false, documented: true },
+        ],
+      });
+
+      expect(xml).toContain('<mc:messages mc:msgno="001" mc:msgtext="Unknown flags"/>');
+      expect(xml).toContain(
+        '<mc:messages mc:msgno="002" mc:msgtext="Known flags" mc:selfexplainatory="false" mc:documented="true"/>',
+      );
+    });
   });
 
   describe('buildPackageXml', () => {

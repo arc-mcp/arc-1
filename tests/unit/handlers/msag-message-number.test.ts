@@ -57,6 +57,19 @@ describe('MSAG message number validation', () => {
     expect(put?.body).toContain(`mc:msgno="${number}"`);
   });
 
+  it('does not forward caller-supplied flags into a create', async () => {
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', {
+      action: 'create',
+      type: 'MSAG',
+      name: 'ZMESSAGES',
+      package: '$TMP',
+      messages: [{ number: '001', shortText: 'Text', selfExplanatory: false, documented: true }],
+    });
+    expect(result.isError).toBeFalsy();
+    const put = calls().find((c) => c.method === 'PUT' && c.url.pathname === objectPath);
+    expect(put?.body).toContain('mc:selfexplainatory="true" mc:documented="false"');
+  });
+
   it.each([400, 500])('create reports recovery when the message PUT returns %i', async (status) => {
     mockFetch.mockImplementation((url, options) =>
       Promise.resolve(

@@ -356,7 +356,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `DEVC` | Package contents |
 | `SYSTEM` | ADT discovery collections and configured/token-derived user (`{user, collections}`). It does not return SID, release, kernel, or prove the SAP login identity; use `COMPONENTS` for installed releases. |
 | `COMPONENTS` | Installed software components |
-| `MSAG` | Message class metadata (structured JSON with `number`, `shortText`, `longText` per message). `MSAG` is the canonical TADIR R3TR short type (added in audit Plan B — docs/research/abap-types/types/msag.md). |
+| `MSAG` | Message class metadata (structured JSON with `number`, `shortText`, and optional `selfExplanatory`/`documented` flags per message). `MSAG` is the canonical TADIR R3TR short type (added in audit Plan B — docs/research/abap-types/types/msag.md). |
 | `MESSAGES` | Deprecated alias for `MSAG`. Still accepted with a stderr warning; use `MSAG` going forward. |
 | `TEXT_ELEMENTS` | Text elements for `PROG`, `CLAS`, or `FUGR`, selected with `objectType`; see [Text elements](#text-elements). |
 | `VARIANTS` | Program variants, only where SAP serves the ADT resource. No tested release does: SAP_BASIS 750, 758 and 816 return an error, not an empty list. ARC-1 adds no table-data alternative. |
@@ -897,7 +897,9 @@ Metadata updates for DOMA, DTEL, MSAG, SRVB and TTYP, and node edits for SKTD/KT
 read the current editable metadata after acquiring the SAP lock, then merge and
 save in that session. Omitted supported fields are preserved. Supplied collections
 (such as DOMA fixed values) still replace that collection; read first when extending
-one. SAP merges MSAG `messages` by number and preserves omitted messages. To delete 002,
+one. SAP merges MSAG `messages` by number and preserves omitted messages. ARC-1 retains
+the stored `selfExplanatory` and `documented` flags when editing short text. If both are
+true for a message being edited, ARC-1 stops before saving to protect its long text. To delete 002,
 pass `"deleteMessages": ["002"]`. ARC-1 checks the numbers before saving and verifies deletion
 by reading the class back. An empty short text is a text edit. SAP_BASIS 7.58 SP02 and 8.16 SP01
 stored it as empty, while 7.50 SP02 rejected it. SKTD `dryRun` validates without a lock and does not
