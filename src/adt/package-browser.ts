@@ -48,19 +48,21 @@ function parseTree(xml: string, root: boolean) {
   const values = record(record(parseXml(xml).abap).values).DATA;
   if (!Array.isArray(values) || values.length !== 1) throw invalid();
   const data = record(values[0]);
-  const nodes = rows(data.TREE_CONTENT, 'SEU_ADT_REPOSITORY_OBJ_NODE');
-  // 816 answers a folder it cannot load with HTTP 200 and a node without type and URI whose name is a message.
-  const loadErrors = root ? [] : nodes.filter((node) => node.OBJECT_TYPE === '' && node.OBJECT_URI === '');
-  const objects = nodes
-    .filter((node) => !loadErrors.includes(node))
-    .map((node): PackageObject => {
-      const type = scalar(node.OBJECT_TYPE);
-      const name = scalar(node.OBJECT_NAME);
-      const uri = scalar(node.OBJECT_URI, true);
-      if (!DIRECT_PACKAGE_TYPE.test(type) || (!root && type === 'DEVC/K')) throw invalid();
-      if (uri && !canonicalHostRelativeAdtPath(uri, '/sap/bc/adt/', { allowRawEncodedSlash: true })) throw invalid();
-      return { type, name, uri };
-    });
+  const objects: PackageObject[] = [];
+  let loadErrors = 0;
+  for (const node of rows(data.TREE_CONTENT, 'SEU_ADT_REPOSITORY_OBJ_NODE')) {
+    const name = scalar(node.OBJECT_NAME);
+    const uri = scalar(node.OBJECT_URI, true);
+    // On 816 the name is a localized error message. Validate it but never return it.
+    if (!root && node.OBJECT_TYPE === '' && uri === '') {
+      loadErrors++;
+      continue;
+    }
+    const type = scalar(node.OBJECT_TYPE);
+    if (!DIRECT_PACKAGE_TYPE.test(type) || (!root && type === 'DEVC/K')) throw invalid();
+    if (uri && !canonicalHostRelativeAdtPath(uri, '/sap/bc/adt/', { allowRawEncodedSlash: true })) throw invalid();
+    objects.push({ type, name, uri });
+  }
   // Expansion OBJECT_TYPES contains object IDs too; only root IDs may drive a request.
   const folders = root
     ? rows(data.OBJECT_TYPES, 'SEU_ADT_OBJECT_TYPE_INFO').map((node): Folder => {
@@ -72,10 +74,15 @@ function parseTree(xml: string, root: boolean) {
     : [];
   if (root && !objects.length && !folders.length) throw ambiguous();
   // An expansion echoes the type of every folder it loaded; this attributes the load errors.
-  const loadedTypes = loadErrors.length
-    ? rows(data.OBJECT_TYPES, 'SEU_ADT_OBJECT_TYPE_INFO').map((node) => scalar(node.OBJECT_TYPE))
-    : [];
-  return { objects, folders, loadErrors: loadErrors.length, loadedTypes };
+  const loadedTypes = new Set<string>();
+  if (loadErrors) {
+    for (const node of rows(data.OBJECT_TYPES, 'SEU_ADT_OBJECT_TYPE_INFO')) {
+      const type = scalar(node.OBJECT_TYPE);
+      if (!DIRECT_PACKAGE_TYPE.test(type)) throw invalid();
+      loadedTypes.add(type);
+    }
+  }
+  return { objects, folders, loadErrors, loadedTypes };
 }
 
 export async function getDirectPackageContents(
@@ -138,12 +145,16 @@ export async function getDirectPackageContents(
   ];
   const expansion = ids.length ? await read(ids, false) : undefined;
   const expanded = expansion?.objects ?? [];
-  // A load error must map to a requested folder that the expansion did not echo; otherwise fail closed.
-  const failed = expansion?.loadErrors
-    ? root.folders.filter((folder) => ids.includes(folder.id) && !expansion.loadedTypes.includes(folder.type))
-    : [];
-  if (failed.length < (expansion?.loadErrors ?? 0)) throw invalid();
-  const failedTypes = [...new Set(failed.map((folder) => folder.type))];
+  let failedTypes: string[] = [];
+  if (expansion?.loadErrors) {
+    // Match folders, not object types (e.g. AMSD/TYP contains AMSD/ASD). Never guess which folder failed.
+    const selected = new Set(root.folders.filter((folder) => ids.includes(folder.id)).map((folder) => folder.type));
+    if (selected.size !== ids.length) throw invalid();
+    failedTypes = [...selected].filter((type) => !expansion.loadedTypes.has(type));
+    if (failedTypes.length !== expansion.loadErrors || (failedTypes.length === ids.length && expanded.length)) {
+      throw invalid();
+    }
+  }
   if (!ids.length && !root.objects.length) throw ambiguous();
   if (ids.length && !expanded.length) {
     if (!failedTypes.length) throw invalid();
@@ -176,7 +187,7 @@ export async function getDirectPackageContents(
       note:
         'Direct package contents only; subpackages are not visited. Descriptions are omitted. ' +
         'This is not a complete inventory or snapshot. Narrow with an advertised objectType; maxResults only caps returned entries.' +
-        (failedTypes.length ? ' SAP could not load failedTypes; their objects are missing.' : ''),
+        (failedTypes.length ? ` SAP could not load the following folders: ${failedTypes.join(', ')}.` : ''),
     },
   };
 }

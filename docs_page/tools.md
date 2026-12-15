@@ -416,10 +416,10 @@ unknown.
 
 SAP can answer a folder it cannot load with HTTP 200 and a node that has no type
 and no URI, only a message as its name (seen on 816 for a `VIEW/DV` folder of a
-package without views). ARC-1 assigns such a node to the requested folder that
-the expansion does not echo, returns the other folders, and lists the failed
-folder in `failedTypes`. If no folder explains the node, the whole listing fails;
-if every selected folder failed, the error names them.
+package without views). ARC-1 returns the loaded folders and lists the missing
+folders in `failedTypes` only when each missing folder accounts for one error
+node. If the mapping is ambiguous, the whole listing fails. If every selected
+folder failed, the error names them.
 
 Each call has one root read and at most one expansion: 16 folder IDs, 2 MiB of
 cumulative response data, 10 seconds, and eight HTTP sends including CSRF/retries.
