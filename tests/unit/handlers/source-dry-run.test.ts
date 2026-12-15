@@ -600,8 +600,19 @@ describe('SAPWrite dryRun on source edits', () => {
       'w'.repeat(64 * 1024) +
       '"/>' +
       '</chkrun:checkMessageList></chkrun:checkReport></chkrun:checkRunReports>';
+    const args = { ...prog, action: 'update', dryRun: true, source: '* example' };
     backend({ checkrun });
-    const result = await call({ ...actions[7]!.args, dryRun: true, checkBeforeWrite: true });
+    const short = await call({ ...args, checkBeforeWrite: true });
+    expect(short.isError).toBeUndefined();
+    expect(text(short)).toContain('w'.repeat(400) + '…');
+    // The diagnostic is bounded, but it still counts against a near-full preview.
+    backend();
+    const base = Buffer.byteLength(text(await call(args)));
+    const source = '* example' + 'x'.repeat(64 * 1024 - base - 100);
+    backend();
+    expect((await call({ ...args, source })).isError).toBeUndefined();
+    backend({ checkrun });
+    const result = await call({ ...args, source, checkBeforeWrite: true });
     expect(result.isError, text(result).slice(0, 100)).toBe(true);
     expect(text(result)).toContain('64-KiB response limit');
     expect(text(result)).not.toContain('resultHash');

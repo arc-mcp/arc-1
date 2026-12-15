@@ -71,7 +71,7 @@ describe('TABL/DTT public routing and safety', () => {
     const r = await write({ source: '{"loadUnit":"P"}', checkBeforeWrite: true });
     expect(r.isError, JSON.stringify(r)).toBeUndefined();
     expect(r.content.at(-1)?.text).toContain(
-      'Server syntax check not run (checkBeforeWrite=true): this update path does not run the pre-write check.',
+      'Server syntax check not run (checkBeforeWrite=true) for this update call.',
     );
     expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/checkruns'))).toBe(false);
   });

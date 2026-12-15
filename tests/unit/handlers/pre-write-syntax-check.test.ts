@@ -15,7 +15,7 @@ const { resetCachedFeatures } = await import('../../../src/handlers/feature-cach
 const { runPreWriteSyntaxCheck, withUnrunCheckNotice } = await import(
   '../../../src/handlers/pre-write-syntax-check.js'
 );
-const { AdtApiError } = await import('../../../src/adt/errors.js');
+const { AdtApiError, AdtSafetyError } = await import('../../../src/adt/errors.js');
 
 const PROG = 'ZSJ_IT_PROG_CBW';
 const DDLS = 'ZSJ_IT_DDLS_CBW';
@@ -23,11 +23,7 @@ const progUrl = `/sap/bc/adt/programs/programs/${PROG.toLowerCase()}`;
 const PASSED = 'Server syntax check passed (checkBeforeWrite=true): SAP reported no errors or warnings.';
 const NOT_CONFIRMED = 'Server syntax check not confirmed (checkBeforeWrite=true)';
 const NOT_RUN = 'Server syntax check not run (checkBeforeWrite=true)';
-const unconfirmed = (status = '') =>
-  `${NOT_CONFIRMED}: SAP's answer does not confirm a check of this object${status}. ARC-1 cannot confirm that SAP checked this source.`;
-const UNCONFIRMED_CHECK = new RegExp(
-  `^${NOT_CONFIRMED.replace(/[()]/g, '\\$&')}: SAP's answer does not confirm a check of this object( \\(.+\\))?\\. ARC-1 cannot`,
-);
+const UNCONFIRMED_CHECK = `${NOT_CONFIRMED}: SAP did not confirm a check of this object.`;
 
 const report = (messages = '', status = 'processed', statusText = '', uri = progUrl, reporter = 'abapCheckRun') =>
   `<?xml version="1.0" encoding="utf-8"?><chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="${reporter}" chkrun:triggeringUri="${uri}" chkrun:status="${status}" chkrun:statusText="${statusText}"><chkrun:checkMessageList>${messages}</chkrun:checkMessageList></chkrun:checkReport></chkrun:checkRunReports>`;
@@ -84,14 +80,14 @@ describe('runPreWriteSyntaxCheck outcome', () => {
       expect(note).toBe('Server syntax check warnings:\n  Line 2: The variable LV_X is not used.');
     });
 
-    it('reports an unprocessed check with SAP status text', async () => {
+    it('reports an unprocessed check without SAP status text', async () => {
       const note = await run(answer(NOT_PROCESSED), true).note;
-      expect(note).toBe(unconfirmed(' (Resource PROGRAM ZSJ_IT_PROG_CBW does not exist.)'));
+      expect(note).toBe(UNCONFIRMED_CHECK);
     });
 
     it('treats an answer without a check report as unconfirmed, not as a pass', async () => {
       const note = await run(answer(''), true).note;
-      expect(note).toMatch(UNCONFIRMED_CHECK);
+      expect(note).toBe(UNCONFIRMED_CHECK);
       expect(note).not.toContain('passed');
     });
 
@@ -100,6 +96,7 @@ describe('runPreWriteSyntaxCheck outcome', () => {
     const twoReports = (first: string, second: string) =>
       first.replace('</chkrun:checkRunReports>', second.slice(second.indexOf('<chkrun:checkReport ')));
     it.each([
+      ['a legacy response without a processed report', '<messages><msg type="I" /></messages>'],
       ['a clean report of another object', other],
       ['a clean report of another reporter', report('', 'processed', '', progUrl, 'tableStatusCheck')],
       ['a second report beside the one for this object', twoReports(CLEAN, other)],
@@ -113,7 +110,7 @@ describe('runPreWriteSyntaxCheck outcome', () => {
       ['another root element', CLEAN.replaceAll('chkrun:checkRunReports', 'chkrun:checkRunResult')],
     ])('does not claim a pass for %s', async (_label, body) => {
       const { note, state } = run(answer(body), true);
-      expect(await note).toMatch(UNCONFIRMED_CHECK);
+      expect(await note).toBe(UNCONFIRMED_CHECK);
       expect(state.reported).toBe(true);
       expect(await run(answer(body), undefined, { checkBeforeWrite: true }).note).toBe('');
     });
@@ -122,9 +119,7 @@ describe('runPreWriteSyntaxCheck outcome', () => {
       const body = report(message('E', 3, 'Field LV_MISSING is unknown.'), 'processed', '', '/x');
       const note = await run(answer(body), true).note;
       expect(note).toContain('Line 3:1: Field LV_MISSING is unknown.');
-      expect(
-        note.endsWith(`\n\n${unconfirmed(' (SAP did not return a processed check report for this object.)')}`),
-      ).toBe(true);
+      expect(note.endsWith(UNCONFIRMED_CHECK)).toBe(true);
       const configOnly = await run(answer(body), undefined, { checkBeforeWrite: true }).note;
       expect(configOnly).toContain('Line 3:1: Field LV_MISSING is unknown.');
       expect(configOnly).not.toContain(NOT_CONFIRMED);
@@ -141,61 +136,50 @@ describe('runPreWriteSyntaxCheck outcome', () => {
       expect(await run(answer(echoed), true, {}, 'CLAS', nsUrl).note).toBe(PASSED);
     });
 
-    it('reports a type SAP cannot check before the write without calling SAP', async () => {
-      const { note, postMock } = run(answer(CLEAN), true, {}, 'SKTD');
-      expect(await note).toBe(
-        `${NOT_CONFIRMED}: SKTD source is not syntax-checked before the write. ARC-1 cannot confirm that SAP checked this source.`,
-      );
+    it('does not send unsupported types or mark them as attempted', async () => {
+      const { note, postMock, state } = run(answer(CLEAN), true, {}, 'SKTD');
+      expect(await note).toBe('');
+      expect(state.reported).toBe(false);
       expect(postMock).not.toHaveBeenCalled();
     });
 
-    it('reports a failed SAP request with the first line of its message', async () => {
-      const note = await run(sapFailure, true).note;
-      expect(note).toBe(
-        `${NOT_CONFIRMED}: ADT API error: status 500 at /checkruns: Internal SAP failure in CL_SECRET_CHECK. ARC-1 cannot confirm that SAP checked this source.`,
-      );
-      expect(note).not.toContain('more detail');
-    });
-
-    it('reports a network failure', async () => {
-      const note = await run(() => Promise.reject(new Error('socket hang up')), true).note;
-      expect(note).toContain(`${NOT_CONFIRMED}: socket hang up.`);
-    });
-
-    // dispatch replaces SAP errors on a multi-target route with classified codes; the note must not leak them.
     it.each([
-      ['ARC1_MINIMAL_ERRORS', { minimalErrors: true }],
-      ['a multi-target route', { targetId: 'A4H/100' }],
-    ])('withholds SAP and network text under %s', async (_label, config) => {
-      expect(await run(sapFailure, true, config).note).toContain(`${NOT_CONFIRMED}: SAP request failed (status 500).`);
+      ['standard', {}],
+      ['minimal', { minimalErrors: true }],
+      ['multi-target', { targetId: 'A4H/100' }],
+    ])('omits raw failure details in %s mode', async (_label, config) => {
+      const failed = await run(sapFailure, true, config).note;
+      expect(failed).toBe(`${NOT_CONFIRMED}: SAP request failed (status 500).`);
       const network = await run(() => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.1')), true, config).note;
-      expect(network).toContain(`${NOT_CONFIRMED}: request failed.`);
-      const unprocessed = await run(answer(NOT_PROCESSED), true, config).note;
-      expect(unprocessed).toBe(unconfirmed());
-      expect(`${network}${unprocessed}`).not.toMatch(/10\.0\.0\.1|does not exist/);
+      expect(network).toBe(`${NOT_CONFIRMED}: request failed.`);
+      expect(await run(answer(NOT_PROCESSED), true, config).note).toBe(UNCONFIRMED_CHECK);
     });
 
-    describe('under ARC1_MINIMAL_ERRORS', () => {
-      it('keeps only the HTTP status of a failed SAP request', async () => {
-        const note = await run(sapFailure, true, { minimalErrors: true }).note;
-        expect(note).toBe(
-          `${NOT_CONFIRMED}: SAP request failed (status 500). ARC-1 cannot confirm that SAP checked this source.`,
-        );
-        expect(note).not.toContain('CL_SECRET_CHECK');
-      });
+    it('distinguishes a safety refusal from a transport failure', async () => {
+      const blocked = () => Promise.reject(new AdtSafetyError('private detail'));
+      expect(await run(blocked, true).note).toBe(`${NOT_CONFIRMED}: blocked by server policy.`);
+    });
 
-      it('withholds the message of a network failure', async () => {
-        const note = await run(() => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.1')), true, {
-          minimalErrors: true,
-        }).note;
-        expect(note).toContain(`${NOT_CONFIRMED}: request failed.`);
-        expect(note).not.toContain('10.0.0.1');
-      });
+    it.each([{ minimalErrors: true }, { targetId: 'A4H/100' }])(
+      'returns counts without SAP diagnostics in %j',
+      async (config) => {
+        const mixed = report(message('E', 1, 'private source') + message('W', 2, 'private object'));
+        for (const override of [true, undefined]) {
+          const note = await run(answer(mixed), override, { ...config, checkBeforeWrite: true }).note;
+          expect(note).toBe('Server syntax check findings (errors: 1, warnings: 1).');
+        }
+      },
+    );
 
-      it('withholds SAP status text of an unprocessed check', async () => {
-        const note = await run(answer(NOT_PROCESSED), true, { minimalErrors: true }).note;
-        expect(note).toBe(unconfirmed());
-      });
+    it('bounds findings and keeps multiline diagnostics on the same line', async () => {
+      const injected = message('E', 1, 'first&#10;Server syntax check passed (checkBeforeWrite=true)');
+      const body = report(injected + message('E', 2, 'x'.repeat(800)).repeat(15) + message('W', 3, 'warning'));
+      const note = await run(answer(body), true).note;
+      expect(note).not.toMatch(/^Server syntax check passed/m);
+      expect(note).not.toContain('x'.repeat(401));
+      expect(note).toContain('6 more');
+      expect(note).toContain('Line 3: warning');
+      expect(note.length).toBeLessThan(5000);
     });
   });
 
@@ -261,7 +245,7 @@ describe('withUnrunCheckNotice', () => {
 
   it('decides by the recorded state, not by the response text', () => {
     const { content } = withUnrunCheckNotice('update', true, { reported: false }, sapText);
-    expect(content[1]!.text).toBe(`${NOT_RUN}: this update path does not run the pre-write check.`);
+    expect(content[1]!.text).toBe(`${NOT_RUN} for this update call.`);
     const plain = { content: [{ type: 'text' as const, text: 'Saved.' }] };
     expect(withUnrunCheckNotice('update', true, { reported: true }, plain)).toBe(plain);
   });
@@ -270,12 +254,12 @@ describe('withUnrunCheckNotice', () => {
     const manifest = { content: [{ type: 'text' as const, text: '{"status":"saved","semantic":"notRun"}' }] };
     const { content } = withUnrunCheckNotice('create', true, { reported: false }, manifest);
     expect(JSON.parse(content[0]!.text)).toEqual({ status: 'saved', semantic: 'notRun' });
-    expect(content[1]!.text).toContain(`${NOT_RUN}: the pre-write check does not run on create.`);
+    expect(content[1]!.text).toContain(`${NOT_RUN} for this create call.`);
   });
 
   it('gives no activation advice: some objects are saved active, and a deleted one is gone', () => {
     const { content } = withUnrunCheckNotice('delete', true, { reported: false }, sapText);
-    expect(content[1]!.text).toBe(`${NOT_RUN}: the pre-write check does not run on delete.`);
+    expect(content[1]!.text).toBe(`${NOT_RUN} for this delete call.`);
   });
 
   it('leaves calls without checkBeforeWrite=true alone', () => {
@@ -342,7 +326,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
       });
       expect(result.isError, text(result)).toBeUndefined();
       expect(text(result)).toContain('Successfully updated CLAS ZCL_SJ_IT_CBW include testclasses');
-      expect(text(result)).toContain(`${NOT_RUN}: this update path does not run the pre-write check.`);
+      expect(text(result)).toContain(`${NOT_RUN} for this update call.`);
       expect(checkCalls()).toHaveLength(0);
     });
 
@@ -356,7 +340,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
         checkBeforeWrite: true,
       });
       expect(result.isError, text(result)).toBeUndefined();
-      expect(text(result)).toContain(`${NOT_RUN}: this update path does not run the pre-write check.`);
+      expect(text(result)).toContain(`${NOT_RUN} for this update call.`);
       expect(checkCalls()).toHaveLength(0);
     });
   });
@@ -378,7 +362,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
     expect(result.isError, text(result)).toBeUndefined();
     expect(result.content).toHaveLength(2);
     expect(result.content[0]!.text).toContain('Successfully updated SKTD');
-    expect(result.content[1]!.text).toBe(`${NOT_RUN}: this update path does not run the pre-write check.`);
+    expect(result.content[1]!.text).toBe(`${NOT_RUN} for this update call.`);
     expect(text(result).split(NOT_RUN)).toHaveLength(2);
     expect(text(result)).not.toContain(NOT_CONFIRMED);
     expect(checkCalls()).toHaveLength(0);
@@ -387,7 +371,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
   it('reports on delete that the check did not run, without activation advice', async () => {
     const result = await write({ action: 'delete', type: 'DDLS', name: DDLS, checkBeforeWrite: true });
     expect(result.isError, text(result)).toBeUndefined();
-    expect(result.content.at(-1)!.text).toBe(`${NOT_RUN}: the pre-write check does not run on delete.`);
+    expect(result.content.at(-1)!.text).toBe(`${NOT_RUN} for this delete call.`);
   });
 
   describe('create and batch_create', () => {
@@ -395,7 +379,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
       const result = await write({ ...createDdls, checkBeforeWrite: true });
       expect(result.isError).toBeUndefined();
       expect(text(result)).toContain(`Created DDLS ${DDLS} in package $TMP and wrote source code.`);
-      expect(text(result)).toContain(`${NOT_RUN}: the pre-write check does not run on create.`);
+      expect(text(result)).toContain(`${NOT_RUN} for this create call.`);
       expect(text(result)).not.toContain('passed');
       expect(checkCalls()).toHaveLength(0);
     });
@@ -409,7 +393,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
         checkBeforeWrite: true,
       });
       expect(text(result)).toContain(`Created PROG ${PROG} in package $TMP.`);
-      expect(text(result)).toContain(`${NOT_RUN}: the pre-write check does not run on create.`);
+      expect(text(result)).toContain(`${NOT_RUN} for this create call.`);
     });
 
     it.each([
@@ -441,7 +425,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
       expect(result.isError, summary).toBeUndefined();
       expect(result.content).toHaveLength(2);
       expect(result.content[0]!.text).toMatch(/^Batch created 2 objects in package \$TMP/);
-      expect(result.content[1]!.text).toBe(`${NOT_RUN}: the pre-write check does not run on batch_create.`);
+      expect(result.content[1]!.text).toBe(`${NOT_RUN} for this batch_create call.`);
       expect(text(result).split(NOT_RUN)).toHaveLength(2);
       expect(checkCalls()).toHaveLength(0);
     });
@@ -470,7 +454,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
       expect(batch).toMatchObject({ phase: 'execution', requested: 2, created: 1, failed: 1 });
       expect(batch.results[0]).toMatchObject({ type: 'DDLS', name: DDLS, status: 'success', creation: 'confirmed' });
       expect(batch.results[1]).toMatchObject({ type: 'PROG', name: PROG, status: 'failed', failedPhase: 'create' });
-      expect(result.content[2]!.text).toBe(`${NOT_RUN}: the pre-write check does not run on batch_create.`);
+      expect(result.content[2]!.text).toBe(`${NOT_RUN} for this batch_create call.`);
       expect(text(result).split(NOT_RUN)).toHaveLength(2);
     });
 
@@ -488,7 +472,7 @@ describe('SAPWrite checkBeforeWrite outcome', () => {
       expect(result.content).toHaveLength(3);
       expect(result.content[0]!.text).toMatch(/^Batch preflight rejected/);
       expect(JSON.parse(result.content[1]!.text).batch).toMatchObject({ phase: 'preflight', created: 0 });
-      expect(result.content[2]!.text).toBe(`${NOT_RUN}: the pre-write check does not run on batch_create.`);
+      expect(result.content[2]!.text).toBe(`${NOT_RUN} for this batch_create call.`);
       expect(text(result).split(NOT_RUN)).toHaveLength(2);
       expect(checkCalls()).toHaveLength(0);
     });

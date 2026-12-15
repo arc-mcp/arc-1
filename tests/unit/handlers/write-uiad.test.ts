@@ -117,12 +117,25 @@ describe('UIAD write orchestration', () => {
       expect(result.content).toHaveLength(1);
     });
 
+    it('reports an unrelated UIAD report only as unavailable', async () => {
+      checkBody = semantic('', 'processed', '/sap/bc/adt/fiori/uiad/unrelated');
+      const { result, data } = await write('update', { checkBeforeWrite: true });
+      expect(data.validation.semantic).toBe('unavailable');
+      expect(result.content).toHaveLength(1);
+    });
+
+    it('propagates a failed candidate check before any save', async () => {
+      statuses.check = 500;
+      await expect(write('create', { checkBeforeWrite: true })).rejects.toMatchObject({ statusCode: 500 });
+      expect(mutations()).toHaveLength(0);
+    });
+
     it('keeps the JSON result parseable when no candidate check ran', async () => {
       const { result, data } = await write('create', { source: undefined, checkBeforeWrite: true });
       expect(result.isError, result.content[0].text).toBeUndefined();
       expect(data.validation.semantic).toBe('notRun');
       expect(result.content[1]?.text).toContain(
-        'Server syntax check not run (checkBeforeWrite=true): the pre-write check does not run on create.',
+        'Server syntax check not run (checkBeforeWrite=true) for this create call.',
       );
     });
   });
