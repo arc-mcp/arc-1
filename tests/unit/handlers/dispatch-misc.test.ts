@@ -2046,6 +2046,19 @@ describe('normalizeTypeArgsForValidation include-drop + strip wiring (issue #360
     expect(out.include).toBe('definitions');
   });
 
+  it('keeps include=layout on an SFPF update (XDP upload) and drops other SFPF includes', () => {
+    const base = { type: 'SFPF', name: 'ZFORM_X', source: '<xdp/>' };
+    expect(normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'update', include: 'layout' }).include).toBe(
+      'layout',
+    );
+    expect(
+      'include' in normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'create', include: 'layout' }),
+    ).toBe(false);
+    expect(
+      'include' in normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'update', include: 'definitions' }),
+    ).toBe(false);
+  });
+
   it('drops include on delete and on batch_create (never include-aware)', () => {
     const del = normalizeTypeArgsForValidation('SAPWrite', {
       action: 'delete',

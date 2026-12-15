@@ -885,6 +885,18 @@ Gate is per-type/release-adaptive (like read). Cross-release live-verified: a4h-
 a4h (758) **EVTB/DSFD/DTDC/DRTY write works** (create→activate→delete), 816-only types return the clean 8.16+ error;
 npl (7.50) gates all (no crash).
 
+### SFPF layout actions
+
+`src/adt/sfpf.ts` drives the server-driven *simple actions* of the Adobe form object (`upload`,
+`download`, `downloadxsd`); the AFF JSON stays on the generic engine. Evidence:
+`docs/research/abap-types/types/sfpf.md`. Gotchas (live 816): the action input must carry the blue
+context (`objectUri`, `OBJECT_NAME`, `model_version`) or SAP answers OK without content; results are
+double base64 (`uiInfo/content` = JSON `{"file": base64}`); `downloadxsd` is the v1 (UPPER-CASE)
+schema; uploads target the form's current version and are read back, and an active form with a pending
+inactive version is refused (SAP stores that upload under an empty name). A source update of an active form PUTs the source and then the active metadata with `header.description` under one lock (`activeFormMetadataForSave` in `server-driven.ts`); without the metadata PUT the draft has no layout. Create passes `header.abapLanguageVersion` of the AFF source into the create body (`affHeaderLanguageVersion`): SAP ignores the AFF header for it, and `CL_FP_FORM_READER` rejects non-cloudDevelopment forms as "legacy". Routing: `SAPRead`
+`include=layout|schema` in `read.ts`, `SAPWrite update include=layout` in `write-helpers.ts` →
+`write/sfpf.ts`; include rules in `object-types.ts` (`SAPREAD_TYPE_INCLUDES`, `sapWriteIncludeError`).
+
 ### SMBC source validation
 
 With `schemaCheck` enabled in `SDO_REGISTRY`, `src/adt/object-schema.ts` interprets the schema from `<collection>/$new/schema` before create or `<object>/schema` before update.
