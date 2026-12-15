@@ -505,43 +505,6 @@ export function parseTableType(xml: string): TableTypeInfo {
 
 export type { MessageClassMessage };
 
-/** Validate MSAG update inputs and merge stored selfExplanatory/documented flags (keeps raw number like create). */
-export function mergeMessageClassUpdate(
-  existing: { name: string; messages: MessageClassMessage[] },
-  changes?: MessageClassMessage[],
-  deleteMessages?: string[],
-): MessageClassMessage[] {
-  const deleted = new Set(deleteMessages);
-  const stored = new Map(existing.messages.map((message) => [message.number.padStart(3, '0'), message]));
-  if (changes) {
-    const seen = new Set<string>();
-    for (const message of changes) {
-      const normalized = message.number.padStart(3, '0');
-      if (seen.has(normalized))
-        throw new Error(`Duplicate message number ${message.number} in messages; nothing was changed.`);
-      seen.add(normalized);
-      if (deleted.has(normalized))
-        throw new Error(`Message ${message.number} occurs in both messages and deleteMessages; nothing was changed.`);
-    }
-  }
-  for (const number of deleted) {
-    if (!stored.has(number))
-      throw new Error(`Message ${number} does not exist in ${existing.name}; nothing was changed.`);
-  }
-  if (!changes) return deleted.size ? [] : existing.messages;
-  return changes.map((message) => {
-    const current = stored.get(message.number.padStart(3, '0'));
-    if (current) {
-      return {
-        ...message,
-        selfExplanatory: current.selfExplanatory,
-        documented: current.documented,
-      };
-    }
-    return { ...message, selfExplanatory: true, documented: false };
-  });
-}
-
 export interface MessageClassCreateParams {
   name: string;
   description: string;

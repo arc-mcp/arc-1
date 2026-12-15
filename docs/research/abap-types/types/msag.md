@@ -105,7 +105,11 @@ Live-verified on on-prem S/4HANA 1909 (`SAP_BASIS 754 SP00`, `S4CORE 104 SP00`) 
   1. editing a non-self-explanatory message via an unpadded input number (`"4"` → `"004"`) alongside
      adding a new message (`"005"`),
   2. editing with both `mc:selfexplainatory` and `mc:documented` omitted from the PUT payload, and
-  3. a description-only update retaining stored messages and their flags.
-- Other releases (`7.50`, `7.58`, `8.16`, BTP) were not live-tested in this pass; recorded probe
-  fixtures in `tests/fixtures/probe/` confirm the same `mc:selfexplainatory` / `mc:documented`
-  attributes on `750 SP02`, `750 SP31`, `758`, and `816`.
+  3. a description-only update in the original implementation, which sent the stored rows.
+
+On 758 SP02 and 816 SP01, a description-only PUT with no message nodes preserved the rows.
+The handler therefore sends only changed entries and explicit deletions. A second control PUT
+without either flag kept a non-self-explanatory entry unchanged on both systems. An unpadded edit,
+an addition and a combined edit/deletion also retained the flags on read-back. These tests used
+disposable local classes and verified the ADT flags. The check of actual long-text records was
+on 754 SP00 only. The 750 and BTP update paths remain unverified.

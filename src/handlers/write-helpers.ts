@@ -1,3 +1,4 @@
+import { mergeMessageClassUpdate } from './write/message-class.js';
 /**
  * SAPWrite and SAPLint helpers for content types, metadata, validation and package enforcement.
  * The shared server-driven write handler also lives here.
@@ -15,7 +16,6 @@ import {
   type DataElementCreateParams,
   type DomainCreateParams,
   type MessageClassCreateParams,
-  mergeMessageClassUpdate,
   normalizeAdtLanguage,
   normalizeAdtResponsible,
   type ServiceBindingCreateParams,
@@ -289,12 +289,11 @@ export async function mergeMetadataWriteProperties(
     const existing = await client.getMessageClassInfo(name);
     const changes = provided.messages as MessageClassCreateParams['messages'];
     const deleteMessages = provided.deleteMessages as string[] | undefined;
-    const messages = mergeMessageClassUpdate({ name, messages: existing.messages }, changes, deleteMessages);
+    const messages = mergeMessageClassUpdate(name, existing, changes, deleteMessages);
     return {
       _description: existing.description,
       _package: existing.package,
       _omitUnknownMessageFlags: true,
-      _verifyPreservedMessages: messages.filter((m) => m.selfExplanatory === false || m.documented === true),
       messages,
       deleteMessages,
     };

@@ -20,6 +20,7 @@ import {
   vendorContentTypeForType,
 } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
+import { verifySavedMessages } from './message-class.js';
 
 export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?: string): Promise<ToolResult> {
   const { client, args, config, type, name, objectUrl, transport, invalidateWrittenObject } = ctx;
@@ -39,7 +40,6 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
       const summary = formatKtdWriteReport(envelope, body, report, dryRun);
       return {
         body,
-        verifyPreservedMessages: [] as MessageClassMessage[],
         result: textResult(
           `${dryRun ? `Dry run for ${type} ${name} — nothing was written.` : `Successfully updated ${type} ${name}.`}\n${summary}`,
         ),
@@ -56,10 +56,9 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
       config.username || (await current.getEffectiveUser()),
       resolveWriteSystemType(config, current) === 'btp',
     );
-    const verifyPreservedMessages = Array.isArray(merged._verifyPreservedMessages)
-      ? (merged._verifyPreservedMessages as MessageClassMessage[])
-      : [];
-    return { body, verifyPreservedMessages, result: textResult(`Successfully updated ${type} ${name}.`) };
+    const messages = type === 'MSAG' ? (merged.messages as MessageClassMessage[]) : [];
+    const preserved = messages.filter((m) => m.selfExplanatory === false || m.documented === true);
+    return { body, preserved, result: textResult(`Successfully updated ${type} ${name}.`) };
   };
 
   // A preview validates the same transformation without reserving a snapshot.
@@ -69,7 +68,7 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
     const lock = await lockObject(current.http, current.safety, objectUrl, 'MODIFY', getCachedFeatures()?.abapRelease);
     let writeAttempted = false;
     try {
-      const { body, verifyPreservedMessages, result } = await prepare(current);
+      const { body, preserved = [], result } = await prepare(current);
       writeAttempted = true;
       await updateObject(
         current.http,
@@ -80,40 +79,10 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
         vendorContentTypeForType(type),
         transport ?? (lock.corrNr || undefined),
       );
-      const deleted = args.deleteMessages as string[] | undefined;
-      if (deleted?.length || verifyPreservedMessages.length) {
-        const saved = await current.getMessageClassInfo(name);
-        if (saved.name !== name) throw new Error(`Saved MSAG ${name}, but could not verify its saved messages.`);
-        const savedByNumber = new Map(saved.messages.map((message) => [message.number.padStart(3, '0'), message]));
-        if (deleted?.length) {
-          const retained = deleted.filter((number) => savedByNumber.has(number));
-          if (retained.length)
-            throw new Error(`Saved MSAG ${name}, but messages ${retained.join(', ')} are still present.`);
-        }
-        for (const expected of verifyPreservedMessages) {
-          const number = expected.number.padStart(3, '0');
-          const after = savedByNumber.get(number);
-          if (!after) throw new Error(`Saved MSAG ${name}, but message ${number} could not be verified after save.`);
-          if (
-            (expected.selfExplanatory === false && after.selfExplanatory === true) ||
-            (expected.documented === true && after.documented === false)
-          ) {
-            throw new Error(
-              `Saved MSAG ${name}, but message ${number} lost its stored selfExplanatory/documented flags (long text may have been removed).`,
-            );
-          }
-          if (
-            (expected.selfExplanatory === false && after.selfExplanatory === undefined) ||
-            (expected.documented === true && after.documented === undefined)
-          ) {
-            throw new Error(
-              `Saved MSAG ${name}, but message ${number} selfExplanatory/documented flags could not be verified after save.`,
-            );
-          }
-        }
-        if (deleted?.length)
-          return textResult(`Successfully updated MSAG ${name}. Deleted messages: ${deleted.join(', ')}.`);
-      }
+      const deleted = (args.deleteMessages as string[] | undefined) ?? [];
+      if (deleted.length || preserved.length) await verifySavedMessages(current, name, deleted, preserved);
+      if (deleted.length)
+        return textResult(`Successfully updated MSAG ${name}. Deleted messages: ${deleted.join(', ')}.`);
       return result;
     } finally {
       try {
