@@ -129,7 +129,8 @@ function replacementError(
     return `Replacement declares ${replacementKind} "${replacementName}", but the selected unit is "${unit.name}".`;
   }
 
-  const terminator = unit.kind === 'FORM' ? /ENDFORM\s*\.\s*(?:"[^\r\n]*)?$/i : /ENDMODULE\s*\.\s*(?:"[^\r\n]*)?$/i;
+  const terminator =
+    unit.kind === 'FORM' ? /ENDFORM\s*\.[ \t]*(?:"[^\r\n]*)?$/i : /ENDMODULE\s*\.[ \t]*(?:"[^\r\n]*)?$/i;
   if (!terminator.test(trimmed)) {
     return `Replacement source must end with END${unit.kind}.`;
   }

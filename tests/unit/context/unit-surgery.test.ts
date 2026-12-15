@@ -185,6 +185,12 @@ ENDMODULE.`,
       expectedError: 'Only a trailing inline " comment may follow ENDFORM.',
     },
     {
+      label: 'a carriage return between ENDFORM and the comment',
+      unit: 'beta',
+      replacement: 'FORM beta.\nENDFORM.\r" next line',
+      expectedError: 'must end with ENDFORM.',
+    },
+    {
       label: 'trailing full-line comment after ENDFORM with inline comment',
       unit: 'beta',
       replacement: `FORM beta.\n  WRITE 'new'.\nENDFORM. " beta\n* trailing`,
