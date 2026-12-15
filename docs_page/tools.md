@@ -2820,7 +2820,13 @@ Use `--abaplint-config /path/to/abaplint.jsonc` to load custom rules. The file u
 }
 ```
 
-Rules from the config file are merged on top of the auto-detected preset (cloud/on-prem). Per-call overrides via the `rules` parameter take precedence over the config file. For `SAPWrite` pre-write validation, `syntax` settings still apply, while `rules` entries from the config file only override the built-in pre-write rule subset (so style and other standalone lint rules in a shared config file do not block writes).
+For standalone `SAPLint`, the file overrides the detected preset. Per-call `rules` take precedence over the file.
+
+`SAPWrite` uses the file's `syntax` settings and accepts overrides for `parser_error`,
+`cds_parser_error`, `parser_missing_space`, `begin_end_names`, `unreachable_code` and
+`identical_conditions`. On BTP it also accepts overrides for `cloud_types`, `strict_sql`,
+`sql_escape_host_variables` and `obsolete_statement`. Other rules in the file apply
+only to standalone lint. See the [upgrade guidance](updating.md#shared-abaplint-configuration).
 
 **Response shapes:**
 
