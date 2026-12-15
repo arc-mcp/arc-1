@@ -316,6 +316,43 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ needs.release-please.outputs.tag_name }}" arc-1-*.mcpb --clobber
 
+  # Optional base archive. Other release artifacts do not depend on this job.
+  build-mtar:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install descriptor check dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install verified MTA build tool
+        run: bash scripts/ci/install-mbt.sh
+
+      - name: Validate MTA descriptors
+        run: npm run btp:validate
+
+      - name: Build and verify the base MTA archive
+        run: bash scripts/ci/build-mtar.sh "$VERSION"
+
+      - name: Attach the verified archive to this release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$RELEASE_TAG" "mta_archives/arc1-mcp_$VERSION.mtar"
+
   # Single-file executables (Windows/Linux/macOS) — no node_modules, so far fewer files for
   # antivirus to scan on first start. Non-gating: the tag, npm, Docker and .mcpb ship regardless.
   build-executables:

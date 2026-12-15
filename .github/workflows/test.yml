@@ -45,6 +45,12 @@ jobs:
       - name: Validate MTA descriptors and effective target-authorization extension chain
         run: npm run btp:validate
 
+      - name: Test release archive inspection
+        run: python3 tests/unit/workflows/check_mtar_test.py
+
+      - name: Build and verify the base MTA archive
+        run: bash scripts/ci/build-mtar.sh "$(node -p 'require("./package.json").version')"
+
   # Gates only the SAP-hitting jobs below based on PR title (conventional
   # commit prefix). Cheap checks in the `test` job always run. SAP jobs skip on
   # `docs:` and `chore:` PRs to save SAP work processes; auto-run for everything
