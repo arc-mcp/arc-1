@@ -386,7 +386,7 @@ describe('automatic function-group include routing', () => {
 
 describe('edit_content on a function module', () => {
   const objectPath = '/sap/bc/adt/functions/groups/zgrp/fmodules/zfm_x';
-  const nbsp = ' ';
+  const nbsp = '\u00A0';
   const newStyle = [
     'FUNCTION zfm_x',
     '  IMPORTING',
@@ -400,7 +400,12 @@ describe('edit_content on a function module', () => {
     'ENDFUNCTION.',
     '',
   ].join('\n');
-  const run = async (initial: string, oldContent: string, newContent: string) => {
+  const run = async (
+    initial: string,
+    oldContent: string,
+    newContent: string,
+    options: Record<string, unknown> = {},
+  ) => {
     const calls = mockEditUnitFlow({ objectPath, activeSource: initial });
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
       action: 'edit_content',
@@ -410,6 +415,7 @@ describe('edit_content on a function module', () => {
       oldContent,
       newContent,
       expectedSourceHash: sourceHash(initial),
+      ...options,
     });
     return { result, calls, put: calls.find((c) => c.method === 'PUT') };
   };
@@ -437,12 +443,77 @@ describe('edit_content on a function module', () => {
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 
-  it('strips *" parameter comment blocks from the written source and says so', async () => {
-    const old = ['FUNCTION zfm_x.', '*"----', '*"  IMPORTING', '*"----', '  lv = 1.', 'ENDFUNCTION.', ''].join('\n');
-    const { result, put } = await run(old, 'lv = 1.', 'lv = 2.');
-    expect(result.isError, JSON.stringify(result)).toBeUndefined();
-    expect(put?.body).toBe(['FUNCTION zfm_x.', '  lv = 2.', 'ENDFUNCTION.', ''].join('\n'));
-    expect(JSON.stringify(result)).toContain('Stripped');
+  it.each([
+    ['a parameter block', newStyle.replace('  lv = 1.', '*"  IMPORTING\n  lv = 1.'), 'lv = 2.', 'lv = 3.'],
+    ['a new SAP GUI line', newStyle, '  lv = 2.', '*" new line'],
+    ['a header comment', `"! Header\n${newStyle}`, 'Header', 'Other'],
+    ['a signature template', newStyle.replace("'a.b'", '|a.b|'), 'failed.', 'other.'],
+    ['a different function', newStyle.replace('zfm_x', 'zother'), 'lv = 2.', 'lv = 3.'],
+    ['a missing terminator', newStyle.replace('ENDFUNCTION.', ''), 'lv = 2.', 'lv = 3.'],
+    ['a deleted terminator', newStyle, 'ENDFUNCTION.', ''],
+    ['a premature terminator', newStyle, 'lv = 1.', 'ENDFUNCTION.'],
+    ['an edit past the module', `${newStyle}* tail\n`, 'tail', 'changed'],
+  ])('refuses %s in preview and under lock without changing the source', async (_label, initial, oldText, newText) => {
+    for (const dryRun of [true, false]) {
+      const { result, calls, put } = await run(initial, oldText, newText, { dryRun });
+      expect(result.isError).toBe(true);
+      expect(put).toBeUndefined();
+      const actions = calls.filter((c) => c.method === 'POST').map((c) => new URL(c.url).searchParams.get('_action'));
+      expect(actions).toEqual(dryRun ? [] : ['LOCK', 'UNLOCK']);
+    }
+  });
+
+  it('pins the exact preview bytes on a namespaced function with a resolved group and CRLF', async () => {
+    const initial = newStyle.replace('zfm_x', '/ns/zfm_x').replaceAll('\n', '\r\n');
+    const proposed = initial.replace('lv = 2.', 'lv = 4.');
+    const client = createClient();
+    const resolve = vi.spyOn(client, 'resolveFunctionGroup').mockResolvedValue('ZGRP');
+    const args = {
+      action: 'edit_content',
+      type: 'FUNC',
+      name: '/NS/ZFM_X',
+      oldContent: 'lv = 2.',
+      newContent: 'lv = 4.',
+      expectedSourceHash: sourceHash(initial),
+    };
+    const calls = mockEditUnitFlow({ objectPath: objectPath.replace('zfm_x', '%2Fns%2Fzfm_x'), activeSource: initial });
+    const preview = await handleToolCall(client, DEFAULT_CONFIG, 'SAPWrite', { ...args, dryRun: true });
+    expect(preview.isError, JSON.stringify(preview)).toBeUndefined();
+    expect(preview.content[0]?.text).toContain(sourceHash(proposed));
+    expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+    const saved = await handleToolCall(client, DEFAULT_CONFIG, 'SAPWrite', {
+      ...args,
+      expectedResultHash: sourceHash(proposed),
+    });
+    expect(saved.isError, JSON.stringify(saved)).toBeUndefined();
+    expect(resolve).toHaveBeenCalledWith('/NS/ZFM_X');
+    expect(calls.find((c) => c.method === 'PUT')?.body).toBe(proposed);
+  });
+
+  it.each(['expectedSourceHash', 'expectedResultHash'])('refuses a stale %s before PUT', async (field) => {
+    const { result, put, calls } = await run(newStyle, 'lv = 1.', 'lv = 3.', { [field]: sourceHash('stale') });
+    expect(result.isError).toBe(true);
+    expect(put).toBeUndefined();
+    expect(calls.at(-1)?.url).toContain('_action=UNLOCK');
+  });
+
+  it('checks the actual package before acquiring the function lock', async () => {
+    const client = createClient();
+    const restricted = client.withSafety({ ...client.safety, allowedPackages: ['ZAPP'] });
+    const calls = mockEditUnitFlow({ objectPath, activeSource: newStyle });
+    const result = await handleToolCall(restricted, DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_content',
+      type: 'FUNC',
+      name: 'ZFM_X',
+      group: 'ZGRP',
+      package: 'ZAPP',
+      oldContent: 'lv = 1.',
+      newContent: 'lv = 3.',
+      expectedSourceHash: sourceHash(newStyle),
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/package/i);
+    expect(calls.some((c) => c.method === 'PUT' || c.url.includes('_action=LOCK'))).toBe(false);
   });
 
   it('refuses when the source has no FUNCTION statement', async () => {

@@ -20,7 +20,7 @@ import {
   readEditableForPreview,
   sourcePreviewResult,
 } from './dry-run.js';
-import { guardFmBodySplice } from './fm-splice.js';
+import { fmBodyEditError } from './fm-splice.js';
 
 export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult> {
   const {
@@ -80,19 +80,15 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       return errorResult(`edit_content would leave TABL ${name} without source; no write was made.`);
     }
 
-    let newSource = spliced.newSource;
-    let fmNote: string | undefined;
     if (type === 'FUNC') {
-      const guarded = guardFmBodySplice(name, currentSource, newSource);
-      if ('error' in guarded) return errorResult(guarded.error);
-      newSource = guarded.source;
-      fmNote = guarded.note;
+      const error = fmBodyEditError(name, currentSource, spliced.newSource);
+      if (error) return errorResult(error);
     }
 
-    checkPreviewCandidate(args, newSource);
+    checkPreviewCandidate(args, spliced.newSource);
     // Same deterministic preflight as a whole-source update, on the complete resulting source.
     const preflight = runRapPreflightValidation(
-      newSource,
+      spliced.newSource,
       type,
       name,
       cachedFeatures,
@@ -101,30 +97,30 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
     );
     if (preflight.blocked) return preflight.result!;
 
-    const lint = runPreWriteLint(newSource, type, name, { ...config, abapRelease: release }, lintOverride);
+    const lint = runPreWriteLint(spliced.newSource, type, name, { ...config, abapRelease: release }, lintOverride);
     if (lint.blocked) return lint.result!;
 
     const checkNotes = await runPreWriteSyntaxCheck(
       { http: session, safety: client.safety },
       type,
-      newSource,
+      spliced.newSource,
       objectUrl,
       config,
       checkOverride,
       dryRun ? previewReadOptions() : undefined,
     );
-    const extras = [fmNote, preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
+    const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     if (!write) {
       return sourcePreviewResult({
         type,
         name,
         current: currentSource,
-        proposed: newSource,
+        proposed: spliced.newSource,
         notes: extras,
         expectedResultHash: args.expectedResultHash as string | undefined,
       });
     }
-    await write(newSource);
+    await write(spliced.newSource);
     const kind = spliced.unit?.kind ?? 'unit';
     const group = String(args.group ?? '').trim();
     const activationHint =

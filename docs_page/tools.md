@@ -1519,10 +1519,11 @@ For `TABL`, the resulting source also passes the same RAP preflight as a whole-s
 (`preflightBeforeWrite=false` bypasses it). TABL `edit_content` is available wherever `edit_content`
 is (not with `SAP_SYSTEM_TYPE=btp`).
 
-For `FUNC`, the edit may not touch the `FUNCTION` statement or its signature (use `update` with
-`parameters` for that), and `*"` parameter comment blocks are stripped from the written source, as in `update`.
-Only the matched text is sent by the caller; every other byte, including non-breaking spaces, is
-whatever SAP returned under the lock. Pass `group` or let ARC-1 resolve it from the function-module name.
+For `FUNC`, edit only the body between the signature and `ENDFUNCTION`. Use `update` with
+`parameters` to change the signature. ARC-1 refuses ambiguous boundaries, including signatures
+containing `|`, and results with `*"` lines in column one, which SAP can silently discard.
+Bytes outside the match, including non-breaking spaces, come from the locked SAP read.
+Pass `group` or let ARC-1 resolve it from the function-module name.
 
 For structural includes such as `LZGROUPTOP`, edits and activation can find the function group
 from SAP search. Supply `group` when search cannot verify the owner; U01-style function-module

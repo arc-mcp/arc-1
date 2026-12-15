@@ -1,28 +1,31 @@
-import { findFmSignatureEnd } from '../../adt/fm-signature.js';
-import { stripFmParamCommentBlock } from '../write-helpers.js';
+import { findFmHeader, parseFmSignature } from '../../adt/fm-signature.js';
 
-/**
- * Guard for a text splice into an existing function module (SAPWrite edit_content, type FUNC).
- * The signature is metadata, so a splice may not touch the FUNCTION statement; and SAP rejects a PUT that
- * carries *" parameter comment blocks (FUNC_ADT028), so they are stripped exactly as `update` does.
- */
-export function guardFmBodySplice(
-  name: string,
-  current: string,
-  spliced: string,
-): { error: string } | { source: string; note?: string } {
-  const signatureEnd = findFmSignatureEnd(current);
-  if (signatureEnd === undefined) {
-    return { error: `Cannot find the FUNCTION statement of ${name}; edit_content refused, no write was made.` };
-  }
-  if (!spliced.startsWith(current.slice(0, signatureEnd))) {
-    return {
-      error: `edit_content must not change the FUNCTION statement or signature of ${name}; use SAPWrite update with "parameters". No write was made.`,
-    };
-  }
-  const stripped = stripFmParamCommentBlock(spliced);
-  return {
-    source: stripped.source,
-    note: stripped.wasStripped ? 'Stripped *"…*" parameter comment blocks (SAP rejects them on PUT).' : undefined,
-  };
+/** Only the body may change. The FUNCTION statement describes repository metadata. */
+export function fmBodyEditError(name: string, current: string, proposed: string): string | undefined {
+  const header = findFmHeader(current);
+  const moduleName =
+    header &&
+    current
+      .slice(header.start, header.end)
+      .trim()
+      .split(/[ \t]+/)[1];
+  if (!header || moduleName?.toUpperCase() !== name.toUpperCase())
+    return `Cannot confirm the FUNCTION statement of ${name}. No write was made.`;
+
+  const { bodyStart, bodyEnd } = parseFmSignature(current);
+  // A period inside a pipe template can look like the end of the signature to this parser.
+  if (bodyStart >= bodyEnd || bodyEnd === current.length || current.slice(header.end, bodyStart).includes('|'))
+    return `Cannot identify the body of ${name} safely. Check its signature and ENDFUNCTION. No write was made.`;
+
+  if (!proposed.startsWith(current.slice(0, bodyStart)))
+    return `edit_content must not change the FUNCTION statement or signature of ${name}. Use SAPWrite update with "parameters". No write was made.`;
+
+  const after = parseFmSignature(proposed);
+  if (after.bodyStart !== bodyStart || proposed.slice(after.bodyEnd) !== current.slice(bodyEnd))
+    return `edit_content must preserve ENDFUNCTION and any following text in ${name}. No write was made.`;
+
+  // SAP can silently discard these lines. Stripping them here would also alter unrelated bytes.
+  if (/^\*"/m.test(proposed))
+    return 'SAP can discard *" comment lines. Use normal ABAP comments for an exact edit. No write was made.';
+  return undefined;
 }
