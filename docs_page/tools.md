@@ -1522,7 +1522,9 @@ is (not with `SAP_SYSTEM_TYPE=btp`).
 For `FUNC`, edit only the body between the signature and `ENDFUNCTION`. Use `update` with
 `parameters` to change the signature. ARC-1 refuses ambiguous boundaries, including signatures
 containing `|`, and results with `*"` lines in column one, which SAP can silently discard.
-Bytes outside the match, including non-breaking spaces, come from the locked SAP read.
+ARC-1 sends bytes outside the match, including non-breaking spaces, from the locked SAP read.
+SAP can normalize signature casing and blank lines when a body is emptied or repopulated.
+Re-read the draft before another edit.
 Pass `group` or let ARC-1 resolve it from the function-module name.
 
 For structural includes such as `LZGROUPTOP`, edits and activation can find the function group

@@ -445,7 +445,7 @@ describe('edit_content on a function module', () => {
 
   it.each([
     ['a parameter block', newStyle.replace('  lv = 1.', '*"  IMPORTING\n  lv = 1.'), 'lv = 2.', 'lv = 3.'],
-    ['a new SAP GUI line', newStyle, '  lv = 2.', '*" new line'],
+    ['a new SAP GUI line', newStyle.replaceAll('\n', '\r\n'), '  lv = 2.', '*" new line'],
     ['a header comment', `"! Header\n${newStyle}`, 'Header', 'Other'],
     ['a signature template', newStyle.replace("'a.b'", '|a.b|'), 'failed.', 'other.'],
     ['a different function', newStyle.replace('zfm_x', 'zother'), 'lv = 2.', 'lv = 3.'],
@@ -461,6 +461,14 @@ describe('edit_content on a function module', () => {
       const actions = calls.filter((c) => c.method === 'POST').map((c) => new URL(c.url).searchParams.get('_action'));
       expect(actions).toEqual(dryRun ? [] : ['LOCK', 'UNLOCK']);
     }
+  });
+
+  it('uses the unchanged terminator as an anchor in an empty body and allows inline *" text', async () => {
+    const empty = 'FUNCTION zfm_x.\nENDFUNCTION.\n';
+    const insertion = '  DATA lv TYPE i. " inline *" text\nENDFUNCTION.';
+    const { result, put } = await run(empty, 'ENDFUNCTION.', insertion);
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.body).toBe(empty.replace('ENDFUNCTION.', insertion));
   });
 
   it('pins the exact preview bytes on a namespaced function with a resolved group and CRLF', async () => {

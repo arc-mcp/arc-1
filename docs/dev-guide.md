@@ -697,7 +697,7 @@ Parse raw include bodies and bypass `cachedGet` for non-MAIN sections because it
 PROG/INCL only (`edit_content` also TABL and FUNC); `edit_content` requires a fresh hash and unique exact match;
 FUNC splices preserve the header, signature and ENDFUNCTION (`write/fm-splice.ts`).
 Refuse candidates containing column-one `*"` lines. SAP_BASIS 758 and 816 dropped them on save.
-lock before read; `add_unit` appends at physical EOF without moving INCLUDEs;
+Lock before read. `add_unit` appends at physical EOF without moving INCLUDEs;
 incomplete MODULEs are refused.
 
 **Background** (Add/modify procedural edits (`SAPWrite edit_unit` / `add_unit` / `edit_content`)):
