@@ -143,12 +143,14 @@ export function buildPreWriteConfig(options: LintConfigOptions = {}): Config {
   }
 
   // Apply pre-write defaults first, then user overrides on top.
-  // This lets users customize pre-write behavior (e.g., disable a rule
-  // they know produces false positives in their codebase).
+  // A shared configFile (SAP_ABAPLINT_CONFIG) may configure style rules for
+  // standalone SAPLint; scope file rule overrides to the active pre-write subset
+  // so style rules cannot accidentally block writes, while still allowing users
+  // to disable or downgrade pre-write rules and override syntax settings.
   applyRuleOverrides(raw, preWriteRules);
 
   if (options.configFile) {
-    applyConfigFile(raw, options.configFile);
+    applyConfigFile(raw, options.configFile, new Set(Object.keys(preWriteRules)));
   }
   if (options.ruleOverrides) {
     applyRuleOverrides(raw, options.ruleOverrides);
@@ -192,8 +194,8 @@ function applyPreset(raw: Record<string, unknown>, preset: 'cloud' | 'onprem'): 
   }
 }
 
-/** Apply overrides from a user config file */
-function applyConfigFile(raw: Record<string, unknown>, configFile: string): void {
+/** Apply overrides from a user config file, optionally scoped to allowed rule keys. */
+function applyConfigFile(raw: Record<string, unknown>, configFile: string, allowedRules?: ReadonlySet<string>): void {
   try {
     const content = readFileSync(configFile, 'utf-8');
     // Strip JSONC comments (// and /* */). This naive regex doesn't handle
@@ -203,12 +205,16 @@ function applyConfigFile(raw: Record<string, unknown>, configFile: string): void
     const userConfig = JSON.parse(stripped) as Record<string, unknown>;
 
     // Merge rules
-    if (userConfig.rules && typeof userConfig.rules === 'object') {
-      applyRuleOverrides(raw, userConfig.rules as RuleOverrides);
+    if (userConfig.rules && typeof userConfig.rules === 'object' && !Array.isArray(userConfig.rules)) {
+      const fileRules = userConfig.rules as RuleOverrides;
+      const rulesToApply = allowedRules
+        ? Object.fromEntries(Object.entries(fileRules).filter(([rule]) => allowedRules.has(rule)))
+        : fileRules;
+      applyRuleOverrides(raw, rulesToApply);
     }
 
     // Merge syntax settings
-    if (userConfig.syntax && typeof userConfig.syntax === 'object') {
+    if (userConfig.syntax && typeof userConfig.syntax === 'object' && !Array.isArray(userConfig.syntax)) {
       raw.syntax = { ...(raw.syntax as Record<string, unknown>), ...(userConfig.syntax as Record<string, unknown>) };
     }
   } catch (err) {

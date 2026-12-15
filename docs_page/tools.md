@@ -2820,7 +2820,7 @@ Use `--abaplint-config /path/to/abaplint.jsonc` to load custom rules. The file u
 }
 ```
 
-Rules from the config file are merged on top of the auto-detected preset (cloud/on-prem). Per-call overrides via the `rules` parameter take precedence over the config file.
+Rules from the config file are merged on top of the auto-detected preset (cloud/on-prem). Per-call overrides via the `rules` parameter take precedence over the config file. For `SAPWrite` pre-write validation, `syntax` settings still apply, while `rules` entries from the config file only override the built-in pre-write rule subset (so style and other standalone lint rules in a shared config file do not block writes).
 
 **Response shapes:**
 
