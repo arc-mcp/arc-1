@@ -819,7 +819,7 @@ the operation stops.
 | `transport` | string | No | Transport request number. For `update` and `delete`, if omitted ARC-1 auto-uses the correction number returned by the SAP lock (if any). Explicit value takes precedence. |
 | `lintBeforeWrite` | boolean | No | Override server lint setting for this call (`false` to bypass pre-write lint) |
 | `preflightBeforeWrite` | boolean | No | Override deterministic RAP preflight checks for this call (`false` to bypass TABL/BDEF/DDLX/DDLS static checks) |
-| `checkBeforeWrite` | boolean | No | Override the server SAP-side pre-write syntax check. When true, diagnostics are appended but do not block the write; activation remains definitive. Covers source types including `TABL` DDL source, checked at the resolved table or structure URI. |
+| `checkBeforeWrite` | boolean | No | Request a non-blocking SAP syntax check of proposed source. A successful response reports a pass, findings, an unconfirmed check or a skipped check. See [check outcomes](#pre-write-syntax-checks). |
 | `dataType` | string | No | DOMA/DTEL: ABAP data type (`CHAR`, `NUMC`, `DEC`, ...) |
 | `length` | number | No | DOMA/DTEL: data type length |
 | `decimals` | number | No | DOMA/DTEL: decimal places |
@@ -869,6 +869,22 @@ requests, use `SAPTransport` to list and inspect the request before creating ano
 results retain unknown creation outcomes. Existing authentication/CSRF and MIME-rejection
 recovery remains; read requests retain their retry behavior. ARC-1 does not roll back or
 complete an uncertain creation automatically.
+
+<a id="pre-write-syntax-checks"></a>
+**Pre-write syntax checks.** Pass `checkBeforeWrite=true` to see the outcome, including in
+a preview. ARC-1 checks proposed source on supported `update`, `edit_method`, `edit_unit`,
+`add_unit` and `edit_content` paths. For `TABL` DDL it checks the resolved table or structure.
+Activation remains definitive.
+
+- **Passed** requires a single processed SAP report for this object with no errors or warnings.
+- **Findings** show up to ten errors and ten warnings, 400 characters each. Minimal-error mode
+  and multi-target calls return counts only. Request failures omit raw SAP and network text.
+- **Not confirmed** means the request failed or SAP's answer did not establish a check of this object.
+- **Not run** appears separately on other paths, including metadata and class include updates.
+  JSON results stay parseable. A UIAD with source reports its own candidate check in `validation`.
+
+Failed calls do not add a notice, except for `batch_create`, which reports once after its manifest.
+With only the server setting enabled, ARC-1 reports findings and stays silent otherwise.
 
 **DDIC metadata writes:** `DOMA`, `DTEL`, `MSAG`, and `SRVB` use structured XML payloads and do **not** use `/source/main`. On DTEL create, an omitted label length is derived from its label text, or defaults to the field's maximum when the label is absent; omitted `deactivateInputHistory` defaults to `false`. On DTEL update, omitted fields keep their stored values, including lengths, the history flag, the SET/GET parameter, the change-document and bidi flags, and the search-help parameter while the search help is unchanged. Changing a label without supplying its length derives a new length from that label. Every DTEL create sends a follow-up metadata PUT because SAP's create POST drops the description, labels, and custom lengths. `MSAG` writes use the `/sap/bc/adt/messageclass/` endpoint and accept a `messages` array of `{number, shortText, longText?}` entries. `SRVB` create uses wildcard content type (`application/*`) and SRVB update uses vendor type (`application/vnd.sap.adt.businessservices.servicebinding.v2+xml`).
 

@@ -882,8 +882,7 @@ export function getToolDefinitions(
           },
           checkBeforeWrite: {
             type: 'boolean',
-            description:
-              'Override server check-before-write (default off). When true, runs a SAP syntax check and appends diagnostics to the response — the write is NOT blocked. Off by default (adds a round-trip; intermediate refactor writes legitimately trip transient dependency errors). Activation remains the definitive check.',
+            description: `Override server check-before-write (default off). If true, ${btp ? 'update and edit_method' : 'update, edit_method, edit_unit, add_unit and edit_content'} run a SAP syntax check and report the outcome: passed, errors/warnings, or not confirmed with reason. Other actions/paths report "not run". Never blocks the write; activation is definitive.`,
           },
           refObjectType: {
             type: 'string',

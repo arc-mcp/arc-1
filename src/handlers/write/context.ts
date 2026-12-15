@@ -8,6 +8,11 @@ import type { ServerConfig } from '../../server/types.js';
 import type { CacheSecurityContext } from '../cache-security.js';
 import type { ClassWriteInclude } from '../object-types.js';
 
+/** Request-local marker for an explicit syntax check outcome, including UIAD candidate validation. */
+export interface PreWriteCheckState {
+  reported: boolean;
+}
+
 /**
  * Built once by handleSAPWrite after its prologue and passed to each writeAction*. Fields are
  * `readonly`: the action handlers consume the resolved request, they never re-resolve it — and the
@@ -30,6 +35,7 @@ export interface SapWriteContext {
   readonly lintOverride: boolean | undefined;
   readonly preflightOverride: boolean | undefined;
   readonly checkOverride: boolean | undefined;
+  readonly preWriteCheck: PreWriteCheckState;
   readonly objectUrl: string;
   readonly srcUrl: string;
   readonly invalidateWrittenObject: (objType?: string, objName?: string) => void;
