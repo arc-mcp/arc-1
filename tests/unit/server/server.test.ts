@@ -590,8 +590,9 @@ describe('createServer request handlers', () => {
         expect(result.content?.[0]?.text).not.toContain('Startup authentication preflight failed');
       }
 
-      // SAP-backed actions on SAPLint and SAPManage stay blocked
+      // SAP-backed actions and incomplete wrappers still go through preflight.
       for (const call of [
+        { name: 'SAP', arguments: { action: 'lint' } },
         { name: 'SAPLint', arguments: { action: 'format', source: 'REPORT ztest.' } },
         { name: 'SAPLint', arguments: { action: 'get_formatter_settings' } },
         { name: 'SAPLint', arguments: { action: 'set_formatter_settings', indentation: true } },
@@ -655,13 +656,15 @@ describe('createServer request handlers', () => {
     }
 
     // Supplying an object name instead of source must not turn offline lint into a remote lookup.
-    for (const params of [
-      { name: 'SAPLint', arguments: { action: 'lint', name: 'ZTEST' } },
-      { name: 'SAP', arguments: { action: 'lint', name: 'ZTEST', params: { action: 'lint' } } },
-    ]) {
-      const result = await handler({ method: 'tools/call', params }, {});
-      expect(result.isError).toBe(true);
-      expect(result.content?.[0]?.text).toContain('source');
+    for (const action of ['lint', 'lint_and_fix']) {
+      for (const params of [
+        { name: 'SAPLint', arguments: { action, name: 'ZTEST' } },
+        { name: 'SAP', arguments: { action: 'lint', name: 'ZTEST', params: { action } } },
+      ]) {
+        const result = await handler({ method: 'tools/call', params }, {});
+        expect(result.isError).toBe(true);
+        expect(result.content?.[0]?.text).toContain('source');
+      }
     }
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 

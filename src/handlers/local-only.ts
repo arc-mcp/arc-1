@@ -16,6 +16,7 @@ export function isLocalOnlyToolCall(toolName: string, args: unknown): boolean {
   return isLocalAction(toolName, args.action);
 }
 
+// Cover every entry in the zero SAP HTTP requests test in tests/unit/server/server.test.ts.
 function isLocalAction(tool: string, action: unknown): boolean {
   if (tool === 'SAPLint') return action === 'lint' || action === 'lint_and_fix' || action === 'list_rules';
   if (tool === 'SAPManage') return action === 'cache_stats' || action === 'features';
