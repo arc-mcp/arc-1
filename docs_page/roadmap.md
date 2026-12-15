@@ -94,7 +94,7 @@ sequence.
 | [SEC-28](#sec-28) | Expected SAP target pin (system, client, user) | P3 | S | Needs research | Security |
 | [SEC-19](#sec-19) | Registered agent identity and downstream tool scopes | P2 | L | Needs research | Auth / Security |
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
-| [SEC-30](#sec-30) | Client certificates for direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
+| [SEC-30](#sec-30) | Client certificates for the standalone server's direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
 | [SEC-25](#sec-25) | Per-user package list for OIDC identities | P3 | M | Revisit on trigger | Auth / Security |
 | [SEC-26](#sec-26) | Per-user action restrictions from an XSUAA attribute | P2 | M | Needs research | Auth / Security |
@@ -212,7 +212,7 @@ and upgrade requirements. Keep the existing multi-target route gates in place.
 
 **First slice ([#1321](https://github.com/arc-mcp/arc-1/issues/1321)).** Experimental `arc-1/embed`:
 one host per SAP system, read-only tools, and the host supplies each calling user's own SAP
-headers. Writes, shared accounts and client certificates can follow as optional capabilities.
+headers or client certificate. Writes and shared accounts can follow as optional capabilities.
 
 <a id="feat-93"></a>
 ### FEAT-93 — Broader pinned PP mutation capabilities
@@ -752,14 +752,14 @@ session reuse must remain tied to a verified user and credential lifetime, accou
 and revocation, and never cross users or fall back to `SAP_USER`.
 
 <a id="sec-30"></a>
-### SEC-30 — Client certificates for direct SAP HTTPS
+### SEC-30 — Client certificates for the standalone server's direct SAP HTTPS
 
 - **Priority / effort / status:** P3 / M / Revisit on trigger
 - **Category:** Auth / Security
 
-sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A client certificate supplied to a direct connection would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
+The experimental `arc-1/embed` API presents a client certificate that its host supplies for each user's SAP login ([#1321](https://github.com/arc-mcp/arc-1/issues/1321)). The remaining gap is the standalone server (stdio, HTTP), which has no option for a certificate on its direct SAP connection. sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A certificate configured on the server would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
 
-**Resume when.** A direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
+**Resume when.** A standalone direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
 
 <a id="sec-24"></a>
 ### SEC-24 — Certificate pinning for direct SAP connections

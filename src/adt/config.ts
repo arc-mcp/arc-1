@@ -135,6 +135,8 @@ export interface AdtClientConfig {
   http?: import('./http.js').AdtHttpClient;
   /** Embedding hook: headers resolved before every SAP send (see AdtHttpConfig). */
   requestHeadersProvider?: () => Promise<Record<string, string>>;
+  /** Embedding hook: client certificate for every TLS connection (see AdtHttpConfig). */
+  clientCertificate?: { cert: string; key: string };
 }
 
 /** Create default ADT client config */
