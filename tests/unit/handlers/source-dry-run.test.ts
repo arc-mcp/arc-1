@@ -223,11 +223,14 @@ describe('SAPWrite dryRun on source edits', () => {
   // Only these handler paths run the pre-write check; every other preview states that it did not.
   const checked = new Set(['edit_method', 'edit_unit', 'add_unit', 'edit_content', 'update']);
   const all = (result: { content: Array<{ text: string }> }) => result.content.map((item) => item.text).join('\n');
+  const report = (uri: string, message = '') =>
+    `<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun">
+      <chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="${uri}" chkrun:status="processed">
+        <chkrun:checkMessageList>${message}</chkrun:checkMessageList>
+      </chkrun:checkReport>
+    </chkrun:checkRunReports>`;
   it.each(actions)('$label states the outcome of checkBeforeWrite=true', async ({ label, args }) => {
-    const uri = args.type === 'CLAS' ? classPath : progPath;
-    backend({
-      checkrun: `<?xml version="1.0" encoding="utf-8"?><chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="${uri}" chkrun:status="processed"><chkrun:checkMessageList/></chkrun:checkReport></chkrun:checkRunReports>`,
-    });
+    backend({ checkrun: report(args.type === 'CLAS' ? classPath : progPath) });
     const result = await call({ ...args, dryRun: true, checkBeforeWrite: true });
     expect(result.isError, text(result)).toBeUndefined();
     const notRun = all(result).split('Server syntax check not run (checkBeforeWrite=true)').length - 1;
@@ -238,6 +241,23 @@ describe('SAPWrite dryRun on source edits', () => {
       expect(all(result)).not.toContain('Server syntax check passed');
       expect(notRun).toBe(1);
     }
+  });
+
+  describe.each([
+    ['passed', ''],
+    ['errors', '<chkrun:checkMessage chkrun:type="E" chkrun:shortText="Unknown field"/>'],
+  ])('after a source save with syntax check %s', (outcome, message) => {
+    it.each(actions.filter(({ label }) => checked.has(label)))(
+      '$label reports exactly one outcome',
+      async ({ args }) => {
+        const state = backend({ checkrun: report(args.type === 'CLAS' ? classPath : progPath, message) });
+        const result = await call({ ...args, checkBeforeWrite: true });
+        expect(result.isError, text(result)).toBeUndefined();
+        expect(state.sends.filter((s) => s.method === 'PUT')).toHaveLength(1);
+        expect(all(result).match(/Server syntax check/g)).toHaveLength(1);
+        expect(all(result)).toContain(`Server syntax check ${outcome}`);
+      },
+    );
   });
 
   it('keeps the not-run notice inside the 64-KiB preview bound', async () => {
@@ -604,11 +624,11 @@ describe('SAPWrite dryRun on source edits', () => {
     backend({ checkrun });
     const short = await call({ ...args, checkBeforeWrite: true });
     expect(short.isError).toBeUndefined();
-    expect(text(short)).toContain('w'.repeat(400) + '…');
+    expect(text(short)).toContain(`${'w'.repeat(400)}…`);
     // The diagnostic is bounded, but it still counts against a near-full preview.
     backend();
     const base = Buffer.byteLength(text(await call(args)));
-    const source = '* example' + 'x'.repeat(64 * 1024 - base - 100);
+    const source = `* example${'x'.repeat(64 * 1024 - base - 100)}`;
     backend();
     expect((await call({ ...args, source })).isError).toBeUndefined();
     backend({ checkrun });
