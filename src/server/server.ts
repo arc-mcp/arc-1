@@ -30,6 +30,7 @@ import {
   setCachedDiscovery,
   setCachedFeatures,
 } from '../handlers/feature-cache.js';
+import { isLocalOnlyToolCall } from '../handlers/local-only.js';
 import { createQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
@@ -842,16 +843,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       multiTargetMcpRateLimitConsumed = prepared.mcpRateLimitConsumed;
     }
 
-    if (startupAuthPreflightPromise && !multiTarget) {
+    if (startupAuthPreflightPromise && !multiTarget && !isLocalOnlyToolCall(toolName, args)) {
       const startupAuth = await startupAuthPreflightPromise;
       if (startupAuth.blocking) {
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: formatStartupAuthPreflightToolError(startupAuth),
-            },
-          ],
+          content: [{ type: 'text' as const, text: formatStartupAuthPreflightToolError(startupAuth) }],
           isError: true,
         } as Record<string, unknown>;
       }
