@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Config } from '@abaplint/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLintConfig, buildPreWriteConfig, listRulesFromConfig } from '../../../src/lint/config-builder.js';
-import { validateBeforeWrite } from '../../../src/lint/lint.js';
+import { lintAbapSource, validateBeforeWrite } from '../../../src/lint/lint.js';
 
 describe('Config Builder', () => {
   describe('buildLintConfig', () => {
@@ -294,7 +294,7 @@ describe('Config Builder', () => {
         const configFile = writeTempConfig({
           rules: {
             line_length: { severity: 'Error', length: 20 },
-            check_comments: { allowEndOfLine: false },
+            check_comments: { severity: 'Error', allowEndOfLine: false },
           },
         });
         const source = [
@@ -302,14 +302,44 @@ describe('Config Builder', () => {
           'DATA lv_very_long_variable_name_exceeding_twenty_chars TYPE string. " inline comment',
           'WRITE lv_very_long_variable_name_exceeding_twenty_chars.',
         ].join('\n');
+        const filename = 'z_long_line_test.prog.abap';
+        const options = {
+          systemType: 'onprem' as const,
+          abapRelease: '757',
+          configFile,
+        };
 
-        const result = validateBeforeWrite(source, 'z_long_line_test.prog.abap', {
+        // Confirm the fixture actually triggers both configured style rules in standalone lint
+        const standaloneIssues = lintAbapSource(source, filename, buildLintConfig(options));
+        expect(standaloneIssues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ rule: 'line_length', severity: 'error' }),
+            expect.objectContaining({ rule: 'check_comments', severity: 'error' }),
+          ]),
+        );
+
+        const result = validateBeforeWrite(source, filename, options);
+        expect(result.pass).toBe(true);
+        expect(result.errors).toEqual([]);
+      });
+
+      it('still blocks validateBeforeWrite on built-in correctness errors when configFile sets style rules', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            line_length: { severity: 'Error', length: 20 },
+          },
+        });
+        const source = ['REPORT z_syntax_error_test.', 'DATA lv_broken TYPE.'].join('\n');
+
+        const result = validateBeforeWrite(source, 'z_syntax_error_test.prog.abap', {
           systemType: 'onprem',
           abapRelease: '757',
           configFile,
         });
-        expect(result.pass).toBe(true);
-        expect(result.errors).toEqual([]);
+        expect(result.pass).toBe(false);
+        expect(result.errors).toEqual(
+          expect.arrayContaining([expect.objectContaining({ rule: 'parser_error', severity: 'error' })]),
+        );
       });
     });
   });

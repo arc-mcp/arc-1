@@ -205,7 +205,7 @@ function applyConfigFile(raw: Record<string, unknown>, configFile: string, allow
     const userConfig = JSON.parse(stripped) as Record<string, unknown>;
 
     // Merge rules
-    if (userConfig.rules && typeof userConfig.rules === 'object' && !Array.isArray(userConfig.rules)) {
+    if (userConfig.rules && typeof userConfig.rules === 'object') {
       const fileRules = userConfig.rules as RuleOverrides;
       const rulesToApply = allowedRules
         ? Object.fromEntries(Object.entries(fileRules).filter(([rule]) => allowedRules.has(rule)))
@@ -214,7 +214,7 @@ function applyConfigFile(raw: Record<string, unknown>, configFile: string, allow
     }
 
     // Merge syntax settings
-    if (userConfig.syntax && typeof userConfig.syntax === 'object' && !Array.isArray(userConfig.syntax)) {
+    if (userConfig.syntax && typeof userConfig.syntax === 'object') {
       raw.syntax = { ...(raw.syntax as Record<string, unknown>), ...(userConfig.syntax as Record<string, unknown>) };
     }
   } catch (err) {
