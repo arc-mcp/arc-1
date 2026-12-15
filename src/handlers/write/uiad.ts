@@ -8,12 +8,21 @@ import {
   serverDrivenUnavailableMessage,
   updateServerDrivenObjectSource,
 } from '../../adt/server-driven.js';
-import { parseUiadSource, type UiadValidation, uiadValidationSummary, validateUiadSource } from '../../adt/uiad.js';
+import {
+  checkUiadSemantics,
+  needsUiadPackageContext,
+  parseUiadSource,
+  type UiadValidation,
+  uiadValidationSummary,
+  validateUiadSource,
+} from '../../adt/uiad.js';
 import type { CachingLayer } from '../../cache/caching-layer.js';
 import type { ServerConfig } from '../../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from '../cache-security.js';
+import { getCachedFeatures } from '../feature-cache.js';
 import { errorResult, type ToolResult, toolJson } from '../shared.js';
 import { enforceAllowedPackageForObjectUrl } from '../write-helpers.js';
+import type { PreWriteCheckState } from './context.js';
 
 /** UIAD is saved active and has a candidate-check protocol distinct from other SDOs. */
 export async function writeUiad(
@@ -24,6 +33,7 @@ export async function writeUiad(
   config: ServerConfig,
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
+  preWriteCheck: PreWriteCheckState,
 ): Promise<ToolResult> {
   const create = action === 'create';
   checkOperation(client.safety, create ? OperationType.Create : OperationType.Update, 'WriteUIAD');
@@ -49,6 +59,8 @@ export async function writeUiad(
   }
   let validation: UiadValidation = { schema: 'notRun', semantic: 'notRun', configuration: 'notRun', issues: [] };
   if (parsed) validation = await validateUiadSource(client.http, client.safety, uri, source, parsed.value, create);
+  // The result's validation.semantic states SAP's candidate check, so checkBeforeWrite=true needs no notice.
+  if (validation.check && args.checkBeforeWrite === true) preWriteCheck.reported = true;
   const manifest: {
     type: 'UIAD';
     name: string;
@@ -89,7 +101,12 @@ export async function writeUiad(
       'blocked',
       'SAP marks this UIAD read-only. For a deployment-generated descriptor, edit manifest.json and redeploy the app; use a separately created editable descriptor for independent tiles. No mutation was attempted.',
     );
-  if (validation.schema === 'failed' || validation.semantic === 'failed')
+  const recheck =
+    create &&
+    parsed &&
+    (getCachedFeatures()?.abapRelease ?? config.abapRelease) === '816' &&
+    needsUiadPackageContext(parsed, validation);
+  if (validation.schema === 'failed' || (validation.semantic === 'failed' && !recheck))
     return response(
       true,
       'blocked',
@@ -104,9 +121,26 @@ export async function writeUiad(
         package: pkg,
         description: String(args.description ?? name),
         transport,
-        uiadLanguageVersion: parsed?.languageVersion,
+        languageVersion: parsed?.languageVersion,
       });
       manifest.metadata = 'created';
+      if (recheck) {
+        // The first report cannot authorize a save. Even an unavailable second check stops here.
+        validation = { ...validation, check: undefined, semantic: 'unavailable' };
+        await enforceAllowedPackageForObjectUrl(
+          client,
+          uri,
+          `Operations on UIAD '${name}'`,
+          support.metadataContentType,
+        );
+        validation = { ...validation, ...(await checkUiadSemantics(client.http, client.safety, uri, source)) };
+        if (validation.semantic !== 'passed')
+          return response(
+            true,
+            'failed',
+            'SAP did not confirm the UI5 reference after metadata creation. No source was written. Read the retained UIAD before updating or deleting it.',
+          );
+      }
     }
     if (parsed) {
       await updateServerDrivenObjectSource(client.http, client.safety, 'UIAD', name, source, {

@@ -28,7 +28,8 @@ const BUDGETS = {
   // write.ts is now a thin SAPWrite orchestrator (prologue + ctx + action dispatch) after the
   // Stage D split into src/handlers/write/{create,update-delete,class-surgery,rap}.ts. The action
   // submodules ride the default src budget; keep this tight so the dispatcher can't reabsorb them.
-  'src/handlers/write.ts': 308, // Includes dispatch to the SOD1/SOD2 catalog writer and the generate action.
+  // +3: per-call pre-write check state; the logic lives in src/handlers/pre-write-syntax-check.ts.
+  'src/handlers/write.ts': 311, // Includes dispatch to the SOD1/SOD2 catalog writer and the generate action.
   // tools.ts holds every tool's JSON schema. The #520 description trim (write-mode tools/list
   // 87→66 KB to clear the Copilot-for-Eclipse gateway limit) shrank it; lowered to match. The
   // CLIENT-SAFETY size guard is scripts/ci/check-tool-schema-budget.ts — trim there before raising this.
@@ -76,7 +77,8 @@ const BUDGETS = {
   // -5 after removing the forwarding-only guard factory and its extra import/configuration lines.
   // TABL write-route cache removed (never cache subtype routes for mutations); +9 for refusing TABL
   // mutations whose subtype cannot be verified on 7.50/7.51 (the resolver's error text).
-  'src/adt/client.ts': 1617, // Shared FUGR/URI/package modules, SQL work bounds and budgeted active DDLS reads.
+  // +1: forward the arc-1/embed requestHeadersProvider. +1: forward its clientCertificate.
+  'src/adt/client.ts': 1619, // Shared FUGR/URI/package modules, SQL work bounds and budgeted active DDLS reads.
   // The single live ADT integration suite covers every read/write surface against a real system;
   // it passed the 3000-line default test budget with the ATC check-variant binding cases
   // (docs/research/2026-08-19-atc-default-check-variant.md). Split by domain before raising again.
@@ -88,14 +90,19 @@ const BUDGETS = {
   // +50: bounded same-cookie local-SAML security-session logoff stays beside the owning cookie jar
   // and stateful clone lifecycle; no separate transport or cross-user session pool is introduced.
   // +28: ADR-0011 pinned write barrier (no transient retry, CSRF-only 403 resend, dual request ceiling on corrNr).
-  'src/adt/http.ts': 1658, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
+  // +5: arc-1/embed requestHeadersProvider, applied at the doFetch choke point.
+  // +1: the same-cookie logoff also ends arc-1/embed logins, without the host's headers.
+  // +13: arc-1/embed clientCertificate (only cert and key) in the login's own Agent, used by its logoff, then closed.
+  'src/adt/http.ts': 1677, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3013, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
   'src/adt/transport.ts': 1479, // ABAP task-owner resolution shares the system-information helper.
   // Target-authorization helpers are extracted; retain shared transport renewal and fail-closed
   // XSUAA startup from main.
   // PP pool wiring and secret-free reuse audit status; logic lives in per-user-transport.ts (#1085).
-  'src/server/server.ts': 1497,
+  // +8: arc-1/embed per-caller client hook and its per-user probe flag.
+  // +3: the hook runs before every other identity branch.
+  'src/server/server.ts': 1504,
 };
 
 const DEFAULT_SRC = 1500;

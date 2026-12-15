@@ -86,6 +86,8 @@ export async function syntaxCheck(
     artifactContentType?: 'application/json' | 'application/vnd.sap.adt.blues.v1+xml; charset=utf-8';
     /** Defaults to `<objectUrl>/source/main`; metadata-only objects (SOD1/SOD2) check the object URI itself. */
     artifactUri?: string;
+    /** Require proof that SAP checked this object, as JSON candidate checks always do. */
+    expectObjectReport?: boolean;
   },
   requestOptions?: AdtRequestOptions,
 ): Promise<SyntaxCheckResult> {
@@ -115,10 +117,8 @@ export async function syntaxCheck(
       },
       requestOptions,
     );
-    return parseSyntaxCheckResult(
-      resp.body,
-      options.artifactContentType === 'application/json' ? objectUrl : undefined,
-    );
+    const json = options.artifactContentType === 'application/json';
+    return parseSyntaxCheckResult(resp.body, json || options.expectObjectReport ? { uri: objectUrl, json } : undefined);
   }
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
@@ -1197,11 +1197,14 @@ export function parseSyntaxMessage(m: Record<string, unknown>): SyntaxMessage {
   };
 }
 
-function parseSyntaxCheckResult(xml: string, expectedJsonUri?: string): SyntaxCheckResult {
-  // JSON candidate checks must prove that SAP processed this object. Keep legacy ABAP responses
-  // compatible, but never interpret a login page, truncated XML, or missing report as a clean UIAD.
-  if (expectedJsonUri && (Buffer.byteLength(xml) > 256 * 1024 || XMLValidator.validate(xml) !== true)) {
-    return { hasErrors: false, messages: [], checked: false, statusText: 'Invalid or oversized JSON check response.' };
+function parseSyntaxCheckResult(xml: string, expected?: { uri: string; json: boolean }): SyntaxCheckResult {
+  // JSON candidate checks, and source checks that must report a pass, need proof that SAP processed this
+  // object. Keep legacy ABAP responses compatible, but never interpret a login page, truncated XML, or
+  // missing report as a clean check.
+  const kind = expected?.json ? 'JSON candidate check' : 'check report';
+  if (expected && (Buffer.byteLength(xml) > 256 * 1024 || XMLValidator.validate(xml) !== true)) {
+    const statusText = `Invalid or oversized ${expected.json ? 'JSON check' : 'check'} response.`;
+    return { hasErrors: false, messages: [], checked: false, statusText };
   }
   const parsed = parseXml(xml);
   // Two response shapes observed:
@@ -1223,14 +1226,14 @@ function parseSyntaxCheckResult(xml: string, expectedJsonUri?: string): SyntaxCh
   const emptyNativeReport = Object.hasOwn(parsed, 'checkRunReports') && reports.length === 0 && msgs.length === 0;
   const unprocessed = reports.find((r) => r['@_status'] && String(r['@_status']) !== 'processed');
   // The candidate owns only the messages of its single report: nothing nested, beside or outside it.
-  const jsonReportValid =
-    !expectedJsonUri ||
+  const reportValid =
+    !expected ||
     (onlyReportRoot(parsed) &&
       allReports.length === 1 &&
       reports.length === 1 &&
       reports[0]['@_status'] === 'processed' &&
       reports[0]['@_reporter'] === 'abapCheckRun' &&
-      String(reports[0]['@_triggeringUri'] ?? '').toLowerCase() === expectedJsonUri.toLowerCase() &&
+      String(reports[0]['@_triggeringUri'] ?? '').toLowerCase() === expected.uri.toLowerCase() &&
       msgs.length === allMsgs.length &&
       msgNodes(reports[0]).length === allMsgs.length &&
       msgs.every((m) => ['E', 'W', 'I'].includes(String(m['@_type'] ?? ''))));
@@ -1238,12 +1241,10 @@ function parseSyntaxCheckResult(xml: string, expectedJsonUri?: string): SyntaxCh
   return {
     hasErrors: messages.some((m) => m.severity === 'error'),
     messages,
-    checked: !unprocessed && jsonReportValid && !emptyNativeReport,
+    checked: !unprocessed && reportValid && !emptyNativeReport,
     ...(emptyNativeReport ? { statusText: 'SAP returned no syntax-check report or messages.' } : {}),
     ...(unprocessed ? { statusText: String(unprocessed['@_statusText'] ?? '') } : {}),
-    ...(!jsonReportValid && !unprocessed
-      ? { statusText: 'SAP did not return a processed JSON candidate check for this object.' }
-      : {}),
+    ...(!reportValid && !unprocessed ? { statusText: `SAP did not return a processed ${kind} for this object.` } : {}),
   };
 }
 

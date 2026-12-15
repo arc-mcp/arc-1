@@ -1,5 +1,16 @@
 # Updating ARC-1
 
+## Shared abaplint configuration
+
+If you set `SAP_ABAPLINT_CONFIG` or `--abaplint-config`, check which rules your team
+relies on before saving. `SAPWrite` now applies the file's syntax settings and
+overrides for its built-in pre-write rules only. Extra rules such as `line_length`
+and `unused_variables` no longer block a write, even at error severity.
+
+Run [`SAPLint`](tools.md#saplint) with `action="lint"` for the full configured rule set.
+If any extra rules are mandatory, enforce them in your development workflow or CI.
+Deployments without a shared config file need no changes.
+
 ## XSUAA auth 1.2.1 — refresh-token migration
 
 When upgrading ARC-1 from a build with `@arc-mcp/xsuaa-auth` below **1.2.1** to one

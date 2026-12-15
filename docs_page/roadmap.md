@@ -67,7 +67,7 @@ sequence.
 |---|---|---:|---:|---|---|
 | [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Needs research | Architecture |
 | [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
-| [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Revisit on trigger | Architecture |
+| [FEAT-59](#feat-59) | Stable API for isolated tenants in embedded hosts | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
@@ -94,7 +94,7 @@ sequence.
 | [SEC-28](#sec-28) | Expected SAP target pin (system, client, user) | P3 | S | Needs research | Security |
 | [SEC-19](#sec-19) | Registered agent identity and downstream tool scopes | P2 | L | Needs research | Auth / Security |
 | [SEC-23](#sec-23) | Local SAML bearer: wider validation | P2 | M | Experimental | Auth / Security |
-| [SEC-30](#sec-30) | Client certificates for direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
+| [SEC-30](#sec-30) | Client certificates for the standalone server's direct SAP HTTPS | P3 | M | Revisit on trigger | Auth / Security |
 | [SEC-24](#sec-24) | Certificate pinning for direct SAP connections | P3 | M | Revisit on trigger | Security |
 | [SEC-25](#sec-25) | Per-user package list for OIDC identities | P3 | M | Revisit on trigger | Auth / Security |
 | [SEC-26](#sec-26) | Per-user action restrictions from an XSUAA attribute | P2 | M | Needs research | Auth / Security |
@@ -194,21 +194,20 @@ document the limits of separate GETs. Qualify other types before enabling them. 
 [routing evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-09-25-server-driven-generic-routing.md).
 
 <a id="feat-59"></a>
-### FEAT-59 — Embeddable multi-tenant server API
+### FEAT-59 — Stable API for isolated tenants in embedded hosts
 
 - **Priority / effort / status:** P3 / L / Revisit on trigger
 - **Category:** Architecture
 
-**Idea.** Offer a supported library API for hosts that need to create isolated ARC-1 server
-instances with per-tenant configuration, lifecycle, and audit context.
+**Remaining gap.** Hosts that serve multiple tenants need a stable contract for isolating
+configuration, SAP sessions and audit context across tenants, including during upgrades.
+The experimental [`arc-1/embed` API](deployment.md#embedded-in-a-nodejs-host-experimental)
+provides one read-only host per SAP system with each user's own headers or client certificate
+([#1321](https://github.com/arc-mcp/arc-1/issues/1321)).
 
-**Why it remains.** Experimental multi-target HTTP routing includes scoped writes on pinned
-principal-propagation routes. Aggregate and shared-Basic routes remain read-only. This routing
-runs inside the managed server, while hosts still lack a supported API to embed isolated tenant
-instances. [Pinned write contract](multi-target-writes.md).
-
-**Resume when.** A concrete embedding customer can define lifecycle, isolation, writable-safety,
-and upgrade requirements. Keep the existing multi-target route gates in place.
+**Resume when.** A team using the read-only API can describe a tenant lifecycle or upgrade
+requirement it cannot meet with separate hosts. Evaluate writes, shared accounts, data preview
+and free SQL in separate proposals, as [agreed in #1321](https://github.com/arc-mcp/arc-1/issues/1321#issuecomment-7476205286).
 
 <a id="feat-93"></a>
 ### FEAT-93 — Broader pinned PP mutation capabilities
@@ -748,14 +747,14 @@ session reuse must remain tied to a verified user and credential lifetime, accou
 and revocation, and never cross users or fall back to `SAP_USER`.
 
 <a id="sec-30"></a>
-### SEC-30 — Client certificates for direct SAP HTTPS
+### SEC-30 — Client certificates for the standalone server's direct SAP HTTPS
 
 - **Priority / effort / status:** P3 / M / Revisit on trigger
 - **Category:** Auth / Security
 
-sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A client certificate supplied to a direct connection would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
+The experimental `arc-1/embed` API presents a client certificate that its host supplies for each user's SAP login ([#1321](https://github.com/arc-mcp/arc-1/issues/1321)). The remaining gap is the standalone server (stdio, HTTP), which has no option for a certificate on its direct SAP connection. sapcli can use a certificate and private key for outbound HTTPS. ARC-1 already supports managed principal propagation through Cloud Connector. A certificate configured on the server would introduce a separate SAP identity and key lifecycle. [sapcli implementation](https://github.com/jfilak/sapcli/commit/858d6a6), [ARC-1 enterprise authentication](enterprise-auth.md).
 
-**Resume when.** A direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
+**Resume when.** A standalone direct-connect deployment requires certificate authentication and can supply a test identity, trust chain and rotation procedure. Demonstrate which SAP user the certificate maps to through renewal and expiry. Qualify per-user isolation in the intended deployment before adding configuration.
 
 <a id="sec-24"></a>
 ### SEC-24 — Certificate pinning for direct SAP connections

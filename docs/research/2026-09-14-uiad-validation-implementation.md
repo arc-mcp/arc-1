@@ -84,6 +84,24 @@ Save failures retain the original diagnostic without repeating candidate validat
 using the existing per-user inactive-list key. Minimal-errors mode hides SAP diagnostic details;
 authentication/authorization failures are redacted independently of that setting.
 
+## Package context on create ([#1437](https://github.com/arc-mcp/arc-1/issues/1437))
+
+On 2026-12-15, a cloudDevelopment UI5 descriptor referencing an indexed BSP in the same
+local package passed the target schema on SAP_BASIS 816 SP01. The processed candidate
+report returned both `SUI_UIAD_CHECK(354)` and `LA(020)`. SAP evaluates usage against
+the UIAD repository key. The AFF header already supplied the language version.
+
+With the same user, URI and JSON bytes, the check passed immediately after the metadata
+POST established the package. A create without the language version returned HTTP 400
+because SAP defaulted to Standard. A nonexistent app returned `SUI_UIAD_CHECK(353)`.
+
+The exception to pre-creation blocking requires both matching codes and T100 keys in
+one processed report for the requested URI. Other errors still block creation.
+After the metadata POST the same check must pass before locking or writing source.
+A live create saved the intended app ID and Cloud language version. All test objects
+were removed. The test covered `$TMP` with direct HTTPS Basic authentication.
+Transportable packages and other releases were not tested for this case.
+
 ## Live facts
 
 | Target / case | Result |

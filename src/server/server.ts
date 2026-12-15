@@ -30,6 +30,7 @@ import {
   setCachedDiscovery,
   setCachedFeatures,
 } from '../handlers/feature-cache.js';
+import { isLocalOnlyToolCall } from '../handlers/local-only.js';
 import { createQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
@@ -461,6 +462,7 @@ export async function probeClientFeatures(
   client: AdtClient,
   btpConfig?: BTPConfig,
   cacheAuthorizationLimitedEvidence = false,
+  perUserIdentity = config.ppEnabled && !!btpConfig,
 ): Promise<void> {
   const { defaultFeatureConfig } = await import('../adt/config.js');
   const { probeFeatures } = await import('../adt/features.js');
@@ -492,7 +494,7 @@ export async function probeClientFeatures(
     }
   }
   const featureKey = config.targetId ?? config.destinationName;
-  cacheProbedFeatures(features, config.ppEnabled && !!btpConfig && !cacheAuthorizationLimitedEvidence, featureKey);
+  cacheProbedFeatures(features, perUserIdentity && !cacheAuthorizationLimitedEvidence, featureKey);
   // Proactive warning: on SAP_BASIS < 7.51 the ADT REST handler does not honor the
   // stateful-session header over HTTP, so object writes fail with 423 "invalid lock
   // handle" until the abapfs_extensions enhancement is installed. Warn at startup —
@@ -679,6 +681,8 @@ export interface CreateServerOptions {
   /** Single-target PP transports keyed by per-user credential; never consulted for multi-target clients. */
   perUserTransports?: PerUserTransportPool;
   samlBearerIdp?: SamlBearerIdp;
+  /** arc-1/embed: the embedder's SAP client for this caller, dispatched as a per-user client. */
+  callerClient?: (user: string | undefined) => Promise<AdtClient>;
 }
 
 // Mark startup-401 cookies stale once per transport, preserving cookies refreshed by earlier HTTP calls.
@@ -839,16 +843,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       multiTargetMcpRateLimitConsumed = prepared.mcpRateLimitConsumed;
     }
 
-    if (startupAuthPreflightPromise && !multiTarget) {
+    if (startupAuthPreflightPromise && !multiTarget && !isLocalOnlyToolCall(toolName, args)) {
       const startupAuth = await startupAuthPreflightPromise;
       if (startupAuth.blocking) {
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: formatStartupAuthPreflightToolError(startupAuth),
-            },
-          ],
+          content: [{ type: 'text' as const, text: formatStartupAuthPreflightToolError(startupAuth) }],
           isError: true,
         } as Record<string, unknown>;
       }
@@ -921,6 +920,14 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       );
       return { ...result } as Record<string, unknown>;
     };
+
+    // arc-1/embed: the host's caller client is the only identity source; no other branch may run.
+    if (options.callerClient) {
+      return dispatchWithClient(
+        await options.callerClient(extra.authInfo?.extra?.userName as string | undefined),
+        true,
+      );
+    }
 
     if (selectedTarget?.authentication === 'BasicAuthentication') {
       return handleSharedBasicCall({

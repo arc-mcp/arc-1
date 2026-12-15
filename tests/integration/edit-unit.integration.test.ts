@@ -81,7 +81,7 @@ START-OF-SELECTION.
         type: 'PROG',
         name: programName,
         unit: 'BETA',
-        source: "FORM beta.\n  WRITE 'beta changed'.\nENDFORM.",
+        source: `FORM beta.\n  WRITE 'beta changed'.\nENDFORM. " beta`,
         lintBeforeWrite: false,
       }),
       'edit PROG FORM',
@@ -96,6 +96,7 @@ START-OF-SELECTION.
     });
     await expectSuccess(programRead, 'read edited PROG');
     expect(programRead.content[0]?.text).toContain("WRITE 'beta changed'.");
+    expect(programRead.content[0]?.text).toContain('ENDFORM. " beta');
     expect(programRead.content[0]?.text).toContain("WRITE 'alpha unchanged'.");
     expect(programRead.content[0]?.text).not.toContain("WRITE 'beta old'.");
 
@@ -128,7 +129,7 @@ START-OF-SELECTION.
         type: 'INCL',
         name: includeName,
         unit: 'status_0100',
-        source: "MODULE status_0100 OUTPUT.\n  SET PF-STATUS 'NEW'.\nENDMODULE.",
+        source: `MODULE status_0100 OUTPUT.\n  SET PF-STATUS 'NEW'.\nENDMODULE. " status_0100`,
         lintBeforeWrite: false,
       }),
       'edit INCL MODULE',
@@ -143,6 +144,7 @@ START-OF-SELECTION.
     });
     await expectSuccess(includeRead, 'read edited INCL');
     expect(includeRead.content[0]?.text).toContain("SET PF-STATUS 'NEW'.");
+    expect(includeRead.content[0]?.text).toContain('ENDMODULE. " status_0100');
     expect(includeRead.content[0]?.text).not.toContain("SET PF-STATUS 'OLD'.");
   }, 120_000);
 });

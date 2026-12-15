@@ -156,19 +156,54 @@ export async function validateUiadSource(
       }
     }
   }
+  return { ...result, ...(await checkUiadSemantics(http, safety, uri, source)) };
+}
+
+export async function checkUiadSemantics(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  uri: string,
+  source: string,
+): Promise<Pick<UiadValidation, 'semantic' | 'check'>> {
+  let check: SyntaxCheckResult;
   try {
-    result.check = await syntaxCheck(http, safety, uri, { content: source, artifactContentType: 'application/json' });
+    check = await syntaxCheck(http, safety, uri, { content: source, artifactContentType: 'application/json' });
   } catch (error) {
     if (!unsupported(error)) throw error;
-    result.check = {
+    check = {
       checked: false,
       hasErrors: false,
       messages: [],
       statusText: 'SAP does not support this JSON candidate check.',
     };
   }
-  result.semantic = result.check.hasErrors ? 'failed' : result.check.checked ? 'passed' : 'unavailable';
-  return result;
+  return { check, semantic: check.hasErrors ? 'failed' : check.checked ? 'passed' : 'unavailable' };
+}
+
+// SAP_BASIS 816 checks BSP usage against the UIAD's repository key. Before creation that
+// key has no package. Only the exact error pair from a verified report merits a second check.
+export function needsUiadPackageContext(
+  parsed: ReturnType<typeof parseUiadSource>,
+  validation: UiadValidation,
+): boolean {
+  const { generalInformation, ui5AppDetails } = parsed.value;
+  if (
+    parsed.languageVersion !== 'cloudDevelopment' ||
+    !record(generalInformation) ||
+    generalInformation.appType !== 'ui5' ||
+    !record(ui5AppDetails) ||
+    !ui5AppDetails.appId
+  )
+    return false;
+  if (validation.schema !== 'passed' || !validation.check?.checked) return false;
+  const errors = validation.check.messages.filter((m) => m.severity === 'error');
+  return (
+    errors.length === 2 &&
+    errors.some(
+      (m) => m.code === 'SUI_UIAD_CHECK(354)' && m.t100?.id === 'SUI_UIAD_CHECK' && m.t100.number === '354',
+    ) &&
+    errors.some((m) => m.code === 'LA(020)' && m.t100?.id === 'LA' && m.t100.number === '020')
+  );
 }
 
 export function uiadValidationSummary(validation: UiadValidation, minimalErrors: boolean): Record<string, unknown> {

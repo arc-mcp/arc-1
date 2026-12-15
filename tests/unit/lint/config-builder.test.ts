@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Config } from '@abaplint/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLintConfig, buildPreWriteConfig, listRulesFromConfig } from '../../../src/lint/config-builder.js';
+import { lintAbapSource, validateBeforeWrite } from '../../../src/lint/lint.js';
 
 describe('Config Builder', () => {
   describe('buildLintConfig', () => {
@@ -164,6 +168,179 @@ describe('Config Builder', () => {
     it('uses v758 for S/4HANA 2023 release override', () => {
       const config = buildPreWriteConfig({ systemType: 'onprem', abapRelease: '758' });
       expect(config.get().syntax.version).toBe('v758');
+    });
+
+    describe('configFile scoping', () => {
+      const tempDirs: string[] = [];
+
+      function writeTempConfig(configObj: Record<string, unknown>): string {
+        const dir = mkdtempSync(join(tmpdir(), 'arc1-lint-config-'));
+        tempDirs.push(dir);
+        const file = join(dir, 'abaplint.json');
+        writeFileSync(file, JSON.stringify(configObj), 'utf-8');
+        return file;
+      }
+
+      afterEach(() => {
+        for (const dir of tempDirs.splice(0)) {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('ignores rules outside the pre-write subset from configFile while keeping them in buildLintConfig', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            check_comments: { allowEndOfLine: true },
+            line_length: { severity: 'Error', length: 40 },
+            abapdoc: true,
+            keyword_case: true,
+            unused_variables: { severity: 'Error' },
+          },
+        });
+
+        const preWrite = buildPreWriteConfig({ systemType: 'onprem', abapRelease: '757', configFile });
+        const preWriteRules = preWrite.get().rules as Record<string, unknown>;
+        expect(preWriteRules.check_comments).toBe(false);
+        expect(preWriteRules.line_length).toBe(false);
+        expect(preWriteRules.abapdoc).toBe(false);
+        expect(preWriteRules.keyword_case).toBe(false);
+        expect(preWriteRules.unused_variables).toBe(false);
+        expect(preWriteRules.parser_error).toBeTruthy();
+
+        const standalone = buildLintConfig({ systemType: 'onprem', abapRelease: '757', configFile });
+        const standaloneRules = standalone.get().rules as Record<string, unknown>;
+        expect(standaloneRules.check_comments).toEqual({ allowEndOfLine: true });
+        expect(standaloneRules.line_length).toEqual({ severity: 'Error', length: 40 });
+        expect(standaloneRules.abapdoc).toBeTruthy();
+        expect(standaloneRules.unused_variables).toEqual({ severity: 'Error' });
+      });
+
+      it('treats omitted systemType like on-prem for configFile pre-write scoping', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            check_comments: { allowEndOfLine: true },
+            cloud_types: { severity: 'Error' },
+            unreachable_code: false,
+          },
+        });
+
+        const preWrite = buildPreWriteConfig({ configFile });
+        const preWriteRules = preWrite.get().rules as Record<string, unknown>;
+        expect(preWriteRules.check_comments).toBe(false);
+        expect(preWriteRules.cloud_types).toBe(false);
+        expect(preWriteRules.unreachable_code).toBe(false);
+        expect(preWriteRules.parser_error).toBeTruthy();
+      });
+
+      it('allows configFile to disable or downgrade active pre-write rules and override syntax', () => {
+        const configFile = writeTempConfig({
+          syntax: { version: 'v757' },
+          rules: {
+            parser_error: { severity: 'Warning' },
+            unreachable_code: false,
+            cloud_types: { severity: 'Error' },
+          },
+        });
+
+        const onprem = buildPreWriteConfig({ systemType: 'onprem', configFile });
+        const onpremRules = onprem.get().rules as Record<string, unknown>;
+        expect(onprem.get().syntax.version).toBe('v757');
+        expect(onpremRules.parser_error).toEqual({ severity: 'Warning' });
+        expect(onpremRules.unreachable_code).toBe(false);
+        // Cloud-only pre-write rule stays disabled on on-prem
+        expect(onpremRules.cloud_types).toBe(false);
+      });
+
+      it('allows configFile to disable or downgrade BTP-specific pre-write rules on BTP', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            obsolete_statement: false,
+            strict_sql: { severity: 'Warning' },
+            line_length: { severity: 'Error', length: 80 },
+          },
+        });
+
+        const btp = buildPreWriteConfig({ systemType: 'btp', configFile });
+        const btpRules = btp.get().rules as Record<string, unknown>;
+        expect(btpRules.obsolete_statement).toBe(false);
+        expect(btpRules.strict_sql).toEqual({ severity: 'Warning' });
+        expect(btpRules.cloud_types).toBeTruthy();
+        expect(btpRules.line_length).toBe(false);
+      });
+
+      it('applies explicit ruleOverrides on top of configFile in buildPreWriteConfig', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            parser_error: { severity: 'Warning' },
+            unreachable_code: false,
+            line_length: { severity: 'Error', length: 40 },
+          },
+        });
+        const config = buildPreWriteConfig({
+          systemType: 'onprem',
+          configFile,
+          ruleOverrides: {
+            parser_error: { severity: 'Error' },
+            line_length: { severity: 'Warning', length: 120 },
+          },
+        });
+        const rules = config.get().rules as Record<string, unknown>;
+        expect(rules.parser_error).toEqual({ severity: 'Error' });
+        expect(rules.unreachable_code).toBe(false);
+        expect(rules.line_length).toEqual({ severity: 'Warning', length: 120 });
+      });
+
+      it('does not block validateBeforeWrite on style violations configured in configFile', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            line_length: { severity: 'Error', length: 20 },
+            check_comments: { severity: 'Error', allowEndOfLine: false },
+          },
+        });
+        const source = [
+          'REPORT z_long_line_test.',
+          'DATA lv_very_long_variable_name_exceeding_twenty_chars TYPE string. " inline comment',
+          'WRITE lv_very_long_variable_name_exceeding_twenty_chars.',
+        ].join('\n');
+        const filename = 'z_long_line_test.prog.abap';
+        const options = {
+          systemType: 'onprem' as const,
+          abapRelease: '757',
+          configFile,
+        };
+
+        // Confirm the fixture actually triggers both configured style rules in standalone lint
+        const standaloneIssues = lintAbapSource(source, filename, buildLintConfig(options));
+        expect(standaloneIssues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ rule: 'line_length', severity: 'error' }),
+            expect.objectContaining({ rule: 'check_comments', severity: 'error' }),
+          ]),
+        );
+
+        const result = validateBeforeWrite(source, filename, options);
+        expect(result.pass).toBe(true);
+        expect(result.errors).toEqual([]);
+      });
+
+      it('still blocks validateBeforeWrite on built-in correctness errors when configFile sets style rules', () => {
+        const configFile = writeTempConfig({
+          rules: {
+            line_length: { severity: 'Error', length: 20 },
+          },
+        });
+        const source = ['REPORT z_syntax_error_test.', 'DATA lv_broken TYPE.'].join('\n');
+
+        const result = validateBeforeWrite(source, 'z_syntax_error_test.prog.abap', {
+          systemType: 'onprem',
+          abapRelease: '757',
+          configFile,
+        });
+        expect(result.pass).toBe(false);
+        expect(result.errors).toEqual(
+          expect.arrayContaining([expect.objectContaining({ rule: 'parser_error', severity: 'error' })]),
+        );
+      });
     });
   });
 

@@ -9,7 +9,7 @@ import { AdtClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleSAPWrite } = await import('../../../src/handlers/write.js');
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
-const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
+const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 const schema = readFileSync(new URL('../../fixtures/uiad/uiad-v2.json', import.meta.url), 'utf8');
 const prefix = '/sap/bc/adt/fiori/uiad';
 const name = 'ZARC1_UIAD_TEST';
@@ -35,6 +35,7 @@ const catalogError =
 type Wire = { method: string; path: string; body: string };
 let calls: Wire[];
 let checkBody: string;
+let secondCheck: string | undefined;
 let configuration: unknown;
 let schemaBody: string;
 let statuses: Record<string, number>;
@@ -71,6 +72,7 @@ beforeEach(() => {
   resetCachedFeatures();
   calls = [];
   checkBody = semantic();
+  secondCheck = undefined;
   configuration = {};
   schemaBody = schema;
   statuses = {};
@@ -91,8 +93,9 @@ beforeEach(() => {
       body = JSON.stringify(configuration);
       phase = 'configuration';
     } else if (url.pathname.endsWith('/checkruns')) {
-      body = checkBody;
-      phase = 'check';
+      const recheck = secondCheck !== undefined && calls.filter((c) => c.path.includes('/checkruns')).length > 1;
+      body = recheck ? secondCheck! : checkBody;
+      phase = recheck ? 'recheck' : 'check';
     } else if (url.searchParams.get('_action') === 'LOCK') {
       body = '<asx:abap><LOCK_HANDLE>SECRET_LOCK</LOCK_HANDLE><CORRNR></CORRNR></asx:abap>';
       phase = 'lock';
@@ -109,6 +112,37 @@ beforeEach(() => {
 });
 
 describe('UIAD write orchestration', () => {
+  describe('checkBeforeWrite=true', () => {
+    it('relies on the UIAD candidate check instead of adding a not-run notice', async () => {
+      const { result, data } = await write('update', { checkBeforeWrite: true });
+      expect(result.isError, result.content[0].text).toBeUndefined();
+      expect(data.validation.semantic).toBe('passed');
+      expect(result.content).toHaveLength(1);
+    });
+
+    it('reports an unrelated UIAD report only as unavailable', async () => {
+      checkBody = semantic('', 'processed', '/sap/bc/adt/fiori/uiad/unrelated');
+      const { result, data } = await write('update', { checkBeforeWrite: true });
+      expect(data.validation.semantic).toBe('unavailable');
+      expect(result.content).toHaveLength(1);
+    });
+
+    it('propagates a failed candidate check before any save', async () => {
+      statuses.check = 500;
+      await expect(write('create', { checkBeforeWrite: true })).rejects.toMatchObject({ statusCode: 500 });
+      expect(mutations()).toHaveLength(0);
+    });
+
+    it('keeps the JSON result parseable when no candidate check ran', async () => {
+      const { result, data } = await write('create', { source: undefined, checkBeforeWrite: true });
+      expect(result.isError, result.content[0].text).toBeUndefined();
+      expect(data.validation.semantic).toBe('notRun');
+      expect(result.content[1]?.text).toContain(
+        'Server syntax check not run (checkBeforeWrite=true) for this create call.',
+      );
+    });
+  });
+
   it.each(['pattern', 'patternProperties', 'format'])(
     'does not execute backend %s constraints or claim a schema pass',
     async (keyword) => {
@@ -253,6 +287,159 @@ describe('UIAD write orchestration', () => {
     ['outside any report', (m) => withOwnReport(`<chkrun:checkMessageList>${m}</chkrun:checkMessageList>`)],
     ['for another object only', (m) => semantic(m, 'processed', '/sap/bc/adt/fiori/uiad/zother')],
   ];
+
+  describe('Cloud UI5 references on SAP_BASIS 816', () => {
+    const cloud = JSON.stringify(
+      {
+        ...candidate(),
+        generalInformation: { appType: 'ui5', catalogId: 'SAP_TC_ALV5_DEFAULT' },
+        ui5AppDetails: { appId: 'com.example.test' },
+      },
+      null,
+      2,
+    );
+    const error = (id: string, number: string) =>
+      `<chkrun:checkMessage chkrun:type="E" chkrun:code="${id}(${number})"><chkrun:t100Key chkrun:msgid="${id}" chkrun:msgno="${number}"/></chkrun:checkMessage>`;
+    const usage = error('SUI_UIAD_CHECK', '354');
+    const bsp = error('LA', '020');
+    const warning = catalogError.replace('type="E"', 'type="W"');
+    const checks = () => calls.filter((c) => c.path.includes('/checkruns'));
+    beforeEach(() => {
+      setCachedFeatures({ abapRelease: '816' });
+      checkBody = semantic(usage + bsp + warning);
+      secondCheck = semantic(warning);
+    });
+
+    it('rechecks identical source with package context before locking or saving', async () => {
+      const { result, data } = await write('create', { source: cloud });
+      expect(result.isError).toBeUndefined();
+      expect(data).toMatchObject({
+        metadata: 'created',
+        source: 'saved',
+        validation: { semantic: 'passed', messageCount: 1 },
+      });
+      expect(checks()).toHaveLength(2);
+      expect(checks()[1]?.body).toBe(checks()[0]?.body);
+      expect(checks()[0]?.body).toContain(Buffer.from(cloud).toString('base64'));
+      expect(calls.filter((c) => c.path.includes('schema'))).toHaveLength(1);
+      const sequence = calls
+        .filter((c) => c.method !== 'GET')
+        .map(({ path, method }) => {
+          if (path.includes('/checkruns')) return 'check';
+          if (path.includes('_action=LOCK')) return 'lock';
+          if (path.includes('_action=UNLOCK')) return 'unlock';
+          return method;
+        });
+      expect(sequence).toEqual(['check', 'POST', 'check', 'lock', 'PUT', 'unlock']);
+      expect(calls.find((c) => c.method === 'PUT')?.body).toBe(cloud);
+    });
+
+    it.each([undefined, '758'])('uses configured 816 only when the probe has no release (probe %s)', async (probe) => {
+      if (probe) setCachedFeatures({ abapRelease: probe });
+      else resetCachedFeatures();
+      const result = await handleToolCall(client(), { ...config, abapRelease: '816' }, 'SAPWrite', {
+        action: 'create',
+        type: 'UIAD',
+        name,
+        package: '$TMP',
+        source: cloud,
+      });
+      if (probe) {
+        expect(result.isError).toBe(true);
+        expect(mutations()).toHaveLength(0);
+      } else {
+        expect(result.isError).toBeFalsy();
+        expect(checks()).toHaveLength(2);
+      }
+    });
+
+    it('reports the second rejection without repeating the original usage errors', async () => {
+      secondCheck = semantic(catalogError);
+      const { result, data } = await write('create', { source: cloud });
+      expect(result.isError).toBe(true);
+      expect(data.validation).toMatchObject({
+        semantic: 'failed',
+        messages: [{ code: 'SUI_UIAD_CHECK(101)' }],
+      });
+      expect(mutations()).toHaveLength(1);
+    });
+
+    it.each(ambiguous)('does not trust the error pair %s', async (_label, body) => {
+      checkBody = body(usage + bsp);
+      expect((await write('create', { source: cloud })).result.isError).toBe(true);
+      expect(mutations()).toHaveLength(0);
+    });
+
+    it.each([
+      usage,
+      bsp,
+      usage + bsp + catalogError,
+      error('SUI_UIAD_CHECK', '353') + bsp,
+      usage + usage,
+      usage + bsp.replace('msgno="020"', 'msgno="021"'),
+      usage + bsp.replace('LA(020)', 'LA(021)'),
+    ])('blocks other errors before mutation (%#)', async (messages) => {
+      checkBody = semantic(messages);
+      expect((await write('create', { source: cloud })).result.isError).toBe(true);
+      expect(mutations()).toHaveLength(0);
+    });
+
+    it.each(['update', 'url', 'standard', 'unknown release', 'other release', 'schema unavailable'])(
+      'never defers validation for %s',
+      async (scenario) => {
+        if (scenario === 'unknown release') resetCachedFeatures();
+        if (scenario === 'other release') setCachedFeatures({ abapRelease: '758' });
+        if (scenario === 'schema unavailable') statuses.schema = 404;
+        const sourceText =
+          scenario === 'url'
+            ? source()
+            : scenario === 'standard'
+              ? cloud.replace('cloudDevelopment', 'standard')
+              : cloud;
+        const { result } = await write(scenario === 'update' ? 'update' : 'create', { source: sourceText });
+        expect(result.isError).toBe(true);
+        expect(mutations()).toHaveLength(0);
+      },
+    );
+    it.each([
+      ['still denied', semantic(usage + bsp), 200],
+      ['unprocessed', semantic('', 'notProcessed'), 200],
+      ['foreign', semantic('', 'processed', '/sap/bc/adt/fiori/uiad/zother'), 200],
+      ['unsupported', '', 404],
+      ['access denied', '', 403],
+      ['server error', '', 500],
+    ] as const)('reports retained metadata without a source write on %s', async (_label, body, status) => {
+      secondCheck = body;
+      statuses.recheck = status;
+      const cache = { invalidate: vi.fn(), inactiveLists: { invalidate: vi.fn() } } as unknown as CachingLayer;
+      const { result, data } = await write('create', { source: cloud }, true, cache);
+      expect(result.isError).toBe(true);
+      expect(data).toMatchObject({ status: 'failed', metadata: 'created', source: 'notAttempted' });
+      expect(data.validation.semantic).not.toBe('passed');
+      expect(data.message).toMatch(/retained/i);
+      expect(JSON.stringify(data)).not.toMatch(/SUI_UIAD|LA\(020\)|original failure|SECRET_LOCK/);
+      // A 403 also triggers the HTTP client's CSRF refresh and one replay of the check.
+      expect(mutations().filter((c) => c.method !== 'HEAD')).toHaveLength(1);
+      expect(checks()).toHaveLength(status === 403 ? 3 : 2);
+      expect(cache.invalidate).toHaveBeenCalledWith('UIAD', name, 'all');
+      expect(cache.inactiveLists.invalidate).toHaveBeenCalledWith('issuer:userName:ALICE');
+    });
+    it('refuses to proceed when the actual package is outside the allowlist', async () => {
+      realPackage = 'ZDENIED';
+      const { result, data } = await write('create', { source: cloud });
+      expect(result.isError).toBe(true);
+      expect(data).toMatchObject({ metadata: 'created', source: 'notAttempted' });
+      expect(checks()).toHaveLength(1);
+      expect(mutations()).toHaveLength(1);
+    });
+    it('does not recheck when creation is unconfirmed', async () => {
+      statuses.create = 400;
+      const { data } = await write('create', { source: cloud });
+      expect(data).toMatchObject({ metadata: 'unknown', source: 'notAttempted' });
+      expect(checks()).toHaveLength(1);
+      expect(mutations()).toHaveLength(1);
+    });
+  });
   it.each(ambiguous)('blocks on an error %s and keeps it visible', async (_label, body) => {
     checkBody = body(catalogError);
     const { result, data } = await write('update');
