@@ -30,8 +30,7 @@ function mockMessageClass(
   name: string,
   beforeMessages: StoredMessage[],
   afterMessages: StoredMessage[] | null = beforeMessages,
-  description = 'Stored description',
-  lockedName = name,
+  { lockedName = name, savedName = name } = {},
 ) {
   const encodedPath = `/sap/bc/adt/messageclass/${encodeURIComponent(name)}`;
   const bodies: string[] = [];
@@ -58,7 +57,7 @@ function mockMessageClass(
       operations.push('read');
       const rows = written ? afterMessages : beforeMessages;
       if (!rows) return mockResponse(403, 'Unverified response', { 'x-csrf-token': 'T' });
-      const xml = renderClassXml(written ? name : lockedName, rows, description);
+      const xml = renderClassXml(written ? savedName : lockedName, rows);
       return mockResponse(200, xml, { 'x-csrf-token': 'T' });
     }
     return mockResponse(200, '', { 'x-csrf-token': 'T' });
@@ -147,7 +146,7 @@ describe('MSAG preserves selfexplainatory and documented flags on update', () =>
     ['ZMSG', ['0001']],
   ] as const)('refuses ambiguous locked class %s and numbers %j before PUT', async (lockedName, numbers) => {
     const rows = numbers.map((number) => ({ number, shortText: 'Stored' }));
-    const { operations } = mockMessageClass('ZMSG', rows, rows, undefined, lockedName);
+    const { operations } = mockMessageClass('ZMSG', rows, rows, { lockedName });
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
       action: 'update',
       type: 'MSAG',
@@ -156,6 +155,46 @@ describe('MSAG preserves selfexplainatory and documented flags on update', () =>
     });
     expect(result.isError).toBe(true);
     expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'unlock']);
+  });
+
+  it('never sends the destructive self-explanatory flag for a documented row', async () => {
+    const { operations } = mockMessageClass('ZMSG', [
+      { number: '001', shortText: 'Stored', selfExplanatory: true, documented: true },
+    ]);
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'MSAG',
+      name: 'ZMSG',
+      messages: [{ number: '1', shortText: 'Edit' }],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('conflicting flags');
+    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'unlock']);
+  });
+
+  it.each([
+    { after: [], error: 'is missing' },
+    {
+      after: [{ number: '001', shortText: 'Edit', documented: true, selfExplanatory: true }],
+      error: 'lost its stored',
+    },
+  ])('preserves a lone documented flag and checks the edited row ($error)', async ({ after, error }) => {
+    const { bodies, operations } = mockMessageClass(
+      'ZMSG',
+      [{ number: '001', shortText: 'Text', documented: true }],
+      after,
+    );
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'MSAG',
+      name: 'ZMSG',
+      messages: [{ number: '1', shortText: 'Edit' }],
+    });
+    expect(bodies[0]).toContain('mc:documented="true"');
+    expect(bodies[0]).not.toContain('mc:selfexplainatory');
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(`Saved MSAG ZMSG, but message 001 ${error}`);
+    expect(operations.slice(-3)).toEqual(['put', 'read', 'unlock']);
   });
 
   it('omits selfexplainatory and documented on update when SAP GET omits them', async () => {
@@ -234,14 +273,15 @@ describe('MSAG preserves selfexplainatory and documented flags on update', () =>
     expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
   });
 
-  it.each(['duplicate', 'forbidden'])(
+  it.each(['duplicate', 'forbidden', 'wrong class'])(
     'reports a %s post-save read as saved but unverified and unlocks',
     async (failure) => {
       const row = { number: '001', shortText: 'Text', selfExplanatory: false, documented: true };
       const { operations } = mockMessageClass(
         'ZMSG',
         [row],
-        failure === 'duplicate' ? [row, { ...row, number: '1' }] : null,
+        failure === 'duplicate' ? [row, { ...row, number: '1' }] : failure === 'forbidden' ? null : [row],
+        { savedName: failure === 'wrong class' ? 'OTHER' : 'ZMSG' },
       );
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
         action: 'update',

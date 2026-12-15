@@ -36,6 +36,11 @@ export function mergeMessageClassUpdate(
       throw new Error(`Message ${number} occurs in both messages and deleteMessages; nothing was changed.`);
     seen.add(key);
     const current = stored.get(key);
+    // On 754 a self-explanatory PUT can delete the long text even if documented is true.
+    if (current?.selfExplanatory && current.documented)
+      throw new Error(
+        `MSAG ${name} message ${key} has conflicting flags. Check its long text in SAP. Nothing was changed.`,
+      );
     return current
       ? { number, shortText, selfExplanatory: current.selfExplanatory, documented: current.documented }
       : { number, shortText, selfExplanatory: true, documented: false };
@@ -63,15 +68,13 @@ export async function verifySavedMessages(
     const number = expected.number.padStart(3, '0');
     const actual = saved.get(number);
     const prefix = `Saved MSAG ${name}, but message ${number}`;
-    if (
-      (expected.selfExplanatory === false && actual?.selfExplanatory === true) ||
-      (expected.documented === true && actual?.documented === false)
-    ) {
+    if (!actual) throw new Error(`${prefix} is missing on read-back. Check the class before retrying.`);
+    if (actual.selfExplanatory === true || (expected.documented === true && actual.documented === false)) {
       throw new Error(`${prefix} lost its stored selfExplanatory/documented flags (long text may have been removed).`);
     }
     if (
-      (expected.selfExplanatory === false && actual?.selfExplanatory === undefined) ||
-      (expected.documented === true && actual?.documented === undefined)
+      (expected.selfExplanatory === false && actual.selfExplanatory === undefined) ||
+      (expected.documented === true && actual.documented === undefined)
     ) {
       throw new Error(`${prefix} selfExplanatory/documented flags could not be verified after save.`);
     }

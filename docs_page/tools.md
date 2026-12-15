@@ -887,7 +887,9 @@ Metadata updates for DOMA, DTEL, MSAG, SRVB and TTYP, and node edits for SKTD/KT
 read the current editable metadata after acquiring the SAP lock, then merge and
 save in that session. Omitted supported fields are preserved. Supplied collections
 (such as DOMA fixed values) still replace that collection; read first when extending
-one. SAP merges MSAG `messages` by number, preserves omitted messages, and keeps existing messages' stored `selfExplanatory`/`documented` flags so editing a short text does not remove attached long text. To delete 002,
+one. SAP merges MSAG `messages` by number and preserves omitted messages. ARC-1 retains
+the stored `selfExplanatory` and `documented` flags when editing short text. If both are
+true for a message being edited, ARC-1 stops before saving to protect its long text. To delete 002,
 pass `"deleteMessages": ["002"]`. ARC-1 checks the numbers before saving and verifies deletion
 by reading the class back. An empty short text is a text edit. SAP_BASIS 7.58 SP02 and 8.16 SP01
 stored it as empty, while 7.50 SP02 rejected it. SKTD `dryRun` validates without a lock and does not
