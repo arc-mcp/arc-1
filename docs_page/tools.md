@@ -1521,7 +1521,8 @@ is (not with `SAP_SYSTEM_TYPE=btp`).
 
 For `FUNC`, edit only the body between the signature and `ENDFUNCTION`. Use `update` with
 `parameters` to change the signature. ARC-1 refuses ambiguous boundaries, including signatures
-containing `|`, and results with `*"` lines in column one, which SAP can silently discard.
+containing `|`, and results with `*"` lines in column one. SAP can silently discard these
+lines even when the edit is elsewhere. Review existing blocks in ADT before editing.
 ARC-1 sends bytes outside the match, including non-breaking spaces, from the locked SAP read.
 SAP can normalize signature casing and blank lines when a body is emptied or repopulated.
 Re-read the draft before another edit.

@@ -432,31 +432,30 @@ describe('edit_content on a function module', () => {
     expect(put?.body).toContain(`' ${nbsp} '`);
   });
 
-  it.each([
-    ['the FUNCTION keyword line', 'FUNCTION zfm_x', 'FUNCTION zfm_y'],
-    ['a parameter', 'VALUE(iv_a) TYPE c', 'VALUE(iv_a) TYPE i'],
-    ['a default literal containing a period', "'a.b'", "'a.c'"],
-  ])('refuses a match inside the signature (%s) and writes nothing', async (_label, oldContent, newContent) => {
-    const { result, calls } = await run(newStyle, oldContent, newContent);
-    expect(result.isError).toBe(true);
-    expect(JSON.stringify(result)).toContain('must not change the FUNCTION statement or signature');
-    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
-  });
+  const signature = 'must not change the FUNCTION statement or signature';
+  const boundary = 'Cannot identify the body';
+  const terminator = 'must preserve ENDFUNCTION';
+  const withGuiBlock = newStyle.replace('  lv = 1.', '*"  IMPORTING\n  lv = 1.');
 
   it.each([
-    ['a parameter block', newStyle.replace('  lv = 1.', '*"  IMPORTING\n  lv = 1.'), 'lv = 2.', 'lv = 3.'],
-    ['a new SAP GUI line', newStyle.replaceAll('\n', '\r\n'), '  lv = 2.', '*" new line'],
-    ['a header comment', `"! Header\n${newStyle}`, 'Header', 'Other'],
-    ['a signature template', newStyle.replace("'a.b'", '|a.b|'), 'failed.', 'other.'],
-    ['a different function', newStyle.replace('zfm_x', 'zother'), 'lv = 2.', 'lv = 3.'],
-    ['a missing terminator', newStyle.replace('ENDFUNCTION.', ''), 'lv = 2.', 'lv = 3.'],
-    ['a deleted terminator', newStyle, 'ENDFUNCTION.', ''],
-    ['a premature terminator', newStyle, 'lv = 1.', 'ENDFUNCTION.'],
-    ['an edit past the module', `${newStyle}* tail\n`, 'tail', 'changed'],
-  ])('refuses %s in preview and under lock without changing the source', async (_label, initial, oldText, newText) => {
+    ['name', newStyle, 'FUNCTION zfm_x', 'FUNCTION zfm_y', signature],
+    ['parameter', newStyle, 'VALUE(iv_a) TYPE c', 'VALUE(iv_a) TYPE i', signature],
+    ['quoted period', newStyle, "'a.b'", "'a.c'", signature],
+    ['header comment', `"! Header\n${newStyle}`, 'Header', 'Other', signature],
+    ['signature template', newStyle.replace("'a.b'", '|a.b|'), 'failed.', 'other.', boundary],
+    ['wrong module', newStyle.replace('zfm_x', 'zother'), 'lv = 2.', 'lv = 3.', 'Cannot confirm'],
+    ['missing header', '  lv = 1.\n', 'lv = 1.', 'lv = 2.', 'Cannot confirm'],
+    ['missing end', newStyle.replace('ENDFUNCTION.', ''), 'lv = 2.', 'lv = 3.', boundary],
+    ['deleted end', newStyle, 'ENDFUNCTION.', '', terminator],
+    ['premature end', newStyle, 'lv = 1.', 'ENDFUNCTION.', terminator],
+    ['past the end', `${newStyle}* tail\n`, 'tail', 'changed', terminator],
+    ['existing GUI block', withGuiBlock, 'lv = 2.', 'lv = 3.', 'already contains'],
+    ['new GUI line', newStyle.replaceAll('\n', '\r\n'), '  lv = 2.', '*" new line', 'Use ordinary ABAP comments'],
+  ])('refuses unsafe edits (%s) in preview and under lock', async (_label, initial, oldText, newText, reason) => {
     for (const dryRun of [true, false]) {
       const { result, calls, put } = await run(initial, oldText, newText, { dryRun });
       expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(reason);
       expect(put).toBeUndefined();
       const actions = calls.filter((c) => c.method === 'POST').map((c) => new URL(c.url).searchParams.get('_action'));
       expect(actions).toEqual(dryRun ? [] : ['LOCK', 'UNLOCK']);
@@ -472,7 +471,7 @@ describe('edit_content on a function module', () => {
   });
 
   it('pins the exact preview bytes on a namespaced function with a resolved group and CRLF', async () => {
-    const initial = newStyle.replace('zfm_x', '/ns/zfm_x').replaceAll('\n', '\r\n');
+    const initial = newStyle.replace('FUNCTION zfm_x', '  FUNCTION\t/ns/zfm_x').replaceAll('\n', '\r\n');
     const proposed = initial.replace('lv = 2.', 'lv = 4.');
     const client = createClient();
     const resolve = vi.spyOn(client, 'resolveFunctionGroup').mockResolvedValue('ZGRP');
@@ -522,11 +521,5 @@ describe('edit_content on a function module', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/package/i);
     expect(calls.some((c) => c.method === 'PUT' || c.url.includes('_action=LOCK'))).toBe(false);
-  });
-
-  it('refuses when the source has no FUNCTION statement', async () => {
-    const { result, calls } = await run('  lv = 1.\n', 'lv = 1.', 'lv = 2.');
-    expect(result.isError).toBe(true);
-    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 });
