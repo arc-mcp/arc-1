@@ -21,6 +21,7 @@ import type { ResolvedFeatures } from '../../../src/adt/types.js';
 import { MemoryCache } from '../../../src/cache/memory.js';
 import { getToolRegistry } from '../../../src/handlers/dispatch.js';
 import { resetCachedFeatures, setCachedFeatures } from '../../../src/handlers/feature-cache.js';
+import { LOCAL_ONLY_TOOL_ACTIONS } from '../../../src/handlers/local-only.js';
 import { createQueryDefinition } from '../../../src/handlers/query-tool.js';
 import { getToolDefinitions } from '../../../src/handlers/tools.js';
 import { defineTool } from '../../../src/public/index.js';
@@ -552,6 +553,153 @@ describe('createServer request handlers', () => {
     expect(result.isError).toBe(true);
     expect(result.content?.[0]?.text).toContain('Startup authentication preflight failed');
     expect(result.content?.[0]?.text).toContain('HTTP 403');
+  });
+
+  function failedStartupPreflight(statusCode: 401 | 403 = 401) {
+    return Promise.resolve({
+      status: 'failed' as const,
+      blocking: true,
+      endpoint: '/sap/bc/adt/core/discovery',
+      checkedAt: '2026-06-06T00:00:00.000Z',
+      statusCode,
+      reason: `Startup authentication failed (HTTP ${statusCode}).`,
+    });
+  }
+
+  it.each([401, 403] as const)(
+    'allows local-only SAPLint and SAPManage actions when startup auth preflight failed with HTTP %i',
+    async (statusCode) => {
+      const server = createServer(DEFAULT_CONFIG, {
+        startupAuthPreflightPromise: failedStartupPreflight(statusCode),
+      });
+      const handler = requestHandler(server, CallToolRequestSchema.shape.method.value);
+
+      for (const call of [
+        { name: 'SAPLint', arguments: { action: 'lint', source: 'REPORT ztest.\nWRITE: / 1.' } },
+        { name: 'SAPLint', arguments: { action: 'lint_and_fix', source: 'REPORT ztest.\nWRITE: / 1.' } },
+        { name: 'SAPLint', arguments: { action: 'list_rules' } },
+        { name: 'SAPManage', arguments: { action: 'cache_stats' } },
+        { name: 'SAPManage', arguments: { action: 'features' } },
+        {
+          name: 'SAP',
+          arguments: { action: 'lint', params: { action: 'lint', source: 'REPORT ztest.\nWRITE: / 1.' } },
+        },
+        { name: 'SAP', arguments: { action: 'manage', params: { action: 'cache_stats' } } },
+      ]) {
+        const result = await handler({ method: 'tools/call', params: call }, {});
+        expect(result.isError).toBeFalsy();
+        expect(result.content?.[0]?.text).not.toContain('Startup authentication preflight failed');
+      }
+
+      // SAP-backed actions on SAPLint and SAPManage stay blocked
+      for (const call of [
+        { name: 'SAPLint', arguments: { action: 'format', source: 'REPORT ztest.' } },
+        { name: 'SAPLint', arguments: { action: 'get_formatter_settings' } },
+        { name: 'SAPLint', arguments: { action: 'set_formatter_settings', indentation: true } },
+        { name: 'SAPManage', arguments: { action: 'probe' } },
+        { name: 'SAP', arguments: { action: 'lint', params: { action: 'format', source: 'REPORT ztest.' } } },
+        { name: 'SAP', arguments: { action: 'manage', params: { action: 'probe' } } },
+      ]) {
+        const result = await handler({ method: 'tools/call', params: call }, {});
+        expect(result.isError).toBe(true);
+        expect(result.content?.[0]?.text).toContain('Startup authentication preflight failed');
+        expect(result.content?.[0]?.text).toContain(`HTTP ${statusCode}`);
+      }
+    },
+  );
+
+  it('does not wait on pending startup auth preflight for local-only calls', async () => {
+    const neverSettling = new Promise<never>(() => undefined);
+    const server = createServer(DEFAULT_CONFIG, { startupAuthPreflightPromise: neverSettling });
+    const handler = requestHandler(server, CallToolRequestSchema.shape.method.value);
+
+    const result = await handler(
+      { method: 'tools/call', params: { name: 'SAPLint', arguments: { action: 'list_rules' } } },
+      {},
+    );
+    expect(result.isError).toBeFalsy();
+    expect(result.content?.[0]?.text).toContain('"enabledRules"');
+  });
+
+  it('guarantees zero SAP HTTP requests for every action classified as local-only', async () => {
+    const blockingPreflight = failedStartupPreflight(401);
+    const defaultHttp = new AdtClient({ baseUrl: 'http://sap:8000', username: 'admin', password: 'secret' }).http;
+    const forbidHttp = (method: 'get' | 'post' | 'put' | 'delete' | 'fetchCsrfToken') =>
+      vi.spyOn(defaultHttp, method).mockImplementation(() => {
+        throw new Error(`Unexpected SAP HTTP ${method} call during local-only action`);
+      });
+    const spies = (['get', 'post', 'put', 'delete', 'fetchCsrfToken'] as const).map(forbidHttp);
+
+    const server = createServer(DEFAULT_CONFIG, { startupAuthPreflightPromise: blockingPreflight, defaultHttp });
+    const handler = requestHandler(server, CallToolRequestSchema.shape.method.value);
+
+    const sampleArgs: Record<string, Record<string, Record<string, unknown>>> = {
+      SAPLint: {
+        lint: { action: 'lint', source: 'REPORT ztest.\nWRITE: / 1.' },
+        lint_and_fix: { action: 'lint_and_fix', source: 'REPORT ztest.\nWRITE: / 1.' },
+        list_rules: { action: 'list_rules' },
+      },
+      SAPManage: {
+        cache_stats: { action: 'cache_stats' },
+        features: { action: 'features' },
+      },
+    };
+    const hyperfocusedAction: Record<string, string> = { SAPLint: 'lint', SAPManage: 'manage' };
+
+    for (const [toolName, actions] of LOCAL_ONLY_TOOL_ACTIONS) {
+      for (const action of actions) {
+        const toolArgs = sampleArgs[toolName]?.[action];
+        expect(toolArgs, `Missing sample args for ${toolName}.${action}`).toBeDefined();
+
+        const standard = await handler({ method: 'tools/call', params: { name: toolName, arguments: toolArgs } }, {});
+        expect(standard.isError).toBeFalsy();
+
+        const hyperfocused = await handler(
+          {
+            method: 'tools/call',
+            params: { name: 'SAP', arguments: { action: hyperfocusedAction[toolName], params: toolArgs } },
+          },
+          {},
+        );
+        expect(hyperfocused.isError).toBeFalsy();
+      }
+    }
+
+    for (const spy of spies) {
+      expect(spy).not.toHaveBeenCalled();
+    }
+  });
+
+  it('still enforces denyActions and scopes on local-only calls when startup auth preflight failed', async () => {
+    const blockingPreflight = failedStartupPreflight(401);
+
+    const deniedServer = createServer(
+      { ...DEFAULT_CONFIG, denyActions: ['SAPLint.lint'] },
+      { startupAuthPreflightPromise: blockingPreflight },
+    );
+    const deniedHandler = requestHandler(deniedServer, CallToolRequestSchema.shape.method.value);
+    for (const call of [
+      { name: 'SAPLint', arguments: { action: 'lint', source: 'REPORT ztest.' } },
+      { name: 'SAP', arguments: { action: 'lint', params: { action: 'lint', source: 'REPORT ztest.' } } },
+    ]) {
+      const denied = await deniedHandler({ method: 'tools/call', params: call }, {});
+      expect(denied.isError).toBe(true);
+      expect(denied.content?.[0]?.text).toContain('denied by server policy (SAP_DENY_ACTIONS)');
+    }
+
+    const scopedServer = createServer(DEFAULT_CONFIG, { startupAuthPreflightPromise: blockingPreflight });
+    const scopedHandler = requestHandler(scopedServer, CallToolRequestSchema.shape.method.value);
+    for (const call of [
+      { name: 'SAPLint', arguments: { action: 'lint', source: 'REPORT ztest.' } },
+      { name: 'SAP', arguments: { action: 'lint', params: { action: 'lint', source: 'REPORT ztest.' } } },
+    ]) {
+      const unscoped = await scopedHandler(
+        { method: 'tools/call', params: call },
+        { authInfo: { token: 'tok', clientId: 'client', scopes: [], extra: {} } },
+      );
+      expect(unscoped.isError).toBe(true);
+      expect(unscoped.content?.[0]?.text).toContain('Insufficient scope');
+    }
   });
 
   it('rejects API-key calls in strict principal-propagation mode', async () => {
