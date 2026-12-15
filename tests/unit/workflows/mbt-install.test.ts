@@ -22,11 +22,16 @@ describe('verified MBT installation', () => {
 case "$*" in
   *api.github.com/*) echo api >> requests ;;
   *github.com/*/releases/download/*) echo direct >> requests
-    if [ "$SCENARIO" = fallback ]; then printf partial; exit 22; fi ;;
+    if [ "$SCENARIO" = fallback ]; then
+      while [ "$1" != "--dump-header" ]; do shift; done
+      printf 'HTTP/2 504\\nLocation: signed-url\\nx-github-request-id: test\\n' > "$2"
+      printf partial
+      exit 22
+    fi ;;
   *) exit 2 ;;
 esac
 if [ "$SCENARIO" = unavailable ]; then exit 22; fi
-if [ "$SCENARIO" = corrupt ]; then echo bad; else cat fixture.tar.gz; fi
+cat fixture.tar.gz
 `,
       { mode: 0o755 },
     );
@@ -39,11 +44,21 @@ if [ "$SCENARIO" = corrupt ]; then echo bad; else cat fixture.tar.gz; fi
     const hash = createHash('sha256')
       .update(readFileSync(join(dir, 'fixture.tar.gz')))
       .digest('hex');
-    const script = readFileSync(installer, 'utf8').replace(/[0-9a-f]{64}/, hash);
+    // Keep the tarball executable even on mismatch so only the digest check can stop it.
+    const script = readFileSync(installer, 'utf8').replace(
+      /[0-9a-f]{64}/,
+      scenario === 'corrupt' ? '0'.repeat(64) : hash,
+    );
     const result = spawnSync('bash', ['-c', script], {
       cwd: dir,
       encoding: 'utf8',
-      env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, SCENARIO: scenario, npm_config_offline: 'true' },
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        SCENARIO: scenario,
+        npm_config_offline: 'true',
+        npm_config_cache: join(dir, '.npm'),
+      },
     });
     const requests = readFileSync(join(dir, 'requests'), 'utf8').trim().split('\n');
     return { result, requests, installed: existsSync(join(dir, 'node_modules/.bin/mbt')) };
@@ -55,11 +70,17 @@ if [ "$SCENARIO" = corrupt ]; then echo bad; else cat fixture.tar.gz; fi
     expect(requests).toEqual(scenario === 'direct' ? ['direct'] : ['direct', 'api']);
     expect(installed).toBe(true);
     expect(result.stdout).toContain('MBT fixture');
+    if (scenario === 'fallback') {
+      expect(result.stderr).toContain('HTTP/2 504');
+      expect(result.stderr).toContain('x-github-request-id: test');
+      expect(result.stderr).not.toContain('signed-url');
+    }
   });
 
   it.each(['unavailable', 'corrupt'])('fails closed on %s bytes', (scenario) => {
     const { result, requests, installed } = install(scenario);
     expect(result.status).not.toBe(0);
+    if (scenario === 'corrupt') expect(result.stderr).toContain('MBT checksum mismatch');
     expect(requests).toEqual(scenario === 'corrupt' ? ['direct'] : ['direct', 'api']);
     expect(installed).toBe(false);
     expect(result.stdout).not.toContain('MBT fixture');
