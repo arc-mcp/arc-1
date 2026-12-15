@@ -67,7 +67,7 @@ sequence.
 |---|---|---:|---:|---|---|
 | [ARCH-01](#arch-01) | Discovery-driven endpoint routing | P1 | M | Needs research | Architecture |
 | [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
-| [FEAT-59](#feat-59) | Embeddable multi-tenant server API | P3 | L | Implementing (#1321) | Architecture |
+| [FEAT-59](#feat-59) | Stable API for isolated tenants in embedded hosts | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
 | [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
@@ -194,25 +194,20 @@ document the limits of separate GETs. Qualify other types before enabling them. 
 [routing evidence](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-09-25-server-driven-generic-routing.md).
 
 <a id="feat-59"></a>
-### FEAT-59 — Embeddable multi-tenant server API
+### FEAT-59 — Stable API for isolated tenants in embedded hosts
 
-- **Priority / effort / status:** P3 / L / Implementing (#1321)
+- **Priority / effort / status:** P3 / L / Revisit on trigger
 - **Category:** Architecture
 
-**Idea.** Offer a supported library API for hosts that need to create isolated ARC-1 server
-instances with per-tenant configuration, lifecycle, and audit context.
+**Remaining gap.** Hosts that serve multiple tenants need a stable contract for isolating
+configuration, SAP sessions and audit context across tenants, including during upgrades.
+The experimental [`arc-1/embed` API](deployment.md#embedded-in-a-nodejs-host-experimental)
+provides one read-only host per SAP system with each user's own headers or client certificate
+([#1321](https://github.com/arc-mcp/arc-1/issues/1321)).
 
-**Why it remains.** Experimental multi-target HTTP routing includes scoped writes on pinned
-principal-propagation routes. Aggregate and shared-Basic routes remain read-only. This routing
-runs inside the managed server, while hosts still lack a supported API to embed isolated tenant
-instances. [Pinned write contract](multi-target-writes.md).
-
-**Resume when.** A concrete embedding customer can define lifecycle, isolation, writable-safety,
-and upgrade requirements. Keep the existing multi-target route gates in place.
-
-**First slice ([#1321](https://github.com/arc-mcp/arc-1/issues/1321)).** Experimental `arc-1/embed`:
-one host per SAP system, read-only tools, and the host supplies each calling user's own SAP
-headers or client certificate. Writes and shared accounts can follow as optional capabilities.
+**Resume when.** A team using the read-only API can describe a tenant lifecycle or upgrade
+requirement it cannot meet with separate hosts. Evaluate writes, shared accounts, data preview
+and free SQL in separate proposals, as [agreed in #1321](https://github.com/arc-mcp/arc-1/issues/1321#issuecomment-7476205286).
 
 <a id="feat-93"></a>
 ### FEAT-93 — Broader pinned PP mutation capabilities
