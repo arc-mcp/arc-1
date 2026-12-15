@@ -6,13 +6,15 @@
  * deliberately excluded because abaplint does not expose them as structures.
  */
 
-import { Comment as AbapComment, MemoryFile, Registry, Statements, Structures, type Version } from '@abaplint/core';
+import { Statements, Structures, type Version } from '@abaplint/core';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../adt/features.js';
-import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { closingTerminatorPattern, parseProgramFragment } from './abap-fragment.js';
 
 // Procedural unit surgery is on-prem only. Cloud grammar intentionally rejects classic MODULE
 // blocks, so the no-probe fallback must use the on-prem parser ceiling.
 const DEFAULT_VERSION = mapSapReleaseToAbaplintVersion(String(ABAPLINT_MAX_RELEASE));
+const ENDFORM_TERMINATOR = closingTerminatorPattern('ENDFORM');
+const ENDMODULE_TERMINATOR = closingTerminatorPattern('ENDMODULE');
 
 export type EditableUnitKind = 'FORM' | 'MODULE';
 
@@ -68,38 +70,25 @@ interface ParsedEditableUnits {
 
 function parseEditableUnits(source: string, objectName: string, abaplintVersion?: Version): ParsedEditableUnits {
   const normalized = source.replace(/\r\n/g, '\n');
-  const config = getDefaultAbaplintConfig(abaplintVersion ?? DEFAULT_VERSION);
-  const registry = new Registry(config);
-  registry.addFile(new MemoryFile(`${objectName.toLowerCase().replace(/\//g, '#')}.prog.abap`, normalized));
-  registry.parse();
+  const fileName = `${objectName.toLowerCase().replace(/\//g, '#')}.prog.abap`;
+  const parsed = parseProgramFragment(normalized, fileName, abaplintVersion ?? DEFAULT_VERSION);
+  if (!parsed.ok) throw new Error(parsed.error);
 
-  const units: EditableUnitInfo[] = [];
-  let lastCodeStatement: { get(): unknown } | undefined;
-  for (const object of registry.getObjects()) {
-    const file = (object as { getMainABAPFile?: () => unknown }).getMainABAPFile?.() as
-      | { getStructure(): AstNode | undefined; getStatements(): { get(): unknown }[] }
-      | undefined;
-    const structure = file?.getStructure();
-    if (!structure) throw new Error('Source has an incomplete ABAP structure.');
-    const statements = file!.getStatements();
-    const modules = collectUnits(structure, 'MODULE');
-    // abaplint can retain an unterminated MODULE as flat statements in a valid root.
-    // Every MODULE/ENDMODULE statement must belong to a complete structure.
-    const boundaries = statements.filter(
-      (statement) => statement.get() instanceof Statements.Module || statement.get() instanceof Statements.EndModule,
-    );
-    if (boundaries.length !== modules.length * 2) throw new Error('Source has an incomplete MODULE structure.');
-    for (let index = statements.length - 1; index >= 0; index--) {
-      if (!(statements[index]!.get() instanceof AbapComment)) {
-        lastCodeStatement = statements[index];
-        break;
-      }
-    }
-    units.push(...collectUnits(structure, 'FORM'), ...modules);
-  }
+  const structure = parsed.file.getStructure() as AstNode | undefined;
+  if (!structure) throw new Error('Source has an incomplete ABAP structure.');
+
+  const modules = collectUnits(structure, 'MODULE');
+  // abaplint can retain an unterminated MODULE as flat statements in a valid root.
+  // Every MODULE/ENDMODULE statement must belong to a complete structure.
+  const boundaries = parsed.statements.filter(
+    (statement) => statement.get() instanceof Statements.Module || statement.get() instanceof Statements.EndModule,
+  );
+  if (boundaries.length !== modules.length * 2) throw new Error('Source has an incomplete MODULE structure.');
+
+  const units = [...collectUnits(structure, 'FORM'), ...modules].sort((a, b) => a.startLine - b.startLine);
   return {
-    units: units.sort((a, b) => a.startLine - b.startLine),
-    lastCodeStatement,
+    units,
+    lastCodeStatement: parsed.codeStatements.at(-1),
   };
 }
 
@@ -129,8 +118,7 @@ function replacementError(
     return `Replacement declares ${replacementKind} "${replacementName}", but the selected unit is "${unit.name}".`;
   }
 
-  const terminator =
-    unit.kind === 'FORM' ? /ENDFORM\s*\.[ \t]*(?:"[^\r\n]*)?$/i : /ENDMODULE\s*\.[ \t]*(?:"[^\r\n]*)?$/i;
+  const terminator = unit.kind === 'FORM' ? ENDFORM_TERMINATOR : ENDMODULE_TERMINATOR;
   if (!terminator.test(trimmed)) {
     return `Replacement source must end with END${unit.kind}.`;
   }
