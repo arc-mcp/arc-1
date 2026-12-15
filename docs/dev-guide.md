@@ -736,7 +736,7 @@ auto-detect `lhc_*`/`lcl_*`→implementations, `ltc_*`→testclasses
 **Background** (Extend edit_method for class-local includes (CCDEF/CCIMP)):
 `src/context/{method-surgery,abap-fragment}.ts`, `src/handlers/write/class-surgery.ts` (`detectLocalHandlerInclude` + `edit_method` include routing), `src/handlers/schemas.ts` (`validateSapWriteInput` accepts `include`), `tools.ts`, tests.
 Auto-detect: `lhc_*`/`lcl_*`→implementations, `ltc_*`→testclasses, `zif_X~method`→MAIN.
-`spliceMethod` validates method boundaries via abaplint (rejecting fragment parse failures and malformed boundaries without requiring full body syntax validation), allows same-line trailing `"` comments on `ENDMETHOD.`, refuses partial/mismatched/multi-block/out-of-block inputs, and refuses line-based replacement when another statement shares the original method's opening or closing line.
+`spliceMethod` validates method boundaries via abaplint (rejecting fragment parse failures and malformed boundaries without requiring full body syntax validation), allows same-line trailing `"` comments on `ENDMETHOD.`, refuses partial/mismatched/multi-block/out-of-block inputs, and preserves neighboring statements when a full-block replacement targets a method sharing its opening or closing line.
 
 ### Class-section surgery (#303)
 

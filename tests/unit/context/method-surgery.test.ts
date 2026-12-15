@@ -475,7 +475,7 @@ ENDCLASS.`;
     expect(result.newMethodSource).toBe(replacement);
   });
 
-  it('refuses a full-block replacement when ENDCLASS or a sibling method shares the target boundary lines', () => {
+  it('preserves neighboring statements when a full-block edit targets a method sharing its opening or closing line', () => {
     const sharedEndclass = SIMPLE_CLASS.replace('  ENDMETHOD.\nENDCLASS.', '  ENDMETHOD. ENDCLASS.');
     const endclassResult = spliceMethod(
       sharedEndclass,
@@ -483,8 +483,8 @@ ENDCLASS.`;
       '_init',
       "  METHOD _init.\n    mv_id = 'new'.\n  ENDMETHOD. \" _init",
     );
-    expect(endclassResult.success).toBe(false);
-    expect(endclassResult.error).toContain('another statement shares its opening or closing line');
+    expect(endclassResult.success, endclassResult.error).toBe(true);
+    expect(endclassResult.newSource).toContain("  METHOD _init.\n    mv_id = 'new'.\n  ENDMETHOD. \" _init\nENDCLASS.");
 
     const sharedSibling = SIMPLE_CLASS.replace(
       '  METHOD get_id.\n    rv_id = mv_id.\n  ENDMETHOD.',
@@ -496,8 +496,18 @@ ENDCLASS.`;
       'get_id',
       "  METHOD get_id.\n    rv_id = 'new'.\n  ENDMETHOD. \" get_id",
     );
-    expect(siblingResult.success).toBe(false);
-    expect(siblingResult.error).toContain('another statement shares its opening or closing line');
+    expect(siblingResult.success, siblingResult.error).toBe(true);
+    expect(siblingResult.newSource).toContain(
+      "  METHOD get_id.\n    rv_id = 'new'.\n  ENDMETHOD. \" get_id\nMETHOD extra. ENDMETHOD.",
+    );
+
+    const singleLineClass =
+      "CLASS lhc_x DEFINITION. PUBLIC SECTION. METHODS m. ENDCLASS.\nCLASS lhc_x IMPLEMENTATION. METHOD m. WRITE 'old'. ENDMETHOD. ENDCLASS.";
+    const singleLineResult = spliceMethod(singleLineClass, 'ZGUARD', 'lhc_x~m', "METHOD m. WRITE 'new'. ENDMETHOD.");
+    expect(singleLineResult.success, singleLineResult.error).toBe(true);
+    expect(singleLineResult.newSource).toBe(
+      "CLASS lhc_x DEFINITION. PUBLIC SECTION. METHODS m. ENDCLASS.\nCLASS lhc_x IMPLEMENTATION. METHOD m. WRITE 'new'. ENDMETHOD. ENDCLASS.",
+    );
   });
 
   it.each([

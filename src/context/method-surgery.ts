@@ -643,7 +643,10 @@ function methodBoundaries(source: string, version: Version): { opening: string; 
   return { opening, closing: [indent + footerLine.slice(footerColumn), ...lines.slice(footerRow + 1)].join('\n') };
 }
 
-type MethodReplacementClassification = { kind: 'body' } | { kind: 'full' } | { kind: 'invalid'; error: string };
+type MethodReplacementClassification =
+  | { kind: 'body' }
+  | { kind: 'full'; hasClosingComment: boolean }
+  | { kind: 'invalid'; error: string };
 
 /**
  * Classify `edit_method` input using abaplint statements rather than comment-blind regexes:
@@ -759,7 +762,73 @@ function classifyMethodReplacement(
     };
   }
 
-  return { kind: 'full' };
+  return { kind: 'full', hasClosingComment: closingTail.includes('"') };
+}
+
+/**
+ * When another statement shares the original method's opening or closing line (for example
+ * `CLASS lhc_x IMPLEMENTATION. METHOD m. ... ENDMETHOD. ENDCLASS.` or `ENDMETHOD. ENDCLASS.`),
+ * preserve the neighboring statements around the target method span instead of dropping them.
+ */
+function spliceFullBlockWithinRange(
+  extractedSource: string,
+  expectedMethodName: string,
+  normalizedBody: string,
+  hasClosingComment: boolean,
+  version: Version,
+): string | undefined {
+  const fragment = parseMethodFragment(extractedSource, version);
+  if (!fragment.ok) return undefined;
+
+  const { statements } = fragment;
+  const matchingOpenIndices: number[] = [];
+  for (let index = 0; index < statements.length; index++) {
+    const stmt = statements[index]!;
+    if (!(stmt.get() instanceof Statements.MethodImplementation)) continue;
+    const name = stmt.concatTokens().match(/^METHOD\s+([^\s.]+)/i)?.[1];
+    if (name && name.toUpperCase() === expectedMethodName.toUpperCase()) {
+      matchingOpenIndices.push(index);
+    }
+  }
+  if (matchingOpenIndices.length !== 1) return undefined;
+
+  const openIndex = matchingOpenIndices[0]!;
+  let closeIndex = -1;
+  for (let index = openIndex + 1; index < statements.length; index++) {
+    const kind = statements[index]!.get();
+    if (kind instanceof Statements.MethodImplementation) return undefined;
+    if (kind instanceof Statements.EndMethod) {
+      closeIndex = index;
+      break;
+    }
+  }
+  if (closeIndex === -1) return undefined;
+
+  const lines = extractedSource.split('\n');
+  const openStmt = statements[openIndex]!;
+  const closeStmt = statements[closeIndex]!;
+  const openRow = openStmt.getStart().getRow() - 1;
+  const openCol = openStmt.getStart().getCol() - 1;
+  const closeRow = closeStmt.getEnd().getRow() - 1;
+  const closeCol = closeStmt.getEnd().getCol() - 1;
+  if (openRow < 0 || closeRow >= lines.length) return undefined;
+
+  const prefixOnOpenLine = lines[openRow]!.slice(0, openCol);
+  const leadingPrefix = HORIZONTAL_BLANK.test(prefixOnOpenLine) ? '' : prefixOnOpenLine;
+  const suffixOnCloseLine = lines[closeRow]!.slice(closeCol);
+  const trailingSuffix = SAME_LINE_INLINE_COMMENT.test(suffixOnCloseLine) ? '' : suffixOnCloseLine;
+
+  const bodyPart = leadingPrefix ? normalizedBody.trimStart() : normalizedBody;
+  let splicedCore = `${leadingPrefix}${bodyPart}`;
+  if (trailingSuffix) {
+    if (hasClosingComment || splicedCore.endsWith('\n')) {
+      splicedCore = `${splicedCore.replace(/\n+$/, '')}\n${trailingSuffix.trimStart()}`;
+    } else {
+      splicedCore = `${splicedCore}${trailingSuffix}`;
+    }
+  }
+
+  return [...lines.slice(0, openRow), splicedCore, ...lines.slice(closeRow + 1)].join('\n');
 }
 
 /**
@@ -808,21 +877,44 @@ export function spliceMethod(
   }
 
   const boundaries = methodBoundaries(extracted.methodSource, version);
-  if (!boundaries) {
-    return {
-      newSource: '',
-      oldMethodSource: extracted.methodSource,
-      newMethodSource: '',
-      success: false,
-      error:
-        classification.kind === 'full'
-          ? 'Cannot safely replace this method because another statement shares its opening or closing line. Put METHOD and ENDMETHOD on separate lines, or update the class source directly.'
-          : 'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
-    };
+  let newMethodBlock: string;
+  if (classification.kind === 'full') {
+    if (boundaries) {
+      // Target method owns its opening and closing lines — replace the line span verbatim.
+      newMethodBlock = normalizedBody;
+    } else {
+      const preserved = spliceFullBlockWithinRange(
+        extracted.methodSource,
+        extracted.methodName,
+        normalizedBody,
+        classification.hasClosingComment,
+        version,
+      );
+      if (!preserved) {
+        return {
+          newSource: '',
+          oldMethodSource: extracted.methodSource,
+          newMethodSource: '',
+          success: false,
+          error:
+            'Cannot safely replace this method because another statement shares its opening or closing line. Put METHOD and ENDMETHOD on separate lines, or update the class source directly.',
+        };
+      }
+      newMethodBlock = preserved;
+    }
+  } else {
+    if (!boundaries) {
+      return {
+        newSource: '',
+        oldMethodSource: extracted.methodSource,
+        newMethodSource: '',
+        success: false,
+        error:
+          'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
+      };
+    }
+    newMethodBlock = `${boundaries.opening}\n${normalizedBody}\n${boundaries.closing}`;
   }
-
-  const newMethodBlock =
-    classification.kind === 'full' ? normalizedBody : `${boundaries.opening}\n${normalizedBody}\n${boundaries.closing}`;
 
   // Replace in source
   const lines = normalized.split('\n');
