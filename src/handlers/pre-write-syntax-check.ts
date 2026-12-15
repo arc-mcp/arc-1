@@ -8,6 +8,7 @@ import type { SyntaxCheckResult, SyntaxMessage } from '../adt/types.js';
 import type { ServerConfig } from '../server/types.js';
 import { canonicalTablType } from './object-types.js';
 import type { ToolResult } from './shared.js';
+import type { PreWriteCheckState } from './write/context.js';
 
 /** Types that carry source code that SAP's /checkruns endpoint can meaningfully compile.
  *  Metadata-write types (DOMA/DTEL/MSAG/DEVC/SKTD) have no /source/main artifact. TABL (DDL
@@ -84,7 +85,7 @@ export async function runPreWriteSyntaxCheck(
           'Server syntax check errors (source was still written — activate to confirm whether these resolve once dependencies are in place):\n' +
             formatFindings(errors),
         );
-      if (warnings.length) parts.push('Server syntax check warnings:\n' + formatFindings(warnings));
+      if (warnings.length) parts.push(`Server syntax check warnings:\n${formatFindings(warnings)}`);
     }
   }
   if (!result.checked) parts.push(syntaxCheckUnconfirmed('SAP did not confirm a check of this object'));
@@ -102,11 +103,6 @@ function formatFindings(messages: SyntaxMessage[]): string {
   });
   if (messages.length > limit) lines.push(`  … ${messages.length - limit} more`);
   return lines.join('\n');
-}
-
-/** Per-call record that runPreWriteSyntaxCheck reported an outcome for checkBeforeWrite=true. */
-export interface PreWriteCheckState {
-  reported: boolean;
 }
 
 /** When the call passed checkBeforeWrite=true and no check outcome was reported, say that the check

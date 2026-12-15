@@ -23,7 +23,7 @@ import {
   objectUrlForType,
   sourceUrlForType,
 } from './object-types.js';
-import { type PreWriteCheckState, withUnrunCheckNotice } from './pre-write-syntax-check.js';
+import { withUnrunCheckNotice } from './pre-write-syntax-check.js';
 import { errorResult, type ToolResult } from './shared.js';
 import { writeApiCatalogObject } from './write/api-catalog.js';
 import {
@@ -34,7 +34,7 @@ import {
   writeActionEditMethod,
   writeActionEditMethodSignature,
 } from './write/class-surgery.js';
-import type { SapWriteContext } from './write/context.js';
+import type { PreWriteCheckState, SapWriteContext } from './write/context.js';
 import { writeActionBatchCreate, writeActionCreate } from './write/create.js';
 import { withSourcePreview } from './write/dry-run.js';
 import { writeActionGenerate } from './write/generate.js';

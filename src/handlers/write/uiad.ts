@@ -12,9 +12,9 @@ import { parseUiadSource, type UiadValidation, uiadValidationSummary, validateUi
 import type { CachingLayer } from '../../cache/caching-layer.js';
 import type { ServerConfig } from '../../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from '../cache-security.js';
-import type { PreWriteCheckState } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, toolJson } from '../shared.js';
 import { enforceAllowedPackageForObjectUrl } from '../write-helpers.js';
+import type { PreWriteCheckState } from './context.js';
 
 /** UIAD is saved active and has a candidate-check protocol distinct from other SDOs. */
 export async function writeUiad(
