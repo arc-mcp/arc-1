@@ -1028,8 +1028,9 @@ accepted deletion of a referenced type while leaving an orphan; see [#839](https
 
 **UIAD create/update:** Supply complete AFF JSON in `source`. ARC-1 checks the target's
 matching schema, then sends the exact candidate to SAP before metadata creation or locking.
-Schema and semantic errors normally block creation. Unsupported checks are
-reported as unavailable. Authorization and transient preflight failures stop the operation.
+Schema and semantic errors block creates and updates, with one create exception below.
+Warnings allow the write. Unsupported checks are reported as unavailable. Authorization
+and transient preflight failures stop the operation.
 The source header's explicit language version is honored on create; metadata-only create
 remains supported. Root readonly configuration blocks updates. For generated descriptors,
 change the app's `manifest.json` and redeploy; see [SAP's lifecycle documentation](https://help.sap.com/docs/BTP/65de2977205c403bbc107264b8eccf4b/1d9deef79d7d4936850b2d6343206ec8.html).

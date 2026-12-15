@@ -303,6 +303,36 @@ describe('UIAD write orchestration', () => {
       expect(calls.find((c) => c.method === 'PUT')?.body).toBe(cloud);
     });
 
+    it.each([undefined, '758'])('uses configured 816 only when the probe has no release (probe %s)', async (probe) => {
+      if (probe) setCachedFeatures({ abapRelease: probe });
+      else resetCachedFeatures();
+      const result = await handleToolCall(client(), { ...config, abapRelease: '816' }, 'SAPWrite', {
+        action: 'create',
+        type: 'UIAD',
+        name,
+        package: '$TMP',
+        source: cloud,
+      });
+      if (probe) {
+        expect(result.isError).toBe(true);
+        expect(mutations()).toHaveLength(0);
+      } else {
+        expect(result.isError).toBeFalsy();
+        expect(checks()).toHaveLength(2);
+      }
+    });
+
+    it('reports the second rejection without repeating the original usage errors', async () => {
+      secondCheck = semantic(catalogError);
+      const { result, data } = await write('create', { source: cloud });
+      expect(result.isError).toBe(true);
+      expect(data.validation).toMatchObject({
+        semantic: 'failed',
+        messages: [{ code: 'SUI_UIAD_CHECK(101)' }],
+      });
+      expect(mutations()).toHaveLength(1);
+    });
+
     it.each(ambiguous)('does not trust the error pair %s', async (_label, body) => {
       checkBody = body(usage + bsp);
       expect((await write('create', { source: cloud })).result.isError).toBe(true);
