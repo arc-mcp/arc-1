@@ -47,7 +47,8 @@ describe('add_unit — live', () => {
       await call('SAPActivate', object);
       const read = await call('SAPRead', { ...object, format: 'editable' });
       const snapshot = JSON.parse(read.content[0]!.text);
-      const block = `${row.kind} added${row.direction}.\n  " newly inserted unit\nEND${row.kind}.`;
+      const closing = `END${row.kind}. " added`;
+      const block = `${row.kind} added${row.direction}.\n  " newly inserted unit\n${closing}`;
       const args = { action: 'add_unit', ...object, unit: 'added', source: block };
       await call('SAPWrite', { ...args, expectedSourceHash: snapshot.sourceHash });
       const draft = JSON.parse((await call('SAPRead', { ...object, format: 'editable' })).content[0]!.text);
@@ -60,6 +61,7 @@ describe('add_unit — live', () => {
       await call('SAPActivate', object);
       const active = await call('SAPRead', { ...object, version: 'active' });
       expect(active.content[0]!.text).toContain(`${row.kind} added`);
+      expect(active.content[0]!.text).toContain(closing);
       expect(active.content[0]!.text).toContain(`${row.kind} existing`);
     },
     120_000,
