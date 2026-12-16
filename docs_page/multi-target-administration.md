@@ -344,20 +344,20 @@ detail than `/health`.
 ## Destination policy operations
 
 The complete field table and minimal/SQL examples are in
-[Destination configuration](multi-target-setup.md#destination-configuration). The operational rules
-are:
+[Destination configuration](multi-target-setup.md#destination-configuration).
 
-- the only supported v1 keys are `arc1.enabled`, `arc1.allow_data_preview`,
-  `arc1.allow_free_sql`, and optional `arc1.target_alias`;
-- `arc1.target_alias` changes only the public target/pinned route; real `sap-sysid` and `sap-client`
-  remain required for SAP and are visible to admins in diagnostics;
-- omitted data/SQL values are false and the two switches are independent;
-- unknown `arc1.*` keys and any write/package/transport/Git key quarantine an enabled destination;
-- `limitedByInstance: true` means a target requested data or SQL above the current instance ceiling;
-  source reads remain active;
-- changing any target field or policy requires a restart, except Basic `User`/`Password` rotation;
-  and
-- there is no `arc1.config_version` or full-write destination profile in v1.
+- Standard mode supports `arc1.enabled`, `arc1.allow_data_preview`, `arc1.allow_free_sql`
+  and optional `arc1.target_alias`.
+- With `xsuaa-attribute`, [pinned PP writes](multi-target-writes.md#list-syntax) also support
+  `arc1.allow_writes`, `arc1.allowed_packages` and `arc1.allowed_transports`.
+- `arc1.target_alias` changes only the public target and pinned route. SAP still requires the real
+  `sap-sysid` and `sap-client`. Admins can see both in diagnostics.
+- The data and SQL switches are independent and default to false.
+- Unknown `arc1.*` keys, invalid lists and unsupported write properties quarantine an enabled destination.
+- `limitedByInstance: true` means a target requested data or SQL above the current instance ceiling.
+  Source reads remain active.
+- Restart all instances after changing any target field or policy except for Basic `User`/`Password` rotation.
+- There is no `arc1.config_version` or full-write destination profile in v1.
 
 Descriptions are returned to users and models. Treat them as untrusted labels: no prompts,
 instructions, credentials, secrets, token-bearing links, or sensitive notes.

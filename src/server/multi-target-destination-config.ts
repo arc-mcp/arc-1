@@ -41,18 +41,39 @@ export function parseDestinationBoolean(value: string | undefined): boolean | un
   return undefined;
 }
 
+type AllowlistKind = 'packages' | 'transports';
+
+/** Safe for the admin catalog. Never include a destination value in the error. */
+export class InvalidDestinationAllowlist extends Error {
+  constructor(kind: AllowlistKind, entry?: number) {
+    const property = `arc1.allowed_${kind}`;
+    const guidance =
+      kind === 'packages'
+        ? 'Use a package name, a prefix like Z* or /NS/*, or a subtree like ZAPP/**. A bare namespace is invalid.'
+        : 'Use a request ID like DEVK900123 or a prefix like DEVK*.';
+    super(
+      entry === undefined
+        ? `Invalid ${property} list. Use printable ASCII, at most 128 entries and 8192 characters in total.`
+        : `Invalid ${property} entry ${entry}. ${guidance}`,
+    );
+  }
+}
+
+// A namespace alone grants nothing. Its trailing slash must be followed by a name or an explicit wildcard.
+const PACKAGE_RULE = /^(?:\*|\/[A-Z0-9_]+\/\*|(?:\/[A-Z0-9_]+\/)?[A-Z$][A-Z0-9_$]*(?:\*|\/\*\*)?)$/;
+const TRANSPORT_RULE = /^(?:\*|[A-Z0-9]+\*?)$/;
+
 /** Explicit, bounded destination restrictions. Empty never means unrestricted here. */
 export function parseDestinationAllowlist(
   value: string | undefined,
-  kind: 'packages' | 'transports',
+  kind: AllowlistKind,
 ): readonly string[] | undefined {
   if (value === undefined) return undefined;
-  if (!value || value.length > 8192 || !/^[\x20-\x7e]*$/.test(value)) throw new Error('Invalid destination allowlist');
+  if (value.length > 8192 || /[^\x20-\x7e]/.test(value)) throw new InvalidDestinationAllowlist(kind);
   const entries = value.split(',').map((entry) => entry.trim().toUpperCase());
-  if (entries.length > 128 || entries.some((entry) => !entry || entry.length > 128))
-    throw new Error('Invalid destination allowlist');
-  const pattern =
-    kind === 'packages' ? /^(?:\*|(?:\/[A-Z0-9_]+\/)?[A-Z$][A-Z0-9_$]*(?:\*|\/\*\*)?)$/ : /^(?:\*|[A-Z0-9]+\*?)$/;
-  if (entries.some((entry) => !pattern.test(entry))) throw new Error('Invalid destination allowlist');
+  if (entries.length > 128) throw new InvalidDestinationAllowlist(kind);
+  const pattern = kind === 'packages' ? PACKAGE_RULE : TRANSPORT_RULE;
+  const invalid = entries.findIndex((entry) => entry.length > 128 || !pattern.test(entry));
+  if (invalid !== -1) throw new InvalidDestinationAllowlist(kind, invalid + 1);
   return Object.freeze([...new Set(entries)].sort());
 }

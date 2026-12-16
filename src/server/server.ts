@@ -1256,8 +1256,6 @@ export async function createAndStartServer(
   }
 
   const singleTargetOverlap = resolveSingleTargetOverlapState(config, btpProxy, !!bearerTokenProvider);
-  const singleTargetConnectionFingerprint = singleTargetOverlap.connectionFingerprint;
-  const singleTargetUsesSharedBasic = singleTargetOverlap.usesSharedBasic;
 
   // Destination-discovered multi-target snapshot. Discovery failure degrades only the new routes.
   let registry: DestinationRegistry | undefined;
@@ -1276,18 +1274,20 @@ export async function createAndStartServer(
       );
     }
     registry = await discoverMultiTargetRegistry(config, btpConfig);
+    const { quarantined, disabled } = registry.counts;
     logger.info('Multi-target registry loaded', {
       available: registry.available,
       targets: registry.targets.length,
-      quarantined: registry.diagnostics.filter((entry) => entry.status === 'quarantined').length,
-      disabled: registry.diagnostics.filter((entry) => entry.status === 'disabled').length,
+      quarantined,
+      disabled,
+      hint: quarantined ? 'Run SAPTargets as admin on /multi/mcp for quarantine reasons.' : undefined,
       revision: registry.revision,
       failure: registry.failure?.code,
     });
     const duplicateSingleTargets = duplicateSingleTargetIds(
       registry,
       [btpDestination, process.env.SAP_BTP_PP_DESTINATION],
-      singleTargetConnectionFingerprint,
+      singleTargetOverlap.connectionFingerprint,
     );
     const duplicateSharedBasicTargets = sharedBasicSingleTargetConflicts(
       registry,
@@ -1295,8 +1295,8 @@ export async function createAndStartServer(
       // SAP_BTP_PP_DESTINATION belongs exclusively to the JWT PP path and may
       // legitimately name a discovered target without creating a shared-identity overlap.
       btpDestination,
-      singleTargetConnectionFingerprint,
-      singleTargetUsesSharedBasic,
+      singleTargetOverlap.connectionFingerprint,
+      singleTargetOverlap.usesSharedBasic,
     );
     if (duplicateSharedBasicTargets.length > 0) {
       throw new Error(

@@ -135,6 +135,44 @@ describe('target-authorization startup wiring', () => {
     },
   );
 
+  it('points admins to the invalid package rule without disclosing the destination allowlist (#1456)', async () => {
+    const destination = {
+      Name: 'TEST_PP',
+      Type: 'HTTP',
+      URL: 'http://dev.invalid',
+      Authentication: 'PrincipalPropagation',
+      ProxyType: 'OnPremise',
+      originalProperties: {
+        'sap-sysid': 'ZZZ',
+        'sap-client': '100',
+        'arc1.enabled': 'true',
+        'arc1.allow_writes': 'true',
+        'arc1.allowed_transports': 'ZZZ*',
+        'arc1.allowed_packages': 'Z*,Y*,$TMP,/COMPANY/',
+      },
+    };
+    boundary.list.mockImplementation(async (_config, level) => (level === 'subaccount' ? [destination] : []));
+    const server = await createAndStartServer({ ...config, multiTargetAuthorization: 'xsuaa-attribute' });
+    try {
+      const { registry } = boundary.http.mock.calls[0][4];
+      expect(registry.targets).toHaveLength(0);
+      expect(registry.diagnostics[0]).toMatchObject({
+        status: 'quarantined',
+        code: 'INVALID_POLICY',
+        message: expect.stringMatching(/arc1\.allowed_packages entry 4.*\/NS\/\*/),
+      });
+      expect(Logger.prototype.info).toHaveBeenCalledWith(
+        'Multi-target registry loaded',
+        expect.objectContaining({ quarantined: 1, hint: expect.stringContaining('SAPTargets') }),
+      );
+      expect(JSON.stringify([registry.diagnostics, vi.mocked(Logger.prototype.info).mock.calls])).not.toContain(
+        'COMPANY',
+      );
+    } finally {
+      await server.close();
+    }
+  });
+
   it.each(['standard', 'xsuaa-attribute'] as const)('retains %s options when discovery fails', async (mode) => {
     boundary.list.mockRejectedValue(new Error('fixture discovery unavailable'));
     const unavailable = vi.spyOn(DestinationRegistry, 'unavailable');
