@@ -178,7 +178,7 @@ export async function getTransport(
   const url = `/sap/bc/adt/cts/transportrequests/${encodeURIComponent(transportId)}`;
   const resp = await http.get(url, { Accept: CTS_CONTENT_TYPE_ORGANIZER }, options);
 
-  const transports = parseTransportList(resp.body, url);
+  const transports = parseTransportList(resp.body, url, 'detail');
   // NW 7.50 returns HTTP 200 with the caller's full transport list when the
   // requested ID doesn't exist, instead of 404. Verify the parsed id matches.
   const match = transports.find((t) => t.id === transportId);
@@ -1406,7 +1406,25 @@ function findDeepValue(obj: unknown, key: string): unknown {
 
 // ─── Parsers ────────────────────────────────────────────────────────
 
-export function parseTransportList(xml: string, path: string): TransportRequest[] {
+function directChildren(value: unknown): Record<string, unknown>[] {
+  return (Array.isArray(value) ? value : [value]).filter(
+    (node): node is Record<string, unknown> => !!node && typeof node === 'object',
+  );
+}
+
+function transportObject(o: Record<string, unknown>): TransportObject {
+  return {
+    pgmid: String(o['@_pgmid'] ?? ''),
+    type: String(o['@_type'] ?? ''),
+    name: String(o['@_name'] ?? ''),
+    wbtype: String(o['@_wbtype'] ?? ''),
+    description: String(o['@_obj_desc'] ?? o['@_obj_info'] ?? ''),
+    locked: String(o['@_lock_status'] ?? '') === 'X',
+    position: String(o['@_position'] ?? '000000'),
+  };
+}
+
+export function parseTransportList(xml: string, path: string, view: 'list' | 'detail' = 'list'): TransportRequest[] {
   const parsed = parseXml(xml);
   if (!Object.hasOwn(parsed, 'root')) {
     const explanation =
@@ -1419,50 +1437,26 @@ export function parseTransportList(xml: string, path: string): TransportRequest[
   const requests = findDeepNodes(parsed, 'request');
 
   return requests.map((req) => {
-    const tasks: TransportTask[] = findDeepNodes(req, 'task').map((t) => {
-      // Objects are collected per <task>. The ADT transportorganizer XML nests <abap_object>
-      // under <task>, not directly under <request>, so request-level entries (rare, e.g. some
-      // non-workbench request shapes) are not represented here — which is why `removeLockedObjects`
-      // in deleteTransport iterates tasks. `tm:lock_status` is "X" when locked; absent on NW 7.5x.
-      const objects: TransportObject[] = findDeepNodes(t, 'abap_object').map((o) => ({
-        pgmid: String(o['@_pgmid'] ?? ''),
-        type: String(o['@_type'] ?? ''),
-        name: String(o['@_name'] ?? ''),
-        wbtype: String(o['@_wbtype'] ?? ''),
-        description: String(o['@_obj_desc'] ?? o['@_obj_info'] ?? ''),
-        locked: String(o['@_lock_status'] ?? '') === 'X',
-        position: String(o['@_position'] ?? '000000'),
-      }));
+    const tasks: TransportTask[] = findDeepNodes(req, 'task').map((t) => ({
+      id: String(t['@_number'] ?? ''),
+      description: String(t['@_desc'] ?? ''),
+      owner: String(t['@_owner'] ?? ''),
+      status: String(t['@_status'] ?? ''),
+      objects: findDeepNodes(t, 'abap_object').map(transportObject),
+    }));
 
-      return {
-        id: String(t['@_number'] ?? ''),
-        description: String(t['@_desc'] ?? ''),
-        owner: String(t['@_owner'] ?? ''),
-        status: String(t['@_status'] ?? ''),
-        objects,
-      };
-    });
-
-    // Request-level <tm:abap_object> children, read STRUCTURALLY.
-    //
-    // findDeepNodes must not be used here: it only stops early when the key is a DIRECT
-    // property, and on the common shape (objects only under tasks) it recurses into <tm:task>
-    // and returns the first task's objects — which would duplicate them onto the request and
-    // stamp them with the request id instead of their task's.
-    const directObjects = req.abap_object;
-    const requestObjects: TransportObject[] = (
-      Array.isArray(directObjects) ? directObjects : directObjects ? [directObjects] : []
-    )
-      .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
-      .map((o) => ({
-        pgmid: String(o['@_pgmid'] ?? ''),
-        type: String(o['@_type'] ?? ''),
-        name: String(o['@_name'] ?? ''),
-        wbtype: String(o['@_wbtype'] ?? ''),
-        description: String(o['@_obj_desc'] ?? o['@_obj_info'] ?? ''),
-        locked: String(o['@_lock_status'] ?? '') === 'X',
-        position: String(o['@_position'] ?? '000000'),
-      }));
+    // A recursive search would promote a task's objects or attributes onto its parent request.
+    const requestObjects = directChildren(req.abap_object).map(transportObject);
+    const attributes =
+      view === 'detail'
+        ? directChildren(req.attributes)
+            .filter((a) => a['@_attribute'])
+            .map((a) => ({
+              attribute: String(a['@_attribute']),
+              value: String(a['@_value'] ?? ''),
+              ...(a['@_position'] != null ? { position: String(a['@_position']) } : {}),
+            }))
+        : [];
 
     return {
       id: String(req['@_number'] ?? ''),
@@ -1473,6 +1467,7 @@ export function parseTransportList(xml: string, path: string): TransportRequest[
       target: String(req['@_target'] ?? ''),
       targetDesc: String(req['@_target_desc'] ?? ''),
       tasks,
+      ...(attributes.length ? { attributes } : {}),
       ...(requestObjects.length ? { requestObjects } : {}),
     };
   });

@@ -452,6 +452,8 @@ export interface TransportRequest {
   /** Human-readable target description (e.g. "Local Change Requests" when target is empty). */
   targetDesc?: string;
   tasks: TransportTask[];
+  /** Direct request attributes in organizer order. CTS positions retain leading zeros. */
+  attributes?: { attribute: string; value: string; position?: string }[];
   /**
    * Objects recorded directly on the REQUEST rather than under a task — the shape a transport
    * of copies uses. Kept separate from `tasks` so existing task-oriented callers
