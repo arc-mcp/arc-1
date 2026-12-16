@@ -327,6 +327,303 @@ describe('spliceMethod', () => {
     expect(result.oldMethodSource).toContain('rv_id = mv_id');
     expect(result.oldMethodSource).toContain('ENDMETHOD');
   });
+
+  it.each([
+    {
+      label: 'pretty-printer trailing inline comment on ENDMETHOD',
+      block: "  METHOD get_id.\n    rv_id = 'commented'.\n  ENDMETHOD.                    \" get_id",
+    },
+    {
+      label: 'no-space inline comment on ENDMETHOD',
+      block: "  METHOD get_id.\n    rv_id = 'tight'.\n  ENDMETHOD.\"get_id",
+    },
+    {
+      label: 'inline comments on both METHOD and ENDMETHOD',
+      block: '  METHOD get_id. " opening\n    rv_id = \'both\'.\n  ENDMETHOD. " closing',
+    },
+    {
+      label: 'single-line full block with trailing inline comment',
+      block: "  METHOD get_id. rv_id = 'inline'. ENDMETHOD. \" get_id",
+    },
+    {
+      label: 'split closing statement with trailing inline comment',
+      block: "  METHOD get_id.\n    rv_id = 'split'.\n  ENDMETHOD\n    . \" get_id",
+    },
+  ])('accepts full block with $label without double-wrapping', ({ block }) => {
+    const result = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', block);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newMethodSource).toBe(block);
+    expect(result.newSource).toBe(SIMPLE_CLASS.replace('  METHOD get_id.\n    rv_id = mv_id.\n  ENDMETHOD.', block));
+  });
+
+  it('preserves CRLF line endings for full blocks with trailing inline comments', () => {
+    const crlfSource = SIMPLE_CLASS.replaceAll('\n', '\r\n');
+    const block = "  METHOD get_id.\r\n    rv_id = 'crlf'.\r\n  ENDMETHOD.                    \" get_id";
+    const result = spliceMethod(crlfSource, 'zcl_order', 'get_id', block);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toBe(crlfSource.replace('  METHOD get_id.\r\n    rv_id = mv_id.\r\n  ENDMETHOD.', block));
+  });
+
+  it('accepts full AMDP block with dotted SQLScript references and trailing inline comment', () => {
+    const amdpClass = `CLASS zcl_amdp DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS get_data.
+ENDCLASS.
+CLASS zcl_amdp IMPLEMENTATION.
+  METHOD get_data BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT OPTIONS READ-ONLY.
+    et_out = SELECT a.carrid FROM sflight AS a;
+  ENDMETHOD. " get_data
+ENDCLASS.`;
+    const body = '    et_out = SELECT a."CARRID" FROM sflight AS a;';
+    const bodyEdit = spliceMethod(amdpClass, 'zcl_amdp', 'get_data', body);
+    expect(bodyEdit.newSource).toBe(amdpClass.replace('    et_out = SELECT a.carrid FROM sflight AS a;', body));
+    const replacement = `  METHOD get_data BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT OPTIONS READ-ONLY.
+    et_out = SELECT a.connid FROM sflight AS a;
+  ENDMETHOD. " updated`;
+    const result = spliceMethod(amdpClass, 'zcl_amdp', 'get_data', replacement);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toBe(
+      amdpClass.replace(
+        `  METHOD get_data BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT OPTIONS READ-ONLY.\n    et_out = SELECT a.carrid FROM sflight AS a;\n  ENDMETHOD. " get_data`,
+        replacement,
+      ),
+    );
+  });
+
+  it('preserves both neighboring statements when editing the second method on a CRLF line', () => {
+    const source = [
+      'CLASS zcl_test DEFINITION PUBLIC. PUBLIC SECTION. METHODS first. METHODS Second. ENDCLASS.',
+      'CLASS zcl_test IMPLEMENTATION.',
+      '  METHOD first. ENDMETHOD. METHOD Second. WRITE 2. ENDMETHOD. ENDCLASS.',
+    ].join('\r\n');
+    expect(listMethods(source, 'zcl_test').methods.map((m) => m.name)).toContain('Second');
+    const result = spliceMethod(source, 'zcl_test', 'second', 'METHOD second. WRITE 3. ENDMETHOD. " edited');
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toBe(
+      source.replace('METHOD Second. WRITE 2. ENDMETHOD. ', 'METHOD second. WRITE 3. ENDMETHOD. " edited\r\n'),
+    );
+  });
+
+  it('accepts namespaced interface method full block with trailing inline comment and refuses mismatches', () => {
+    const nsClass = `CLASS /ns/cl_impl DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES /ns/zif_order.
+ENDCLASS.
+CLASS /ns/cl_impl IMPLEMENTATION.
+  METHOD /ns/zif_order~create.
+    rv_id = 'old'.
+  ENDMETHOD. " /ns/zif_order~create
+ENDCLASS.`;
+    const replacement = `  METHOD /ns/zif_order~create.
+    rv_id = 'new'.
+  ENDMETHOD.                    " /ns/zif_order~create`;
+    const result = spliceMethod(nsClass, '/NS/CL_IMPL', '/ns/zif_order~create', replacement);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toBe(
+      nsClass.replace(
+        `  METHOD /ns/zif_order~create.\n    rv_id = 'old'.\n  ENDMETHOD. " /ns/zif_order~create`,
+        replacement,
+      ),
+    );
+
+    const mismatched = spliceMethod(
+      nsClass,
+      '/NS/CL_IMPL',
+      '/ns/zif_order~create',
+      `  METHOD /ns/zif_order~delete.\n    rv_id = 'new'.\n  ENDMETHOD.`,
+    );
+    expect(mismatched.success).toBe(false);
+    expect(mismatched.error).toContain(
+      'Replacement declares METHOD "/ns/zif_order~delete", but the selected method is "/ns/zif_order~create".',
+    );
+
+    const duplicated = spliceMethod(
+      nsClass,
+      '/NS/CL_IMPL',
+      '/ns/zif_order~create',
+      `${replacement}\n  METHOD /ns/zif_order~delete.\n  ENDMETHOD.`,
+    );
+    expect(duplicated.success).toBe(false);
+    expect(duplicated.error).toContain('exactly one complete METHOD /ns/zif_order~create...ENDMETHOD. block');
+  });
+
+  it('recognizes ENDMETHOD with trailing inline comment in regex fallback listing', () => {
+    // Unclosed IF forces abaplint structure parsing to fail and fall back to listMethodsRegex.
+    const unparseable = `CLASS zcl_fallback IMPLEMENTATION.
+  METHOD broken.
+    IF abap_true = abap_true.
+  ENDMETHOD.                    " broken
+ENDCLASS.`;
+    const listing = listMethods(unparseable, 'zcl_fallback');
+    expect(listing.success).toBe(true);
+    expect(listing.methods).toEqual([expect.objectContaining({ name: 'broken', startLine: 2, endLine: 4 })]);
+  });
+
+  it('accepts full block with surrounding blank lines and unrecognized ABAP statements inside the body', () => {
+    const replacement = `\n  METHOD get_id.\n    FUTURE_SYNTAX foo.\n  ENDMETHOD. " get_id\n`;
+    const result = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', replacement);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newMethodSource).toBe(replacement);
+  });
+
+  it('treats body starting with identifier "method" and ending with an inline "endmethod." comment as body-only', () => {
+    const body = '    method = 1. " endmethod.';
+    const result = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', body);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newMethodSource).toBe(`  METHOD get_id.\n${body}\n  ENDMETHOD.`);
+  });
+
+  it('treats comment-only and keyword-in-string inputs as body-only', () => {
+    const commentBody = '    " only a comment mentioning ENDMETHOD.';
+    const commentResult = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', commentBody);
+    expect(commentResult.success, commentResult.error).toBe(true);
+    expect(commentResult.newMethodSource).toBe(`  METHOD get_id.\n${commentBody}\n  ENDMETHOD.`);
+
+    const stringBody = "    rv_id = 'METHOD get_id. ENDMETHOD.'.";
+    const stringResult = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', stringBody);
+    expect(stringResult.success, stringResult.error).toBe(true);
+    expect(stringResult.newMethodSource).toBe(`  METHOD get_id.\n${stringBody}\n  ENDMETHOD.`);
+  });
+
+  it('accepts full block when declared method name differs only in case', () => {
+    const replacement = "  METHOD GET_ID.\n    rv_id = 'upper'.\n  ENDMETHOD. \" GET_ID";
+    const result = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', replacement);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newMethodSource).toBe(replacement);
+  });
+
+  it('preserves neighboring statements when a full-block edit targets a method sharing its opening or closing line', () => {
+    const sharedEndclass = SIMPLE_CLASS.replace('  ENDMETHOD.\nENDCLASS.', '  ENDMETHOD. ENDCLASS.');
+    const endclassResult = spliceMethod(
+      sharedEndclass,
+      'zcl_order',
+      '_init',
+      "  METHOD _init.\n    mv_id = 'new'.\n  ENDMETHOD. \" _init",
+    );
+    expect(endclassResult.success, endclassResult.error).toBe(true);
+    expect(endclassResult.newSource).toContain("  METHOD _init.\n    mv_id = 'new'.\n  ENDMETHOD. \" _init\nENDCLASS.");
+
+    const sharedSibling = SIMPLE_CLASS.replace(
+      '  METHOD get_id.\n    rv_id = mv_id.\n  ENDMETHOD.',
+      '  METHOD get_id. ENDMETHOD. METHOD extra. ENDMETHOD.',
+    );
+    const siblingResult = spliceMethod(
+      sharedSibling,
+      'zcl_order',
+      'get_id',
+      "  METHOD get_id.\n    rv_id = 'new'.\n  ENDMETHOD. \" get_id",
+    );
+    expect(siblingResult.success, siblingResult.error).toBe(true);
+    expect(siblingResult.newSource).toContain(
+      "  METHOD get_id.\n    rv_id = 'new'.\n  ENDMETHOD. \" get_id\nMETHOD extra. ENDMETHOD.",
+    );
+
+    const singleLineClass =
+      "CLASS lhc_x DEFINITION. PUBLIC SECTION. METHODS m. ENDCLASS.\nCLASS lhc_x IMPLEMENTATION. METHOD m. WRITE 'old'. ENDMETHOD. ENDCLASS.";
+    const singleLineResult = spliceMethod(singleLineClass, 'ZGUARD', 'lhc_x~m', "METHOD m. WRITE 'new'. ENDMETHOD.");
+    expect(singleLineResult.success, singleLineResult.error).toBe(true);
+    expect(singleLineResult.newSource).toBe(
+      "CLASS lhc_x DEFINITION. PUBLIC SECTION. METHODS m. ENDCLASS.\nCLASS lhc_x IMPLEMENTATION. METHOD m. WRITE 'new'. ENDMETHOD. ENDCLASS.",
+    );
+  });
+
+  it.each([
+    {
+      label: 'trailing statement hidden behind a fake ENDMETHOD comment',
+      replacement: `  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD. WRITE 1. " ENDMETHOD.`,
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'unterminated statement after ENDMETHOD',
+      replacement: 'METHOD get_id. ENDMETHOD. WRITE 1',
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'extra empty statement after ENDMETHOD followed by fake comment',
+      replacement: `  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD.. " ENDMETHOD.`,
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'bare carriage return between ENDMETHOD and inline comment',
+      replacement: "  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD.\r\" next line",
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'bare carriage return inside the closing inline comment',
+      replacement: "  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD. \" ok\rnext",
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'bare carriage return on a trailing line after ENDMETHOD',
+      replacement: "  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD.\n\r",
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'trailing full-line comment after ENDMETHOD with inline comment',
+      replacement: "  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD. \" get_id\n* trailing",
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'leading full-line comment before METHOD',
+      replacement: "* leading\n  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD.",
+      expectedError: 'only one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'leading statement before METHOD',
+      replacement: `WRITE 1.\n  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD.`,
+      expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'unterminated METHOD ending with commented ENDMETHOD',
+      replacement: `  METHOD get_id.\n    rv_id = 'x'.\n  " ENDMETHOD.`,
+      expectedError: 'must end with ENDMETHOD.',
+    },
+    {
+      label: 'ENDMETHOD missing its terminating period',
+      replacement: `  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD`,
+      expectedError: 'must end with ENDMETHOD.',
+    },
+    {
+      label: 'partial METHOD header missing its period with no ENDMETHOD',
+      replacement: `  METHOD get_id\n    rv_id = 'x'.`,
+      expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'partial METHOD and ENDMETHOD both missing periods',
+      replacement: `  METHOD get_id\n    rv_id = 'x'.\n  ENDMETHOD`,
+      expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'stray ENDMETHOD missing its period',
+      replacement: `    rv_id = 'x'.\n  ENDMETHOD`,
+      expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'malformed inner ENDMETHOD missing period inside a full block',
+      replacement: `  METHOD get_id.\n    rv_id = 'a'.\n    ENDMETHOD\n    rv_id = 'b'.\n  ENDMETHOD.`,
+      expectedError: 'exactly one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'stray ENDMETHOD without opening METHOD',
+      replacement: `    rv_id = 'x'.\n  ENDMETHOD.`,
+      expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'two concatenated method blocks',
+      replacement: `  METHOD get_id.\n    rv_id = 'a'.\n  ENDMETHOD.\n  METHOD process.\n    rv_ok = abap_true.\n  ENDMETHOD.`,
+      expectedError: 'exactly one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
+      label: 'mismatched method name in full block',
+      replacement: `  METHOD process.\n    rv_id = 'x'.\n  ENDMETHOD.`,
+      expectedError: 'Replacement declares METHOD "process", but the selected method is "get_id".',
+    },
+  ])('refuses $label', ({ replacement, expectedError }) => {
+    const result = spliceMethod(SIMPLE_CLASS, 'zcl_order', 'get_id', replacement);
+    expect(result.success).toBe(false);
+    expect(result.newSource).toBe('');
+    expect(result.error).toContain(expectedError);
+  });
 });
 
 // ─── formatMethodListing Tests ──────────────────────────────────────
@@ -541,5 +838,14 @@ describe('spliceMethod — qualified specifier on CCIMP source', () => {
     expect(result.newSource).toContain('DATA(y) = 99.');
     expect(result.newSource).not.toContain('DATA(x) = 1.');
     expect(result.newSource).toContain('ENDCLASS.');
+  });
+
+  it('accepts full block with trailing ENDMETHOD comment for qualified local-class specifier', () => {
+    const replacement = `  METHOD approve_project.\n    DATA(y) = 42.\n  ENDMETHOD.                    " approve_project`;
+    const result = spliceMethod(CCIMP_MULTI_LHC, 'ZBP_DM_PROJECT', 'lhc_project~approve_project', replacement);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toContain(replacement);
+    expect(result.newSource).not.toContain('METHOD approve_project.\n  METHOD approve_project.');
+    expect(result.newSource).toContain("WRITE 'task'");
   });
 });

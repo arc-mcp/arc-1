@@ -10,11 +10,21 @@
  * Uses @abaplint/core AST for accurate parsing with regex fallback for unparseable source.
  */
 
-import { Comment, MemoryFile, Objects, Registry, Statements, Structures, Version } from '@abaplint/core';
+import { MemoryFile, Registry, Statements, Structures, Unknown, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import {
+  closingTerminatorPattern,
+  HORIZONTAL_BLANK,
+  parseProgramFragment,
+  SAME_LINE_INLINE_COMMENT,
+} from './abap-fragment.js';
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
+const REGEX_ENDMETHOD_LINE = closingTerminatorPattern('ENDMETHOD', true);
+// Catch unterminated METHOD/ENDMETHOD lines that abaplint leaves as Unknown (e.g. missing trailing period)
+// without tripping on valid body statements using `method` or `endmethod` as identifiers (`method = 1.`).
+const UNKNOWN_METHOD_BOUNDARY = /^(?:METHOD\s+[a-z_/]|ENDMETHOD(?:\s|$))/i;
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -191,11 +201,8 @@ function listMethodsAST(source: string, className: string, ver: Version): Method
   const processed = new Set<string>();
 
   for (const [, impl] of implementations) {
-    // Find original case from source
-    const lines = source.split('\n');
-    const methodLine = lines[impl.startLine - 1] ?? '';
-    const nameMatch = methodLine.match(/METHOD\s+(\S+)\s*\./i);
-    const originalName = nameMatch?.[1] ?? impl.bareName;
+    // The statement already carries the original spelling. A line may contain multiple methods.
+    const originalName = impl.bareName;
     const upperImplName = impl.bareName.toUpperCase();
 
     // Try to match to a definition signature
@@ -387,7 +394,7 @@ function listMethodsRegex(source: string, className: string): MethodListResult {
         currentMethodName = methodStart[1]!;
         methodStartLine = i + 1; // 1-based
       }
-      if (upper === 'ENDMETHOD.' && currentMethodName) {
+      if (REGEX_ENDMETHOD_LINE.test(trimmed) && currentMethodName) {
         const endLine = i + 1; // 1-based
         const sig = signatureMap.get(currentMethodName.toUpperCase());
 
@@ -594,24 +601,24 @@ export function extractMethod(
 
 // ─── Splice Method ──────────────────────────────────────────────────
 
-/** Preserve boundary statements, including multiline AMDP headers and trailing comments. */
-function methodBoundaries(source: string, version: Version): { opening: string; closing: string } | undefined {
-  const registry = new Registry(getDefaultAbaplintConfig(version));
-  registry.addFile(new MemoryFile('zmethod.prog.abap', source));
-  registry.parse();
-  const object = registry.getFirstObject();
-  if (!(object instanceof Objects.Program)) return undefined;
-  const statements =
-    object
-      .getMainABAPFile()
-      ?.getStatements()
-      .filter((s) => !(s.get() instanceof Comment)) ?? [];
-  const first = statements[0];
-  const last = statements.at(-1);
-  // extractMethod selects whole lines. Refuse when a neighboring statement shares those lines.
+function parseMethodFragment(source: string, version: Version) {
+  const parsed = parseProgramFragment(source, 'zmethod.prog.abap', version);
+  if (!parsed.ok) return parsed;
+  const statements = parsed.codeStatements;
   const boundaries = statements.filter(
     (s) => s.get() instanceof Statements.MethodImplementation || s.get() instanceof Statements.EndMethod,
   );
+  return { ok: true as const, statements, boundaries };
+}
+
+/** Preserve boundary statements, including multiline AMDP headers and trailing comments. */
+function methodBoundaries(source: string, version: Version): { opening: string; closing: string } | undefined {
+  const fragment = parseMethodFragment(source, version);
+  if (!fragment.ok) return undefined;
+  const { statements, boundaries } = fragment;
+  const first = statements[0];
+  const last = statements.at(-1);
+  // extractMethod selects whole lines. Refuse when a neighboring statement shares those lines.
   if (
     !(first?.get() instanceof Statements.MethodImplementation) ||
     !(last?.get() instanceof Statements.EndMethod) ||
@@ -623,14 +630,162 @@ function methodBoundaries(source: string, version: Version): { opening: string; 
   const headerColumn = first.getEnd().getCol() - 1;
   const headerLine = lines[headerRow]!;
   // Keep an inline header comment, but discard an old body on the same line.
-  const headerEnd = /^[ \t]*(?:".*)?$/.test(headerLine.slice(headerColumn)) ? headerLine.length : headerColumn;
+  const headerEnd = SAME_LINE_INLINE_COMMENT.test(headerLine.slice(headerColumn)) ? headerLine.length : headerColumn;
   const opening = [...lines.slice(0, headerRow), headerLine.slice(0, headerEnd)].join('\n');
   const footerRow = last.getStart().getRow() - 1;
   const footerColumn = last.getStart().getCol() - 1;
   const footerLine = lines[footerRow]!;
   const prefix = footerLine.slice(0, footerColumn);
-  const indent = /^[ \t]*$/.test(prefix) ? prefix : source.match(/^[ \t]*/)![0];
+  const indent = HORIZONTAL_BLANK.test(prefix) ? prefix : source.match(/^[ \t]*/)![0];
   return { opening, closing: [indent + footerLine.slice(footerColumn), ...lines.slice(footerRow + 1)].join('\n') };
+}
+
+type MethodReplacementClassification =
+  | { kind: 'body' }
+  | { kind: 'full'; hasClosingComment: boolean }
+  | { kind: 'invalid'; error: string };
+
+/**
+ * Classify `edit_method` input using abaplint statements rather than comment-blind regexes:
+ * - Fragment parse failures and malformed METHOD/ENDMETHOD boundaries are refused without requiring
+ *   full ABAP syntax validation of the method body.
+ * - No METHOD/ENDMETHOD boundary statements (and no malformed Unknown METHOD/ENDMETHOD lines)
+ *   → body-only edit (wrapped with original boundaries).
+ * - One complete METHOD <expectedMethodName>...ENDMETHOD. block (with optional same-line trailing `"`
+ *   comment on the closing line, and no leading/trailing non-blank content) → full-block replacement.
+ * - Any partial, mismatched, multi-block, or trailing-statement boundary input → explicit refusal.
+ */
+function classifyMethodReplacement(
+  normalizedBody: string,
+  expectedMethodName: string,
+  version: Version,
+): MethodReplacementClassification {
+  const fragment = parseMethodFragment(normalizedBody, version);
+  if (!fragment.ok) {
+    return { kind: 'invalid', error: `Could not parse replacement source with abaplint: ${fragment.error}` };
+  }
+
+  const { statements, boundaries } = fragment;
+  const hasMalformedBoundary = statements.some(
+    (s) => s.get() instanceof Unknown && UNKNOWN_METHOD_BOUNDARY.test(s.concatTokens()),
+  );
+  if (!boundaries.length && !hasMalformedBoundary) return { kind: 'body' };
+
+  const first = statements[0];
+  const last = statements.at(-1);
+  if (!(first?.get() instanceof Statements.MethodImplementation)) {
+    return {
+      kind: 'invalid',
+      error: `Replacement source must be either a method body or one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
+    };
+  }
+
+  const declaredName = first.concatTokens().match(/^METHOD\s+([^\s.]+)/i)?.[1];
+  if (!declaredName) {
+    return {
+      kind: 'invalid',
+      error: `Could not determine the declared method name for METHOD ${expectedMethodName}.`,
+    };
+  }
+  if (declaredName.toUpperCase() !== expectedMethodName.toUpperCase()) {
+    return {
+      kind: 'invalid',
+      error: `Replacement declares METHOD "${declaredName}", but the selected method is "${expectedMethodName}".`,
+    };
+  }
+
+  if (!boundaries.some((s) => s.get() instanceof Statements.EndMethod)) {
+    return { kind: 'invalid', error: 'Replacement source must end with ENDMETHOD.' };
+  }
+
+  if (boundaries.length !== 2 || hasMalformedBoundary) {
+    return {
+      kind: 'invalid',
+      error: `Replacement source must contain exactly one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
+    };
+  }
+
+  if (!(last?.get() instanceof Statements.EndMethod)) {
+    return {
+      kind: 'invalid',
+      error: 'Only a trailing inline " comment may follow ENDMETHOD. on the closing line.',
+    };
+  }
+
+  const lines = normalizedBody.split('\n');
+  const startRow = first.getStart().getRow() - 1;
+  const startCol = first.getStart().getCol() - 1;
+  const endRow = last.getEnd().getRow() - 1;
+  const endCol = last.getEnd().getCol() - 1;
+  const hasLeadingContent =
+    lines.slice(0, startRow).some((line) => !HORIZONTAL_BLANK.test(line)) ||
+    !HORIZONTAL_BLANK.test(lines[startRow]!.slice(0, startCol));
+  if (hasLeadingContent) {
+    return {
+      kind: 'invalid',
+      error: `Replacement source must contain only one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
+    };
+  }
+
+  const closingTail = lines[endRow]!.slice(endCol);
+  const hasTrailingLines = lines.slice(endRow + 1).some((line) => !HORIZONTAL_BLANK.test(line));
+  if (!SAME_LINE_INLINE_COMMENT.test(closingTail) || hasTrailingLines) {
+    return {
+      kind: 'invalid',
+      error: 'Only a trailing inline " comment may follow ENDMETHOD. on the closing line.',
+    };
+  }
+
+  return { kind: 'full', hasClosingComment: closingTail.includes('"') };
+}
+
+/**
+ * When another statement shares the original method's opening or closing line (for example
+ * `CLASS lhc_x IMPLEMENTATION. METHOD m. ... ENDMETHOD. ENDCLASS.` or `ENDMETHOD. ENDCLASS.`),
+ * preserve the neighboring statements around the target method span instead of dropping them.
+ */
+function spliceFullBlockWithinRange(
+  extractedSource: string,
+  expectedMethodName: string,
+  normalizedBody: string,
+  hasClosingComment: boolean,
+  version: Version,
+): string | undefined {
+  const fragment = parseMethodFragment(extractedSource, version);
+  if (!fragment.ok) return undefined;
+
+  // The next boundary after the selected METHOD must be its ENDMETHOD.
+  const { boundaries } = fragment;
+  const matches = boundaries.filter(
+    (s) =>
+      s.get() instanceof Statements.MethodImplementation &&
+      s
+        .concatTokens()
+        .match(/^METHOD\s+([^\s.]+)/i)?.[1]
+        ?.toUpperCase() === expectedMethodName.toUpperCase(),
+  );
+  if (matches.length !== 1) return undefined;
+  const openStmt = matches[0]!;
+  const closeStmt = boundaries[boundaries.indexOf(openStmt) + 1];
+  if (!(closeStmt?.get() instanceof Statements.EndMethod)) return undefined;
+
+  const lines = extractedSource.split('\n');
+  const openRow = openStmt.getStart().getRow() - 1;
+  const openCol = openStmt.getStart().getCol() - 1;
+  const closeRow = closeStmt.getEnd().getRow() - 1;
+  const closeCol = closeStmt.getEnd().getCol() - 1;
+
+  const prefix = lines[openRow]!.slice(0, openCol);
+  const suffix = lines[closeRow]!.slice(closeCol);
+  let replacement = HORIZONTAL_BLANK.test(prefix) ? normalizedBody : prefix + normalizedBody.trimStart();
+  if (!SAME_LINE_INLINE_COMMENT.test(suffix)) {
+    // A closing comment must never swallow the next statement.
+    replacement =
+      hasClosingComment || replacement.endsWith('\n')
+        ? `${replacement.replace(/\n+$/, '')}\n${suffix.trimStart()}`
+        : replacement + suffix;
+  }
+  return [...lines.slice(0, openRow), replacement, ...lines.slice(closeRow + 1)].join('\n');
 }
 
 /**
@@ -665,28 +820,43 @@ export function spliceMethod(
     };
   }
 
-  // Determine if newBody is a full METHOD...ENDMETHOD block or just the body
-  const trimmedBody = newBody.trim();
-  const isFullBlock = /^METHOD\s+/i.test(trimmedBody) && /ENDMETHOD\s*\.?\s*$/i.test(trimmedBody);
+  const version = abaplintVersion ?? DEFAULT_VERSION;
+  const normalizedBody = newBody.replace(/\r\n/g, '\n');
+  const classification = classifyMethodReplacement(normalizedBody, extracted.methodName, version);
+  if (classification.kind === 'invalid') {
+    return {
+      newSource: '',
+      oldMethodSource: extracted.methodSource,
+      newMethodSource: '',
+      success: false,
+      error: classification.error,
+    };
+  }
 
-  let newMethodBlock: string;
-  if (isFullBlock) {
-    // Use the body as-is (preserve original indentation)
-    // Normalize to \n for consistent splicing, then re-apply line endings at the end
-    newMethodBlock = newBody.replace(/\r\n/g, '\n');
+  let newMethodBlock: string | undefined;
+  if (classification.kind === 'full') {
+    newMethodBlock = spliceFullBlockWithinRange(
+      extracted.methodSource,
+      extracted.methodName,
+      normalizedBody,
+      classification.hasClosingComment,
+      version,
+    );
   } else {
-    const boundaries = methodBoundaries(extracted.methodSource, abaplintVersion ?? DEFAULT_VERSION);
-    if (!boundaries) {
-      return {
-        newSource: '',
-        oldMethodSource: extracted.methodSource,
-        newMethodSource: '',
-        success: false,
-        error:
-          'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
-      };
-    }
-    newMethodBlock = `${boundaries.opening}\n${newBody.replace(/\r\n/g, '\n')}\n${boundaries.closing}`;
+    const boundaries = methodBoundaries(extracted.methodSource, version);
+    if (boundaries) newMethodBlock = `${boundaries.opening}\n${normalizedBody}\n${boundaries.closing}`;
+  }
+  if (newMethodBlock === undefined) {
+    return {
+      newSource: '',
+      oldMethodSource: extracted.methodSource,
+      newMethodSource: '',
+      success: false,
+      error:
+        classification.kind === 'full'
+          ? 'Cannot safely isolate the selected method. Put METHOD and ENDMETHOD on separate lines, or update the class source directly.'
+          : 'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
+    };
   }
 
   // Replace in source

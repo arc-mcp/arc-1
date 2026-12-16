@@ -448,6 +448,49 @@ ENDCLASS.`,
       // One fresh read under the lock also proves the include exists.
       expect(includeGets.length).toBe(1);
     });
+
+    it('preserves trailing inline ENDMETHOD comment in full-block edit_method without double-wrapping', async () => {
+      const calls = mockEditMethodIncludeFlow({
+        className: 'ZBP_DM_PROJECT',
+        includeName: 'implementations',
+        includeSource: CCIMP_LHC_BODY,
+      });
+      const edited = '  METHOD approve_project.\n    DATA(z) = 2.\n  ENDMETHOD.                    " approve_project';
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+        action: 'edit_method',
+        type: 'CLAS',
+        name: 'ZBP_DM_PROJECT',
+        method: 'lhc_project~approve_project',
+        source: edited,
+      });
+
+      expect(result.isError, JSON.stringify(result)).toBeUndefined();
+      const putBody = calls.find((c) => c.method === 'PUT')?.body ?? '';
+      expect(putBody).toContain(edited);
+      expect(putBody).not.toContain('METHOD approve_project.\n  METHOD approve_project.');
+    });
+
+    it('refuses trailing statements hidden behind a fake ENDMETHOD comment before PUT', async () => {
+      const calls = mockEditMethodIncludeFlow({
+        className: 'ZBP_DM_PROJECT',
+        includeName: 'implementations',
+        includeSource: CCIMP_LHC_BODY,
+      });
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+        action: 'edit_method',
+        type: 'CLAS',
+        name: 'ZBP_DM_PROJECT',
+        method: 'lhc_project~approve_project',
+        source: '  METHOD approve_project.\n    DATA(z) = 2.\n  ENDMETHOD. WRITE 1. " ENDMETHOD.',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('Only a trailing inline " comment may follow ENDMETHOD.');
+      expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
+      expect(calls.filter((c) => c.method === 'POST' && c.url.includes('_action=UNLOCK'))).toHaveLength(1);
+    });
   });
 
   describe('SAPWrite scaffold_rap_handlers', () => {
