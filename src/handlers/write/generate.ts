@@ -1,5 +1,5 @@
 /**
- * SAPWrite action="generate": run SAP's RAP service generator on a table. Order: ARC-1's own
+ * SAPWrite action="generate": run SAP's RAP service or smbc generator on a table. Order: ARC-1's own
  * refusals (writes, package allowlist, arguments) before any SAP request → package and request
  * checks → generator from the feed → SAP's proposal + caller overrides → validation (only OK passes) → preview → every planned
  * object must be new → dryRun stops here → one run → read every planned object back.
@@ -28,6 +28,8 @@ import { type CacheSecurityContext, invalidateInactiveList } from '../cache-secu
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
 
 const LOCAL = '$TMP';
+const isTableName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= 30 && /^(?:\/[A-Z0-9_]+\/)?[A-Z0-9_]+$/i.test(value);
 
 type State = 'found' | 'missing' | 'wrong_package' | 'wrong_transport' | 'unknown';
 
@@ -51,12 +53,51 @@ async function readOrMissing(client: AdtClient, path: string): Promise<string | 
 const exists = async (client: AdtClient, path: string) => (await readOrMissing(client, path)) !== undefined;
 // Every generated type (7.58, 8.16, BTP; NONT/RONT included) carries adtcore:packageRef in its metadata.
 const packageOf = (metadata: string) => /packageRef\b[^>]*\bname="([^"]*)"/.exec(metadata)?.[1]?.toUpperCase() ?? '';
+// smbc's transport object is TOBJ <name> in the preview and TOBJ <name>T on the request (8.16).
+const requestNames = (type: string, name: string) => (type === 'TOBJ' ? [name, `${name}T`] : [name]);
+// Its preview URI answers 404 even after the run; ADT serves it under the TADIR name (8.16). Other
+// releases are unverified, so both URIs are asked: an object found under either exists.
+async function readPlanned(client: AdtClient, object: PlannedObject): Promise<string | undefined> {
+  for (const uri of object.type.startsWith('TOBJ') ? [`${object.uri}t`, object.uri] : [object.uri]) {
+    const metadata = await readOrMissing(client, uri);
+    if (metadata !== undefined) return metadata;
+  }
+  return undefined;
+}
+
+/** Why `table` cannot be generated from: missing (7.58 plans a stack anyway) or never activated (8.16 validation dumps). */
+async function tableError(client: AdtClient, table: string): Promise<string | undefined> {
+  const metadata = await readOrMissing(client, tableUri(table));
+  if (metadata === undefined) {
+    return `${table} is not a database table: pass the name of an active database table (not a structure, view or CDS entity).`;
+  }
+  // Never activated: version "new" (7.58, 8.16).
+  if (/\badtcore:version="new"/.test(metadata)) {
+    return `Table ${table} was never activated. Activate it first: SAPActivate type="TABL" name="${table}".`;
+  }
+  return undefined;
+}
+
+/** The `name` of every entry in smbc's table lists (none for the service generators). */
+function listedTables(input: Record<string, unknown>): unknown[] {
+  const dataModel = (input.businessObject as { dataModel?: Record<string, unknown> } | undefined)?.dataModel;
+  return ['tables', 'text_tables'].flatMap((key) => {
+    const list = dataModel?.[key];
+    return Array.isArray(list) ? list.map((entry) => (entry as { name?: unknown } | null)?.name) : [];
+  });
+}
 
 /**
  * SAP checks neither package nor request. Local packages ($-packages, BTP ZLOCAL) take no request;
  * recording packages need an open request (not a task). SAP's transport check decides which.
  */
-async function checkTarget(client: AdtClient, table: string, packageName: string, transport: string | undefined) {
+async function checkTarget(
+  client: AdtClient,
+  table: string,
+  packageName: string,
+  transport: string | undefined,
+  generator: ServiceGeneratorName,
+) {
   if (packageName === LOCAL) return undefined;
   if (!(await exists(client, `/sap/bc/adt/packages/${encodeURIComponent(packageName)}`))) {
     return `Package ${packageName} does not exist.`;
@@ -85,15 +126,19 @@ async function checkTarget(client: AdtClient, table: string, packageName: string
   if (request.status !== 'D' && request.status !== 'L') {
     return `Transport ${transport} is not modifiable (status ${request.status}).`;
   }
+  if (generator === 'smbc' && request.type !== 'K') {
+    return 'SMBC creates repository objects. Pass a modifiable Workbench request.';
+  }
   return undefined;
 }
 
 /** A rename example in this release's key names: the path to the service binding name. */
 function renameExample(input: Record<string, unknown>): string {
+  // 7.58 serviceBinding.name, 8.16 serviceBinding.serviceBindingName, smbc businessService.serviceBindingName.
   const find = (node: unknown, path: string): Record<string, unknown> | undefined => {
     if (!node || typeof node !== 'object') return undefined;
     for (const [key, value] of Object.entries(node)) {
-      if (typeof value === 'string' && /servicebinding\.(name|servicebindingname)$/i.test(`${path}.${key}`)) {
+      if (typeof value === 'string' && /(servicebinding\.name|servicebindingname)$/i.test(`${path}.${key}`)) {
         return { [key]: `${value}_NEW` };
       }
       const inner = find(value, `${path}.${key}`);
@@ -122,7 +167,7 @@ export async function writeActionGenerate(
   const packageName = upper(args.package) || LOCAL; // like create: no package means $TMP
   const transport = upper(args.transport) || undefined;
   const dryRun = args.dryRun === true;
-  if (!generator) return errorResult('"generator" is required: "ui-service" or "webapi-service".');
+  if (!generator) return errorResult('"generator" is required: "ui-service", "webapi-service" or "smbc".');
   if (args.type !== 'TABL') {
     return errorResult(
       'action="generate" needs type="TABL" and the name of an active database table (not a structure, view or CDS entity).',
@@ -140,11 +185,18 @@ export async function writeActionGenerate(
   }
   if (Object.hasOwn(overrides, 'metadata'))
     return errorResult('metadata is set by ARC-1 from "package"; remove it from source.');
+  if (!isTableName(table)) return errorResult('Pass an exact database table name.');
+  if (generator === 'smbc') {
+    for (const name of listedTables(overrides as Record<string, unknown>)) {
+      // An omitted name keeps the proposed row. Added rows need a name once the proposal is known.
+      if (name !== undefined && !isTableName(name)) return errorResult('Pass an exact table name in each table list.');
+    }
+  }
   if (transport) checkTransport(client.safety, transport, 'GenerateObjects', false);
   await checkPackage(client.safety, packageName, client.getPackageHierarchyResolver());
 
   // 2. SAP-side target checks and the generator for this table.
-  const targetError = await checkTarget(client, table, packageName, transport);
+  const targetError = await checkTarget(client, table, packageName, transport, generator);
   if (targetError) return errorResult(targetError);
   let gen: Awaited<ReturnType<typeof findServiceGenerator>>;
   try {
@@ -161,18 +213,8 @@ export async function writeActionGenerate(
     );
   }
   // Checked after the feed: 7.50 has neither generators nor /ddic/tables. 7.58 previews a stack for a missing table.
-  const tableMetadata = await readOrMissing(client, tableUri(table));
-  if (tableMetadata === undefined) {
-    return errorResult(
-      `${table} is not a database table: pass the name of an active database table (not a structure, view or CDS entity).`,
-    );
-  }
-  // Never activated: version "new" (7.58, 8.16). 7.58 then plans a stack anyway; 8.16 validation dumps (HTTP 500).
-  if (/\badtcore:version="new"/.test(tableMetadata)) {
-    return errorResult(
-      `Table ${table} was never activated. Activate it first: SAPActivate type="TABL" name="${table}".`,
-    );
-  }
+  const rootError = await tableError(client, table);
+  if (rootError) return errorResult(rootError);
 
   // 3.–4. Proposal + overrides, SAP's validation, preview.
   const proposal = await proposeInput(client.http, client.safety, gen, table, packageName);
@@ -182,8 +224,28 @@ export async function writeActionGenerate(
     packageName,
     normalizeAdtLanguage(config.language),
   );
+  // smbc: tables added to its lists get the referenced table's checks.
+  const proposedTables = new Set(listedTables(proposal).map((name) => String(name).toUpperCase()));
+  for (const name of listedTables(input)) {
+    if (!isTableName(name)) return errorResult('Expected a database table name in the generator input.');
+    if (proposedTables.has(name.toUpperCase())) continue;
+    const addedError = await tableError(client, name.toUpperCase());
+    if (addedError) return errorResult(addedError);
+  }
   const messages = await validateInput(client.http, client.safety, gen, table, input, packageName);
-  const report = { generator, table, package: packageName, ...(transport ? { transport } : {}), dryRun };
+  const report = {
+    generator,
+    table,
+    package: packageName,
+    ...(transport ? { transport } : {}),
+    dryRun,
+    ...(generator === 'smbc'
+      ? {
+          warning:
+            'SAP can create additional objects such as G4BA and SUSH outside the preview. ARC-1 verifies only previewed objects. Check the package and request after generation.',
+        }
+      : {}),
+  };
   if (!validationPassed(messages)) {
     return errorResult(
       toolJson({
@@ -213,7 +275,7 @@ export async function writeActionGenerate(
     );
   }
   const existing: PlannedObject[] = [];
-  for (const object of planned) if (await exists(client, object.uri)) existing.push(object);
+  for (const object of planned) if ((await readPlanned(client, object)) !== undefined) existing.push(object);
   if (existing.length) {
     return errorResult(
       toolJson({
@@ -252,13 +314,16 @@ export async function writeActionGenerate(
   const onRequest = transport ? await requestKeys(client, transport).catch(() => undefined) : undefined;
   const results: Array<{ type: string; name: string; state: State }> = [];
   for (const object of planned) {
-    const metadata = await readOrMissing(client, object.uri).catch(() => null);
+    const metadata = await readPlanned(client, object).catch(() => null);
     let state: State = 'found';
     if (metadata === null || metadata === '') state = 'unknown';
     else if (metadata === undefined) state = 'missing';
     else if (packageOf(metadata) !== packageName) state = 'wrong_package';
     else if (transport && !onRequest) state = 'unknown';
-    else if (onRequest && !onRequest.has(`${object.type.split('/')[0]} ${object.name}`)) state = 'wrong_transport';
+    else if (onRequest) {
+      const type = object.type.split('/')[0] ?? '';
+      if (!requestNames(type, object.name).some((name) => onRequest.has(`${type} ${name}`))) state = 'wrong_transport';
+    }
     results.push({ type: object.type, name: object.name, state });
   }
   const result = { ...report, objects: results };

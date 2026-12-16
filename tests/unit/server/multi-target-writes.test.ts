@@ -124,6 +124,7 @@ describe('pinned write policy composition', () => {
     for (const config of forbidden) expect(multiTargetInvocationDecision('SAPWrite', write, config)).toBe('forbidden');
     for (const [tool, args] of [
       ['SAPGit', { action: 'pull' }],
+      ['SAPWrite', { action: 'generate', generator: 'smbc', type: 'TABL', name: 'ZTEST', package: '$TMP' }],
       ['Custom_tool', {}],
       ['SAPTransport', { action: 'create' }],
       ['SAPTransport', { action: 'release' }],

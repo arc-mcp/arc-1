@@ -638,7 +638,7 @@ export function getToolDefinitions(
               (btp
                 ? ' edit_text_symbols: replace CLAS symbols (@MaxLength:NN\\nNNN=text; blank-line separated). Read first with SAPRead CLAS include=text_symbols; source="" clears the pool. Activates texts only.'
                 : ' edit_text_symbols: replace a CLAS/PROG/FUGR textpool part; read first, retain other entries. source="" clears it.') +
-              " generate: SAP's generator builds a whole RAP OData service (CDS, BDEF, class, SRVD, SRVB) from a table: type=TABL, name, generator; always dryRun=true first and show the user; source=JSON renames.",
+              ' generate: SAP generator builds RAP OData service (CDS, BDEF, class, SRVD/SRVB) from a table, smbc +SMBC/TOBJ: type=TABL, name, generator; always dryRun=true first, show the user; source=JSON renames.',
           },
           type: {
             type: 'string',
@@ -737,7 +737,7 @@ export function getToolDefinitions(
             description:
               'Preview, no write. Source update/class/procedural edits: no lock; returns diff, checks, sourceHash, resultHash; to write it, repeat without dryRun plus expectedSourceHash, expectedResultHash. RAP generation, SKTD: report only.',
           },
-          generator: { type: 'string', enum: ['ui-service', 'webapi-service'] }, // generate
+          generator: { type: 'string', enum: ['ui-service', 'webapi-service', 'smbc'] }, // generate
           description: {
             type: 'string',
             description: 'Object description for create (default: name). Max 60 chars for most types.',

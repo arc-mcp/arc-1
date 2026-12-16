@@ -1,0 +1,61 @@
+{
+  "metadata": {},
+  "businessConfManagement": {
+    "maintenanceObjectId": "ZARC1_CODES",
+    "transportObject": "ZARC1_CODES"
+  },
+  "options": {
+    "transportSelectionType": "manualWithPreselection",
+    "overwriteExistingObjects": false,
+    "addIbnToExportApp": false,
+    "addCopyAction": true,
+    "showTransportSelectionStrip": true,
+    "createProjectionLayer": true,
+    "addDeprecateAction": false,
+    "addInputCheck": true,
+    "description": "Demo codes maintenance",
+    "copyAbstractEntityName": "ZD_X_DmoPatternDemoCodesP"
+  },
+  "businessObject": {
+    "dataModel": {
+      "basisTableName": "ZTRAVEL",
+      "singleton": {
+        "draftTableName": "ZTX_DMO_ARCS_D",
+        "entityName": "Singleton",
+        "entityLabel": "Demo-Codes Singleton",
+        "cdsInterfaceViewName": "ZR_X_DMOArc1STP",
+        "cdsProjectionViewName": "ZC_X_DMOArc1STP",
+        "keyFieldAlias": "SingletonID"
+      },
+      "tables": [
+        {
+          "name": "ZTRAVEL",
+          "entityName": "DmoPatternDemoCodes",
+          "entityLabel": "Demo-Codes",
+          "draftTableName": "ZTX_DMO_ARC1_D",
+          "cdsInterfaceViewName": "ZR_X_DMOArc1TP",
+          "cdsProjectionViewName": "ZC_X_DMOArc1TP"
+        }
+      ],
+      "text_tables": [
+        {
+          "name": "ZTRAVELT",
+          "entityName": "DmoPatternDemoCText",
+          "entityLabel": "Demo-Codes Text",
+          "draftTableName": "ZTX_DMO_ARC1T_D",
+          "cdsInterfaceViewName": "ZR_X_DMOArc1TextTP",
+          "cdsProjectionViewName": "ZC_X_DMOArc1TextTP",
+          "textFieldName": "DESCRIPTION"
+        }
+      ]
+    },
+    "behaviorImplementation": {
+      "implementationClassName": "ZBP_I_DMOPATTERNDEMOCODES_S",
+      "projImplementationClassName": "ZBP_C_DMOPATTERNDEMOCODES_S"
+    }
+  },
+  "businessService": {
+    "serviceDefinitionName": "ZUI_DMO_ARC1DEMO",
+    "serviceBindingName": "ZUI_DMO_ARC1DEMO_O4"
+  }
+}
