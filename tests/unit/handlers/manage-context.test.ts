@@ -11,6 +11,7 @@ import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import { CachingLayer } from '../../../src/cache/caching-layer.js';
 import { MemoryCache } from '../../../src/cache/memory.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
+import { VERSION } from '../../../src/version.js';
 
 // On-prem package create needs a person-responsible that is a real ABAP user: SPAK_ST_PACKAGES
 // rejects an empty one and validates existence (#636). Basic auth always supplies SAP_USER, so
@@ -70,7 +71,10 @@ describe('SAPManage / SAPContext handlers', () => {
         action: 'features',
       });
       expect(result.isError).toBeUndefined();
-      expect(result.content[0]?.text).toContain('No features probed yet');
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        serverVersion: VERSION,
+        message: expect.stringContaining('No features probed yet'),
+      });
     });
 
     it('reports the discovery count from both a fresh and a cached probe', async () => {
@@ -86,6 +90,7 @@ describe('SAPManage / SAPContext handlers', () => {
         for (const action of ['probe', 'features']) {
           const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', { action });
           const features = JSON.parse(result.content[0].text);
+          expect(features.serverVersion).toBe(VERSION);
           expect(features.discovery).toEqual({ endpointCount: 1 });
           expect(features).not.toHaveProperty('discoveryMap');
         }

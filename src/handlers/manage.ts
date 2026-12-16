@@ -29,6 +29,7 @@ import { parseSearchResults } from '../adt/xml-parser.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { getCurrentContext } from '../server/context.js';
 import type { ServerConfig } from '../server/types.js';
+import { VERSION } from '../version.js';
 import { cacheProbedFeatures, getCachedFeatures, isPackagesEndpointAvailable } from './feature-cache.js';
 import { functionModuleObjectUrl, inferObjectType, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
@@ -41,7 +42,9 @@ import {
 // ─── SAPManage Handler ────────────────────────────────────────────────
 
 function featureResult({ discoveryMap, ...features }: Partial<ResolvedFeatures>): ToolResult {
-  return textResult(toolJson({ ...features, discovery: discoveryMap && { endpointCount: discoveryMap.size } }));
+  return textResult(
+    toolJson({ ...features, serverVersion: VERSION, discovery: discoveryMap && { endpointCount: discoveryMap.size } }),
+  );
 }
 
 export async function handleSAPManage(
@@ -60,7 +63,10 @@ export async function handleSAPManage(
       const features = getCachedFeatures();
       if (!features) {
         return textResult(
-          toolJson({ message: 'No features probed yet. Use action="probe" to probe the SAP system first.' }),
+          toolJson({
+            serverVersion: VERSION,
+            message: 'No features probed yet. Use action="probe" to probe the SAP system first.',
+          }),
         );
       }
       return featureResult(features);
