@@ -114,3 +114,38 @@ describe('UIAD JSON candidate check', () => {
     expect(result).toMatchObject({ checked: true, hasErrors: false });
   });
 });
+
+// The pre-write source check (checkBeforeWrite=true) asks for the same proof; UIAD keeps its wording.
+describe('expected-object proof shared by UIAD and the requested pre-write check', () => {
+  const progUrl = '/sap/bc/adt/programs/programs/zsj_it_prog';
+  const other = report(
+    '<chkrun:checkReport chkrun:status="processed" chkrun:reporter="abapCheckRun" chkrun:triggeringUri="/sap/bc/adt/programs/programs/other"/>',
+  );
+  const check = (body: string, options: Parameters<typeof syntaxCheck>[3]) =>
+    syntaxCheck(http(body), defaultSafetyConfig(), progUrl, { content: 'REPORT x.', ...options });
+
+  it('keeps the UIAD status texts', async () => {
+    const json = { artifactContentType: 'application/json' } as const;
+    expect((await check(other, json)).statusText).toBe(
+      'SAP did not return a processed JSON candidate check for this object.',
+    );
+    expect((await check('<chkrun:checkRunReports>', json)).statusText).toBe(
+      'Invalid or oversized JSON check response.',
+    );
+  });
+
+  it('applies the same proof to a source check that expects an object report', async () => {
+    const strict = await check(other, { expectObjectReport: true });
+    expect(strict).toMatchObject({
+      checked: false,
+      statusText: 'SAP did not return a processed check report for this object.',
+    });
+    expect((await check('<chkrun:checkRunReports>', { expectObjectReport: true })).statusText).toBe(
+      'Invalid or oversized check response.',
+    );
+  });
+
+  it('leaves a source check without the flag on the lenient reading', async () => {
+    expect((await check(other, {})).checked).toBe(true);
+  });
+});

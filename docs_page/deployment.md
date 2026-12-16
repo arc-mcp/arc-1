@@ -86,7 +86,9 @@ If this shared server should allow development work, add these flags to the same
 Per-user JWT scopes and API-key profiles sit **beneath** that server ceiling — they can only tighten, never widen. A user with the `write` scope still cannot mutate objects when `SAP_ALLOW_WRITES=false`. Full model: [authorization.md](authorization.md#capability-requirements). Every flag: [configuration-reference.md](configuration-reference.md).
 
 ARC-1 audit logs show the real MCP user; SAP audit logs show the shared service account. Trade-off — good compromise when you can't use PP.
-For this shared-user mode, ARC-1 checks authentication and CSRF bootstrap at startup. It tries core discovery first and falls back once to `/sap/bc/adt/discovery` when the core resource is missing or returns no usable token. HTTP 401/403 blocks SAP tool calls with a remediation message, avoiding repeated failed logins. After repairing a startup authentication failure, restart ARC-1 to clear the block. Other bootstrap failures are inconclusive and do not block GET reads; success does not establish authorization or backend support for every tool.
+For shared credentials, ARC-1 checks authentication and CSRF bootstrap at startup. It tries core discovery first and falls back once to `/sap/bc/adt/discovery` when the core resource is missing or returns no usable token. HTTP 401/403 blocks SAP-backed calls to avoid repeated failed logins. After repairing the credentials, restart ARC-1 to clear the block. A 401 with `SAP_COOKIE_FILE` is an exception. Refresh the file and the next SAP call can reload it without a restart. Other bootstrap failures allow GET reads. A successful preflight only confirms access to discovery.
+
+Five actions run locally without waiting for preflight. These are `SAPLint` actions `lint`, `lint_and_fix` and `list_rules`, plus `SAPManage` actions `cache_stats` and `features`. Before the initial probe completes, `features` may report that no features have been probed. Scope and deny rules still apply.
 
 **Full references:**
 - [docker.md](docker.md) — image tags, build, ports, troubleshooting
@@ -191,6 +193,62 @@ cf set-env arc1-mcp-server SAP_BTP_DESTINATION ABAP_PP
 **Full reference:** [btp-abap-environment.md](btp-abap-environment.md).
 
 ---
+
+## Embedded in a Node.js host (experimental)
+
+`arc-1/embed` runs ARC-1's tools inside another Node.js process, one host per SAP system. The host
+application signs its users in and supplies each calling user's own SAP authentication (headers or
+a client certificate); ARC-1 stores no credentials. Tools are read-only: writes, table data preview
+and free SQL stay off.
+
+```ts
+import { createAdtToolHost, EMBED_API_VERSION } from 'arc-1/embed';
+
+if (EMBED_API_VERSION !== 1) throw new Error('Unsupported arc-1 embedding API');
+const host = await createAdtToolHost({
+  id: 'erp-dev',
+  url: 'https://erp-dev.example.com',
+  client: '100',
+  requestHeaders: async ({ user }) => ({ Authorization: `Bearer ${await sapTokenFor(user)}` }),
+});
+const tools = await host.listTools();
+const result = await host.callTool('SAPRead', { type: 'CLAS', name: 'ZCL_DEMO' }, { user: 'alice' });
+await host.close();
+```
+
+Every call names its user: the host's stable unique user id, not a display name. ARC-1 keeps one
+SAP login (session cookie and CSRF token) per user and host in memory, reuses it for up to ten
+minutes, and logs it off when a later call finds it expired and on `close()`; `requestHeaders` still
+runs before every SAP request. While a login lives, SAP accepts its session cookie without checking
+the headers again, so a changed user-to-SAP mapping takes effect within ten minutes or on `close()`.
+Where SAP does not end the session on logoff (seen with header sign-in through a Web Dispatcher on
+SAP_BASIS 756), a replaced login's session stays until SAP's idle timeout, so a continuously active
+user can hold a few sessions at once: up to four with a 30-minute timeout.
+To cut a user off at once, make `requestHeaders` throw or return no headers for that user: the call
+fails before any SAP request and the user's login is logged off. A header value containing CR, LF or
+NUL fails the call the same way; the error names the header, never its value. Read access includes
+ABAP Unit and ATC runs, as in every ARC-1 deployment ([authorization](authorization.md)).
+
+For a system that signs users in with an X.509 client certificate (mapped by `CERTRULE`), return the
+caller's certificate and private key in PEM instead of, or together with, `requestHeaders`; a host
+must supply at least one of the two. ARC-1 never creates certificates. It reads the certificate once
+per login and presents it on every TLS connection of that login only, so a withdrawn or renewed
+certificate takes effect within ten minutes, at the certificate's expiry, or on `close()`. The
+login's connections close when it ends. SAP's server certificate is still verified unless the host
+sets `insecure`, so the process must trust its CA
+([`NODE_EXTRA_CA_CERTS`](configuration-reference.md#self-signed-certificate-or-access-by-ip-address-without-sap_insecure)).
+
+```ts
+const host = await createAdtToolHost({
+  id: 'erp-dev',
+  url: 'https://erp-dev.example.com:44300',
+  client: '100',
+  clientCertificate: async ({ user }) => issueShortLivedCertificate(user), // { cert, key }
+});
+```
+
+Audit events go to the process logger on stderr. Like `arc-1/public`, the API is `@experimental` and
+may change in any release; check `EMBED_API_VERSION` and refuse a mismatch.
 
 ## Hardening checklist
 

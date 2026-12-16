@@ -30,6 +30,7 @@ import {
   setCachedDiscovery,
   setCachedFeatures,
 } from '../handlers/feature-cache.js';
+import { isLocalOnlyToolCall } from '../handlers/local-only.js';
 import { createQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
@@ -461,6 +462,7 @@ export async function probeClientFeatures(
   client: AdtClient,
   btpConfig?: BTPConfig,
   cacheAuthorizationLimitedEvidence = false,
+  perUserIdentity = config.ppEnabled && !!btpConfig,
 ): Promise<void> {
   const { defaultFeatureConfig } = await import('../adt/config.js');
   const { probeFeatures } = await import('../adt/features.js');
@@ -492,7 +494,7 @@ export async function probeClientFeatures(
     }
   }
   const featureKey = config.targetId ?? config.destinationName;
-  cacheProbedFeatures(features, config.ppEnabled && !!btpConfig && !cacheAuthorizationLimitedEvidence, featureKey);
+  cacheProbedFeatures(features, perUserIdentity && !cacheAuthorizationLimitedEvidence, featureKey);
   // Proactive warning: on SAP_BASIS < 7.51 the ADT REST handler does not honor the
   // stateful-session header over HTTP, so object writes fail with 423 "invalid lock
   // handle" until the abapfs_extensions enhancement is installed. Warn at startup —
@@ -679,6 +681,8 @@ export interface CreateServerOptions {
   /** Single-target PP transports keyed by per-user credential; never consulted for multi-target clients. */
   perUserTransports?: PerUserTransportPool;
   samlBearerIdp?: SamlBearerIdp;
+  /** arc-1/embed: the embedder's SAP client for this caller, dispatched as a per-user client. */
+  callerClient?: (user: string | undefined) => Promise<AdtClient>;
 }
 
 // Mark startup-401 cookies stale once per transport, preserving cookies refreshed by earlier HTTP calls.
@@ -839,16 +843,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       multiTargetMcpRateLimitConsumed = prepared.mcpRateLimitConsumed;
     }
 
-    if (startupAuthPreflightPromise && !multiTarget) {
+    if (startupAuthPreflightPromise && !multiTarget && !isLocalOnlyToolCall(toolName, args)) {
       const startupAuth = await startupAuthPreflightPromise;
       if (startupAuth.blocking) {
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: formatStartupAuthPreflightToolError(startupAuth),
-            },
-          ],
+          content: [{ type: 'text' as const, text: formatStartupAuthPreflightToolError(startupAuth) }],
           isError: true,
         } as Record<string, unknown>;
       }
@@ -921,6 +920,14 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       );
       return { ...result } as Record<string, unknown>;
     };
+
+    // arc-1/embed: the host's caller client is the only identity source; no other branch may run.
+    if (options.callerClient) {
+      return dispatchWithClient(
+        await options.callerClient(extra.authInfo?.extra?.userName as string | undefined),
+        true,
+      );
+    }
 
     if (selectedTarget?.authentication === 'BasicAuthentication') {
       return handleSharedBasicCall({
@@ -1249,8 +1256,6 @@ export async function createAndStartServer(
   }
 
   const singleTargetOverlap = resolveSingleTargetOverlapState(config, btpProxy, !!bearerTokenProvider);
-  const singleTargetConnectionFingerprint = singleTargetOverlap.connectionFingerprint;
-  const singleTargetUsesSharedBasic = singleTargetOverlap.usesSharedBasic;
 
   // Destination-discovered multi-target snapshot. Discovery failure degrades only the new routes.
   let registry: DestinationRegistry | undefined;
@@ -1269,18 +1274,20 @@ export async function createAndStartServer(
       );
     }
     registry = await discoverMultiTargetRegistry(config, btpConfig);
+    const { quarantined, disabled } = registry.counts;
     logger.info('Multi-target registry loaded', {
       available: registry.available,
       targets: registry.targets.length,
-      quarantined: registry.diagnostics.filter((entry) => entry.status === 'quarantined').length,
-      disabled: registry.diagnostics.filter((entry) => entry.status === 'disabled').length,
+      quarantined,
+      disabled,
+      hint: quarantined ? 'Run SAPTargets as admin on /multi/mcp for quarantine reasons.' : undefined,
       revision: registry.revision,
       failure: registry.failure?.code,
     });
     const duplicateSingleTargets = duplicateSingleTargetIds(
       registry,
       [btpDestination, process.env.SAP_BTP_PP_DESTINATION],
-      singleTargetConnectionFingerprint,
+      singleTargetOverlap.connectionFingerprint,
     );
     const duplicateSharedBasicTargets = sharedBasicSingleTargetConflicts(
       registry,
@@ -1288,8 +1295,8 @@ export async function createAndStartServer(
       // SAP_BTP_PP_DESTINATION belongs exclusively to the JWT PP path and may
       // legitimately name a discovered target without creating a shared-identity overlap.
       btpDestination,
-      singleTargetConnectionFingerprint,
-      singleTargetUsesSharedBasic,
+      singleTargetOverlap.connectionFingerprint,
+      singleTargetOverlap.usesSharedBasic,
     );
     if (duplicateSharedBasicTargets.length > 0) {
       throw new Error(

@@ -32,9 +32,72 @@ it.each(['750', '758'])('parses native %s projections and omits unreliable descr
     completeness: 'unknown',
     total: null,
     unexpandedTypes: [],
+    failedTypes: [],
     possiblyTruncated: false,
   });
   expect(post).toHaveBeenCalledTimes(2);
+});
+
+const loadError = `<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE/><OBJECT_NAME>Fehler beim Laden des Knotens:</OBJECT_NAME><OBJECT_URI/></SEU_ADT_REPOSITORY_OBJ_NODE>`;
+
+it('returns the folders that loaded and reports the one SAP could not load (816)', async () => {
+  responses(fixture('816', 'root'), fixture('816', 'expanded'));
+  const result = await read();
+  expect(result.objects.map((o) => o.type)).toEqual(['MSAG/N', 'NONT/NOT', 'RONT/ROT']);
+  expect(result.listing).toMatchObject({ failedTypes: ['VIEW/DV'], unexpandedTypes: [], possiblyTruncated: true });
+  expect(result.listing.note).toContain('VIEW/DV');
+  expect(JSON.stringify(result)).not.toContain('Fehler beim Laden');
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('names the folder when the only selected folder fails to load', async () => {
+  responses(fixture('816', 'root'), tree(loadError));
+  await expect(read(200, 'VIEW/DV')).rejects.toThrow('SAP could not load package folder VIEW/DV');
+});
+
+it.each([
+  ['more missing folders than errors', tree(loadError + node(), folder())],
+  ['no folder echoed despite an object', tree(loadError + loadError + loadError + node())],
+  [
+    'missing error name',
+    tree(loadError.replace(/<OBJECT_NAME>.*?<\/OBJECT_NAME>/, '') + node(), folder() + folder('PROG/P')),
+  ],
+  ['empty error name', tree(node('', '', '') + node(), folder() + folder('PROG/P'))],
+  ['invalid echoed type', tree(loadError + node(), folder() + folder('PROG/P') + folder('BAD!'))],
+  [
+    'malformed real node',
+    tree(loadError + node('ZONE', 'CLAS/OC', 'https://other.invalid'), folder() + folder('PROG/P')),
+  ],
+])('rejects ambiguous partial listings with %s', async (_label, xml) => {
+  responses(tree('', folder() + folder('PROG/P', '000124') + folder('VIEW/DV', '000125')), xml);
+  await expect(read()).rejects.toThrow('Invalid native package-tree response');
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('refuses to assign a load error to one of two distinct folders with the same type', async () => {
+  responses(
+    tree('', folder() + folder('VIEW/DV', '000124') + folder('VIEW/DV', '000125')),
+    tree(node() + loadError, folder()),
+  );
+  await expect(read()).rejects.toThrow('Invalid native package-tree response');
+});
+
+it('keeps an aliased object when two other folders fail and ignores duplicate root rows', async () => {
+  const root = folder('AMSD/TYP') + folder('VIEW/DV', '000124').repeat(2) + folder('PROG/P', '000125');
+  responses(tree('', root), tree(loadError + node('ZAMSD', 'AMSD/ASD') + loadError, folder('AMSD/TYP')));
+  const result = await read();
+  expect(result.objects.map((object) => object.type)).toEqual(['AMSD/ASD']);
+  expect(result.listing.failedTypes).toEqual(['VIEW/DV', 'PROG/P']);
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  tree(loadError + node(), folder()),
+  tree(loadError + loadError + node(), folder('OTHER')),
+  tree(loadError.replace('<OBJECT_URI/>', ''), folder('OTHER')),
+])('refuses load errors that no unloaded folder explains', async (xml) => {
+  responses(tree('', folder()), xml);
+  await expect(read()).rejects.toThrow('Invalid native package-tree response');
 });
 
 it('encodes an exact namespace parent and never follows subpackages or response URIs', async () => {

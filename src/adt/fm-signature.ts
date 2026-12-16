@@ -50,15 +50,15 @@ const SIMPLE_NAME_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/;
 const KIND_ORDER: FmParameterKind[] = ['importing', 'exporting', 'changing', 'tables', 'exceptions', 'raising'];
 
 /** A full source starts with FUNCTION after only blanks and full-line comments. */
-export function findFmHeader(source: string): { start: number; end: number } | undefined {
+export function findFmHeader(source: string): { name: string; start: number; end: number } | undefined {
   let offset = 0;
   for (const line of source.split(/(?<=\n)/)) {
     if (line.trim() === '' || /^[ \t]*(?:"|\*)/.test(line)) {
       offset += line.length;
       continue;
     }
-    const match = /^[ \t]*FUNCTION[ \t]+(?:\/[A-Za-z0-9_]+\/)?[A-Za-z_][A-Za-z0-9_]*/i.exec(line);
-    return match ? { start: offset, end: offset + match[0].length } : undefined;
+    const match = /^[ \t]*FUNCTION[ \t]+((?:\/[A-Za-z0-9_]+\/)?[A-Za-z_][A-Za-z0-9_]*)/i.exec(line);
+    return match?.[1] ? { name: match[1], start: offset, end: offset + match[0].length } : undefined;
   }
   return undefined;
 }

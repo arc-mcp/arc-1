@@ -942,25 +942,26 @@ export function parseServiceBinding(xml: string): string {
   return JSON.stringify(result);
 }
 
-/**
- * Parse message class metadata XML from /sap/bc/adt/messageclass/{name}.
- *
- * Message classes are metadata-only (no /source/main). The XML contains
- * the message class attributes and individual messages as mc:messages elements.
- *
- * Expected root: <mc:messageClass> (after NS strip: messageClass).
- */
+/** Parse message class metadata XML from /sap/bc/adt/messageclass/{name} (<mc:messageClass>). */
 export function parseMessageClass(xml: string): MessageClassInfo {
   const parsed = parseXml(xml);
   const mc = (parsed.messageClass ?? {}) as Record<string, unknown>;
   const pkgRef = (mc.packageRef ?? {}) as Record<string, unknown>;
-
+  const boolAttr = (v: unknown) => {
+    const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+    return s === 'true' ? true : s === 'false' ? false : undefined;
+  };
   const msgNodes = Array.isArray(mc.messages) ? (mc.messages as Array<Record<string, unknown>>) : [];
-  const messages = msgNodes.map((m) => ({
-    number: String(m['@_msgno'] ?? ''),
-    shortText: String(m['@_msgtext'] ?? ''),
-  }));
-
+  const messages = msgNodes.map((m) => {
+    const selfExplanatory = boolAttr(m['@_selfexplainatory']);
+    const documented = boolAttr(m['@_documented']);
+    return {
+      number: String(m['@_msgno'] ?? ''),
+      shortText: String(m['@_msgtext'] ?? ''),
+      ...(selfExplanatory !== undefined ? { selfExplanatory } : {}),
+      ...(documented !== undefined ? { documented } : {}),
+    };
+  });
   return {
     name: String(mc['@_name'] ?? ''),
     description: String(mc['@_description'] ?? ''),

@@ -48,14 +48,21 @@ function parseTree(xml: string, root: boolean) {
   const values = record(record(parseXml(xml).abap).values).DATA;
   if (!Array.isArray(values) || values.length !== 1) throw invalid();
   const data = record(values[0]);
-  const objects = rows(data.TREE_CONTENT, 'SEU_ADT_REPOSITORY_OBJ_NODE').map((node): PackageObject => {
-    const type = scalar(node.OBJECT_TYPE);
+  const objects: PackageObject[] = [];
+  let loadErrors = 0;
+  for (const node of rows(data.TREE_CONTENT, 'SEU_ADT_REPOSITORY_OBJ_NODE')) {
     const name = scalar(node.OBJECT_NAME);
     const uri = scalar(node.OBJECT_URI, true);
+    // On 816 the name is a localized error message. Validate it but never return it.
+    if (!root && node.OBJECT_TYPE === '' && uri === '') {
+      loadErrors++;
+      continue;
+    }
+    const type = scalar(node.OBJECT_TYPE);
     if (!DIRECT_PACKAGE_TYPE.test(type) || (!root && type === 'DEVC/K')) throw invalid();
     if (uri && !canonicalHostRelativeAdtPath(uri, '/sap/bc/adt/', { allowRawEncodedSlash: true })) throw invalid();
-    return { type, name, uri };
-  });
+    objects.push({ type, name, uri });
+  }
   // Expansion OBJECT_TYPES contains object IDs too; only root IDs may drive a request.
   const folders = root
     ? rows(data.OBJECT_TYPES, 'SEU_ADT_OBJECT_TYPE_INFO').map((node): Folder => {
@@ -66,7 +73,16 @@ function parseTree(xml: string, root: boolean) {
       })
     : [];
   if (root && !objects.length && !folders.length) throw ambiguous();
-  return { objects, folders };
+  // An expansion echoes the type of every folder it loaded; this attributes the load errors.
+  const loadedTypes = new Set<string>();
+  if (loadErrors) {
+    for (const node of rows(data.OBJECT_TYPES, 'SEU_ADT_OBJECT_TYPE_INFO')) {
+      const type = scalar(node.OBJECT_TYPE);
+      if (!DIRECT_PACKAGE_TYPE.test(type)) throw invalid();
+      loadedTypes.add(type);
+    }
+  }
+  return { objects, folders, loadErrors, loadedTypes };
 }
 
 export async function getDirectPackageContents(
@@ -127,9 +143,26 @@ export async function getDirectPackageContents(
         .map((folder) => folder.type),
     ),
   ];
-  const expanded = ids.length ? (await read(ids, false)).objects : [];
+  const expansion = ids.length ? await read(ids, false) : undefined;
+  const expanded = expansion?.objects ?? [];
+  let failedTypes: string[] = [];
+  if (expansion?.loadErrors) {
+    // Match folders, not object types (e.g. AMSD/TYP contains AMSD/ASD). Never guess which folder failed.
+    const selected = new Set(root.folders.filter((folder) => ids.includes(folder.id)).map((folder) => folder.type));
+    if (selected.size !== ids.length) throw invalid();
+    failedTypes = [...selected].filter((type) => !expansion.loadedTypes.has(type));
+    if (failedTypes.length !== expansion.loadErrors || (failedTypes.length === ids.length && expanded.length)) {
+      throw invalid();
+    }
+  }
   if (!ids.length && !root.objects.length) throw ambiguous();
-  if (ids.length && !expanded.length) throw invalid();
+  if (ids.length && !expanded.length) {
+    if (!failedTypes.length) throw invalid();
+    throw new AdtError(
+      `SAP could not load package folder ${failedTypes.join(', ')}; no listing was returned. ` +
+        'Other advertised folders can still be selected with objectType.',
+    );
+  }
   const unique = new Map<string, PackageObject>();
   for (const object of [...(!objectType || objectType === 'DEVC/K' ? root.objects : []), ...expanded]) {
     unique.set(JSON.stringify([object.type, object.name, object.uri]), object);
@@ -148,11 +181,13 @@ export async function getDirectPackageContents(
       returned: objects.length,
       effectiveLimit,
       limitReached,
-      possiblyTruncated: limitReached || unexpandedTypes.length > 0,
+      possiblyTruncated: limitReached || unexpandedTypes.length > 0 || failedTypes.length > 0,
       unexpandedTypes,
+      failedTypes,
       note:
         'Direct package contents only; subpackages are not visited. Descriptions are omitted. ' +
-        'This is not a complete inventory or snapshot. Narrow with an advertised objectType; maxResults only caps returned entries.',
+        'This is not a complete inventory or snapshot. Narrow with an advertised objectType; maxResults only caps returned entries.' +
+        (failedTypes.length ? ` SAP could not load the following folders: ${failedTypes.join(', ')}.` : ''),
     },
   };
 }

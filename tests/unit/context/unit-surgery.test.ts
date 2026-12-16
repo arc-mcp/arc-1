@@ -120,6 +120,100 @@ ENDMODULE.`,
     expect(result.success).toBe(false);
     expect(result.error).toContain('exactly one complete FORM beta');
   });
+
+  it.each([
+    {
+      label: 'Pretty Printer inline comment on ENDFORM',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new beta'.\nENDFORM.                    " beta`,
+    },
+    {
+      label: 'inline comment without space before quote',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new beta'.\nENDFORM."beta`,
+    },
+    {
+      label: 'inline comments on both FORM and ENDFORM',
+      unit: 'beta',
+      replacement: `FORM beta. " start\n  WRITE 'new beta'.\nENDFORM. " end`,
+    },
+    {
+      label: 'single-line FORM with inline comment on ENDFORM',
+      unit: 'beta',
+      replacement: `FORM beta. WRITE 'new beta'. ENDFORM. " beta`,
+    },
+    {
+      label: 'inline comment on ENDMODULE',
+      unit: 'status_0100',
+      replacement: `MODULE status_0100 OUTPUT.\n  SET PF-STATUS 'DETAIL'.\nENDMODULE. " status_0100`,
+    },
+  ])('accepts $label during edit_unit', ({ unit, replacement }) => {
+    const result = spliceUnit(PROGRAM, 'ZUNIT_SURGERY', unit, replacement);
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toContain(replacement);
+    expect(result.newUnitSource).toBe(replacement);
+  });
+
+  it('round-trips a FORM with an existing inline comment on ENDFORM and namespaced object name', () => {
+    const original = `REPORT /ns/unit_surgery.\r\n\r\nFORM /ns/beta.\r\n  WRITE 'old'.\r\nENDFORM.                    " /ns/beta\r\n`;
+    const edited = `FORM /ns/beta.\n  WRITE 'new'.\nENDFORM.                    " /ns/beta`;
+    const result = spliceUnit(original, '/NS/UNIT_SURGERY', '/ns/beta', edited);
+    expect(result.success, result.error).toBe(true);
+    expect(result.oldUnitSource).toBe(`FORM /ns/beta.\n  WRITE 'old'.\nENDFORM.                    " /ns/beta`);
+    expect(result.newSource).toBe(
+      `REPORT /ns/unit_surgery.\r\n\r\nFORM /ns/beta.\r\n  WRITE 'new'.\r\nENDFORM.                    " /ns/beta\r\n`,
+    );
+  });
+
+  it.each([
+    {
+      label: 'statement after ENDFORM followed by fake ENDFORM comment',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new'.\nENDFORM. WRITE 'extra'. " ENDFORM.`,
+      expectedError: 'Only a trailing inline " comment may follow ENDFORM.',
+    },
+    {
+      label: 'extra empty statement after ENDFORM before inline comment',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new'.\nENDFORM.. " beta`,
+      expectedError: 'must end with ENDFORM.',
+    },
+    {
+      label: 'extra empty statement after ENDFORM hidden behind fake ENDFORM comment',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new'.\nENDFORM.. " ENDFORM.`,
+      expectedError: 'Only a trailing inline " comment may follow ENDFORM.',
+    },
+    {
+      label: 'a carriage return between ENDFORM and the comment',
+      unit: 'beta',
+      replacement: 'FORM beta.\nENDFORM.\r" next line',
+      expectedError: 'must end with ENDFORM.',
+    },
+    {
+      label: 'trailing full-line comment after ENDFORM with inline comment',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new'.\nENDFORM. " beta\n* trailing`,
+      expectedError: 'must end with ENDFORM.',
+    },
+    {
+      label: 'unterminated FORM ending with commented ENDFORM',
+      unit: 'beta',
+      replacement: `FORM beta.\n  WRITE 'new'.\n" ENDFORM.`,
+      expectedError: 'incomplete ABAP structure',
+    },
+    {
+      label: 'statement after ENDMODULE followed by fake ENDMODULE comment',
+      unit: 'status_0100',
+      replacement: `MODULE status_0100 OUTPUT.\n  SET PF-STATUS 'DETAIL'.\nENDMODULE. WRITE 'extra'. " ENDMODULE.`,
+      expectedError: 'Only a trailing inline " comment may follow ENDMODULE.',
+    },
+  ])('refuses $label', ({ unit, replacement, expectedError }) => {
+    const result = spliceUnit(PROGRAM, 'ZUNIT_SURGERY', unit, replacement);
+    expect(result.success).toBe(false);
+    expect(result.newSource).toBe('');
+    expect(result.error).toContain(expectedError);
+  });
 });
 
 describe('insertUnit', () => {
@@ -184,12 +278,29 @@ describe('insertUnit', () => {
     expect(result.newSource).toBe('PROGRAM zmod.\r\n" begin\r\nMODULE status OUTPUT.\r\nENDMODULE.\r\n" end\r\n');
   });
 
+  it('accepts trailing inline comments on ENDFORM and ENDMODULE with optional wrapper markers', () => {
+    const formBlock = '* --> ZTAG 001\nFORM gamma.\n  WRITE 3.\nENDFORM.                    " gamma\n* <-- ZTAG 001';
+    const formResult = insertUnit(PROGRAM, 'ZUNIT', 'gamma', formBlock);
+    expect(formResult.success, formResult.error).toBe(true);
+    expect(formResult.newSource).toBe(`${PROGRAM}\n${formBlock}\n`);
+    expect(formResult.unit).toMatchObject({ name: 'gamma', kind: 'FORM' });
+
+    const modBlock = 'MODULE status_0200 INPUT.\n  EXIT.\nENDMODULE. " status_0200';
+    const modResult = insertUnit('PROGRAM zmod.\n', 'ZMOD', 'status_0200', modBlock);
+    expect(modResult.success, modResult.error).toBe(true);
+    expect(modResult.newSource).toBe(`PROGRAM zmod.\n${modBlock}\n`);
+  });
+
   it.each([
     { label: 'comments only', block: '* just a note\n" another' },
     { label: 'an indented asterisk is not a comment', block: '  * note\nFORM gamma.\nENDFORM.' },
     { label: 'code between the marker and the unit', block: '* tag\nWRITE 1.\nFORM gamma.\nENDFORM.' },
     { label: 'code after the unit', block: 'FORM gamma.\nENDFORM.\n* tag\nWRITE 1.' },
     { label: 'a second unit behind a comment', block: 'FORM gamma.\nENDFORM.\n* between\nFORM delta.\nENDFORM.' },
+    {
+      label: 'code after ENDFORM hidden behind a fake ENDFORM comment inside wrapper markers',
+      block: '* --> TAG\nFORM gamma.\n  WRITE 3.\nENDFORM. WRITE 4. " ENDFORM.\n* <-- TAG',
+    },
   ])('still refuses $label', (row) => {
     const result = insertUnit(PROGRAM, 'ZUNIT', 'gamma', row.block);
     expect(result.success).toBe(false);

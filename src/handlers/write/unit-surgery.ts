@@ -1,4 +1,4 @@
-/** SAPWrite actions: locked text replacement (PROG/INCL/TABL) and FORM/MODULE surgery (PROG/INCL). */
+/** SAPWrite actions: locked text replacement (PROG/INCL/TABL/FUNC) and FORM/MODULE surgery (PROG/INCL). */
 
 import { lockObject, unlockObject, updateSource } from '../../adt/crud.js';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
@@ -10,8 +10,9 @@ import { insertUnit, spliceUnit } from '../../context/unit-surgery.js';
 import { supportsEditContent } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import { canonicalTablType } from '../object-types.js';
+import { runPreWriteSyntaxCheck } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
-import { runPreWriteLint, runPreWriteSyntaxCheck, runRapPreflightValidation } from '../write-helpers.js';
+import { runPreWriteLint, runRapPreflightValidation } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
 import {
   checkPreviewCandidate,
@@ -20,6 +21,7 @@ import {
   readEditableForPreview,
   sourcePreviewResult,
 } from './dry-run.js';
+import { fmBodyEditError } from './fm-splice.js';
 
 export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult> {
   const {
@@ -48,7 +50,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
   }
   if (editingContent ? !supportsEditContent(type) : type !== 'PROG' && type !== 'INCL') {
     return errorResult(
-      `${action} is only supported for type=PROG${editingContent ? ', type=INCL or type=TABL' : ' or type=INCL'}.`,
+      `${action} is only supported for type=PROG${editingContent ? ', type=INCL, type=TABL or type=FUNC' : ' or type=INCL'}.`,
     );
   }
   const dryRun = isDryRun(args);
@@ -79,6 +81,11 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       return errorResult(`edit_content would leave TABL ${name} without source; no write was made.`);
     }
 
+    if (type === 'FUNC') {
+      const error = fmBodyEditError(name, currentSource, spliced.newSource);
+      if (error) return errorResult(error);
+    }
+
     checkPreviewCandidate(args, spliced.newSource);
     // Same deterministic preflight as a whole-source update, on the complete resulting source.
     const preflight = runRapPreflightValidation(
@@ -102,6 +109,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       config,
       checkOverride,
       dryRun ? previewReadOptions() : undefined,
+      ctx.preWriteCheck,
     );
     const extras = [preflight.warnings, lint.warnings, checkNotes].filter(Boolean).join('\n\n');
     if (!write) {

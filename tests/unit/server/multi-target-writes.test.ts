@@ -189,6 +189,28 @@ describe('pinned write policy composition', () => {
     for (const value of ['', ',', 'Z*,', 'ＺTEAM', 'Z'.repeat(129), Array(129).fill('Z').join(',')])
       expect(() => parseDestinationAllowlist(value, 'packages')).toThrow();
   });
+  it('accepts explicit namespace prefixes only for packages and enforces both package lists (#1456)', async () => {
+    const r = registry({
+      'arc1.allowed_packages': 'Z*,Y*,$TMP,/company/*',
+      'arc1.allowed_transports': 'ZZZ*',
+    });
+    expect(r.targets).toHaveLength(1);
+    const cfg = buildMultiTargetConfig(base, r.targets[0], {
+      mode: 'pinned',
+      authorization: projectMultiTargetRequest(r, auth()),
+    });
+    const safety = { ...defaultSafetyConfig(), ...cfg };
+    expect(safety.allowWrites).toBe(true);
+    await expect(checkPackage(safety, '/COMPANY/APP')).rejects.toThrow();
+    const allowed = { ...safety, allowedPackages: ['/COMPANY/APP', '/COMPANY2/APP'] };
+    await expect(checkPackage(allowed, '/COMPANY/APP')).resolves.toBeUndefined();
+    await expect(checkPackage(allowed, '/COMPANY2/APP')).rejects.toThrow();
+    expect(() => parseDestinationAllowlist('/COMPANY/*', 'transports')).toThrow();
+  });
+  it('rejects malformed namespace patterns even alongside a valid package rule', () => {
+    for (const value of ['/NS/', '/NS/**', '/*', '//*', '/NS*', '/NS//*', '/NS/*X'])
+      expect(() => parseDestinationAllowlist(`Z*,${value}`, 'packages')).toThrow();
+  });
   it('rejects malformed write grants without broadening the read grant', () => {
     for (const value of [['*'], ['A4H/001', '*'], ['A4H/001,A4H/100'], ['a4h/001', 'Ａ4H/100']])
       expect(parseTargetGrant(auth(value), 'arc1_write_targets').mode).toBe('none');

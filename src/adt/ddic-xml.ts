@@ -5,6 +5,7 @@
  * structured XML payloads on create/update.
  */
 
+import type { MessageClassMessage } from './types.js';
 import { escapeXmlAttr, getNestedArray, parseXml } from './xml-parser.js';
 
 export interface DomainFixedValue {
@@ -502,10 +503,7 @@ export function parseTableType(xml: string): TableTypeInfo {
   };
 }
 
-export interface MessageClassMessage {
-  number: string;
-  shortText: string;
-}
+export type { MessageClassMessage };
 
 export interface MessageClassCreateParams {
   name: string;
@@ -513,6 +511,8 @@ export interface MessageClassCreateParams {
   package: string;
   messages?: MessageClassMessage[];
   deleteMessages?: string[];
+  /** When true (updates), omit undefined selfexplainatory/documented attributes instead of defaulting to true/false. */
+  omitUnknownFlags?: boolean;
   /** Maintenance + master language (e.g. "EN", "DE"), emitted as BOTH
    *  adtcore:language and adtcore:masterLanguage — matching the server's own
    *  GET serialization. Live-verified on a4h (S/4HANA 2023, 7.58): the MSAG
@@ -532,10 +532,13 @@ export function buildMessageClassXml(params: MessageClassCreateParams): string {
       ? ''
       : '\n' +
         messages
-          .map(
-            (m) =>
-              `  <mc:messages mc:msgno="${escapeXmlAttr(m.number)}" mc:msgtext="${escapeXmlAttr(m.shortText)}" mc:selfexplainatory="true" mc:documented="false"/>`,
-          )
+          .map((m) => {
+            const selfExp = params.omitUnknownFlags ? m.selfExplanatory : (m.selfExplanatory ?? true);
+            const documented = params.omitUnknownFlags ? m.documented : (m.documented ?? false);
+            const selfExpAttr = selfExp !== undefined ? ` mc:selfexplainatory="${selfExp}"` : '';
+            const docAttr = documented !== undefined ? ` mc:documented="${documented}"` : '';
+            return `  <mc:messages mc:msgno="${escapeXmlAttr(m.number)}" mc:msgtext="${escapeXmlAttr(m.shortText)}"${selfExpAttr}${docAttr}/>`;
+          })
           .join('\n');
 
   const deletedXml = (params.deleteMessages ?? [])

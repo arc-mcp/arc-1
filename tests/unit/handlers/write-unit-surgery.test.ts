@@ -336,6 +336,40 @@ describe('SAPWrite add_unit (#776)', () => {
       `MODULE first OUTPUT.\r\nENDMODULE.\r\n${wrapped.replaceAll('\n', '\r\n')}\r\n`,
     );
   });
+
+  it('preserves trailing inline comments on ENDFORM in edit_unit and add_unit', async () => {
+    const editCalls = mockEditUnitFlow({
+      objectPath: '/sap/bc/adt/programs/includes/ZINLINE_F01',
+      activeSource: 'FORM first.\r\n  WRITE 1.\r\nENDFORM.                    " first\r\n',
+    });
+    const edited = 'FORM first.\n  WRITE 2.\nENDFORM.                    " first';
+    const editResult = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_unit',
+      type: 'INCL',
+      name: 'ZINLINE_F01',
+      unit: 'first',
+      source: edited,
+      lintBeforeWrite: false,
+    });
+    expect(editResult.isError, JSON.stringify(editResult)).toBeUndefined();
+    expect(editCalls.find((c) => c.method === 'PUT')?.body).toBe(`${edited.replaceAll('\n', '\r\n')}\r\n`);
+
+    const addCalls = mockEditUnitFlow({
+      objectPath: '/sap/bc/adt/programs/includes/ZINLINE_F01',
+      activeSource: 'FORM first.\nENDFORM. " first\n',
+    });
+    const added = 'FORM second.\n  WRITE 2.\nENDFORM. " second';
+    const addResult = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'add_unit',
+      type: 'INCL',
+      name: 'ZINLINE_F01',
+      unit: 'second',
+      source: added,
+      lintBeforeWrite: false,
+    });
+    expect(addResult.isError, JSON.stringify(addResult)).toBeUndefined();
+    expect(addCalls.find((c) => c.method === 'PUT')?.body).toBe(`FORM first.\nENDFORM. " first\n${added}\n`);
+  });
 });
 
 describe('automatic function-group include routing', () => {
@@ -382,4 +416,151 @@ describe('automatic function-group include routing', () => {
       expect(calls.some((c) => c.url.includes('_action=UNLOCK'))).toBe(true);
     },
   );
+});
+
+describe('edit_content on a function module', () => {
+  const objectPath = '/sap/bc/adt/functions/groups/zgrp/fmodules/zfm_x';
+  const nbsp = '\u00A0';
+  const newStyle = [
+    'FUNCTION zfm_x',
+    '  IMPORTING',
+    "    VALUE(iv_a) TYPE c DEFAULT 'a.b'",
+    '  EXCEPTIONS',
+    '    failed.',
+    '',
+    `  DATA lv TYPE string VALUE ' ${nbsp} '.`,
+    '  lv = 1.',
+    '  lv = 2.',
+    'ENDFUNCTION.',
+    '',
+  ].join('\n');
+  const run = async (
+    initial: string,
+    oldContent: string,
+    newContent: string,
+    options: Record<string, unknown> = {},
+  ) => {
+    const calls = mockEditUnitFlow({ objectPath, activeSource: initial });
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_content',
+      type: 'FUNC',
+      name: 'ZFM_X',
+      group: 'ZGRP',
+      oldContent,
+      newContent,
+      expectedSourceHash: sourceHash(initial),
+      ...options,
+    });
+    return { result, calls, put: calls.find((c) => c.method === 'PUT') };
+  };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    resetCachedFeatures();
+  });
+
+  it('replaces one body line and leaves every other byte, including a non-breaking space, untouched', async () => {
+    const { result, put } = await run(newStyle, 'lv = 2.', 'lv = 3.');
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.url).toContain(`${objectPath}/source/main`);
+    expect(put?.body).toBe(newStyle.replace('lv = 2.', 'lv = 3.'));
+    expect(put?.body).toContain(`' ${nbsp} '`);
+  });
+
+  it('preserves the lowercase signature SAP can return after a save', async () => {
+    const draft = 'function zfm_x\n  importing\n    value(iv_input) type string.\n  WRITE iv_input.\nENDFUNCTION.';
+    const { result, put } = await run(draft, 'WRITE iv_input.', 'WRITE / iv_input.');
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.body).toBe(draft.replace('WRITE iv_input.', 'WRITE / iv_input.'));
+  });
+
+  const signature = 'must not change the FUNCTION statement or signature';
+  const boundary = 'Cannot identify the body';
+  const terminator = 'must preserve ENDFUNCTION';
+  const withGuiBlock = newStyle.replace('  lv = 1.', '*"  IMPORTING\n  lv = 1.');
+
+  it.each([
+    ['name', newStyle, 'FUNCTION zfm_x', 'FUNCTION zfm_y', signature],
+    ['parameter', newStyle, 'VALUE(iv_a) TYPE c', 'VALUE(iv_a) TYPE i', signature],
+    ['quoted period', newStyle, "'a.b'", "'a.c'", signature],
+    ['header comment', `"! Header\n${newStyle}`, 'Header', 'Other', signature],
+    ['signature template', newStyle.replace("'a.b'", '|a.b|'), 'failed.', 'other.', boundary],
+    ['wrong module', newStyle.replace('zfm_x', 'zother'), 'lv = 2.', 'lv = 3.', 'Cannot confirm'],
+    ['missing header', '  lv = 1.\n', 'lv = 1.', 'lv = 2.', 'Cannot confirm'],
+    ['missing end', newStyle.replace('ENDFUNCTION.', ''), 'lv = 2.', 'lv = 3.', boundary],
+    ['deleted end', newStyle, 'ENDFUNCTION.', '', terminator],
+    ['premature end', newStyle, 'lv = 1.', 'ENDFUNCTION.', terminator],
+    ['past the end', `${newStyle}* tail\n`, 'tail', 'changed', terminator],
+    ['existing GUI block', withGuiBlock, 'lv = 2.', 'lv = 3.', 'already contains'],
+    ['new GUI line', newStyle.replaceAll('\n', '\r\n'), '  lv = 2.', '*" new line', 'Use ordinary ABAP comments'],
+  ])('refuses unsafe edits (%s) in preview and under lock', async (_label, initial, oldText, newText, reason) => {
+    for (const dryRun of [true, false]) {
+      const { result, calls, put } = await run(initial, oldText, newText, { dryRun });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(reason);
+      expect(put).toBeUndefined();
+      const actions = calls.filter((c) => c.method === 'POST').map((c) => new URL(c.url).searchParams.get('_action'));
+      expect(actions).toEqual(dryRun ? [] : ['LOCK', 'UNLOCK']);
+    }
+  });
+
+  it('uses the unchanged terminator as an anchor in an empty body and allows inline *" text', async () => {
+    const empty = 'FUNCTION zfm_x.\nENDFUNCTION.\n';
+    const insertion = '  DATA lv TYPE i. " inline *" text\nENDFUNCTION.';
+    const { result, put } = await run(empty, 'ENDFUNCTION.', insertion);
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.body).toBe(empty.replace('ENDFUNCTION.', insertion));
+  });
+
+  it('pins the exact preview bytes on a namespaced function with a resolved group and CRLF', async () => {
+    const initial = newStyle.replace('FUNCTION zfm_x', '  FUNCTION\t/ns/zfm_x').replaceAll('\n', '\r\n');
+    const proposed = initial.replace('lv = 2.', 'lv = 4.');
+    const client = createClient();
+    const resolve = vi.spyOn(client, 'resolveFunctionGroup').mockResolvedValue('ZGRP');
+    const args = {
+      action: 'edit_content',
+      type: 'FUNC',
+      name: '/NS/ZFM_X',
+      oldContent: 'lv = 2.',
+      newContent: 'lv = 4.',
+      expectedSourceHash: sourceHash(initial),
+    };
+    const calls = mockEditUnitFlow({ objectPath: objectPath.replace('zfm_x', '%2Fns%2Fzfm_x'), activeSource: initial });
+    const preview = await handleToolCall(client, DEFAULT_CONFIG, 'SAPWrite', { ...args, dryRun: true });
+    expect(preview.isError, JSON.stringify(preview)).toBeUndefined();
+    expect(preview.content[0]?.text).toContain(sourceHash(proposed));
+    expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+    const saved = await handleToolCall(client, DEFAULT_CONFIG, 'SAPWrite', {
+      ...args,
+      expectedResultHash: sourceHash(proposed),
+    });
+    expect(saved.isError, JSON.stringify(saved)).toBeUndefined();
+    expect(resolve).toHaveBeenCalledWith('/NS/ZFM_X');
+    expect(calls.find((c) => c.method === 'PUT')?.body).toBe(proposed);
+  });
+
+  it.each(['expectedSourceHash', 'expectedResultHash'])('refuses a stale %s before PUT', async (field) => {
+    const { result, put, calls } = await run(newStyle, 'lv = 1.', 'lv = 3.', { [field]: sourceHash('stale') });
+    expect(result.isError).toBe(true);
+    expect(put).toBeUndefined();
+    expect(calls.at(-1)?.url).toContain('_action=UNLOCK');
+  });
+
+  it('checks the actual package before acquiring the function lock', async () => {
+    const client = createClient();
+    const restricted = client.withSafety({ ...client.safety, allowedPackages: ['ZAPP'] });
+    const calls = mockEditUnitFlow({ objectPath, activeSource: newStyle });
+    const result = await handleToolCall(restricted, DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_content',
+      type: 'FUNC',
+      name: 'ZFM_X',
+      group: 'ZGRP',
+      package: 'ZAPP',
+      oldContent: 'lv = 1.',
+      newContent: 'lv = 3.',
+      expectedSourceHash: sourceHash(newStyle),
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/package/i);
+    expect(calls.some((c) => c.method === 'PUT' || c.url.includes('_action=LOCK'))).toBe(false);
+  });
 });

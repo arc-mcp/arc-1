@@ -694,17 +694,19 @@ Parse raw include bodies and bypass `cachedGet` for non-MAIN sections because it
 ### Procedural edits (`edit_unit` / `add_unit` / `edit_content`)
 
 `src/context/{unit-surgery,content-splice}.ts`, `src/handlers/write/unit-surgery.ts`
-PROG/INCL only (`edit_content` also TABL); `edit_content` requires a fresh hash and unique exact match;
-lock before read; `add_unit` appends at physical EOF without moving INCLUDEs;
+PROG/INCL only (`edit_content` also TABL and FUNC); `edit_content` requires a fresh hash and unique exact match;
+FUNC splices preserve the header, signature and ENDFUNCTION (`write/fm-splice.ts`).
+Refuse candidates containing column-one `*"` lines. SAP_BASIS 758 and 816 dropped them on save.
+Lock before read. `add_unit` appends at physical EOF without moving INCLUDEs;
 incomplete MODULEs are refused.
 
 **Background** (Add/modify procedural edits (`SAPWrite edit_unit` / `add_unit` / `edit_content`)):
 `src/context/unit-surgery.ts`, `src/handlers/write/unit-surgery.ts`, `src/handlers/{write,schemas,tools}.ts`, `src/authz/policy.ts`, tests.
-`edit_content` uses a required source hash and unique exact text match (PROG/INCL/TABL;
+`edit_content` uses a required source hash and unique exact text match (PROG/INCL/TABL/FUNC;
 offered under `SAP_SYSTEM_TYPE=onprem` and `auto`, including while detection is pending or reports BTP — only explicit `btp` selects the schema without it);
 `edit_unit`/`add_unit` use FORM/MODULE for on-prem PROG/INCL (including `INCL group=`);
 event blocks have no abaplint structure and stay unsupported.
-`add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures.
+`add_unit` appends at physical EOF without moving INCLUDEs; both actions refuse incomplete MODULE structures, allow same-line trailing `"` comments on `ENDFORM.`/`ENDMODULE.`, and reject extra statements after the closing statement.
 Keep the fresh editable-source GET inside the SAP lock, without cached draft/version selection ([live evidence and scope](plans/2026-09-21-edit-unit-lock.md)).
 
 ### Source-write preview (`dryRun`)
@@ -884,6 +886,18 @@ ADT **ignores `adtcore:masterLanguage`** on the SDO create body (live-verified) 
 Gate is per-type/release-adaptive (like read). Cross-release live-verified: a4h-2025 (816) all types create (DESD + DTDC full create→source→activate→read→delete);
 a4h (758) **EVTB/DSFD/DTDC/DRTY write works** (create→activate→delete), 816-only types return the clean 8.16+ error;
 npl (7.50) gates all (no crash).
+
+### SFPF layout actions
+
+`src/adt/sfpf.ts` drives the server-driven *simple actions* of the Adobe form object (`upload`,
+`download`, `downloadxsd`); the AFF JSON stays on the generic engine. Evidence:
+`docs/research/abap-types/types/sfpf.md`. Gotchas (live 816): the action input must carry the blue
+context (`objectUri`, `OBJECT_NAME`, `model_version`) or SAP answers OK without content; results are
+double base64 (`uiInfo/content` = JSON `{"file": base64}`); `downloadxsd` is the v1 (UPPER-CASE)
+schema; uploads target the form's current version and are read back, and an active form with a pending
+inactive version is refused (SAP stores that upload under an empty name). A source update of an active form PUTs the source and then the active metadata with `header.description` under one lock (`activeFormMetadataForSave` in `server-driven.ts`); without the metadata PUT the draft has no layout. Create passes `header.abapLanguageVersion` of the AFF source into the create body (`affHeaderLanguageVersion`): SAP ignores the AFF header for it, and `CL_FP_FORM_READER` rejects non-cloudDevelopment forms as "legacy". Routing: `SAPRead`
+`include=layout|schema` in `read.ts`, `SAPWrite update include=layout` in `write-helpers.ts` →
+`write/sfpf.ts`; include rules in `object-types.ts` (`SAPREAD_TYPE_INCLUDES`, `sapWriteIncludeError`).
 
 ### SMBC source validation
 
@@ -1788,6 +1802,7 @@ src/
 │   ├── search.ts, query.ts, activate.ts, navigate.ts, diagnose.ts, git.ts, transport.ts, context.ts, lint.ts, manage.ts
 │   ├── object-types.ts         # type normalization, SLASH_TYPE_MAP/EVIDENCE, objectBasePath, LLM arg-stripping
 │   ├── write-helpers.ts        # buildCreateXml, pre-write gates, server-driven write engine, package enforcement
+│   ├── pre-write-syntax-check.ts # checkBeforeWrite: SAP check of proposed source + per-call outcome notice
 │   ├── cds-hints.ts            # CDS dependency/impact hints + reserved-keyword guard
 │   ├── tool-registry.ts        # SINGLE SOURCE of per-tool type tables ({type,btp} rows → derived ONPREM/BTP arrays)
 │   ├── feature-cache.ts        # cached ADT discovery + features, keyed by target/destination (ALS fallback)
