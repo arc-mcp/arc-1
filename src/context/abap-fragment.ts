@@ -21,19 +21,12 @@ export function closingTerminatorPattern(
   return new RegExp(`${prefix}${keyword}\\s*\\.[ \\t]*(?:"[^\\r\\n]*)?$`, 'i');
 }
 
-export type ParsedProgramFragment =
-  | {
-      ok: true;
-      file: NonNullable<ReturnType<Objects.Program['getMainABAPFile']>>;
-      statements: ReturnType<NonNullable<ReturnType<Objects.Program['getMainABAPFile']>>['getStatements']>;
-      codeStatements: ReturnType<NonNullable<ReturnType<Objects.Program['getMainABAPFile']>>['getStatements']>;
-    }
-  | {
-      ok: false;
-      error: string;
-    };
+type ProgramFile = NonNullable<ReturnType<Objects.Program['getMainABAPFile']>>;
+type ParsedProgramFragment =
+  | { ok: true; file: ProgramFile; codeStatements: ReturnType<ProgramFile['getStatements']> }
+  | { ok: false; error: string };
 
-/** Parse a single ABAP program/fragment in memory and return both all statements and non-comment statements. */
+/** Parse a program fragment once, excluding comment statements from boundary checks. */
 export function parseProgramFragment(source: string, fileName: string, version: Version): ParsedProgramFragment {
   try {
     const registry = new Registry(getDefaultAbaplintConfig(version));
@@ -47,9 +40,8 @@ export function parseProgramFragment(source: string, fileName: string, version: 
     if (!file) {
       return { ok: false, error: 'Parsed ABAP fragment has no main file.' };
     }
-    const statements = file.getStatements();
-    const codeStatements = statements.filter((s) => !(s.get() instanceof AbapComment));
-    return { ok: true, file, statements, codeStatements };
+    const codeStatements = file.getStatements().filter((s) => !(s.get() instanceof AbapComment));
+    return { ok: true, file, codeStatements };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }

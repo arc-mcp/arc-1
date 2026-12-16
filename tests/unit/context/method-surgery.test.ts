@@ -374,6 +374,9 @@ CLASS zcl_amdp IMPLEMENTATION.
     et_out = SELECT a.carrid FROM sflight AS a;
   ENDMETHOD. " get_data
 ENDCLASS.`;
+    const body = '    et_out = SELECT a."CARRID" FROM sflight AS a;';
+    const bodyEdit = spliceMethod(amdpClass, 'zcl_amdp', 'get_data', body);
+    expect(bodyEdit.newSource).toBe(amdpClass.replace('    et_out = SELECT a.carrid FROM sflight AS a;', body));
     const replacement = `  METHOD get_data BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT OPTIONS READ-ONLY.
     et_out = SELECT a.connid FROM sflight AS a;
   ENDMETHOD. " updated`;
@@ -384,6 +387,20 @@ ENDCLASS.`;
         `  METHOD get_data BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT OPTIONS READ-ONLY.\n    et_out = SELECT a.carrid FROM sflight AS a;\n  ENDMETHOD. " get_data`,
         replacement,
       ),
+    );
+  });
+
+  it('preserves both neighboring statements when editing the second method on a CRLF line', () => {
+    const source = [
+      'CLASS zcl_test DEFINITION PUBLIC. PUBLIC SECTION. METHODS first. METHODS Second. ENDCLASS.',
+      'CLASS zcl_test IMPLEMENTATION.',
+      '  METHOD first. ENDMETHOD. METHOD Second. WRITE 2. ENDMETHOD. ENDCLASS.',
+    ].join('\r\n');
+    expect(listMethods(source, 'zcl_test').methods.map((m) => m.name)).toContain('Second');
+    const result = spliceMethod(source, 'zcl_test', 'second', 'METHOD second. WRITE 3. ENDMETHOD. " edited');
+    expect(result.success, result.error).toBe(true);
+    expect(result.newSource).toBe(
+      source.replace('METHOD Second. WRITE 2. ENDMETHOD. ', 'METHOD second. WRITE 3. ENDMETHOD. " edited\r\n'),
     );
   });
 
@@ -514,6 +531,11 @@ ENDCLASS.`;
     {
       label: 'trailing statement hidden behind a fake ENDMETHOD comment',
       replacement: `  METHOD get_id.\n    rv_id = 'x'.\n  ENDMETHOD. WRITE 1. " ENDMETHOD.`,
+      expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
+    },
+    {
+      label: 'unterminated statement after ENDMETHOD',
+      replacement: 'METHOD get_id. ENDMETHOD. WRITE 1',
       expectedError: 'Only a trailing inline " comment may follow ENDMETHOD.',
     },
     {

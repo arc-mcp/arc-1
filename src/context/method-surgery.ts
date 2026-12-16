@@ -201,11 +201,8 @@ function listMethodsAST(source: string, className: string, ver: Version): Method
   const processed = new Set<string>();
 
   for (const [, impl] of implementations) {
-    // Find original case from source
-    const lines = source.split('\n');
-    const methodLine = lines[impl.startLine - 1] ?? '';
-    const nameMatch = methodLine.match(/METHOD\s+(\S+)\s*\./i);
-    const originalName = nameMatch?.[1] ?? impl.bareName;
+    // The statement already carries the original spelling. A line may contain multiple methods.
+    const originalName = impl.bareName;
     const upperImplName = impl.bareName.toUpperCase();
 
     // Try to match to a definition signature
@@ -672,19 +669,10 @@ function classifyMethodReplacement(
   const hasMalformedBoundary = statements.some(
     (s) => s.get() instanceof Unknown && UNKNOWN_METHOD_BOUNDARY.test(s.concatTokens()),
   );
-  if (boundaries.length === 0) {
-    if (hasMalformedBoundary) {
-      return {
-        kind: 'invalid',
-        error: `Replacement source must be either a method body or one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
-      };
-    }
-    return { kind: 'body' };
-  }
+  if (!boundaries.length && !hasMalformedBoundary) return { kind: 'body' };
 
   const first = statements[0];
   const last = statements.at(-1);
-
   if (!(first?.get() instanceof Statements.MethodImplementation)) {
     return {
       kind: 'invalid',
@@ -710,7 +698,7 @@ function classifyMethodReplacement(
     return { kind: 'invalid', error: 'Replacement source must end with ENDMETHOD.' };
   }
 
-  if (boundaries.length !== 2) {
+  if (boundaries.length !== 2 || hasMalformedBoundary) {
     return {
       kind: 'invalid',
       error: `Replacement source must contain exactly one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
@@ -724,25 +712,11 @@ function classifyMethodReplacement(
     };
   }
 
-  if (hasMalformedBoundary) {
-    return {
-      kind: 'invalid',
-      error: `Replacement source must contain exactly one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
-    };
-  }
-
   const lines = normalizedBody.split('\n');
   const startRow = first.getStart().getRow() - 1;
   const startCol = first.getStart().getCol() - 1;
   const endRow = last.getEnd().getRow() - 1;
   const endCol = last.getEnd().getCol() - 1;
-  if (startRow < 0 || endRow >= lines.length) {
-    return {
-      kind: 'invalid',
-      error: `Replacement source must contain exactly one complete METHOD ${expectedMethodName}...ENDMETHOD. block.`,
-    };
-  }
-
   const hasLeadingContent =
     lines.slice(0, startRow).some((line) => !HORIZONTAL_BLANK.test(line)) ||
     !HORIZONTAL_BLANK.test(lines[startRow]!.slice(0, startCol));
@@ -780,55 +754,38 @@ function spliceFullBlockWithinRange(
   const fragment = parseMethodFragment(extractedSource, version);
   if (!fragment.ok) return undefined;
 
-  const { statements } = fragment;
-  const matchingOpenIndices: number[] = [];
-  for (let index = 0; index < statements.length; index++) {
-    const stmt = statements[index]!;
-    if (!(stmt.get() instanceof Statements.MethodImplementation)) continue;
-    const name = stmt.concatTokens().match(/^METHOD\s+([^\s.]+)/i)?.[1];
-    if (name && name.toUpperCase() === expectedMethodName.toUpperCase()) {
-      matchingOpenIndices.push(index);
-    }
-  }
-  if (matchingOpenIndices.length !== 1) return undefined;
-
-  const openIndex = matchingOpenIndices[0]!;
-  let closeIndex = -1;
-  for (let index = openIndex + 1; index < statements.length; index++) {
-    const kind = statements[index]!.get();
-    if (kind instanceof Statements.MethodImplementation) return undefined;
-    if (kind instanceof Statements.EndMethod) {
-      closeIndex = index;
-      break;
-    }
-  }
-  if (closeIndex === -1) return undefined;
+  // The next boundary after the selected METHOD must be its ENDMETHOD.
+  const { boundaries } = fragment;
+  const matches = boundaries.filter(
+    (s) =>
+      s.get() instanceof Statements.MethodImplementation &&
+      s
+        .concatTokens()
+        .match(/^METHOD\s+([^\s.]+)/i)?.[1]
+        ?.toUpperCase() === expectedMethodName.toUpperCase(),
+  );
+  if (matches.length !== 1) return undefined;
+  const openStmt = matches[0]!;
+  const closeStmt = boundaries[boundaries.indexOf(openStmt) + 1];
+  if (!(closeStmt?.get() instanceof Statements.EndMethod)) return undefined;
 
   const lines = extractedSource.split('\n');
-  const openStmt = statements[openIndex]!;
-  const closeStmt = statements[closeIndex]!;
   const openRow = openStmt.getStart().getRow() - 1;
   const openCol = openStmt.getStart().getCol() - 1;
   const closeRow = closeStmt.getEnd().getRow() - 1;
   const closeCol = closeStmt.getEnd().getCol() - 1;
-  if (openRow < 0 || closeRow >= lines.length) return undefined;
 
-  const prefixOnOpenLine = lines[openRow]!.slice(0, openCol);
-  const leadingPrefix = HORIZONTAL_BLANK.test(prefixOnOpenLine) ? '' : prefixOnOpenLine;
-  const suffixOnCloseLine = lines[closeRow]!.slice(closeCol);
-  const trailingSuffix = SAME_LINE_INLINE_COMMENT.test(suffixOnCloseLine) ? '' : suffixOnCloseLine;
-
-  const bodyPart = leadingPrefix ? normalizedBody.trimStart() : normalizedBody;
-  let splicedCore = `${leadingPrefix}${bodyPart}`;
-  if (trailingSuffix) {
-    if (hasClosingComment || splicedCore.endsWith('\n')) {
-      splicedCore = `${splicedCore.replace(/\n+$/, '')}\n${trailingSuffix.trimStart()}`;
-    } else {
-      splicedCore = `${splicedCore}${trailingSuffix}`;
-    }
+  const prefix = lines[openRow]!.slice(0, openCol);
+  const suffix = lines[closeRow]!.slice(closeCol);
+  let replacement = HORIZONTAL_BLANK.test(prefix) ? normalizedBody : prefix + normalizedBody.trimStart();
+  if (!SAME_LINE_INLINE_COMMENT.test(suffix)) {
+    // A closing comment must never swallow the next statement.
+    replacement =
+      hasClosingComment || replacement.endsWith('\n')
+        ? `${replacement.replace(/\n+$/, '')}\n${suffix.trimStart()}`
+        : replacement + suffix;
   }
-
-  return [...lines.slice(0, openRow), splicedCore, ...lines.slice(closeRow + 1)].join('\n');
+  return [...lines.slice(0, openRow), replacement, ...lines.slice(closeRow + 1)].join('\n');
 }
 
 /**
@@ -876,44 +833,30 @@ export function spliceMethod(
     };
   }
 
-  const boundaries = methodBoundaries(extracted.methodSource, version);
-  let newMethodBlock: string;
+  let newMethodBlock: string | undefined;
   if (classification.kind === 'full') {
-    if (boundaries) {
-      // Target method owns its opening and closing lines — replace the line span verbatim.
-      newMethodBlock = normalizedBody;
-    } else {
-      const preserved = spliceFullBlockWithinRange(
-        extracted.methodSource,
-        extracted.methodName,
-        normalizedBody,
-        classification.hasClosingComment,
-        version,
-      );
-      if (!preserved) {
-        return {
-          newSource: '',
-          oldMethodSource: extracted.methodSource,
-          newMethodSource: '',
-          success: false,
-          error:
-            'Cannot safely replace this method because another statement shares its opening or closing line. Put METHOD and ENDMETHOD on separate lines, or update the class source directly.',
-        };
-      }
-      newMethodBlock = preserved;
-    }
+    newMethodBlock = spliceFullBlockWithinRange(
+      extracted.methodSource,
+      extracted.methodName,
+      normalizedBody,
+      classification.hasClosingComment,
+      version,
+    );
   } else {
-    if (!boundaries) {
-      return {
-        newSource: '',
-        oldMethodSource: extracted.methodSource,
-        newMethodSource: '',
-        success: false,
-        error:
-          'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
-      };
-    }
-    newMethodBlock = `${boundaries.opening}\n${normalizedBody}\n${boundaries.closing}`;
+    const boundaries = methodBoundaries(extracted.methodSource, version);
+    if (boundaries) newMethodBlock = `${boundaries.opening}\n${normalizedBody}\n${boundaries.closing}`;
+  }
+  if (newMethodBlock === undefined) {
+    return {
+      newSource: '',
+      oldMethodSource: extracted.methodSource,
+      newMethodSource: '',
+      success: false,
+      error:
+        classification.kind === 'full'
+          ? 'Cannot safely isolate the selected method. Put METHOD and ENDMETHOD on separate lines, or update the class source directly.'
+          : 'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
+    };
   }
 
   // Replace in source

@@ -80,7 +80,7 @@ function parseEditableUnits(source: string, objectName: string, abaplintVersion?
   const modules = collectUnits(structure, 'MODULE');
   // abaplint can retain an unterminated MODULE as flat statements in a valid root.
   // Every MODULE/ENDMODULE statement must belong to a complete structure.
-  const boundaries = parsed.statements.filter(
+  const boundaries = parsed.codeStatements.filter(
     (statement) => statement.get() instanceof Statements.Module || statement.get() instanceof Statements.EndModule,
   );
   if (boundaries.length !== modules.length * 2) throw new Error('Source has an incomplete MODULE structure.');
