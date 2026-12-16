@@ -6,7 +6,7 @@ import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
-const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
+const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 
 const config = { ...DEFAULT_CONFIG, abapRelease: '758' };
 const classPath = '/sap/bc/adt/oo/classes/ZDRY';
@@ -734,5 +734,90 @@ describe('SAPWrite dryRun on source edits', () => {
 
   it('keeps an item-level dryRun="false" a real batch_create', async () => {
     expect(text(await batch('false'))).not.toContain('batch_create has no dryRun preview');
+  });
+});
+
+describe('SAP_BASIS 758 global method scanner', () => {
+  const shared = classSource.replace(
+    /METHOD pub\.[\s\S]*?ENDCLASS\./,
+    'METHOD pub. ENDMETHOD. METHOD priv. ENDMETHOD.\nENDCLASS.',
+  );
+  const entry = { ...cls, package: '$TMP', source: shared };
+  const problem = /758.*line 8.*METHOD/;
+
+  it.each([
+    { action: 'create', ...entry },
+    { action: 'batch_create', objects: [{ ...prog, package: '$TMP', source: progSource }, entry] },
+    { action: 'update', ...cls, source: shared },
+    {
+      action: 'update',
+      ...cls,
+      dryRun: true,
+      source: shared.replace('METHOD priv. ENDMETHOD.', 'METHOD priv.  \n  ENDMETHOD.').replaceAll('\n', '\r\n'),
+    },
+  ])('refuses $action before any mutation, including earlier batch entries', async (args) => {
+    const state = backend();
+    const result = await call(args);
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(problem);
+    expect(mutations(state)).toEqual([]);
+  });
+
+  it.each([true, false])('checks the complete class after surgery (dryRun=%s)', async (dryRun) => {
+    const state = backend({ classMain: shared });
+    const result = await call({
+      ...cls,
+      action: 'edit_method_signature',
+      method: 'pub',
+      source: 'METHODS pub IMPORTING input TYPE i.',
+      dryRun,
+    });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(problem);
+    expect(state.sends.some((s) => s.method === 'PUT')).toBe(false);
+    expect(state.locked).toBe(false);
+  });
+
+  it('uses the probed release over configuration for a namespaced class', async () => {
+    setCachedFeatures({ abapRelease: '7.58' });
+    const result = await handleToolCall(createClient(), { ...config, abapRelease: '816' }, 'SAPWrite', {
+      ...entry,
+      action: 'create',
+      name: '/NS/CL_X',
+      source: shared.replaceAll('zdry', '/ns/cl_x').replace('ENDMETHOD. METHOD', 'ENDMETHOD.METHOD'),
+    });
+    expect(text(result)).toMatch(problem);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['750', '757', '816', undefined])('leaves release %s unchanged', async (abapRelease) => {
+    const state = backend();
+    const result = await handleToolCall(createClient(), { ...config, abapRelease }, 'SAPWrite', {
+      ...cls,
+      action: 'update',
+      source: shared,
+      lintBeforeWrite: false,
+    });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(state.sources.get(`${classPath}/source/main`)).toBe(shared);
+  });
+
+  it.each([
+    classSource.replace('ENDMETHOD.\n  METHOD priv.', 'ENDMETHOD. METHOD priv.'),
+    shared.replace('ENDMETHOD. METHOD', 'ENDMETHOD.\n  METHOD'),
+    classSource.replace("'pub'", "'ENDMETHOD. METHOD fake.'"),
+    classSource.replace('METHOD pub.', 'METHOD pub. " ENDMETHOD. METHOD fake.'),
+  ])('accepts distinct method starts and ignores literals and comments %#', async (source) => {
+    backend();
+    const result = await call({ ...cls, action: 'update', source, dryRun: true });
+    expect(result.isError, text(result)).toBeFalsy();
+  });
+
+  it('leaves local method implementations in an include intact', async () => {
+    const state = backend();
+    const source = shared.replaceAll('zdry', 'lcl_demo');
+    const result = await call({ ...cls, action: 'update', include: 'implementations', source });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(state.sources.get(`${classPath}/includes/implementations`)).toBe(source);
   });
 });

@@ -747,6 +747,11 @@ Auto-detect: `lhc_*`/`lcl_*`→implementations, `ltc_*`→testclasses, `zif_X~me
 `src/adt/class-structure.ts`, `src/adt/client.ts`, `src/adt/xml-parser.ts`, `src/handlers/write/class-surgery.ts`
 client-side refuse-diff before PUT
 
+For global CLAS creates, replacements and surgery, `assertClassMethodLayout` checks the final main source
+when the target probe or configuration identifies 758. On 758 SP02 two `METHOD` starts on one physical
+line caused `STRING_LENGTH_TOO_LARGE` in `CL_OO_SOURCE_SCANNER_CLASS` and invalidated the session.
+A shared `ENDMETHOD. METHOD` boundary alone worked. Keep local includes and unknown releases out of this check.
+
 **Background** (Add CLAS class-section surgery (`add_method`/`delete_method`/`edit_method_signature`/`change_method_visibility`/`edit_class_definition`, #303)):
 `src/adt/class-structure.ts` (splice/diff helpers), `src/adt/client.ts` (`getClassStructure`), `src/adt/xml-parser.ts` (`parseClassStructure` — 7.50 split + 7.58+ unified shapes), `src/handlers/write/class-surgery.ts`, `src/handlers/{schemas,tools}.ts`, `src/authz/policy.ts`, tests + `objectstructure-clas-*` fixtures.
 Refuse-policy diff runs client-side before PUT (adds need an IMPL stub;

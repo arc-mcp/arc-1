@@ -12,6 +12,32 @@ type SignatureResult =
       endLine: number;
     };
 
+function classStatements(source: string, className: string, version: Version) {
+  const registry = new Registry(getDefaultAbaplintConfig(version));
+  registry.addFile(new MemoryFile(`${className.toLowerCase().replace(/\//g, '#')}.clas.abap`, source));
+  registry.parse();
+  const object = registry.getFirstObject();
+  return object instanceof Objects.Class ? object.getMainABAPFile()?.getStatements() : undefined;
+}
+
+/** Two METHOD headers on one physical line can crash the 758 global class scanner. */
+export function sharedMethodStartLine(source: string, className: string): number | undefined {
+  // Avoid parsing normal layouts. Only parsed statements can confirm a collision.
+  if (!/\bendmethod[ \t]*\.[ \t]*method\b/i.test(source)) return undefined;
+  try {
+    let previous: number | undefined;
+    for (const statement of classStatements(source.replace(/\r\n/g, '\n'), className, Version.v758) ?? []) {
+      if (!(statement.get() instanceof Statements.MethodImplementation)) continue;
+      const line = statement.getFirstToken().getRow();
+      if (line === previous) return line;
+      previous = line;
+    }
+  } catch {
+    // A parser failure cannot establish this layout. Leave syntax checking to the usual checks.
+  }
+  return undefined;
+}
+
 /** Read declarations only from the named global DEFINITION. No inferred or regex signatures. */
 export function extractOwnMethodSignature(
   source: string,
@@ -25,12 +51,8 @@ export function extractOwnMethodSignature(
   });
   try {
     const normalized = source.replace(/\r\n/g, '\n');
-    const registry = new Registry(getDefaultAbaplintConfig(version));
-    registry.addFile(new MemoryFile(`${className.toLowerCase().replace(/\//g, '#')}.clas.abap`, normalized));
-    registry.parse();
-    const object = registry.getFirstObject();
-    if (!(object instanceof Objects.Class)) return unavailable('Cannot parse the global class declaration.');
-    const statements = object.getMainABAPFile()?.getStatements() ?? [];
+    const statements = classStatements(normalized, className, version);
+    if (!statements) return unavailable('Cannot parse the global class declaration.');
     const definitions = statements.filter((statement) => {
       const tokens = statement.getTokens().map((token) => token.getStr().toUpperCase());
       return (

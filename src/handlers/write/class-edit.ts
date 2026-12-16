@@ -11,6 +11,7 @@ import { parseClassStructure } from '../../adt/xml-parser.js';
 import { logger } from '../../server/logger.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import type { ToolResult } from '../shared.js';
+import { assertClassMethodLayout } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
 import { isDryRun, previewReadOptions, readEditableForPreview, sourcePreviewResult } from './dry-run.js';
 
@@ -49,6 +50,7 @@ export async function withClassEdit(
           return { main, structure };
         },
         async save(url, source) {
+          if (url === srcUrl) assertClassMethodLayout(ctx.type, name, source, ctx.config);
           // A dry run's resultHash also covers inputs outside the source (objectstructure ranges).
           assertResultHash(source, ctx.args.expectedResultHash as string | undefined, url);
           writeAttempted = true;
@@ -110,6 +112,7 @@ async function previewClassEdit(
       return { main, structure: parseClassStructure(structureXml, name) };
     },
     async save(url, source, notes) {
+      if (url === srcUrl) assertClassMethodLayout(type, name, source, ctx.config);
       planned = { url, source, notes };
     },
   });

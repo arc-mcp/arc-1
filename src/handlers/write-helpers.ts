@@ -39,6 +39,7 @@ import {
   parseLockObjectDefinition,
 } from '../adt/lock-object.js';
 import { formatRapPreflightFindings, validateRapSource } from '../adt/rap-preflight.js';
+import { parseReleaseNumber } from '../adt/release.js';
 import { checkPackage, hasPackageRestriction } from '../adt/safety.js';
 import {
   affHeaderLanguageVersion,
@@ -57,6 +58,7 @@ import { tableIndexParentUrl } from '../adt/table-index.js';
 import type { ResolvedFeatures, SystemType } from '../adt/types.js';
 import { escapeXmlAttr } from '../adt/xml-parser.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
+import { sharedMethodStartLine } from '../context/method-signature.js';
 import type { LintConfigOptions, RuleOverrides } from '../lint/config-builder.js';
 import { validateBeforeWrite } from '../lint/lint.js';
 import type { ServerConfig } from '../server/types.js';
@@ -1150,6 +1152,17 @@ export async function handleServerDrivenObjectWrite(
         `Action "${action}" is not supported for server-driven object type ${type}. ` +
           'Supported: create, update, delete.',
       );
+  }
+}
+
+/** Only for global class source. Local includes do not use the affected SAP scanner. */
+export function assertClassMethodLayout(type: string, name: string, source: string, config: ServerConfig): void {
+  if (type !== 'CLAS' || parseReleaseNumber(getCachedFeatures()?.abapRelease ?? config.abapRelease) !== 758) return;
+  const line = sharedMethodStartLine(source, name);
+  if (line !== undefined) {
+    throw new AdtSafetyError(
+      `SAP_BASIS 758 can fail saving ${name} because two method implementations start on line ${line}. Start each METHOD on a separate line and retry.`,
+    );
   }
 }
 
