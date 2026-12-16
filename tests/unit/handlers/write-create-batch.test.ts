@@ -783,7 +783,7 @@ describe('SAPWrite handler — create / batch_create', () => {
               mockResponse(
                 opts.includeGetStatus,
                 '<exc:exception><type id="ExceptionResourceNotFound"/><message>not found</message></exc:exception>',
-                { 'x-csrf-token': 'T' },
+                { 'x-csrf-token': 'T', 'sap-cache-control': '+0' },
               ),
             );
           }

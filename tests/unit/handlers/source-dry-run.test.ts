@@ -55,6 +55,7 @@ function backend(
     prog?: string;
     packageName?: string;
     missingInclude?: boolean;
+    replayTestInclude?: boolean;
     structure?: string;
     checkrun?: string;
     /** Called after every source GET, e.g. to simulate a concurrent writer. */
@@ -81,6 +82,14 @@ function backend(
       return respond(200, '<ioc:inactiveObjects xmlns:ioc="http://www.sap.com/adt/inactiveObjects"/>');
     if (method === 'GET' && url.pathname.endsWith('/objectstructure'))
       return respond(200, options.structure ?? classStructure);
+    if (method === 'GET' && options.replayTestInclude) {
+      if (url.pathname === classPath)
+        return respond(
+          200,
+          '<class:abapClass adtcore:name="ZDRY" adtcore:type="CLAS/OC"><adtcore:packageRef adtcore:name="$TMP"/><class:include class:includeType="testclasses"/><class:include class:includeType="main"/></class:abapClass>',
+        );
+      if (url.pathname.endsWith('/includes/testclasses') && !url.searchParams.has('version')) return respond(404);
+    }
     if (method === 'GET' && (url.pathname === classPath || url.pathname === progPath))
       return respond(
         200,
@@ -220,6 +229,46 @@ beforeEach(() => {
 });
 
 describe('SAPWrite dryRun on source edits', () => {
+  it('uses the same editable test include after a replayed 750 miss for read, preview and locked method edit', async () => {
+    const state = backend({ replayTestInclude: true });
+    const path = `${classPath}/includes/testclasses`;
+    const current = classSource.replaceAll('zdry', 'ltc_dry');
+    state.sources.set(path, current);
+    const read = await handleToolCall(createClient(), config, 'SAPRead', {
+      ...cls,
+      include: 'testclasses',
+      format: 'editable',
+    });
+    expect(read.isError, text(read)).toBeFalsy();
+    expect(JSON.parse(text(read))).toMatchObject({ source: current, sourceHash: sourceHash(current) });
+    const edit = {
+      ...cls,
+      action: 'edit_method',
+      method: 'ltc_dry~pub',
+      source: 'METHOD pub. DATA(value) = 2. ENDMETHOD.',
+      expectedSourceHash: sourceHash(current),
+    };
+    const preview = await call({ ...edit, dryRun: true });
+    expect(preview.isError, text(preview)).toBeFalsy();
+    expect(mutations(state)).toHaveLength(0);
+    const saved = await call({ ...edit, expectedResultHash: summaryOf(preview).resultHash });
+    expect(saved.isError, text(saved)).toBeFalsy();
+    expect(state.sources.get(path)).toContain('DATA(value) = 2.');
+    expect(
+      state.sends
+        .filter((s) => s.url.pathname === path && s.url.searchParams.get('version') === 'inactive')
+        .map((s) => s.locked),
+    ).toEqual([false, false, true]);
+  });
+
+  it('refuses a preview if the confirmed include also has a cached inactive miss', async () => {
+    const state = backend({ replayTestInclude: true });
+    const result = await call({ ...cls, action: 'update', include: 'testclasses', source: '* proposed', dryRun: true });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Cannot verify the testclasses include');
+    expect(mutations(state)).toHaveLength(0);
+  });
+
   // Only these handler paths run the pre-write check; every other preview states that it did not.
   const checked = new Set(['edit_method', 'edit_unit', 'add_unit', 'edit_content', 'update']);
   const all = (result: { content: Array<{ text: string }> }) => result.content.map((item) => item.text).join('\n');

@@ -718,7 +718,9 @@ An action that does not preview must refuse `dryRun` in `dryRunError`, never wri
 Admit source previews before resolving the object, verify the supplied source hash before compiling, and enforce the input, SAP-response and output bounds in `write/dry-run.ts`.
 Like the other dry runs, a preview skips `checkOperation(Update)` and the package gate; a `SAPRead` denial for the type refuses it.
 SAP re-encodes on save (CRLF, trailing blanks, final line break), so stored bytes can differ from `resultHash`.
-On 7.50 the versionless GET of a class test include returns 404 even when it exists, so its preview is refused.
+On 7.50 the first probe can leave a cached 404 for `testclasses`. Use `src/adt/source-read.ts` for editable reads.
+It checks the parent class before requesting the inactive view, so a first write leaves that URL unqueried until creation.
+A 404 on either follow-up refuses the edit, including unguarded initialization.
 
 ### SAPRead `grep` (#313)
 

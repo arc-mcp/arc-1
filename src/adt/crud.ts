@@ -15,6 +15,7 @@ import { AdtApiError, AdtSafetyError, extractExceptionType, isNotFoundError } fr
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, isPinnedTransportAllowed, OperationType, type SafetyConfig } from './safety.js';
 import { assertResultHash, assertSourceHash } from './source-precondition.js';
+import { readSource } from './source-read.js';
 /** Lock result from SAP */
 export interface LockResult {
   lockHandle: string;
@@ -362,8 +363,7 @@ export async function safeUpdateClassInclude(
       // Probe whether the include exists. 404 → not initialised yet.
       let exists = true;
       try {
-        checkOperation(safety, OperationType.Read, 'GetClassInclude');
-        const current = await session.get(includeUrl, { 'Cache-Control': 'no-cache' }, { suppressNotFoundLog: true });
+        const current = await readSource(session, safety, includeUrl, { suppressNotFoundLog: true });
         assertSourceHash(current.body, expectedSourceHash, includeUrl);
       } catch (err) {
         if (isNotFoundError(err) && expectedSourceHash === undefined) {

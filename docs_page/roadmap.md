@@ -78,7 +78,7 @@ sequence.
 | [COMPAT-28](#compat-28) | Prove extended CDS view lineage under the data-source blocklist | P2 | M | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
-| [COMPAT-18](#compat-18) | ADT reads after a cached miss on 7.50 | P2 | S | Needs research | Compatibility |
+| [COMPAT-18](#compat-18) | Remaining cached source and metadata misses on 7.50 | P2 | S | Needs research | Compatibility |
 | [COMPAT-19](#compat-19) | Remaining BTP IDE navigation qualification | P1 | S | Needs environment | Compatibility |
 | [COMPAT-20](#compat-20) | Canonical ADT editor identity for AI edits | P2 | M | Needs research | Compatibility |
 | [COMPAT-21](#compat-21) | Eclipse Copilot links and exact project selection | P2 | M | Needs research | Compatibility |
@@ -462,7 +462,7 @@ completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 [the implementation plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/2026-10-22-direct-package-browser.md).
 
 <a id="compat-18"></a>
-### COMPAT-18 — ADT reads after a cached miss on 7.50
+### COMPAT-18 — Remaining cached source and metadata misses on 7.50
 
 - **Priority / effort / status:** P2 / S / Needs research
 - **Category:** Compatibility
@@ -474,6 +474,9 @@ completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 The [7.50 program retest](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-prog-inactive-package-lookup.md) verified
 that a `PROG` can have saved source while the default package metadata URL still returns 404.
 ARC-1 now uses native inactive metadata to verify the program package in this case.
+For a versionless `CLAS` test include miss, ARC-1 checks the parent include list before reading
+`?version=inactive`. On 7.50 SP02 this recovered the saved draft and the activated source
+while the first URL still returned 404. If both URLs have cached misses, the edit is refused.
 
 **Remaining gap.** A prior miss on the source URL itself can still delay a program source read.
 Other object families, including message classes, can still receive repeated metadata 404s.

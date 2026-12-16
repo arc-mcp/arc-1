@@ -14,6 +14,7 @@
  * Read operations are directly on the client, while CRUD, DevTools, etc.
  * are imported from their respective modules by handlers.
  */
+
 import { getCurrentContext } from '../server/context.js';
 import { type ApiReleaseVisibility, parseApiReleaseState, setApiReleaseState } from './api-release.js';
 import { BSP_OBJECTS_PATH, bspContentPath, resolveBspNameAndPath } from './bsp-path.js';
@@ -38,6 +39,7 @@ import { readRepositoryObjectUri } from './repository-object-uri.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { Semaphore } from './semaphore.js';
+import { readSource } from './source-read.js';
 import { assertFreestyleSqlLength, assertSqlBatchWithinLimit } from './sql-batch-limits.js';
 import { searchTablSubtype } from './tabl-subtype.js';
 import {
@@ -362,7 +364,7 @@ export class AdtClient {
     const headers: Record<string, string> = {};
     if (opts.accept) headers.Accept = opts.accept;
     if (opts.ifNoneMatch) headers['If-None-Match'] = opts.ifNoneMatch;
-    const resp = await this.http.get(url, Object.keys(headers).length > 0 ? headers : undefined, opts);
+    const resp = await readSource(this.http, this.safety, url, opts, headers);
     return {
       source: resp.body,
       etag: resp.headers.etag ?? undefined,
@@ -458,10 +460,7 @@ export class AdtClient {
 
     const fetchInclude = async (include: string): Promise<string | null> => {
       try {
-        const resp = await this.http.get(`/sap/bc/adt/oo/classes/${encodedName}/includes/${include}`, undefined, {
-          suppressNotFoundLog: true,
-        });
-        return resp.body;
+        return (await this.getClassInclude(name, include, { suppressNotFoundLog: true })).source;
       } catch (err) {
         if (isNotFoundError(err)) return null;
         throw err;
