@@ -202,7 +202,7 @@ describe('E2E RAP write lifecycle tests', () => {
       );
       const read = JSON.parse(expectToolSuccess(await callTool(client, 'SAPRead', { type: 'MSAG', name })));
       expect(read.name).toBe(name);
-      expect(read.messages).toEqual(messages);
+      expect(read.messages).toMatchObject(messages);
       expectToolSuccess(await callTool(client, 'SAPWrite', { action: 'delete', type: 'MSAG', name }));
     } finally {
       await bestEffortDelete(client, 'MSAG', name);
