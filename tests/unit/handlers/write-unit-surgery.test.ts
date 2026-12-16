@@ -432,6 +432,13 @@ describe('edit_content on a function module', () => {
     expect(put?.body).toContain(`' ${nbsp} '`);
   });
 
+  it('preserves the lowercase signature SAP can return after a save', async () => {
+    const draft = 'function zfm_x\n  importing\n    value(iv_input) type string.\n  WRITE iv_input.\nENDFUNCTION.';
+    const { result, put } = await run(draft, 'WRITE iv_input.', 'WRITE / iv_input.');
+    expect(result.isError, JSON.stringify(result)).toBeUndefined();
+    expect(put?.body).toBe(draft.replace('WRITE iv_input.', 'WRITE / iv_input.'));
+  });
+
   const signature = 'must not change the FUNCTION statement or signature';
   const boundary = 'Cannot identify the body';
   const terminator = 'must preserve ENDFUNCTION';
