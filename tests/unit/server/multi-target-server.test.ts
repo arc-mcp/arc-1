@@ -408,6 +408,23 @@ describe('multi-target MCP servers', () => {
     expect(adminResult.tools.map((tool: { name: string }) => tool.name)).not.toContain('SAPTargets');
   });
 
+  it('omits the single-target system label from pinned and aggregate tools', async () => {
+    const current = registry(1);
+    const target = current.targets[0];
+    const config = { ...DEFAULT_CONFIG, systemLabel: 'Direct instance' };
+    for (const mode of ['pinned', 'aggregate'] as const) {
+      const server = createServer(config, {
+        multiTarget: { mode, registry: current, instanceConfig: config, target },
+      });
+      const result = await requestHandler(server, ListToolsRequestSchema.shape.method.value)(
+        { method: 'tools/list', params: {} },
+        { authInfo: readAuth },
+      );
+      expect(result.tools.length).toBeGreaterThan(0);
+      expect(JSON.stringify(result.tools)).not.toContain(config.systemLabel);
+    }
+  });
+
   it('validates pinned and aggregate inputs independently with Ajv', async () => {
     const current = registry(1);
     const target = current.targets[0];

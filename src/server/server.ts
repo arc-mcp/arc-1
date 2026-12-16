@@ -36,7 +36,7 @@ import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
 import { VERSION } from '../version.js';
 import { logAuthSummary } from './auth-summary.js';
-import { API_KEY_PROFILES } from './config.js';
+import { API_KEY_PROFILES, normalizeSystemLabel } from './config.js';
 import { generateRequestId } from './context.js';
 import { isActionDenied, validatePluginDenyActions } from './deny-actions.js';
 import { canonicalDestinationUrl, opaqueDestinationValue } from './destination-discovery.js';
@@ -712,13 +712,14 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     // The no-auth bootstrap server has an empty surface and cannot dispatch target calls.
     config = buildAggregateToolSurfaceConfig(multiTarget.instanceConfig, visibleTargets);
   }
+  const systemLabel = multiTarget ? '' : normalizeSystemLabel(config.systemLabel);
   const server = new Server(
     { name: config.serverName, version: VERSION },
     {
       capabilities: { tools: { listChanged: true } },
       instructions: multiTarget
         ? buildMultiTargetServerInstructions(multiTarget)
-        : buildServerInstructions(config.systemLabel),
+        : buildServerInstructions(systemLabel),
     },
   );
   const apiKeyProvenanceVerifier = createConfiguredApiKeyVerifier(config);
@@ -733,13 +734,9 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
 
   let schemaNullableAutoClientInfoLogged = false;
 
-  // Register tool listing — filtered by user's scopes when auth is active
   server.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
-    // Never wait for the startup probe here. tools/list is protocol handshake, not SAP work:
-    // clients cancel it on their own schedule (Cline at ~5s) and a probe against a real system
-    // can outlast that, which used to leave the client with zero tools. Answer from whatever is
-    // cached now — unknown features yield a SUPERSET of the probed surface, never a subset, so
-    // nothing is ever missing — and let tools/list_changed deliver the narrowed list below.
+    // Never wait for SAP during the handshake. Serve the cached surface or its unprobed
+    // superset before clients time out, then narrow it via tools/list_changed.
     const featureKey = config.targetId ?? config.destinationName;
     // Multi-target schemas are immutable process contracts. User-backed feature probes may
     // improve runtime errors, but must never rewrite another user's tools/list response.
@@ -810,6 +807,9 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       }
     }
 
+    if (systemLabel) {
+      tools = tools.map((tool) => ({ ...tool, description: `SAP system: ${systemLabel}. ${tool.description}` }));
+    }
     warnIfToolsListTooLarge(tools);
     return { tools };
   });
