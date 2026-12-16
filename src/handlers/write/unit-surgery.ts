@@ -1,4 +1,4 @@
-/** SAPWrite actions: locked text replacement (PROG/INCL/TABL) and FORM/MODULE surgery (PROG/INCL). */
+/** SAPWrite actions: locked text replacement (PROG/INCL/TABL/FUNC) and FORM/MODULE surgery (PROG/INCL). */
 
 import { lockObject, unlockObject, updateSource } from '../../adt/crud.js';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
@@ -21,6 +21,7 @@ import {
   readEditableForPreview,
   sourcePreviewResult,
 } from './dry-run.js';
+import { fmBodyEditError } from './fm-splice.js';
 
 export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult> {
   const {
@@ -49,7 +50,7 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
   }
   if (editingContent ? !supportsEditContent(type) : type !== 'PROG' && type !== 'INCL') {
     return errorResult(
-      `${action} is only supported for type=PROG${editingContent ? ', type=INCL or type=TABL' : ' or type=INCL'}.`,
+      `${action} is only supported for type=PROG${editingContent ? ', type=INCL, type=TABL or type=FUNC' : ' or type=INCL'}.`,
     );
   }
   const dryRun = isDryRun(args);
@@ -78,6 +79,11 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
     // Same rule as a whole-source TABL update: never PUT an empty definition.
     if (canonicalTablType(type) === 'TABL' && !spliced.newSource.trim()) {
       return errorResult(`edit_content would leave TABL ${name} without source; no write was made.`);
+    }
+
+    if (type === 'FUNC') {
+      const error = fmBodyEditError(name, currentSource, spliced.newSource);
+      if (error) return errorResult(error);
     }
 
     checkPreviewCandidate(args, spliced.newSource);

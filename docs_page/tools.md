@@ -1540,7 +1540,7 @@ two to verify a write.
 
 ### Replace a small piece of source text
 
-For on-prem programs, includes and DDIC tables/structures (`TABL`), read `format="editable"` first, then pass its `sourceHash`:
+For on-prem programs, includes, function modules (`FUNC`) and DDIC tables/structures (`TABL`), read `format="editable"` first, then pass its `sourceHash`:
 
 ```text
 SAPWrite(action="edit_content", type="PROG", name="ZREPORT",
@@ -1555,6 +1555,16 @@ Snippet line endings follow the source; bytes outside the match stay unchanged.
 For `TABL`, the resulting source also passes the same RAP preflight as a whole-source update
 (`preflightBeforeWrite=false` bypasses it). TABL `edit_content` is available wherever `edit_content`
 is (not with `SAP_SYSTEM_TYPE=btp`).
+
+For `FUNC`, edit only the body between the signature and `ENDFUNCTION`. Use `update` with
+`parameters` to change the signature. ARC-1 refuses ambiguous boundaries, including signatures
+containing `|`, and results with `*"` lines in column one. SAP can silently discard these
+lines even when the edit is elsewhere. Review existing blocks in ADT before editing.
+ARC-1 sends bytes outside the match, including non-breaking spaces, from the locked SAP read.
+SAP can change signature casing on save, even before activation. Emptying or repopulating
+the body can also change blank lines. After each save, use `SAPRead(format="editable")`
+to get the current source and hash before making another edit.
+Pass `group` or let ARC-1 resolve it from the function-module name.
 
 For structural includes such as `LZGROUPTOP`, edits and activation can find the function group
 from SAP search. Supply `group` when search cannot verify the owner; U01-style function-module

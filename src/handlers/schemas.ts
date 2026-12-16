@@ -522,7 +522,7 @@ function validateSapWriteInput(
   }
   if (input.action === 'edit_content') {
     const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
-    if (!supportsEditContent(input.type ?? '')) fail('type', 'edit_content supports PROG, INCL or TABL only.');
+    if (!supportsEditContent(input.type ?? '')) fail('type', 'edit_content supports PROG, INCL, TABL or FUNC only.');
     if (!input.oldContent) fail('oldContent', 'oldContent must be non-empty exact source text.');
     if (input.newContent === undefined)
       fail('newContent', 'newContent is required; an empty string deletes the matched text.');

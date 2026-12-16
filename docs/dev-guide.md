@@ -694,13 +694,15 @@ Parse raw include bodies and bypass `cachedGet` for non-MAIN sections because it
 ### Procedural edits (`edit_unit` / `add_unit` / `edit_content`)
 
 `src/context/{unit-surgery,content-splice}.ts`, `src/handlers/write/unit-surgery.ts`
-PROG/INCL only (`edit_content` also TABL); `edit_content` requires a fresh hash and unique exact match;
-lock before read; `add_unit` appends at physical EOF without moving INCLUDEs;
+PROG/INCL only (`edit_content` also TABL and FUNC); `edit_content` requires a fresh hash and unique exact match;
+FUNC splices preserve the header, signature and ENDFUNCTION (`write/fm-splice.ts`).
+Refuse candidates containing column-one `*"` lines. SAP_BASIS 758 and 816 dropped them on save.
+Lock before read. `add_unit` appends at physical EOF without moving INCLUDEs;
 incomplete MODULEs are refused.
 
 **Background** (Add/modify procedural edits (`SAPWrite edit_unit` / `add_unit` / `edit_content`)):
 `src/context/unit-surgery.ts`, `src/handlers/write/unit-surgery.ts`, `src/handlers/{write,schemas,tools}.ts`, `src/authz/policy.ts`, tests.
-`edit_content` uses a required source hash and unique exact text match (PROG/INCL/TABL;
+`edit_content` uses a required source hash and unique exact text match (PROG/INCL/TABL/FUNC;
 offered under `SAP_SYSTEM_TYPE=onprem` and `auto`, including while detection is pending or reports BTP — only explicit `btp` selects the schema without it);
 `edit_unit`/`add_unit` use FORM/MODULE for on-prem PROG/INCL (including `INCL group=`);
 event blocks have no abaplint structure and stay unsupported.
