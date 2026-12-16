@@ -5,12 +5,14 @@
  * with both hashes (`expectedSourceHash`, `expectedResultHash`) writes exactly the previewed change:
  * the write rebuilds it under the lock and refuses when either the source or the result differs.
  */
+
 import type { AdtClient } from '../../adt/client.js';
 import { DataResponseBudget } from '../../adt/data-result-context.js';
 import { AdtResponseLimitError, AdtSafetyError, isNotFoundError } from '../../adt/errors.js';
 import { checkOperation, OperationType } from '../../adt/safety.js';
 import { unifiedDiff } from '../../adt/source-diff.js';
 import { assertResultHash, assertSourceHash, sourceHash } from '../../adt/source-precondition.js';
+import { readSource } from '../../adt/source-read.js';
 import { isActionDenied } from '../../server/deny-actions.js';
 import { canonicalTablType } from '../object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
@@ -84,8 +86,7 @@ export async function readEditableForPreview(
   url: string,
   expectedSourceHash: string | undefined,
 ): Promise<string> {
-  checkOperation(client.safety, OperationType.Read, 'GetSource');
-  const source = (await client.http.get(url, { 'Cache-Control': 'no-cache' }, previewReadOptions())).body;
+  const source = (await readSource(client.http, client.safety, url, previewReadOptions())).body;
   assertSourceHash(source, expectedSourceHash, url);
   return source;
 }

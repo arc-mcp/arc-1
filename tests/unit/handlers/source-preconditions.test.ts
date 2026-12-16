@@ -33,7 +33,8 @@ function backend(
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
     state.calls.push({ method, url, locked: state.locked, headers: init?.headers ?? {} });
-    const respond = (status: number, body = '') => mockResponse(status, body, { 'x-csrf-token': 'T' });
+    const respond = (status: number, body = '') =>
+      mockResponse(status, body, { 'x-csrf-token': 'T', 'sap-cache-control': '+0' });
     if (method === 'HEAD') return respond(200);
     if (method === 'POST' && url.searchParams.get('_action') === 'LOCK') {
       if (options.drift) state.source = initial.replace("'old'", "'manual-change'");

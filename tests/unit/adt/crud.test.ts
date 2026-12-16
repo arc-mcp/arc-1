@@ -982,6 +982,72 @@ describe('CRUD Operations', () => {
       expect(session.put).toHaveBeenCalledTimes(1);
     });
 
+    const replay = new AdtApiError('cached miss', 404, INCLUDE_URL, '', { sapCache: null });
+    const metadata = (name: string, present: boolean) => ({
+      body: `<class:abapClass adtcore:name="${name}" adtcore:type="CLAS/OC">
+        <class:include class:includeType="definitions"/>
+        ${present ? '<class:include class:includeType="testclasses"/>' : ''}
+        <class:include class:includeType="main"/></class:abapClass>`,
+    });
+
+    it('does not seed an inactive miss before first initialization on 750', async () => {
+      const { http, session } = mockHttpWithSession({ includeGetStatus: 404 });
+      session.get.mockRejectedValueOnce(replay).mockResolvedValueOnce(metadata('ZCL_X', false));
+      expect(await safeUpdateClassInclude(http, unrestrictedSafetyConfig(), CLASS_URL, INCLUDE_URL, 'x')).toEqual({
+        initialized: true,
+      });
+      expect(session.get.mock.calls.map(([url]) => url)).toEqual([INCLUDE_URL, CLASS_URL]);
+    });
+
+    it('checks a namespaced test include against the actual editable bytes, without a second init', async () => {
+      const { http, session } = mockHttpWithSession({ includeGetStatus: 404 });
+      const cls = '/sap/bc/adt/oo/classes/%2FNS%2FCL_X';
+      const url = `${cls}/includes/testclasses`;
+      session.get
+        .mockRejectedValueOnce(replay)
+        .mockResolvedValueOnce(metadata('/NS/CL_X', true))
+        .mockResolvedValueOnce({ body: 'draft' });
+      await expect(
+        safeUpdateClassInclude(http, unrestrictedSafetyConfig(), cls, url, 'x', undefined, undefined, 'stale'),
+      ).rejects.toThrow('Source changed');
+      expect(session.get.mock.calls.map(([path]) => path)).toEqual([url, cls, `${url}?version=inactive`]);
+      expect(session.post).toHaveBeenCalledTimes(2);
+      expect(session.put).not.toHaveBeenCalled();
+    });
+
+    it('replaces an existing test include after a replayed miss without initializing it again', async () => {
+      const { http, session } = mockHttpWithSession({ includeGetStatus: 404 });
+      session.get
+        .mockRejectedValueOnce(replay)
+        .mockResolvedValueOnce(metadata('ZCL_X', true))
+        .mockResolvedValueOnce({ body: 'draft' });
+      expect(await safeUpdateClassInclude(http, unrestrictedSafetyConfig(), CLASS_URL, INCLUDE_URL, 'x')).toEqual({
+        initialized: false,
+      });
+      expect(session.post).toHaveBeenCalledTimes(2);
+      expect(session.put).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      undefined,
+      { body: metadata('ZCL_X', false).body.replace('</class:abapClass>', '') },
+      { body: metadata('ZCL_X', false).body.replace('main', 'macros') },
+      { body: metadata('ZCL_X', false).body.replace('<class:include class:includeType="definitions"/>', '') },
+      { body: '<object/>' },
+      metadata('OTHER', false),
+      metadata('ZCL_X', true),
+    ])('never initializes on an unverified second miss or invalid parent %#', async (parent) => {
+      const { http, session } = mockHttpWithSession({ includeGetStatus: 404 });
+      session.get.mockRejectedValueOnce(replay);
+      if (parent) session.get.mockResolvedValueOnce(parent);
+      await expect(
+        safeUpdateClassInclude(http, unrestrictedSafetyConfig(), CLASS_URL, INCLUDE_URL, 'x'),
+      ).rejects.toThrow(AdtSafetyError);
+      expect(session.post).toHaveBeenCalledTimes(2);
+      expect(session.post.mock.calls[1]?.[0]).toContain('_action=UNLOCK');
+      expect(session.put).not.toHaveBeenCalled();
+    });
+
     it('GET-probe returns a non-404 error: propagates, no POST-init, no PUT', async () => {
       const { http, session } = mockHttpWithSession({ includeGetStatus: 500 });
       await expect(

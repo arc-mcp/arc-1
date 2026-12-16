@@ -1813,7 +1813,7 @@ describe('SAPRead handler', () => {
           });
         }
         if (urlStr.includes('/includes/')) {
-          return mockResponse(404, 'Not Found', { 'x-csrf-token': 'T' });
+          return mockResponse(404, 'Not Found', { 'x-csrf-token': 'T', 'sap-cache-control': '+0' });
         }
         return mockResponse(200, '', { 'x-csrf-token': 'T' });
       });

@@ -1632,6 +1632,10 @@ Without `include=`, send only the new global `CLASS … DEFINITION … ENDCLASS.
 
 With `include=definitions|implementations|macros|testclasses`, send the full replacement body for that local include. For ABAP Unit tests, target `include="testclasses"` and write local `ltc_*` classes; ARC-1 creates the missing CCAU include automatically on first write.
 
+SAP 7.50 can repeat the initial missing-include response after a successful save. For `testclasses`,
+ARC-1 checks the parent class and reads the editable version if the class lists the include.
+If both reads still return a cached 404, wait about a minute and repeat the editable read before writing again.
+
 **Refuse-policy.** Before PUT, ARC-1 diffs the new DEFINITION against the current class structure. If the diff would produce a non-activatable draft, the call is refused with a structured error pointing at the right tool:
 
 - Added concrete method without a matching `METHOD …. ENDMETHOD.` block in IMPLEMENTATION → "use `add_method`".

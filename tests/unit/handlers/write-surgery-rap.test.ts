@@ -1253,7 +1253,7 @@ ENDCLASS.`;
                 mockResponse(
                   404,
                   `<exc:exception xmlns:exc="x"><type id="ExceptionResourceNotFound"/><message>not found</message></exc:exception>`,
-                  { 'x-csrf-token': 'T' },
+                  { 'x-csrf-token': 'T', 'sap-cache-control': '+0' },
                 ),
               );
             }

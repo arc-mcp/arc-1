@@ -46,7 +46,8 @@ function backend(
     const path = new URL(String(url));
     const method = init?.method ?? 'GET';
     state.sends.push({ method, url: path, body: init?.body, headers: init?.headers ?? {}, locked: state.locked });
-    const response = (status: number, body = '') => mockResponse(status, body, { 'x-csrf-token': 'T' });
+    const response = (status: number, body = '') =>
+      mockResponse(status, body, { 'x-csrf-token': 'T', 'sap-cache-control': '+0' });
     if (method === 'HEAD') return response(200);
     if (path.pathname === '/sap/bc/adt/activation/inactiveobjects')
       return response(200, '<ioc:inactiveObjects xmlns:ioc="http://www.sap.com/adt/inactiveObjects"/>');
