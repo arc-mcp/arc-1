@@ -33,6 +33,7 @@ export type ServiceGeneratorName = keyof typeof SERVICE_GENERATORS;
 // Feed hrefs come from SAP; only <prefix><id> (run) and <prefix><id>/<rel> are ever called.
 // smbc: /bct/generators/ui/ on 8.16 and BTP; 7.58 lists it under /bct/generators/ (never run, not allowed).
 const SERVICE_PATH_PREFIXES = ['/sap/bc/adt/rap/generators/ui/', '/sap/bc/adt/businessservices/generators/'];
+const SMBC_PATH_PREFIXES = ['/sap/bc/adt/bct/generators/ui/'];
 const REL = 'http://www.sap.com/adt/repository/generator';
 // Both releases advertise exactly these checks on the validation link.
 const VALIDATION_CHECKS = 'package,referencedobject,authorization';
@@ -79,7 +80,7 @@ export function tableUri(table: string): string {
 /** The href when it is exactly the expected path for this rel (both releases), else undefined. */
 function generatorPath(href: string, id: string, rel: Rel): string | undefined {
   const path = canonicalHostRelativeAdtPath(href);
-  const prefixes = id === 'smbc' ? ['/sap/bc/adt/bct/generators/ui/'] : SERVICE_PATH_PREFIXES;
+  const prefixes = id === 'smbc' ? SMBC_PATH_PREFIXES : SERVICE_PATH_PREFIXES;
   const expected = prefixes.map((prefix) => (rel === 'generator' ? `${prefix}${id}` : `${prefix}${id}/${rel}`));
   return path && expected.includes(path) ? path : undefined;
 }

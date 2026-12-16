@@ -1491,8 +1491,8 @@ source='{"businessObject":{"dataModel":{"tables":[{},{"name":"ZCODEITEM","entity
   `createProjectionLayer=false` drops the projection layer (16). Each added table adds two CDS views,
   two access controls, a metadata extension and a draft table.
 - Run on 8.16 (about 40 s for 24 objects; also with a child, a grandchild and two text tables,
-  41 objects). BTP ABAP Environment lists `smbc` under the same path;
-  7.58 lists it under another path, which ARC-1 refuses.
+  41 objects). BTP ABAP Environment lists `smbc` under the same path. Generation on BTP remains untested.
+  On 7.58, ARC-1 refuses the older endpoint before validation.
 
 ### Source preconditions
 

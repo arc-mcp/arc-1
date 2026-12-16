@@ -418,6 +418,7 @@ describe('SAPWrite action="generate"', () => {
         const s = sap({ smbc: true, feed });
         const result = await smbc({ dryRun: true });
         expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain("Generator 'smbc' advertises no usable 'content' endpoint");
         expect(s.calls.at(-1)?.path).toBe('/sap/bc/adt/repository/generators');
       },
     );

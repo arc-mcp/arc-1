@@ -4,6 +4,8 @@ Wire contract behind `SAPWrite(action="generate", generator="smbc")`. The reques
 
 Evidence: ADT communication logs from SAP_BASIS 8.16 (a full `smbc` run on a customizing table with a text table, 2026-10-28) and the BTP 920 generator list, both from [#1122](https://github.com/arc-mcp/arc-1/pull/1122); a run through the #1122 engine on 8.16 (24 objects); the 7.58 feed captured for #1279; two runs of this version on 8.16 (2026-12-02, see "Runs of this version"). The fixtures `tests/fixtures/service-generators/816-smbc-*` are the 8.16 bodies with object, package, user and transport names anonymized.
 
+The 8.16 preview fixture keeps the object references, operations and group structure. Generated source inside code snippets is omitted.
+
 ## Why the generator
 
 `SAPWrite create type=SMBC` posts the maintenance object only. Its source names a transport object (`businessConfManagement.transportObject` in the generator input), but `create` does not write it. Without the transport object (`TOBJ`), entries maintained in the app cannot be recorded on a customizing request. The generator creates SMBC, transport object and the RAP stack in one run.
@@ -76,6 +78,16 @@ Dry runs on purpose-built tables, then one run:
 | Service binding name longer than 26 characters | HTTP 400 from SAP's JSON parser on the validation POST, before any validation message |
 
 SAP derives no child tables from foreign keys: the proposal lists only the referenced table and its text table, and ADT's wizard shows both lists as editable tables with a value help on database tables (`sap.adt.types: DTAB` in the UI configuration). ARC-1 therefore lets these two lists grow to 20 entries; added entries are flat, use the keys of the first entry (an empty `text_tables` those of `tables` plus `textFieldName`: a text table entry without it fails validation with "Enter a different name in section Data Model - Text Tables, field Text Field") in SAP's order, and name tables that must exist and have been activated, as the referenced table must.
+
+## Maintainer dry runs on 2026-12-16
+
+Local build `080023047`, single-target tool dispatch with Basic authentication. On SAP_BASIS 816 SP01,
+a disposable client-specific delivery class C table in `$TMP` produced a 12-object preview, both for
+`$TMP` and for a recording package with a modifiable Workbench request. The organizer returned
+`type="K"` and `status="D"` before and after the latter call. Only validation and preview were
+posted to the generator. The request was unchanged and the temporary tables were deleted.
+SAP_BASIS 750 SP02 lacked the generator and 758 SP02 offered the unsupported older path.
+Neither reached validation.
 
 ## Not verified
 
