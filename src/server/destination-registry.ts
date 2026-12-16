@@ -10,6 +10,7 @@ import type {
 import { enforcedCatalogFitsSnapshot } from './multi-target-catalog-enforced.js';
 import { projectEnforcedDiagnostic } from './multi-target-catalog-projection.js';
 import {
+  InvalidDestinationAllowlist,
   isSupportedMultiTargetArcProperty,
   isWriteRelatedArcProperty,
   parseDestinationAllowlist,
@@ -511,14 +512,16 @@ function evaluate(source: DiscoveredDestination, base: ServerConfig): CandidateE
         allowedTransports: allowedTransports ?? Object.freeze([]),
       });
     }
-  } catch {
+  } catch (error) {
     return excludedCandidate(
       source,
       diagnosticBase,
       true,
       'quarantined',
       'INVALID_POLICY',
-      'Writes require a PP destination, an explicit valid package allowlist, and valid bounded write properties.',
+      error instanceof InvalidDestinationAllowlist
+        ? error.message
+        : 'Writes require a PP destination, an explicit valid package allowlist, and valid bounded write properties.',
     );
   }
   const targetId = buildTargetId(source.sapSysId, source.sapClient, targetAlias);
