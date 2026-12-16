@@ -1485,7 +1485,12 @@ source='{"businessObject":{"dataModel":{"tables":[{},{"name":"ZCODEITEM","entity
   `<name>T`. The existence check and the read-back ask `<name>t` first, then the preview URI.
   For recording packages, pass a modifiable Workbench request. The generator creates repository objects.
 - SAP can also create `G4BA` and `SUSH` entries outside the preview. ARC-1 checks only the previewed
-  objects. Inspect the package and transport after a run, including after a failure.
+  objects. Inspect the package and transport after a run, including after a failure. The ADT package
+  tree can omit generated objects. If authorized, check TADIR filtered by the package (`DEVCLASS`).
+- Choose a singleton key alias distinct from other generated fields. On 8.16, SAP accepted
+  `LastChangedAtMax` during validation and preview despite the duplicate, then failed during generation (HTTP 422).
+  SAP can remove partially generated objects before replying. A `missing` result describes what
+  ARC-1 could find after the run. Check for remaining objects before retrying.
 - SAP's validation reports missing table prerequisites, for example the field a deprecate action needs.
 - Objects on 8.16: 12 for a table without text table, 23 with one, one more with `addCopyAction`;
   `createProjectionLayer=false` drops the projection layer (16). Each added table adds two CDS views,
