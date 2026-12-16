@@ -188,8 +188,8 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
     // ADR-0011: the pinned write surface is the single-target SAPWrite/SAPActivate definition plus one
     // control sentence, so it uses the write wall; per-tool is SAPWrite's single-target wall + that sentence.
     budget: {
-      schemaTokenEstimate: 14_800,
-      descriptionTokenEstimate: 9_900,
+      schemaTokenEstimate: 14_150,
+      descriptionTokenEstimate: 9_200,
       descriptionCount: 222,
       maxTotalWireBytes: WRITE_WIRE_WALL,
       maxPerToolWireBytes: 23_650,
@@ -204,8 +204,8 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
       // Post-trim: read-only surface measured ~43.3 KB / ~10.8k schema tokens / 164 descriptions.
       // Package CI adds five bounded controls; description trims retain pre-CI token ratchets.
       // The read wire ceiling is unchanged; source-window growth is recorded above.
-      schemaTokenEstimate: 12_000,
-      descriptionTokenEstimate: 8_800,
+      schemaTokenEstimate: 11_350,
+      descriptionTokenEstimate: 8_100,
       descriptionCount: 195, // Combined DDIC extension controls and own-method signature selector.
       maxTotalWireBytes: READ_WIRE_WALL,
       maxPerToolWireBytes: PER_TOOL_WIRE_WALL,
@@ -217,20 +217,9 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
     textSearchAvailable: true,
     resolvedFeatures: ALL_FEATURES_AVAILABLE,
     budget: {
-      // Post-trim: full write surface ~66.3 KB / ~16.6k schema tokens / 250 descriptions.
-      // Raised 17_300 -> 17_500 for SAPWrite's opening line, which used to start with ~1,100
-      // characters of payload hygiene before saying what the tool does, plus TTYP in the SAPRead
-      // inventory. Description tokens stay under the original 12_400, and the wire payload is
-      // 69.4 KB against the 72 KB wall.
-      // Raised 17_500 -> 17_700 / 12_400 -> 12_550 for SAPTransport action="diff" (+2 paging
-      // properties). The description spends its tokens on the baselineStatus rule — without it an
-      // LLM reports a missing baseline as "newly created", which is the exact misreading this
-      // action exists to prevent. Only the on-prem write scenario moved; BTP stayed under budget.
-      // Raised 17_700 -> 17_800 and descriptions 265 -> 270 for structured KTD shortTexts while
-      // retaining refObjectDescription guidance. Wire ceilings remain unchanged.
-      // Combined automatic relations + ATC batches; same budgets with explicit discovery below.
-      schemaTokenEstimate: 18_846,
-      descriptionTokenEstimate: 12_800,
+      // The SDK test also checks the wire ceiling after runtime system labels are applied.
+      schemaTokenEstimate: 18_200,
+      descriptionTokenEstimate: 12_100,
       // Includes expectedSourceHash (#853) and SAPRead.source (#855).
       // LONG_TEXT adds eight field descriptions; shorter existing guidance preserves byte/token ceilings.
       descriptionCount: 298, // Includes the two exact-text edit fields.
@@ -248,8 +237,8 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
       // Raised 16_800 -> 16_900 and descriptions 260 -> 265 for structured KTD shortTexts while
       // retaining refObjectDescription guidance. Wire ceilings remain unchanged.
       // Combined relations + bounded ATC objects[]; retain a tighter BTP token ratchet.
-      schemaTokenEstimate: 17_650,
-      descriptionTokenEstimate: 12_200,
+      schemaTokenEstimate: 17_000,
+      descriptionTokenEstimate: 11_500,
       descriptionCount: 282, // Combined DDIC extension controls and own-method signature selector.
       maxTotalWireBytes: WRITE_WIRE_WALL,
       maxPerToolWireBytes: PER_TOOL_WIRE_WALL,
@@ -276,8 +265,8 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
     textSearchAvailable: true,
     resolvedFeatures: LIVE_RELATIONS_FEATURES,
     budget: {
-      schemaTokenEstimate: 12_000,
-      descriptionTokenEstimate: 8_800,
+      schemaTokenEstimate: 11_350,
+      descriptionTokenEstimate: 8_100,
       descriptionCount: 195, // Combined DDIC extension controls and own-method signature selector.
       maxTotalWireBytes: READ_WIRE_WALL,
       maxPerToolWireBytes: PER_TOOL_WIRE_WALL,
@@ -289,8 +278,8 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
     textSearchAvailable: true,
     resolvedFeatures: LIVE_RELATIONS_FEATURES,
     budget: {
-      schemaTokenEstimate: 18_846,
-      descriptionTokenEstimate: 12_800,
+      schemaTokenEstimate: 18_200,
+      descriptionTokenEstimate: 12_100,
       descriptionCount: 298, // Includes the two exact-text edit fields.
       maxTotalWireBytes: WRITE_WIRE_WALL,
       maxPerToolWireBytes: 23_850,
@@ -302,8 +291,8 @@ export const TOOL_SCHEMA_SCENARIOS: ToolSchemaScenario[] = [
     textSearchAvailable: true,
     resolvedFeatures: { ...LIVE_RELATIONS_FEATURES, systemType: 'btp' },
     budget: {
-      schemaTokenEstimate: 17_650,
-      descriptionTokenEstimate: 12_200,
+      schemaTokenEstimate: 17_000,
+      descriptionTokenEstimate: 11_500,
       descriptionCount: 282, // Combined DDIC extension controls and own-method signature selector.
       maxTotalWireBytes: WRITE_WIRE_WALL,
       maxPerToolWireBytes: PER_TOOL_WIRE_WALL,

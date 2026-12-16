@@ -1,3 +1,5 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
 import {
   checkToolSchemaBudgets,
@@ -9,9 +11,33 @@ import {
   type ToolSchemaScenario,
 } from '../../../scripts/ci/check-tool-schema-budget.js';
 import { getToolDefinitions } from '../../../src/handlers/tools.js';
+import { SYSTEM_LABEL_MAX_LENGTH } from '../../../src/server/config.js';
+import { createServer } from '../../../src/server/server.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 
 describe('check-tool-schema-budget', () => {
+  it.each([30, SYSTEM_LABEL_MAX_LENGTH])(
+    'keeps the full tool list within budget with a %i-character ASCII label',
+    async (length) => {
+      const { config, budget } = TOOL_SCHEMA_SCENARIOS.find((scenario) => scenario.name === 'standard-full-git')!;
+      const systemLabel = 'X'.repeat(length);
+      const server = createServer({ ...config, systemLabel });
+      const client = new Client({ name: 'budget-test', version: '1' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      try {
+        await server.connect(serverTransport);
+        await client.connect(clientTransport);
+        const { tools } = await client.listTools();
+        expect(tools).toHaveLength(12);
+        expect(tools.every((tool) => tool.description?.startsWith(`SAP system: ${systemLabel}. `))).toBe(true);
+        expect(Buffer.byteLength(JSON.stringify({ tools }))).toBeLessThanOrEqual(budget.maxTotalWireBytes!);
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    },
+  );
+
   it.each(['standard-default', 'standard-full-git', 'btp-full-git'])(
     'measures the actually enabled relations branch of %s',
     (name) => {
