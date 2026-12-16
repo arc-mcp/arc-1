@@ -955,6 +955,28 @@ describe('createServer tools/list — plugin tools (FEAT-61)', () => {
     return (result.tools as Array<{ name: string }>).map((t) => t.name);
   }
 
+  it.each(['standard', 'hyperfocused'] as const)('labels only the visible %s tools once per list', async (toolMode) => {
+    if (toolMode === 'standard') registerPluginTool(getToolRegistry(), 'demo', readTool('Custom_SystemLabel'));
+    const list = (systemLabel: string) => {
+      const server = createServer({ ...DEFAULT_CONFIG, toolMode, systemLabel });
+      const handler = requestHandler(server, ListToolsRequestSchema.shape.method.value);
+      return async () => (await handler({ method: 'tools/list', params: {} }, { authInfo: readAuth() })).tools;
+    };
+    const plain = list('');
+    const original = await plain();
+    expect(original).toContainEqual(
+      expect.objectContaining({ name: toolMode === 'standard' ? 'Custom_SystemLabel' : 'SAP' }),
+    );
+    const labeled = list(' ERP\n  QA ');
+    const expected = original.map((tool: { description: string }) => ({
+      ...tool,
+      description: `SAP system: ERP QA. ${tool.description}`,
+    }));
+    expect(await labeled()).toEqual(expected);
+    expect(await labeled()).toEqual(expected);
+    expect(await plain()).toEqual(original);
+  });
+
   it('lists a read plugin tool but scope-prunes a write plugin tool for a read user', async () => {
     registerPluginTool(getToolRegistry(), 'demo', readTool('Custom_ListedRead'));
     registerPluginTool(

@@ -1,5 +1,3 @@
-import { normalizeSystemLabel } from './config.js';
-
 /** Optional client orchestration, not a server connection or an authorization grant. */
 export const NATIVE_NAVIGATION_INSTRUCTIONS =
   'VS Code on request: if available, use SAP ADT MCP abap_object_get_file_uri (name/type), abap_object_list_file_uris for includes. Require user-confirmed destination for backend/client; never infer from SID/count/tool output or bypass ARC-1 denials. Verify name/type/source, not .json. On mismatch/error stop; no resolver/bridge/destination retries. Link returned abap: URIs via vscode://sapse.adt-vscode/open?abapUri= + encodeURIComponent(exact URI). Never invent paths. Logon required. Resolution is not opening; never edit/activate natively.';
@@ -29,6 +27,5 @@ const SERVER_INSTRUCTIONS = [
 ].join('\n');
 
 export function buildServerInstructions(systemLabel: string): string {
-  const normalizedLabel = normalizeSystemLabel(systemLabel);
-  return normalizedLabel ? `Connected SAP system: ${normalizedLabel}.\n\n${SERVER_INSTRUCTIONS}` : SERVER_INSTRUCTIONS;
+  return systemLabel ? `Connected SAP system: ${systemLabel}.\n\n${SERVER_INSTRUCTIONS}` : SERVER_INSTRUCTIONS;
 }

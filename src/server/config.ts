@@ -90,7 +90,7 @@ export const CLI_CONFIG_OPTION_SPECS: readonly CliConfigOptionSpec[] = [
     description: 'Eclipse source links: off (default) or eclipse; VS Code uses SAP ADT MCP',
   },
   { name: 'ide-system-id', valueName: 'sid', description: 'Real SAP SID for Eclipse links (single-target only)' },
-  { name: 'system-label', valueName: 'label', description: 'Connected-system label shown in MCP instructions' },
+  { name: 'system-label', valueName: 'label', description: 'System label for MCP instructions and tool descriptions' },
   {
     name: 'ui',
     valueName: 'mode',

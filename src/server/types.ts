@@ -50,7 +50,7 @@ export interface ServerConfig {
   /** Maximum uncompressed JSON request bytes on MCP HTTP routes. */
   maxHttpRequestBytes: number;
   serverName: string;
-  /** Human-readable single-target label prepended to model-facing MCP instructions. */
+  /** Human-readable single-target label for MCP instructions and tool descriptions. */
   systemLabel: string;
 
   // --- Read-only Admin UI ---
