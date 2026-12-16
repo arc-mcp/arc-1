@@ -44,7 +44,7 @@ const BUDGETS = {
   // +4: parent function group for SAPTransport check/history.
   // SAPQuery action-dependent schemas now live in query-tool.ts; lower the ratchet after extraction.
   // +references packages/detail: keep two small parameter definitions beside SAPNavigate.
-  'src/handlers/tools.ts': 1816, // The proposal-only ATC action and its input fields (#990).
+  'src/handlers/tools.ts': 1801,
   'src/handlers/schemas.ts': 1671, // ATC proposal input bounds and action-specific validation (#990).
   // +shared parseNamedItems relocated here from transport.ts (now used by ATC variants too) +
   // parseAtcSystemCheckVariant (FEAT-68 ATC variant listing) + parseFunctionModuleProperties and
