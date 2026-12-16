@@ -542,6 +542,23 @@ describe('SAPWrite action="generate"', () => {
       expect(off.options).toEqual({ overwriteExistingObjects: false });
     });
 
+    it('reports the final state after SAP removes a partial app and returns 422', async () => {
+      const s = sap({ smbc: true, runStatus: 422, afterRun: () => undefined });
+      const result = await smbc({});
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('SAP generation failed');
+      expect(json(result.content[0].text).objects).toEqual(
+        s.planned.map(({ type, name }) => ({ type, name, state: 'missing' })),
+      );
+      const runs = s.posts().filter((c) => c.path === SMBC.root);
+      expect(runs).toHaveLength(1);
+      const readBack = s.calls.slice(s.calls.indexOf(runs[0]!) + 1);
+      expect(readBack.every((c) => c.method === 'GET')).toBe(true);
+      expect(readBack.map((c) => c.path)).toEqual(
+        s.planned.flatMap(({ type, uri }) => (type.startsWith('TOBJ') ? [`${uri}t`, uri] : [uri])),
+      );
+    });
+
     it('finds the transport object on the request under its TADIR name <name>T', async () => {
       const s = sap({ smbc: true, afterRun: () => 'ZPKG' });
       const onRequest = s.planned.map((o) =>

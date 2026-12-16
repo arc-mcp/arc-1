@@ -89,7 +89,26 @@ posted to the generator. The request was unchanged and the temporary tables were
 SAP_BASIS 750 SP02 lacked the generator and 758 SP02 offered the unsupported older path.
 Neither reached validation.
 
+## Local generation and partial failure on 2026-12-16
+
+Build `09e5f0688`, single-target Basic authentication, SAP_BASIS 816 SP01. Both runs used the
+same disposable class C table without a text table in a new local package. CTS reported local,
+recording off. ARC-1 refused a transport or `overwriteExistingObjects=true` before validation.
+
+- The preview listed 12 objects. One run created all 12, each active in the package, including
+  the transport object under `<name>T`. A second preview of the same names failed validation.
+- A package-filtered TADIR read also showed the binding's `G4BA`, a `SUSH` and two `STOB` entries.
+  Indexed package search omitted `G4BA`. The ADT package tree showed only eight of the 12 planned
+  objects. We removed the generated set via ADT and confirmed only the input table remained.
+- Changing only `businessObject.dataModel.singleton.keyFieldAlias` to `LastChangedAtMax` passed
+  validation. The preview assigned that alias to both the key and the last-change timestamp.
+  During the run, successive TADIR reads showed draft tables, views, the service binding and
+  other objects appearing and disappearing. SAP returned HTTP 422 (`PUT operation failed.`).
+  ARC-1 sent one generator POST, issued no deletes and reported all 12 objects as `missing`.
+  Both transport object URIs returned 404. Only the input table remained in TADIR.
+- We removed the input table and package. Both returned 404, the package had no remaining TADIR
+  entries and the test user's modifiable request list was unchanged. No service was published.
+
 ## Not verified
 
-- Any run on BTP or 7.58.
-- A run that fails after SAP created part of the app. The roadmap notes that SAP's error path (`CL_MBC_GENERATOR`) deletes the generated app before failing; the read-back would then report the objects as `missing`.
+- Any run on BTP ABAP Environment or 7.58.
