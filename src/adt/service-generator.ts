@@ -32,11 +32,7 @@ export type ServiceGeneratorName = keyof typeof SERVICE_GENERATORS;
 
 // Feed hrefs come from SAP; only <prefix><id> (run) and <prefix><id>/<rel> are ever called.
 // smbc: /bct/generators/ui/ on 8.16 and BTP; 7.58 lists it under /bct/generators/ (never run, not allowed).
-const PATH_PREFIXES = [
-  '/sap/bc/adt/rap/generators/ui/',
-  '/sap/bc/adt/businessservices/generators/',
-  '/sap/bc/adt/bct/generators/ui/',
-];
+const SERVICE_PATH_PREFIXES = ['/sap/bc/adt/rap/generators/ui/', '/sap/bc/adt/businessservices/generators/'];
 const REL = 'http://www.sap.com/adt/repository/generator';
 // Both releases advertise exactly these checks on the validation link.
 const VALIDATION_CHECKS = 'package,referencedobject,authorization';
@@ -83,7 +79,8 @@ export function tableUri(table: string): string {
 /** The href when it is exactly the expected path for this rel (both releases), else undefined. */
 function generatorPath(href: string, id: string, rel: Rel): string | undefined {
   const path = canonicalHostRelativeAdtPath(href);
-  const expected = PATH_PREFIXES.map((prefix) => (rel === 'generator' ? `${prefix}${id}` : `${prefix}${id}/${rel}`));
+  const prefixes = id === 'smbc' ? ['/sap/bc/adt/bct/generators/ui/'] : SERVICE_PATH_PREFIXES;
+  const expected = prefixes.map((prefix) => (rel === 'generator' ? `${prefix}${id}` : `${prefix}${id}/${rel}`));
   return path && expected.includes(path) ? path : undefined;
 }
 
@@ -290,10 +287,11 @@ function mergeValue(proposed: unknown, value: unknown, at: string, template?: Re
     }
     return value.map((item, i) => {
       if (i < proposed.length) return mergeValue(proposed[i], item, `${at}[${i}]`);
-      const keys = Object.keys(template ?? {});
+      const keys = Object.keys(template ?? {}).filter((key) => !isSapOwned(key));
       if (!isObject(item) || Object.entries(item).some(([k, v]) => !isPlain(v) || !keys.includes(k))) {
         throw new AdtSafetyError(`source key "${at}[${i}]" must be a flat entry with the keys of SAP's first entry.`);
       }
+      if (!item.name) throw new AdtSafetyError(`source key "${at}[${i}]" needs a table name.`);
       return Object.fromEntries(keys.filter((k) => Object.hasOwn(item, k)).map((k) => [k, item[k]]));
     });
   }
@@ -335,7 +333,7 @@ export function applyOverrides(
 
 // smbc: true would let SAP replace existing objects whose package ARC-1 never checked, whoever set it.
 const overwrites = (node: unknown): boolean =>
-  isObject(node) &&
+  (isObject(node) || Array.isArray(node)) &&
   Object.entries(node).some(
     ([key, value]) => (key === 'overwriteExistingObjects' && value !== false) || overwrites(value),
   );

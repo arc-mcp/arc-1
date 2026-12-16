@@ -201,6 +201,7 @@ describe('SAPWrite action="generate"', () => {
       "transport 'B4HK900001'",
     ],
     ['denied action', { config: { denyActions: ['SAPWrite.generate'] } }, 'SAP_DENY_ACTIONS'],
+    ['invalid root table', { args: { name: '..' } }, 'table name'],
     ['not a table', { args: { type: 'DDLS' } }, 'type="TABL"'],
     ['unknown generator', { args: { generator: 'other' } }, 'generator'],
   ] as const)('refuses before any SAP request: %s', async (_label, setup, message) => {
@@ -379,6 +380,48 @@ describe('SAPWrite action="generate"', () => {
   describe('smbc', () => {
     const smbc = (args: Record<string, unknown>) => generate({ generator: 'smbc', ...args });
 
+    it.each(['..', 'Z A', '/NS/', 'A'.repeat(31), '', 4])('refuses invalid table %j before SAP I/O', async (name) => {
+      sap({ smbc: true });
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, { name }] } } });
+      expect((await smbc({ dryRun: true, source })).isError).toBe(true);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('checks a namespaced added table using a single path segment', async () => {
+      const s = sap({ smbc: true });
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, { name: '/NS/CHILD' }] } } });
+      expect((await smbc({ dryRun: true, source })).isError).toBeUndefined();
+      expect(s.calls.some((c) => c.path.endsWith('/tables/%2Fns%2Fchild'))).toBe(true);
+    });
+
+    it('refuses a new row without a name before validation', async () => {
+      const s = sap({ smbc: true });
+      const source = JSON.stringify({ businessObject: { dataModel: { tables: [{}, {}] } } });
+      expect((await smbc({ dryRun: true, source })).isError).toBe(true);
+      expect(s.posts()).toHaveLength(0);
+    });
+
+    it.each(['W', 'T', ''])('refuses a request without Workbench evidence (%s)', async (type) => {
+      const s = sap({
+        smbc: true,
+        transport: `<tm:root><tm:request tm:number="A4HK900001" tm:type="${type}" tm:status="D"/></tm:root>`,
+      });
+      const result = await smbc({ package: 'ZPKG', transport: 'A4HK900001' });
+      expect(result.content[0].text).toContain('Workbench');
+      expect(s.ran()).toBe(false);
+    });
+
+    it.each(['758-uiservice-feed.xml', '816-ui-service-feed.xml'])(
+      'rejects unsupported smbc roots in %s',
+      async (file) => {
+        const feed = fixture(file).replaceAll('/bct/generators/ui/smbc', '/rap/generators/ui/smbc');
+        const s = sap({ smbc: true, feed });
+        const result = await smbc({ dryRun: true });
+        expect(result.isError).toBe(true);
+        expect(s.calls.at(-1)?.path).toBe('/sap/bc/adt/repository/generators');
+      },
+    );
+
     it('dry run: 24 planned objects incl. SMBC and TOBJ, rename example on the binding', async () => {
       const s = sap({ smbc: true });
       const body = json((await smbc({ dryRun: true })).content[0].text);
@@ -386,6 +429,7 @@ describe('SAPWrite action="generate"', () => {
       expect(body.objects).toHaveLength(SMBC.count);
       expect(body.objects).toContainEqual({ type: 'TOBJ/TOB', name: 'ZARC1_CODES' });
       expect(body.input.options.overwriteExistingObjects).toBe(false);
+      expect(body.warning).toContain('SUSH');
       expect(body.next).toContain('{"businessService":{"serviceBindingName":"ZUI_DMO_ARC1DEMO_O4_NEW"}}');
       expect(s.posts().map((c) => c.path)).toEqual([`${SMBC.root}/validation`, `${SMBC.root}/preview`]);
       expect(s.ran()).toBe(false);
@@ -457,6 +501,12 @@ describe('SAPWrite action="generate"', () => {
         businessObject: { dataModel: { tables: [{ name: 'ZROOT', entityName: 'Root' }], text_tables: [] } },
       };
       expect(() => applyOverrides(proposal, { options: { flags: ['a', 'b'] } })).toThrow('takes 1 entries');
+      const owned = { businessObject: { dataModel: { tables: [{ name: 'ZROOT', sessionId: 'original' }] } } };
+      expect(() =>
+        applyOverrides(owned, {
+          businessObject: { dataModel: { tables: [{}, { name: 'ZCHILD', sessionId: 'new' }] } },
+        }),
+      ).toThrow('must be a flat entry');
       const text = { textFieldName: 'DESCRIPTION', entityName: 'ChildText', name: 'ZCHILDT' };
       const merged = applyOverrides(proposal, { businessObject: { dataModel: { text_tables: [text] } } });
       const dataModel = (merged.businessObject as { dataModel: { text_tables: object[] } }).dataModel;
@@ -486,6 +536,7 @@ describe('SAPWrite action="generate"', () => {
     it('refuses overwriteExistingObjects=true also when SAP proposes it', () => {
       const proposal = { metadata: {}, options: { overwriteExistingObjects: true } };
       expect(() => buildInput(proposal, {}, '$TMP', 'EN')).toThrow('must stay false');
+      expect(() => buildInput({ rows: [proposal] }, {}, '$TMP', 'EN')).toThrow('must stay false');
       const off = buildInput(proposal, { options: { overwriteExistingObjects: false } }, '$TMP', 'EN');
       expect(off.options).toEqual({ overwriteExistingObjects: false });
     });
@@ -496,11 +547,12 @@ describe('SAPWrite action="generate"', () => {
         o.type.startsWith('TOBJ') ? `TOBJ ${o.name}T` : `${o.type.split('/')[0]} ${o.name}`,
       );
       s.transport(
-        `<tm:root><tm:request tm:number="A4HK900001" tm:status="D"><tm:task tm:number="A4HK900002">${onRequest
+        `<tm:root><tm:request tm:number="A4HK900001" tm:status="D" tm:type="K"><tm:task tm:number="A4HK900002">${onRequest
           .map((o) => `<tm:abap_object tm:pgmid="R3TR" tm:type="${o.split(' ')[0]}" tm:name="${o.split(' ')[1]}"/>`)
           .join('')}</tm:task></tm:request></tm:root>`,
       );
       const result = await smbc({ package: 'ZPKG', transport: 'A4HK900001' });
+      expect(json(result.content[0].text).warning).toContain('G4BA');
       expect(result.isError, result.content[0].text).toBeUndefined();
       const body = json(result.content[0].text);
       expect(body.objects.every((o: { state: string }) => o.state === 'found')).toBe(true);

@@ -28,6 +28,8 @@ import { type CacheSecurityContext, invalidateInactiveList } from '../cache-secu
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
 
 const LOCAL = '$TMP';
+const isTableName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= 30 && /^(?:\/[A-Z0-9_]+\/)?[A-Z0-9_]+$/i.test(value);
 
 type State = 'found' | 'missing' | 'wrong_package' | 'wrong_transport' | 'unknown';
 
@@ -89,7 +91,13 @@ function listedTables(input: Record<string, unknown>): unknown[] {
  * SAP checks neither package nor request. Local packages ($-packages, BTP ZLOCAL) take no request;
  * recording packages need an open request (not a task). SAP's transport check decides which.
  */
-async function checkTarget(client: AdtClient, table: string, packageName: string, transport: string | undefined) {
+async function checkTarget(
+  client: AdtClient,
+  table: string,
+  packageName: string,
+  transport: string | undefined,
+  generator: ServiceGeneratorName,
+) {
   if (packageName === LOCAL) return undefined;
   if (!(await exists(client, `/sap/bc/adt/packages/${encodeURIComponent(packageName)}`))) {
     return `Package ${packageName} does not exist.`;
@@ -117,6 +125,9 @@ async function checkTarget(client: AdtClient, table: string, packageName: string
   if (!request) return `${transport} is not a transport request (pass the request, not a task).`;
   if (request.status !== 'D' && request.status !== 'L') {
     return `Transport ${transport} is not modifiable (status ${request.status}).`;
+  }
+  if (generator === 'smbc' && request.type !== 'K') {
+    return 'SMBC creates repository objects. Pass a modifiable Workbench request.';
   }
   return undefined;
 }
@@ -174,11 +185,18 @@ export async function writeActionGenerate(
   }
   if (Object.hasOwn(overrides, 'metadata'))
     return errorResult('metadata is set by ARC-1 from "package"; remove it from source.');
+  if (!isTableName(table)) return errorResult('Pass an exact database table name.');
+  if (generator === 'smbc') {
+    for (const name of listedTables(overrides as Record<string, unknown>)) {
+      // An omitted name keeps the proposed row. Added rows need a name once the proposal is known.
+      if (name !== undefined && !isTableName(name)) return errorResult('Pass an exact table name in each table list.');
+    }
+  }
   if (transport) checkTransport(client.safety, transport, 'GenerateObjects', false);
   await checkPackage(client.safety, packageName, client.getPackageHierarchyResolver());
 
   // 2. SAP-side target checks and the generator for this table.
-  const targetError = await checkTarget(client, table, packageName, transport);
+  const targetError = await checkTarget(client, table, packageName, transport, generator);
   if (targetError) return errorResult(targetError);
   let gen: Awaited<ReturnType<typeof findServiceGenerator>>;
   try {
@@ -209,14 +227,25 @@ export async function writeActionGenerate(
   // smbc: tables added to its lists get the referenced table's checks.
   const proposedTables = new Set(listedTables(proposal).map((name) => String(name).toUpperCase()));
   for (const name of listedTables(input)) {
-    if (name === undefined || proposedTables.has(String(name).toUpperCase())) continue; // SAP reports a missing name
-    if (typeof name !== 'string' || !name.trim())
-      return errorResult(`Added table ${JSON.stringify(name)} is no table name.`);
-    const addedError = await tableError(client, name.trim().toUpperCase());
+    if (!isTableName(name)) return errorResult('Expected a database table name in the generator input.');
+    if (proposedTables.has(name.toUpperCase())) continue;
+    const addedError = await tableError(client, name.toUpperCase());
     if (addedError) return errorResult(addedError);
   }
   const messages = await validateInput(client.http, client.safety, gen, table, input, packageName);
-  const report = { generator, table, package: packageName, ...(transport ? { transport } : {}), dryRun };
+  const report = {
+    generator,
+    table,
+    package: packageName,
+    ...(transport ? { transport } : {}),
+    dryRun,
+    ...(generator === 'smbc'
+      ? {
+          warning:
+            'SAP can create additional objects such as G4BA and SUSH outside the preview. ARC-1 verifies only previewed objects. Check the package and request after generation.',
+        }
+      : {}),
+  };
   if (!validationPassed(messages)) {
     return errorResult(
       toolJson({
