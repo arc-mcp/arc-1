@@ -52,6 +52,7 @@ import {
 import { errorResult, type ToolResult, textResult } from '../shared.js';
 import { activationTextsForObject, tablActivationDiagnostic } from '../tabl-activation-diagnostics.js';
 import {
+  assertClassMethodLayout,
   buildCreateXml,
   createContentTypeForType,
   DOMA_WRITE_UNAVAILABLE_HINT,
@@ -543,6 +544,7 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
   if (type === 'ENQU' && isLockObjectsEndpointAvailable() === false) return errorResult(ENQU_WRITE_UNAVAILABLE_HINT);
   if (type === 'ENHO' && isEnhoXhbEndpointAvailable() === false) return errorResult(ENHO_WRITE_UNAVAILABLE_HINT);
   if (type === 'MSAG' && name.length > MSAG_MAX_NAME_LENGTH) return errorResult(MSAG_NAME_TOO_LONG);
+  assertClassMethodLayout(type, name, source, config);
   // FUNC and FUGR structural includes both INHERIT the parent group's package — SAP ignores
   // _package for them — so the allowlist must be checked against the group's real package.
   // Gating on args.package here would let a caller write into a disallowed package by claiming $TMP.
@@ -1027,6 +1029,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
         warnings.push(...prepared.warnings.map((warning) => `${plan.type} ${plan.name}: ${warning}`));
       }
       if (!plan.metadataObject && plan.source && !isServerDrivenObjectType(plan.type)) {
+        assertClassMethodLayout(plan.type, plan.name, plan.source, config);
         const cds = guardCdsSyntax(plan.type, plan.source, getCachedFeatures());
         if (cds) errors.push(cds.content[0].text);
         const rap = runRapPreflightValidation(

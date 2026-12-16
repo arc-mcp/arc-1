@@ -27,6 +27,7 @@ import { CLASS_WRITE_INCLUDES, canonicalTablType, classIncludeUrl } from '../obj
 import { runPreWriteSyntaxCheck } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
 import {
+  assertClassMethodLayout,
   isMetadataWriteType,
   mergePreWriteWarnings,
   runPreWriteLint,
@@ -125,6 +126,7 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
     return writeMetadataUpdate(ctx, existingPackage);
   }
 
+  assertClassMethodLayout(type, name, source, config);
   const previewSource = dryRun ? await readEditableForPreview(client, srcUrl, expectedSourceHash) : undefined;
 
   // RAP deterministic preflight validation
