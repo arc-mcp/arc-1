@@ -49,6 +49,8 @@ Deploy the [prebuilt MTAR or build from source](docs_page/btp-cloud-foundry-depl
 Both use your own landscape extension. The [BTP setup guide](docs_page/btp-overview.md)
 helps you choose the topology.
 
+What the deployment provides:
+
 - **Destination Service** — connect to SAP systems via managed destinations
 - **Experimental multi-target mode** — the default-off BTP mode discovers
   destinations marked `arc1.enabled=true` and exposes pinned SID/client plus read-only aggregate endpoints;
