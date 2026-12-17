@@ -5,6 +5,44 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
+## [1.13.0](https://github.com/arc-mcp/arc-1/compare/v1.12.0...v1.13.0) (2026-12-17)
+
+
+### Features
+
+* add and modify CTS request attributes with verified read-back ([#1468](https://github.com/arc-mcp/arc-1/issues/1468)) ([b8ac91d](https://github.com/arc-mcp/arc-1/commit/b8ac91d303cdc02c5d969cdb43375dd40b4830c1))
+* experimental read-only arc-1/embed API for in-process hosts ([#1409](https://github.com/arc-mcp/arc-1/issues/1409)) ([f51a210](https://github.com/arc-mcp/arc-1/commit/f51a210d836ad8002e19ed4471e7478f9ce4afc7))
+* expose the running ARC-1 version in SAPManage features and probe ([#1459](https://github.com/arc-mcp/arc-1/issues/1459)) ([856c5c3](https://github.com/arc-mcp/arc-1/commit/856c5c314c7672c7b9099a2b0c15773757ccf4cc))
+* include request attributes in SAPTransport get ([#1460](https://github.com/arc-mcp/arc-1/issues/1460)) ([a0b8203](https://github.com/arc-mcp/arc-1/commit/a0b820309b1711bc39f7e6c7861f2eafc464b667))
+* per-user client certificate for the experimental arc-1/embed API ([#1410](https://github.com/arc-mcp/arc-1/issues/1410)) ([007c2ee](https://github.com/arc-mcp/arc-1/commit/007c2eec12cafced5fe234573196266e6a8efc3a))
+* report the outcome of a requested pre-write syntax check ([#1422](https://github.com/arc-mcp/arc-1/issues/1422)) ([46eacbf](https://github.com/arc-mcp/arc-1/commit/46eacbf1283ae19e81f14915012b4601b5bbd947))
+* run SAP's SMBC generator through SAPWrite generate ([#1400](https://github.com/arc-mcp/arc-1/issues/1400)) ([09e5f06](https://github.com/arc-mcp/arc-1/commit/09e5f06880643e6e1952a1dd32fe1ba75535e48a))
+* **sfpf:** support Adobe form objects and XDP layouts ([#1429](https://github.com/arc-mcp/arc-1/issues/1429)) ([f7c5206](https://github.com/arc-mcp/arc-1/commit/f7c52068de8565e809815515fb9bd1b0344dd2b5)), closes [#1408](https://github.com/arc-mcp/arc-1/issues/1408)
+* show configured single-target system labels on MCP tools ([#1461](https://github.com/arc-mcp/arc-1/issues/1461)) ([29f818a](https://github.com/arc-mcp/arc-1/commit/29f818afe4f81c1f8a3456560b764802c42c475b))
+* support exact body edits for function modules with edit_content ([#1432](https://github.com/arc-mcp/arc-1/issues/1432)) ([fe4dbce](https://github.com/arc-mcp/arc-1/commit/fe4dbce85e814998a488cc0b1a68c7e251c79a37))
+
+
+### Bug Fixes
+
+* accept explicit namespace prefixes in destination package lists and explain quarantine ([#1457](https://github.com/arc-mcp/arc-1/issues/1457)) ([b815d1c](https://github.com/arc-mcp/arc-1/commit/b815d1c3af529208e5a8f0fc404dd21e7c801a38))
+* allow trailing inline comments on ENDFORM and ENDMODULE in unit surgery ([#1435](https://github.com/arc-mcp/arc-1/issues/1435)) ([0188eb6](https://github.com/arc-mcp/arc-1/commit/0188eb630cb7a9b5b9f52000a9bae0989e6e278b))
+* importing the package root no longer starts the MCP server ([#1317](https://github.com/arc-mcp/arc-1/issues/1317)) ([1deb12a](https://github.com/arc-mcp/arc-1/commit/1deb12a56d5cc5e20d017299994a87ea83a04c03))
+* keep the loaded folders when SAP cannot load one package folder ([#1426](https://github.com/arc-mcp/arc-1/issues/1426)) ([4dc4280](https://github.com/arc-mcp/arc-1/commit/4dc428016aac19b1c59fe034d2223c9dbfa120c1))
+* **lint:** prevent shared abaplint style rules from blocking SAPWrite ([#1447](https://github.com/arc-mcp/arc-1/issues/1447)) ([979ce32](https://github.com/arc-mcp/arc-1/commit/979ce32832019332c34ffbd2ace7059a7cbd07d4))
+* preserve message flags across languages and target MSAG translations ([#1467](https://github.com/arc-mcp/arc-1/issues/1467)) ([615c7f0](https://github.com/arc-mcp/arc-1/commit/615c7f01b82bc446d07beeabcea3fdfc9a1ce2b4))
+* preserve MSAG self-explanatory and documented flags on update ([#1434](https://github.com/arc-mcp/arc-1/issues/1434)) ([1e3a578](https://github.com/arc-mcp/arc-1/commit/1e3a57847990cc66e5a5854691bd9497bc768e1b))
+* prevent an SAP 758 class save crash on shared method lines ([#1464](https://github.com/arc-mcp/arc-1/issues/1464)) ([bdc43f0](https://github.com/arc-mcp/arc-1/commit/bdc43f02a471a2acbcb405bb1bf4f970ddb35c90))
+* prevent double-wrapping methods with trailing ENDMETHOD comments ([#1452](https://github.com/arc-mcp/arc-1/issues/1452)) ([69d2ac1](https://github.com/arc-mcp/arc-1/commit/69d2ac1a5f3bd7d36524d21a180006cb2a67eeb0))
+* recheck UI5 usage after UIAD package assignment on SAP_BASIS 816 ([#1450](https://github.com/arc-mcp/arc-1/issues/1450)) ([c35983c](https://github.com/arc-mcp/arc-1/commit/c35983c32f6de92a180b611956f09b0cafab816c))
+* recover class test includes after a cached 404 on SAP 7.50 ([#1463](https://github.com/arc-mcp/arc-1/issues/1463)) ([65035ea](https://github.com/arc-mcp/arc-1/commit/65035ea06829ca548c121c7cd84792baa5e411bc))
+* **server:** keep local-only tool actions available after startup auth failure ([#1448](https://github.com/arc-mcp/arc-1/issues/1448)) ([8221de1](https://github.com/arc-mcp/arc-1/commit/8221de1ce14df53fcaa81e55c402903d23b882eb))
+
+
+### Tests
+
+* check MSAG batch messages independently of read metadata ([#1458](https://github.com/arc-mcp/arc-1/issues/1458)) ([2d2dca8](https://github.com/arc-mcp/arc-1/commit/2d2dca8a510ae6ab61e4f666346db70b6e62ebb4))
+* verify SMBC read-back after partial generation on SAP 816 ([#1466](https://github.com/arc-mcp/arc-1/issues/1466)) ([704546a](https://github.com/arc-mcp/arc-1/commit/704546a1a3825ce0368ade85c42b74c123e472d0))
+
 ## [1.12.0](https://github.com/arc-mcp/arc-1/compare/v1.11.0...v1.12.0) (2026-12-08)
 
 
