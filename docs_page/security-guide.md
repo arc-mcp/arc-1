@@ -641,6 +641,7 @@ or malicious package exists.
 
 | Artifact | What you can check | What it does not cover |
 |---|---|---|
+| BTP release MTAR | [Verify the GitHub asset digest and inspect the nested payload](btp-cloud-foundry-deployment.md#download-the-release-mtar) | Customer settings and dependencies installed during CF staging |
 | BTP build from source | Your commit and lockfiles, using the [commands below](#btp-builds-from-source) | The running app: Cloud Foundry installs the dependencies again during staging |
 | npm package | [npm provenance](https://docs.npmjs.com/generating-provenance-statements) and `arc-1-<version>-sbom.cdx.json` on the GitHub Release (best effort) | Your install: the package has no lockfile, so `npm install arc-1@<version>` can resolve other transitive versions than the SBOM lists |
 | Docker image | The image digest, which you can scan yourself | Signed provenance: BuildKit's attestation is unsigned and `gh attestation verify` finds nothing. There is no image SBOM |
@@ -676,7 +677,7 @@ Keep these with your build record:
 - The commit and any local patches
 - The SBOMs and audit results
 - Node, npm and MBT versions used for the build
-- The MTAR checksum (`sha256sum mta_archives/*.mtar`)
+- The exact MTAR filename and SHA-256 from the [archive inspection](btp-cloud-foundry-deployment.md#verify-and-inspect)
 - Stack, buildpack, Node and npm versions from the staging log
 
 Remove `--omit=dev` if you also want build tools in the SBOM. These commands describe the lockfiles,

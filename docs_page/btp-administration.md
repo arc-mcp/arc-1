@@ -85,7 +85,7 @@ Use the smallest action that makes the change effective and preserves desired st
 | Change Cloud Connector mapping/resource/trust | Usually none | Retry after save; restart ARC-1 only if target configuration also changed |
 | Change STRUST or ICM/profile setting | SAP/ICM action as required | Follow the SAP Basis change procedure |
 | Change a role assignment | New OAuth login/token | Restart clients that cache the tool catalog |
-| Change `.mtaext`, service resources, binding, app memory, or instance count | Build and deploy MTA | This is durable desired-state change |
+| Change settings in `.mtaext`, such as app memory or instance count | Redeploy the reviewed MTAR with the validated extension | Changes confined to the extension can reuse the archive. Changes to `mta.yaml` require a new build. |
 | Change a runtime environment variable with `cf set-env` | `cf restart` normally; `cf restage` when staging must rerun | Reconcile non-secret values into `.mtaext` |
 | Change code, Node dependencies, or buildpack inputs | Rebuild and deploy | Verify the exact deployed version |
 | Rotate `ARC1_DCR_SIGNING_SECRET` | Restart/restage and reauthenticate every client | Intentional global DCR revocation |
@@ -344,20 +344,10 @@ Data-preview response admission is separate.
 
 ### Non-rolling update for shared Basic
 
-Use a maintenance window. Do not pass a rolling strategy and do not use blue-green deployment:
-
-```bash
-# CF Space Developer, from the reviewed source checkout
-cf stop arc1-mcp-server
-npm run btp:build
-npm run btp:deploy-ext
-cf scale arc1-mcp-server -i 1
-cf start arc1-mcp-server
-cf app arc1-mcp-server
-```
-
-The normal MTA deploy may already start the application; the explicit start is harmless. The final
-`cf app` output must show exactly one desired/running instance before users reconnect. Roll back by
+[Prepare and verify the MTAR](updating.md#prepare-the-update-before-stopping-an-app) before the
+maintenance window. Follow the [non-rolling shared Basic procedure](updating.md#multi-target-shared-basic).
+Do not use rolling or blue-green deployments. Confirm exactly one running instance before users
+reconnect. Roll back by
 stopping the app, deploying the previous reviewed MTAR with the same `.mtaext` and DCR secret, and
 again verifying exactly one process.
 
@@ -399,8 +389,8 @@ request with SAP-side evidence. The ARC-1 audit record must identify the human X
 Record evidence rather than only checking configuration screens.
 
 - [ ] The deployment mode and SAP identity model are written down.
-- [ ] The reviewed `.mtaext`, deployed ARC-1 version, route, CF org/space, and rollback MTAR are recorded.
-- [ ] The built MTAR was inspected and contains no `.env`, service key, private key, certificate, or local operator file.
+- [ ] The reviewed `.mtaext`, deployed ARC-1 version, route, CF org/space, MTAR source and SHA-256, and rollback MTAR are recorded.
+- [ ] The downloaded or locally built MTAR was inspected and contains no `.env`, service key, private key, certificate, or local operator file.
 - [ ] XSUAA, Destination, and Connectivity bindings point to the intended subaccount and space.
 - [ ] All eight space-specific role collections exist and contain current roles; All Targets stays
       unassigned unless approved.

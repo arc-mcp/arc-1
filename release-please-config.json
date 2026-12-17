@@ -16,6 +16,11 @@
         },
         {
           "type": "generic",
+          "path": "docs_page/btp-cloud-foundry-deployment.md",
+          "glob": false
+        },
+        {
+          "type": "generic",
           "path": "docs_page/deployment.md",
           "glob": false
         },

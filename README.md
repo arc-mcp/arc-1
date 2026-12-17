@@ -45,7 +45,11 @@ Built for organizations that need AI-assisted SAP development with guardrails. I
 
 ### BTP Cloud Foundry Deployment
 
-Deploy ARC-1 as a Cloud Foundry app on SAP BTP with full platform integration:
+Deploy the [prebuilt MTAR or build from source](docs_page/btp-cloud-foundry-deployment.md#choose-an-mtar).
+Both use your own landscape extension. The [BTP setup guide](docs_page/btp-overview.md)
+helps you choose the topology.
+
+What the deployment provides:
 
 - **Destination Service** — connect to SAP systems via managed destinations
 - **Experimental multi-target mode** — the default-off BTP mode discovers
