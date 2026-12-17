@@ -46,6 +46,7 @@ import { getServiceConsumptionModel } from '../adt/service-consumption-model.js'
 import { getServiceBindingInfo } from '../adt/service-info.js';
 import { getFormLayout, getFormSchema } from '../adt/sfpf.js';
 import { listTableIndexes } from '../adt/table-index.js';
+import { buildTableQuerySql } from '../adt/table-query.js';
 import { getTableSettings } from '../adt/table-settings.js';
 import { getTransactionDefinition, TRANSACTION_DEFINITION_INCLUDE } from '../adt/transaction-definition.js';
 import { getTransformation } from '../adt/transformation.js';
@@ -1183,21 +1184,55 @@ async function handleSAPReadBase(
     }
     case 'SOBJ': {
       const method = String(args.method ?? '');
-      // Sanitize inputs to prevent SQL injection — BOR names are alphanumeric + underscore only
-      const safeName = name.toUpperCase().replace(/[^A-Z0-9_/]/g, '');
-      const safeMethod = method.toUpperCase().replace(/[^A-Z0-9_]/g, '');
-      if (safeName !== name.toUpperCase().replace(/\s/g, '')) {
+      // Sanitize inputs — BOR names are alphanumeric + underscore + namespace slash; methods are alphanumeric + underscore.
+      const normalizedName = name.toUpperCase().replace(/\s/g, '');
+      const safeName = normalizedName.replace(/[^A-Z0-9_/]/g, '');
+      if (!safeName || safeName !== normalizedName) {
         return errorResult(
           `Invalid BOR object name: "${name}". Only alphanumeric characters, underscores, and slashes are allowed.`,
         );
       }
+      const normalizedMethod = method.toUpperCase().replace(/\s/g, '');
+      const safeMethod = normalizedMethod.replace(/[^A-Z0-9_]/g, '');
+      if (normalizedMethod && safeMethod !== normalizedMethod) {
+        return errorResult(
+          `Invalid BOR method name: "${method}". Only alphanumeric characters and underscores are allowed.`,
+        );
+      }
+
+      const canFreeSQL = isOperationAllowed(client.safety, OperationType.FreeSQL);
+      const canQuery = isOperationAllowed(client.safety, OperationType.Query);
+      if (!canFreeSQL && !canQuery) {
+        return errorResult(
+          minimalErrors
+            ? 'BOR object lookup (SOBJ) is blocked by server data access policy. Inspect the BOR object type in SAP GUI (SWO1).'
+            : 'BOR object lookup (SOBJ) requires data access permissions. ' +
+                'Enable table preview (SAP_ALLOW_DATA_PREVIEW=true / --allow-data-preview=true) or free SQL ' +
+                '(SAP_ALLOW_FREE_SQL=true / --allow-free-sql=true), and grant the matching data/sql scope in HTTP auth mode. ' +
+                'Without changing permissions, inspect the BOR object type in SAP GUI (SWO1).',
+        );
+      }
+
+      const querySwotlv = (
+        columns: string[],
+        where: Array<{ field: string; op: string; value: string }>,
+        maxRows: number,
+      ) =>
+        swotlv(minimalErrors, () =>
+          canFreeSQL
+            ? client.runQuery(buildTableQuerySql('SWOTLV', columns, where), maxRows)
+            : client.runTableQuery('SWOTLV', { columns, where, maxRows }),
+        );
+
       if (safeMethod) {
         // Read specific BOR method implementation via SWOTLV lookup
-        const data = await swotlv(minimalErrors, () =>
-          client.runQuery(
-            `SELECT PROGNAME, FORMNAME FROM SWOTLV WHERE LOBJTYPE = '${safeName}' AND VERB = '${safeMethod}'`,
-            1,
-          ),
+        const data = await querySwotlv(
+          ['PROGNAME', 'FORMNAME'],
+          [
+            { field: 'LOBJTYPE', op: '=', value: safeName },
+            { field: 'VERB', op: '=', value: safeMethod },
+          ],
+          1,
         );
         if ('policyDenial' in data) return data.policyDenial;
         if (data.rows.length > 0) {
@@ -1215,8 +1250,10 @@ async function handleSAPReadBase(
         );
       }
       // List all methods for this BOR object
-      const methods = await swotlv(minimalErrors, () =>
-        client.runQuery(`SELECT VERB, PROGNAME, FORMNAME, DESCRIPT FROM SWOTLV WHERE LOBJTYPE = '${safeName}'`, 100),
+      const methods = await querySwotlv(
+        ['VERB', 'PROGNAME', 'FORMNAME', 'DESCRIPT'],
+        [{ field: 'LOBJTYPE', op: '=', value: safeName }],
+        100,
       );
       if ('policyDenial' in methods) return methods.policyDenial;
       if (methods.rows.length === 0) {

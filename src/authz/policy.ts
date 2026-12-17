@@ -65,6 +65,11 @@ export const ACTION_POLICY: Record<string, ActionPolicy> = {
   // TABLE_QUERY builds the SELECT server-side (no user SQL injection) — same gate as TABLE_CONTENTS.
   // Uses the freestyle endpoint internally to support multi-column WHERE and CDS views.
   'SAPRead.TABLE_QUERY': { scope: 'data', opType: OperationType.Query },
+  // SOBJ reads SWOTLV via table preview or free SQL and can fetch the implementing program
+  // source when `method` is provided, so dispatch keeps `read` scope while the handler enforces
+  // data-preview/SQL capability (same pattern as SAPNavigate.hierarchy). Explicit row lets
+  // admins target it with SAP_DENY_ACTIONS="SAPRead.SOBJ".
+  'SAPRead.SOBJ': { scope: 'read', opType: OperationType.Read },
 
   // ── SAPSearch ────────────────────────────────────────────────────
   SAPSearch: { scope: 'read', opType: OperationType.Search },
