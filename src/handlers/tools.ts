@@ -1,5 +1,4 @@
 import { extensionReadProperties } from './extension-input.js';
-import * as Transport from './transport-input.js';
 
 /** Intent-based tool schemas; BTP omits classic object types and adjusts descriptions. */
 
@@ -41,6 +40,7 @@ import {
   SAPWRITE_TYPES_BTP,
   SAPWRITE_TYPES_ONPREM,
 } from './tool-registry.js';
+import * as Transport from './transport-input.js';
 import { BATCH_CREATE_MAX_OBJECTS } from './write/batch-results.js';
 
 /** MCP tool behavior annotations (a subset of the spec; all optional, all advisory hints). */
