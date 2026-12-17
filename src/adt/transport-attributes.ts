@@ -86,6 +86,7 @@ export async function writeTransportAttribute(client: AdtClient, change: Attribu
       error instanceof AdtApiError &&
       error.statusCode >= 400 &&
       error.statusCode < 500 &&
+      error.statusCode !== 408 &&
       error.statusCode !== 429
     )
       throw error;

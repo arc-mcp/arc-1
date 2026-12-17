@@ -2254,7 +2254,7 @@
         },
         "position": {
           "type": "string",
-          "pattern": "^(?!000000)[0-9]{6}$"
+          "pattern": "^[0-9]{6}$"
         },
         "id": {
           "type": "string",

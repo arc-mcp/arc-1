@@ -21,7 +21,7 @@ export const attributeFields = {
     .min(1)
     .max(32)
     .refine(
-      (v) => v === v.trim() && !/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(v),
+      (v) => v === v.trim() && !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\uFFFE\uFFFF]/u.test(v),
       'Use a single-line CTS value without surrounding spaces.',
     )
     .optional(),
@@ -34,7 +34,7 @@ export const attributeFields = {
 export const attributeToolFields = {
   attribute: { type: 'string', maxLength: 30 },
   value: { type: 'string', maxLength: 32 },
-  position: { type: 'string', pattern: '^(?!000000)[0-9]{6}$' },
+  position: { type: 'string', pattern: '^[0-9]{6}$' },
 };
 
 export function validateAttributeFields(

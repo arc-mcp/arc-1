@@ -25,6 +25,8 @@ function organizer({
   number = id,
   action = 'addattribute',
   status = 'D',
+  requestId = id,
+  type = 'K',
   putStatus = 200,
   verifyStatus = 200,
 } = {}) {
@@ -42,7 +44,7 @@ function organizer({
         body = `<tm:root tm:number="${number}" tm:useraction="${action}"><tm:request>${echo}</tm:request></tm:root>`;
       } else {
         if (puts.length) code = verifyStatus;
-        body = `<tm:root><tm:request tm:number="${id}" tm:status="${status}" tm:type="K">${puts.length ? after : before}</tm:request></tm:root>`;
+        body = `<tm:root><tm:request tm:number="${requestId}" tm:status="${status}" tm:type="${type}">${puts.length ? after : before}</tm:request></tm:root>`;
       }
     }
     return mockResponse(code, body, { 'x-csrf-token': 'token' });
@@ -75,6 +77,7 @@ it.each([
   { after: '' },
   { after: row('000001') + row('000002') },
   { before: row('000007') },
+  { putStatus: 408 },
   { putStatus: 503 },
   { verifyStatus: 403 },
   { after: row('000000') },
@@ -89,6 +92,8 @@ it.each([
   { release: '750' },
   { release: '' },
   { status: 'R' },
+  { type: 'S' },
+  { requestId: 'DEVK900002', before: `<tm:task tm:number="${id}"/>` },
   { cloud: true },
   { before: row('000001') + row('000001') },
 ])('does not PUT unsupported or released requests %j', async (setup) => {
@@ -108,6 +113,7 @@ it.each([
   { value: 'x'.repeat(33) },
   { value: ' ' },
   { value: 'a\nb' },
+  { value: 'a\u2028b' },
   { value: '\ud800' },
   { value: undefined },
   { position: '000001' },
