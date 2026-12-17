@@ -7,11 +7,10 @@
 #   cp mta-overrides.mtaext.example mta-overrides.mtaext
 #   # edit mta-overrides.mtaext
 #
-# Then build + deploy with the extension applied:
+# Then validate it, prepare one verified MTAR (downloaded or built) and deploy
+# that file, as in steps 5 and 6 of docs_page/btp-cloud-foundry-deployment.md:
 #
-#   npm run btp:build-deploy-ext
-#   # or, manually:
-#   mbt build
+#   mbt validate -e mta-overrides.mtaext
 #   cf deploy mta_archives/arc1-mcp_<version>.mtar -e mta-overrides.mtaext
 #
 # Any property left commented uses the `mta.yaml` value unchanged. The base
@@ -174,7 +173,8 @@ modules:
       # Experimental and off by default. For browser access on BTP CF, deploy
       # with mta-ui-approuter.mtaext instead of uncommenting only this line:
       #
-      #   npm run btp:build-deploy-ui-ext
+      #   npm run btp:build-ui-ext    # then inspect the archive (runbook step 5)
+      #   npm run btp:deploy-ui-ext
       #
       # That extension enables ARC1_UI=web and activates the optional AppRouter,
       # which performs XSUAA login and forwards an admin-scoped JWT to ARC-1.
