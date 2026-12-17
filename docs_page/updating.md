@@ -389,7 +389,7 @@ An approved rollback to an older version needs `--version-rule ALL`; check
    or `mta-overrides.mtaext.example` to reconstruct the deployed settings. Have the deployment
    owner verify the route, identity mode, destinations and access limits before continuing.
 3. [Validate the extension and prepare one MTAR](btp-cloud-foundry-deployment.md#5-validate-build-and-inspect-the-mtar).
-   Stop after step 5. Keep `$MTAR` set in that shell and choose your procedure below.
+   Do not run its step 6. Keep `$MTAR` set in that shell and deploy with your procedure below.
    For an existing UI AppRouter, prepare the UI build in step 5. Recheck the digest in that
    checkout and substitute [`npm run btp:deploy-ui-ext`](xsuaa-setup.md#upgrading-an-existing-deployment)
    for the base `cf deploy` command below.
