@@ -418,7 +418,8 @@ Get-FileHash -LiteralPath $MTAR -Algorithm SHA256 | Format-List
 
 **Download only.** Replace the placeholder with the 64 hex digits after `sha256:` from the
 approved release asset. Use the recorded value from GitHub, never the hash you just calculated.
-Run the check for your shell. **Stop if it fails.**
+Run the check for your shell. On a match Bash prints the file name followed by `OK` and
+PowerShell prints nothing. **Stop if it fails.**
 
 ```bash
 EXPECTED='paste-the-64-hex-digits-here'
