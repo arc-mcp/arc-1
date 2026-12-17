@@ -22,6 +22,33 @@ important `0.7.0` authorization migration retained below.
      release-please rebuilds that branch from main with `force: true`, so a commit added there is
      lost the next time a feat:/fix: merges. See .claude/commands/release-notes.md. -->
 
+## 1.13.0 — function module edits, message translations and transport attributes (2026-12-17)
+
+Refresh your MCP tool list after upgrading. Check the version with `SAPManage(action="features")`.
+
+### Editing and generation
+
+| Change | Impact | Action |
+|---|---|---|
+| Function modules ([#1432](https://github.com/arc-mcp/arc-1/pull/1432)) | On-premise `edit_content` supports exact `FUNC` body edits. | Pass the `sourceHash` from `format="editable"`. Change signatures with `update`. |
+| Adobe forms ([#1408](https://github.com/arc-mcp/arc-1/issues/1408), [#1429](https://github.com/arc-mcp/arc-1/pull/1429)) | `SFPF` supports form source, layout and schema on SAP_BASIS 816. | Mark the leading CDS entity with `#OUTPUT_FORM_DATA_PROVIDER`. Upload XDP with `include="layout"`, then activate. |
+| Business configuration ([#1400](https://github.com/arc-mcp/arc-1/pull/1400), [#1466](https://github.com/arc-mcp/arc-1/pull/1466)) | [Maintenance app generation](tools.md#sapwrite) works on 816, is blocked on 758 and remains untested on BTP. | Preview with `action="generate", generator="smbc", dryRun=true`. Inspect package and transport after failures. |
+| Write checks ([#1422](https://github.com/arc-mcp/arc-1/pull/1422), [#1447](https://github.com/arc-mcp/arc-1/pull/1447)) | `checkBeforeWrite=true` reports non-blocking syntax check outcomes. Saves ignore `SAP_ABAPLINT_CONFIG` rules outside the pre-write subset. | Check style with `SAPLint`. Activate to confirm syntax. |
+| ABAP edits ([#1435](https://github.com/arc-mcp/arc-1/pull/1435), [#1452](https://github.com/arc-mcp/arc-1/pull/1452), [#1463](https://github.com/arc-mcp/arc-1/pull/1463), [#1464](https://github.com/arc-mcp/arc-1/pull/1464)) | Edits accept trailing comments on `ENDMETHOD`, `ENDFORM` and `ENDMODULE`. On 750, cached 404s no longer block class test include edits. | On 758, start each global `METHOD` on its own line. |
+| Message classes ([#1434](https://github.com/arc-mcp/arc-1/pull/1434), [#1458](https://github.com/arc-mcp/arc-1/pull/1458), [#1467](https://github.com/arc-mcp/arc-1/pull/1467)) | Single-target on-premise `MSAG` creation and text updates accept `language`. Edits preserve documentation flags across translations. | Send one language per call, up to 73 characters per message. |
+| App descriptors ([#1450](https://github.com/arc-mcp/arc-1/pull/1450)) | On 816, UIAD creation rechecks UI5 usage when needed. | Inspect metadata and transports before retrying `create`. |
+
+### Clients and operations
+
+| Change | Impact | Action |
+|---|---|---|
+| System identity ([#1459](https://github.com/arc-mcp/arc-1/pull/1459), [#1461](https://github.com/arc-mcp/arc-1/pull/1461), [#1465](https://github.com/arc-mcp/arc-1/pull/1465)) | `features` and `probe` return `serverVersion`. Single-target tools display `ARC1_SYSTEM_LABEL` when configured. | `none` |
+| Package listings ([#1426](https://github.com/arc-mcp/arc-1/pull/1426)) | Failed folders no longer hide loaded ones. | Check `failedTypes` for gaps. |
+| Transport attributes ([#1460](https://github.com/arc-mcp/arc-1/pull/1460), [#1468](https://github.com/arc-mcp/arc-1/pull/1468)) | `SAPTransport get` shows request attributes. `add_attribute` and `modify_attribute` require transport writes and one on-premise target running SAP_BASIS 756+. | Refresh the six-digit `position` with `get` before modifying. SAP may reorder entries. |
+| Node.js hosts ([#1317](https://github.com/arc-mcp/arc-1/pull/1317), [#1409](https://github.com/arc-mcp/arc-1/pull/1409), [#1410](https://github.com/arc-mcp/arc-1/pull/1410)) | Importing `arc-1` no longer starts a server. Experimental [embedding](deployment.md#embedded-in-a-nodejs-host-experimental) accepts per-user headers or certificates for read-only access. | Start stdio with `npx arc-1`. |
+| Authentication and destinations ([#1448](https://github.com/arc-mcp/arc-1/pull/1448), [#1457](https://github.com/arc-mcp/arc-1/pull/1457)) | Local lint, `features` and `cache_stats` remain available after startup authentication fails. Pinned writes accept explicit namespace prefixes. | Review [namespace grants](multi-target-writes.md#list-syntax). |
+| Cloud Foundry ([#1428](https://github.com/arc-mcp/arc-1/pull/1428)) | Releases can include a base `.mtar`. | Verify its SHA-256 digest and supply your protected deployment extension. |
+
 ## 1.12.0 — per-user package grants, write previews and more object types (2026-12-08)
 
 Check the upgrade actions if the server process has `HTTP_PROXY` or `HTTPS_PROXY` set or uses
