@@ -26,6 +26,7 @@ import {
   supportsExplicitTransportTarget,
   type TransportReleaseResult,
 } from '../adt/transport.js';
+import { type AttributeChange, writeTransportAttribute } from '../adt/transport-attributes.js';
 import type { InactiveObject, ObjectTransportHistory, TransportReleaseReport, TransportRequest } from '../adt/types.js';
 import { logger } from '../server/logger.js';
 import type { ServerConfig } from '../server/types.js';
@@ -483,6 +484,16 @@ export async function handleSAPTransport(
         .join(', ');
       return textResult(`Deleted transport request: ${id}${extras ? ` (${extras})` : ''}`);
     }
+    case 'add_attribute':
+    case 'modify_attribute': {
+      const features = getCachedFeatures();
+      if (config.systemType === 'btp' || features?.systemType === 'btp')
+        return errorResult('Transport attribute writes require an on-premise system.');
+      const positions = await writeTransportAttribute(client, args as AttributeChange);
+      return textResult(
+        `Verified ${args.attribute} on ${args.id}. Current positions for this value: ${positions.join(', ')}. Use get before further edits.`,
+      );
+    }
     case 'remove_object': {
       const id = String(args.id ?? '').trim();
       const pgmid = String(args.pgmid ?? '').trim();
@@ -681,8 +692,6 @@ export async function handleSAPTransport(
       return textResult(toolJson(history));
     }
     default:
-      return errorResult(
-        `Unknown SAPTransport action: ${action}. Supported: list, get, create, release, delete, remove_object, reassign, release_recursive, check, history`,
-      );
+      return errorResult(`Unknown SAPTransport action: ${action}. Use an action listed by SAPTransport.`);
   }
 }

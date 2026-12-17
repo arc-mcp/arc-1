@@ -749,6 +749,10 @@ function redactValue(key: string, value: unknown, state: RedactionState, depth: 
         setAuditEntry(result, '__truncated__', REDACTION_LIMIT_MARKER);
         break;
       }
+      if (entryKey === 'value' && (inputAction === 'add_attribute' || inputAction === 'modify_attribute')) {
+        setAuditEntry(result, entryKey, summarizeContent(entryKey, entryValue));
+        continue;
+      }
       setAuditEntry(result, entryKey, redactValue(entryKey, entryValue, state, depth + 1, mode));
     }
     return result;
