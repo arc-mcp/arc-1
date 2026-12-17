@@ -731,6 +731,7 @@
               },
               "shortText": {
                 "type": "string",
+                "maxLength": 73,
                 "description": "Short text with &1, &2 placeholders"
               }
             },
@@ -1128,7 +1129,8 @@
                       "type": "string"
                     },
                     "shortText": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 73
                     }
                   },
                   "required": [

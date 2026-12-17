@@ -944,7 +944,7 @@ export function parseServiceBinding(xml: string): string {
 
 /** Parse message class metadata XML from /sap/bc/adt/messageclass/{name} (<mc:messageClass>). */
 export function parseMessageClass(xml: string): MessageClassInfo {
-  const parsed = parseXml(xml);
+  const parsed = parseXml(xml, true);
   const mc = (parsed.messageClass ?? {}) as Record<string, unknown>;
   const pkgRef = (mc.packageRef ?? {}) as Record<string, unknown>;
   const boolAttr = (v: unknown) => {

@@ -15,7 +15,7 @@ const write = (args: Record<string, unknown>) =>
   });
 beforeEach(() => vi.resetAllMocks());
 
-function mockClass(languages = ['EN', 'ES'], savedText = 'fünf', master = 'DE') {
+function mockClass(languages = ['EN', 'ES'], savedText = 'fünf', master = 'DE', name = 'ZMSG') {
   const calls: string[] = [];
   const bodies: string[] = [];
   mockFetch.mockImplementation(async (url, opts) => {
@@ -29,11 +29,11 @@ function mockClass(languages = ['EN', 'ES'], savedText = 'fünf', master = 'DE')
     } else if (opts.method === 'PUT') {
       bodies.push(String(opts.body));
       calls.push('PUT');
-    } else if (pathname.endsWith('/messageclass/ZMSG')) {
+    } else if (pathname.endsWith(`/messageclass/${encodeURIComponent(name)}`)) {
       if (searchParams.get('all_languages') === 'X') {
         calls.push('all');
         body =
-          '<mc:messageClass>' +
+          '<mc:messageClass xmlns:mc="http://www.sap.com/adt/MessageClass">' +
           languages.map((l) => `<mc:languages mc:language="${l}"/>`).join('') +
           '</mc:messageClass>';
       } else {
@@ -41,7 +41,7 @@ function mockClass(languages = ['EN', 'ES'], savedText = 'fünf', master = 'DE')
         const row = (n: string, text: string) =>
           `<mc:messages mc:msgno="${n}" mc:msgtext="${text}" mc:selfexplainatory="false" mc:documented="true"/>`;
         // adtcore:language reports the logon language even on ?language=S.
-        body = `<mc:messageClass adtcore:name="ZMSG" adtcore:masterLanguage="${master}" adtcore:language="EN" adtcore:description="Existing"><adtcore:packageRef adtcore:name="$TMP"/>${bodies.length ? row('005', savedText) : key === 'S' ? row('005', 'cinco') : row('001', 'one')}</mc:messageClass>`;
+        body = `<mc:messageClass adtcore:name="${name}" adtcore:masterLanguage="${master}" adtcore:language="EN" adtcore:description="Existing"><adtcore:packageRef adtcore:name="$TMP"/>${bodies.length ? row('005', savedText) : key === 'S' ? row('005', 'cinco') : row('001', 'one')}</mc:messageClass>`;
       }
     }
     return mockResponse(200, body, { 'x-csrf-token': 'T' });
@@ -139,4 +139,22 @@ it('can resolve a number in the master language even in a widely translated clas
   const result = await write({ language: 'DE' });
   expect(result.isError, JSON.stringify(result)).toBeFalsy();
   expect(calls.slice(calls.indexOf('LOCK'))).toEqual(['LOCK', 'D', 'all', 'S', 'PUT', 'D', 'UNLOCK']);
+});
+
+it('checks namespaced translations with leading spaces, placeholders and XML entities', async () => {
+  const name = '/NS/ZMSG';
+  const xml = ' &amp;1 &lt; &quot;test&quot;';
+  const { bodies } = mockClass(['ES'], xml, 'DE', name);
+  const result = await write({ language: 'DE', name, messages: [{ number: '005', shortText: ' &1 < "test"' }] });
+  expect(result.isError, JSON.stringify(result)).toBeFalsy();
+  expect(bodies[0]).toContain(`mc:msgtext="${xml}"`);
+});
+it.each(['create', 'update', 'batch_create'])('refuses oversized short text before %s', async (action) => {
+  const messages = [{ number: '005', shortText: 'a'.repeat(74) }];
+  const args =
+    action === 'batch_create' ? { objects: [{ type: 'MSAG', name: 'ZMSG', messages }] } : { language: 'DE', messages };
+  const result = await write({ action, package: '$TMP', ...args });
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('73');
+  expect(mockFetch).not.toHaveBeenCalled();
 });

@@ -4,7 +4,7 @@ import { supportsMessageLanguage } from '../adt/message-class.js';
 const messageClassMessageSchema = z.object({
   language: z.never().optional(),
   number: z.string().regex(/^\d{1,3}$/, 'Message number must be 1-3 digits (000-999), e.g. "001".'),
-  shortText: z.string(),
+  shortText: z.string().max(73, 'MSAG short text is limited to 73 characters (T100-TEXT).'),
 });
 
 const deleteMessagesUsage = 'deleteMessages requires action="update" and type="MSAG"; nothing was changed.';
@@ -65,7 +65,7 @@ export function messageClassToolFields(btp: boolean) {
         type: 'object',
         properties: {
           number: { type: 'string', pattern: '^\\d{1,3}$' },
-          shortText: { type: 'string', description: 'Short text with &1, &2 placeholders' },
+          shortText: { type: 'string', maxLength: 73, description: 'Short text with &1, &2 placeholders' },
         },
         required: ['number', 'shortText'],
       },

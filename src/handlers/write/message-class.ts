@@ -48,7 +48,7 @@ export async function mergeMessageClassUpdate(
   if (!cloud && missing.size) {
     const others = (await getMessageLanguages(client.http, client.safety, name)).filter((l) => l !== language);
     // Look in the original language first when adding a translation.
-    const master = others.findIndex((l) => l === existing.masterLanguage);
+    const master = others.indexOf(existing.masterLanguage ?? '');
     if (master > 0) others.unshift(...others.splice(master, 1));
     for (const [index, other] of others.entries()) {
       if (index === 8) throw new Error('Too many MSAG languages to verify missing numbers safely. Use SE91.');
@@ -90,15 +90,19 @@ export async function verifySavedMessages(
   masterLanguage?: string,
 ): Promise<void> {
   let saved: Map<string, MessageClassMessage>;
+  let view: MessageClassInfo;
   try {
-    const view = await client.getMessageClassInfo(name, language);
+    view = await client.getMessageClassInfo(name, language);
     saved = indexStoredMessages(name, view);
-    if (masterLanguage && view.masterLanguage !== masterLanguage) throw new Error('Original language changed.');
   } catch (cause) {
     throw new Error(`Saved MSAG ${name}, but could not verify its messages. Read the class before retrying.`, {
       cause,
     });
   }
+  if (masterLanguage && view.masterLanguage !== masterLanguage)
+    throw new Error(
+      `Saved MSAG ${name}, but could not confirm the original language ${masterLanguage}. Check SAP before retrying.`,
+    );
   const retained = deleted.filter((number) => saved.has(number));
   if (retained.length) throw new Error(`Saved MSAG ${name}, but messages ${retained.join(', ')} are still present.`);
 

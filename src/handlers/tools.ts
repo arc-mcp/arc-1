@@ -950,7 +950,7 @@ export function getToolDefinitions(
                   type: 'array',
                   items: {
                     type: 'object',
-                    properties: { number: { type: 'string' }, shortText: { type: 'string' } },
+                    properties: { number: { type: 'string' }, shortText: { type: 'string', maxLength: 73 } },
                     required: ['number', 'shortText'],
                   },
                 },
