@@ -162,8 +162,8 @@ git clone --branch v1.13.0 --depth 1 https://github.com/arc-mcp/arc-1.git
 cd arc-1
 ```
 
-**Upgrading?** Copy your existing protected extension into this project root, skip the profiles
-and return to [update preparation](updating.md#prepare-the-update-before-stopping-an-app).
+**Upgrading?** Follow [update preparation](updating.md#prepare-the-update-before-stopping-an-app)
+to reuse your protected extension or reconstruct missing settings before validation.
 
 For a first deployment, choose **one** profile below. If `mta-overrides.mtaext` already exists, compare
 and adapt it. The Bash `cp -n` examples preserve existing files. In PowerShell, copy the selected

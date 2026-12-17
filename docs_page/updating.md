@@ -385,6 +385,9 @@ An approved rollback to an older version needs `--version-rule ALL`; check
    and the CF target. Keep the previous archive, digest, extension and DCR secret for rollback.
 2. [Check out the approved tag or revision in a new directory](btp-cloud-foundry-deployment.md#get-the-reviewed-project-files).
    Copy your **existing** protected `mta-overrides.mtaext` into its root. Skip the profile templates.
+   If no extension exists, use the matching [step 4 profile](btp-cloud-foundry-deployment.md#4-create-the-landscape-extension)
+   or `mta-overrides.mtaext.example` to reconstruct the deployed settings. Have the deployment
+   owner verify the route, identity mode, destinations and access limits before continuing.
 3. [Validate the extension and prepare one MTAR](btp-cloud-foundry-deployment.md#5-validate-build-and-inspect-the-mtar).
    Stop after step 5. Keep `$MTAR` set in that shell and choose your procedure below.
    For an existing UI AppRouter, prepare the UI build in step 5. Recheck the digest in that
@@ -407,7 +410,14 @@ all processes in the SAP concurrency calculation.
 
 The lockout/credential-generation guard is process-local. Rolling or blue-green replacement can
 temporarily run old and new processes together and is therefore not allowed, even when the desired
-instance count is one. In a maintenance window, run each command in order. Stop on any error.
+instance count is one. Use a maintenance window.
+
+**Before stopping the app**, confirm the org and space with `cf target`. From the reviewed
+project root, rerun `mbt validate -e mta-overrides.mtaext` and
+[check the SHA-256 of `$MTAR`](btp-cloud-foundry-deployment.md#verify-and-inspect) against the
+recorded digest. Keep the app running if an input is missing, a check fails or the digest differs.
+
+Run each command in order. Stop on any error.
 
 ```bash
 cf stop arc1-mcp-server
