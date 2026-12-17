@@ -304,6 +304,12 @@ legacy XH also serves BAdIs; qualified source-unavailable cases can use an exact
 
 `src/handlers/read.ts` (case 'MSAG'/'MESSAGES'), `src/handlers/schemas.ts`, `src/handlers/tools.ts`, `src/adt/client.ts` (`getMessageClassInfo`)
 
+For MSAG writes (#1462), see `src/adt/message-class.ts` and `src/handlers/write/message-class.ts`.
+On 750, 758 and 816, `?all_languages=X` lists two-letter codes. Exact GETs take one SAP
+language key (`?language=S` reads Spanish, `?language=ES` reads English). The root language
+reports the session. PUT uses two letters. T100U flags are shared, so check other languages
+under lock before treating a missing number as new. This lookup applies to on-premise systems.
+
 ### Add source revision history read (VERSIONS / VERSION_SOURCE)
 
 `src/adt/client.ts`, `src/adt/xml-parser.ts`, `src/adt/types.ts`, `src/handlers/read.ts`, `src/handlers/schemas.ts`, `src/handlers/tools.ts`

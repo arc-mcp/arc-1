@@ -232,7 +232,17 @@ describe('pinned PROG writes through the single-target handler', () => {
   });
 
   it('refuses fields outside the single-target schema; CLAS/INTF use the same rule as every type', async () => {
-    for (const args of [update({ target: 'A4H/001' }), update({ unknownField: 'x' })])
+    for (const args of [
+      update({ target: 'A4H/001' }),
+      update({ unknownField: 'x' }),
+      {
+        action: 'update',
+        type: 'MSAG',
+        name: 'ZMSG',
+        language: 'DE',
+        messages: [{ number: '001', shortText: 'eins' }],
+      },
+    ])
       expect(pinnedMutationAllowed('SAPWrite', args, config), JSON.stringify(args)).toBe(false);
     for (const args of [
       { action: 'update', type: 'CLAS', name: 'ZCL_TEST', source: 'x', lintBeforeWrite: false },

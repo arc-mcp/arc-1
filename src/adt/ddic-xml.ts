@@ -513,9 +513,9 @@ export interface MessageClassCreateParams {
   deleteMessages?: string[];
   /** When true (updates), omit undefined selfexplainatory/documented attributes instead of defaulting to true/false. */
   omitUnknownFlags?: boolean;
-  /** Maintenance + master language (e.g. "EN", "DE"), emitted as BOTH
-   *  adtcore:language and adtcore:masterLanguage — matching the server's own
-   *  GET serialization. Live-verified on a4h (S/4HANA 2023, 7.58): the MSAG
+  /** On update preserve the class's original language, even for translations. */
+  masterLanguage?: string;
+  /** Live-verified on a4h (S/4HANA 2023, 7.58): the MSAG
    *  handler keys the T100 text rows by the BODY adtcore:language; without it
    *  every message is stored under a BLANK language key (SPRSL = space), so
    *  MESSAGE ... INTO never resolves the text at runtime and ATC/SLIN flags
@@ -525,7 +525,7 @@ export interface MessageClassCreateParams {
 }
 
 export function buildMessageClassXml(params: MessageClassCreateParams): string {
-  const masterLanguage = normalizeAdtLanguage(params.language);
+  const language = normalizeAdtLanguage(params.language);
   const messages = params.messages ?? [];
   const messagesXml =
     messages.length === 0
@@ -549,8 +549,8 @@ export function buildMessageClassXml(params: MessageClassCreateParams): string {
                  xmlns:adtcore="http://www.sap.com/adt/core"
                  adtcore:description="${escapeXmlAttr(params.description)}"
                  adtcore:name="${escapeXmlAttr(params.name)}"
-                 adtcore:language="${masterLanguage}"
-                 adtcore:masterLanguage="${masterLanguage}">
+                 adtcore:language="${escapeXmlAttr(language)}"
+                 adtcore:masterLanguage="${escapeXmlAttr(params.masterLanguage ?? language)}">
   <adtcore:packageRef adtcore:name="${escapeXmlAttr(params.package)}"/>${messagesXml}${deletedXml}
 </mc:messageClass>`;
 }

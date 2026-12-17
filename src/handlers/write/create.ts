@@ -25,6 +25,7 @@ import { type FmParameter, findFmHeader, spliceFmSignature } from '../../adt/fm-
 import { checkOperation, checkPackage, OperationType } from '../../adt/safety.js';
 import { isServerDrivenObjectType } from '../../adt/server-driven.js';
 import { getTransport } from '../../adt/transport.js';
+import type { MessageClassMessage } from '../../adt/types.js';
 import { escapeXmlAttr, getNestedArray, parseFunctionModuleProperties, parseXml } from '../../adt/xml-parser.js';
 import { validateAffHeader } from '../../aff/validator.js';
 import { activationDetailMatchesObject } from '../activation-results.js';
@@ -81,6 +82,7 @@ import {
 } from './batch-results.js';
 import type { SapWriteContext } from './context.js';
 import { resolveCreateTransport } from './create-transport.js';
+import { verifySavedMessages } from './message-class.js';
 import { postCreateError } from './post-create-error.js';
 
 const FUNCTION_MODULE_MEDIA_TYPE = /^application\/vnd\.sap\.adt\.functions\.fmodules(?:\.v\d+)?\+xml\b/i;
@@ -748,6 +750,7 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
   // BTP/Steampunk needs cloud-correct create XML (G-3) and a real responsible user (G-5).
   const systemType = resolveWriteSystemType(config, client);
   const cloud = systemType === 'btp';
+  if (cloud && args.language) return errorResult('MSAG language requires a single on-premise target.');
   const responsible = config.username || (await client.getEffectiveUser());
   if (type === 'ENHO') await prepareEnhoCreateProperties(client, metadataProperties, name);
   const body = buildCreateXml(type, name, pkg, description, metadataProperties, config.language, responsible, cloud);
@@ -838,7 +841,8 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
     if (type === 'MSAG' && Array.isArray(metadataProperties.messages) && metadataProperties.messages.length > 0) {
       const ct = vendorContentTypeForType(type);
       try {
-        await client.http.withStatefulSession(async (session) => {
+        await client.withStatefulSession(async (current) => {
+          const session = current.http;
           const lock = await lockObject(
             session,
             client.safety,
@@ -850,6 +854,15 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
           const lockTransport = effectiveTransport ?? (lock.corrNr || undefined);
           try {
             await updateObject(session, client.safety, objectUrl, body, lock.lockHandle, ct, lockTransport);
+            if (typeof args.language === 'string')
+              await verifySavedMessages(
+                current,
+                name,
+                [],
+                metadataProperties.messages as MessageClassMessage[],
+                args.language,
+                args.language,
+              );
           } finally {
             await unlockObject(session, objectUrl, lock.lockHandle);
           }

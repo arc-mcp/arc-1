@@ -30,10 +30,12 @@ function mockClass(savedNumber = '001', savedName = 'ZMSG') {
       operations.push('put');
       written = true;
       bodies.push(String(opts.body));
+    } else if (path.searchParams.has('all_languages')) {
+      body = '<mc:messageClass><mc:languages mc:language="EN"/></mc:messageClass>';
     } else if (path.pathname.endsWith('/messageclass/ZMSG')) {
       operations.push('read');
       const numbers = written ? [savedNumber] : ['001', '002'];
-      body = `<mc:messageClass adtcore:name="${written ? savedName : 'ZMSG'}"><adtcore:packageRef adtcore:name="$TMP"/>${numbers.map((n) => `<mc:messages mc:msgno="${n}" mc:msgtext="Original"/>`).join('')}</mc:messageClass>`;
+      body = `<mc:messageClass adtcore:masterLanguage="EN" adtcore:name="${written ? savedName : 'ZMSG'}"><adtcore:packageRef adtcore:name="$TMP"/>${numbers.map((n) => `<mc:messages mc:msgno="${n}" mc:msgtext="Original"/>`).join('')}</mc:messageClass>`;
     }
     return mockResponse(200, body, { 'x-csrf-token': 'T' });
   });
@@ -105,7 +107,14 @@ describe('MSAG deleteMessages', () => {
     const result = await write(args);
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain('Deleted messages: 002.');
-    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
+    expect(operations.slice(operations.indexOf('lock'))).toEqual([
+      'lock',
+      'read',
+      ...(messages ? ['read'] : []),
+      'put',
+      'read',
+      'unlock',
+    ]);
     const body = bodies[0]!;
     if (messages) {
       expect(body).toContain('<mc:messages mc:msgno="001" mc:msgtext=""');

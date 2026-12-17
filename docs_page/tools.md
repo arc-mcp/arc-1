@@ -847,6 +847,7 @@ the operation stops.
 | `deactivateInputHistory` | boolean | No | DTEL: `true` disables SAP GUI input history for fields using the data element; `false` does not suppress it |
 | `changeDocument` | boolean | No | DTEL: change document flag |
 | `messages` | array | No | MSAG: message entries (`[{number, shortText}]`) for `create`, `update`, or each `batch_create` entry — `number` is a string of 1–3 digits (`000`–`999`, e.g., `"001"`; SAP pads shorter values to 3 digits) and any other value is refused before the first SAP call, `shortText` is the message text (max 73 chars). On `update` the entries are merged by number: they add or overwrite, and never delete omitted messages |
+| `language` | string | No | Single-target on-premise MSAG only. Uppercase language code such as `DE` or `EN`. Sets the original language on `create` or the text language on a messages-only `update`. Omit to use `SAP_LANGUAGE`. |
 | `deleteMessages` | string[] | No | MSAG update only. Deletes existing message numbers (1–3 digits). Can be combined with `messages` when the numbers are disjoint. |
 | `serviceDefinition` | string | No | SRVB: referenced service definition name (SRVD). Required for SRVB create. |
 | `bindingType` | string | No | SRVB: binding type (default `ODATA`) |
@@ -915,7 +916,21 @@ save in that session. Omitted supported fields are preserved. Supplied collectio
 (such as DOMA fixed values) still replace that collection; read first when extending
 one. SAP merges MSAG `messages` by number and preserves omitted messages. ARC-1 retains
 the stored `selfExplanatory` and `documented` flags when editing short text. If both are
-true for a message being edited, ARC-1 stops before saving to protect its long text. To delete 002,
+true for a message being edited, ARC-1 stops before saving to protect its long text.
+When a number is missing, ARC-1 checks other translations because those flags are shared.
+If it cannot establish the flags safely, including when more than eight other languages
+need checking, use SE91.
+
+For example, to supply a German original and an English translation, call once per language.
+Each call saves independently and checks the requested texts. The original language stays unchanged.
+
+```text
+SAPWrite(action="update", type="MSAG", name="ZMSG", language="DE", messages=[{number:"024", shortText:"Freigabe abbrechen"}])
+SAPWrite(action="update", type="MSAG", name="ZMSG", language="EN", messages=[{number:"024", shortText:"Cancel release"}])
+```
+
+Use a separate call for description changes or deletions. The language option applies to the whole
+call and is unavailable inside `batch_create`. To delete 002,
 pass `"deleteMessages": ["002"]`. ARC-1 checks the numbers before saving and verifies deletion
 by reading the class back. An empty short text is a text edit. SAP_BASIS 7.58 SP02 and 8.16 SP01
 stored it as empty, while 7.50 SP02 rejected it. SKTD `dryRun` validates without a lock and does not
