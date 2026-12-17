@@ -11,6 +11,8 @@
 ## SAP BTP setup and administration
 
 - [BTP Start Here](https://docs.arc-1-mcp.com/btp-overview/): choose the topology, then follow its deployment or administration links.
+- [Prebuilt MTAR or local build](https://docs.arc-1-mcp.com/btp-cloud-foundry-deployment/#choose-an-mtar) (docs_page/btp-cloud-foundry-deployment.md, steps 3–5). Match the tag, validate the extension and verify the archive. The UI AppRouter requires a local build. Only first installs deploy in step 6.
+- [Update an existing BTP app](https://docs.arc-1-mcp.com/updating/#updating-on-btp) (docs_page/updating.md). Preserve the existing extension. Multi-target shared Basic requires a non-rolling update with one process.
 - [Restrict system and client access](https://docs.arc-1-mcp.com/multi-target-authorization/): optional per-user target filtering, especially for many systems/different teams. Uses IAM assignments, not automatic SAP-account discovery. Start with static roles; no IAS change required. Verify enforcement before assigning restricted users. Local path: docs_page/multi-target-authorization.md.
 
 In a local checkout, read docs_page/btp-overview.md instead. Without a checkout, the

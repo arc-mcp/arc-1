@@ -99,22 +99,34 @@ requirements that remain partial or deployment-dependent:
 
 ### Example: enterprise with multiple SAP systems
 
-Use one `mta.yaml` with different `.mtaext` files per landscape. The `.gitignore` matches any `mta-*.mtaext`, so per-landscape extension files (`mta-ecc-dev.mtaext`, `mta-ecc-prod.mtaext`, …) stay local — only the `mta-overrides.mtaext.example` template is tracked. Copy it once per landscape:
+Use one base MTAR with a separate protected extension for each landscape. In a clean checkout
+of the reviewed revision, create only missing extensions. Git ignores the two example names below.
 
 ```bash
-cp mta-overrides.mtaext.example mta-ecc-dev.mtaext   # edit: writes enabled
-cp mta-overrides.mtaext.example mta-ecc-prod.mtaext  # edit: read-only
+cp -n mta-overrides.mtaext.example mta-ecc-dev.mtaext
+cp -n mta-overrides.mtaext.example mta-ecc-prod.mtaext
+```
 
-# Build once
-mbt build
+Review each file and configure its own route, destinations and approved access before validation.
 
-# Target the DEV CF space first; reusing the same MTA ID in one space updates the existing app
-# Deploy to dev — writes enabled
-cf deploy mta_archives/arc1-mcp_*.mtar -e mta-ecc-dev.mtaext
+```bash
+mbt validate -e mta-ecc-dev.mtaext
+mbt validate -e mta-ecc-prod.mtaext
+```
 
-# Target the separate PROD CF space before this command
-# Deploy to prod — read-only
-cf deploy mta_archives/arc1-mcp_*.mtar -e mta-ecc-prod.mtaext
+[Download or build and inspect one base MTAR](btp-cloud-foundry-deployment.md#5-validate-build-and-inspect-the-mtar)
+with these two validated extensions in place of the default extension. Use the same verified file
+for both spaces. Confirm the DEV target with `cf target` before deploying.
+
+```bash
+cf deploy "$MTAR" -e mta-ecc-dev.mtaext
+```
+
+After acceptance, target and confirm the separate PROD space. Reusing the same MTA ID in one space
+updates the existing application.
+
+```bash
+cf deploy "$MTAR" -e mta-ecc-prod.mtaext
 ```
 
 > **Route URL:** pin a `host:` in each `.mtaext` so the app gets the short, predictable URL its MCP clients connect to (`arc1-ecc-dev` → `https://arc1-ecc-dev.cfapps.<region>.hana.ondemand.com/mcp`). Without a pinned host the deploy service assigns a long, globally-unique auto-route that you only learn after deploy via `cf app <name>`. The host must be free across the *whole* shared `cfapps.<region>.hana.ondemand.com` domain (unique per region, not per subaccount), so use landscape-specific names. See the "Route host" block in `mta-overrides.mtaext.example`.

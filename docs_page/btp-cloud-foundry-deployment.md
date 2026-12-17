@@ -43,7 +43,7 @@ window. The [optional worksheet](btp-setup-worksheet.md) can help record them.
 | Task | Typical owner |
 |---|---|
 | Entitlements and subaccount/space | BTP subaccount administrator |
-| MTA build, deploy, route, and bindings | CF Space Developer |
+| MTAR selection, deployment, route and bindings | CF Space Developer |
 | Destination fields and credentials | Destination Administrator |
 | XSUAA role collections and users/groups | User and Role Administrator |
 | Cloud Connector mapping and resources | Cloud Connector administrator |
@@ -68,11 +68,32 @@ be isolated.
 
 ## 3. Prepare the landscape
 
+### Choose an MTAR
+
+You can deploy the **prebuilt MTAR** from a [GitHub Release](https://github.com/arc-mcp/arc-1/releases)
+without installing Node.js or npm on your workstation. You still need the matching tag's descriptors
+and examples, your protected `mta-overrides.mtaext` and the SAP destinations for your topology.
+
+| What do you need? | Choose one path in step 5 |
+|---|---|
+| Unmodified base server, single or multi-target | [Download the release MTAR](#download-the-release-mtar) if the reviewed release offers it. |
+| No archive on that release, local changes or your own build policy | [Build locally](#build-locally) from the reviewed revision. |
+| Optional browser UI with AppRouter | [Build locally](#build-locally) with the UI extension. The release MTAR omits the router. |
+
+For a first deployment, continue with preflight and the landscape extension before step 5.
+
+**Upgrading an existing app?** Start with [Updating on BTP](updating.md#updating-on-btp).
+Keep your existing settings and follow the deployment strategy for your identity mode.
+
 ### Prerequisites
 
 - Cloud Foundry is enabled in the intended BTP subaccount.
 - The subaccount has quota for XSUAA (`application`), Destination (`lite`), and Connectivity (`lite`).
-- Node.js 22.19 or later, npm, CF CLI, CF MultiApps plugin, and MBT are available.
+- Both paths need the CF CLI with the MultiApps plugin and the
+  [standalone Cloud MTA Build Tool](https://github.com/SAP/cloud-mta-build-tool/releases)
+  (`mbt`) to validate the landscape extension.
+- For inspection use Bash with `unzip` and `shasum`, or PowerShell.
+- Local builds also need Node.js 22.19 or later, npm and GNU Make.
 - The operator is logged in and targeted at the intended org and space.
 - For on-premise SAP, Cloud Connector is connected to this exact subaccount.
 - For PP, the SAP and Cloud Connector administrators can complete the
@@ -88,18 +109,15 @@ commands below.
 Run these read-only checks in the operator shell:
 
 ```bash
-node --version
-npm --version
 cf version
-cf plugins | grep -E 'multiapps|MultiApps'
+cf plugins
 mbt --version
 cf target
 cf services
 ```
 
-Stop if `cf target` names the wrong API endpoint, org, or space. Record the selected values in the
-deployment ticket. Confirm entitlements in BTP Cockpit rather than discovering missing quota halfway
-through the deploy.
+Confirm that `cf plugins` lists MultiApps. Stop if `cf target` names the wrong API endpoint,
+org or space. Record the target in the deployment ticket and confirm entitlements in BTP Cockpit.
 
 Read the `cf services` output before deploying into a space that already runs ARC-1 or shares
 platform services. `arc1-destination` and `arc1-connectivity` are declared as
@@ -133,16 +151,23 @@ offer — treat that landscape as needing a reviewed descriptor change, not an e
 `mta.yaml` owns versioned safe defaults and BTP resource topology. A customer-owned extension owns
 durable landscape-specific settings. Destinations own target-local connection and identity data.
 
+### Get the reviewed project files
+
+Work in the root of a clean checkout or extracted source ZIP for the reviewed revision.
+For a release download, use the **same tag** for the files and the MTAR. The examples below
+use `v1.13.0`. Replace `1.13.0` throughout with your approved version.
+
 ```bash
-git clone https://github.com/arc-mcp/arc-1.git
+git clone --branch v1.13.0 --depth 1 https://github.com/arc-mcp/arc-1.git
 cd arc-1
-git checkout <reviewed-tag-or-commit>
-npm ci
 ```
 
-Choose **one** profile below from this checkout. If `mta-overrides.mtaext` already exists, compare
-and adapt it instead of copying another template over it. The `cp -n` commands preserve an existing
-file; a skipped copy does not mean the selected profile was applied.
+**Upgrading?** Copy your existing protected extension into this project root, skip the profiles
+and return to [update preparation](updating.md#prepare-the-update-before-stopping-an-app).
+
+For a first deployment, choose **one** profile below. If `mta-overrides.mtaext` already exists, compare
+and adapt it. The Bash `cp -n` examples preserve existing files. In PowerShell, copy the selected
+profile manually only if the destination file is absent. Check the contents before continuing.
 
 The real `mta-overrides.mtaext` is gitignored. Store the reviewed copy in the customer's protected
 configuration process. Never add secrets to it and never edit generated `mtad.yaml`.
@@ -320,58 +345,100 @@ For expiry and rebinding, see
 
 ## 5. Validate, build, and inspect the MTAR
 
+Validate your actual extension against `mta.yaml` in the reviewed project root. Both paths need
+this check. Stop on any error. CI validates the base and tracked examples before uploading the asset.
+
 ```bash
+mbt validate -e mta-overrides.mtaext
+```
+
+### Download the release MTAR
+
+1. Open the approved tag in [GitHub Releases](https://github.com/arc-mcp/arc-1/releases).
+   Under **Assets**, find `arc1-mcp_<version>.mtar` and record the `sha256:` digest beside that file.
+   `SHA256SUMS.txt` covers the standalone executables only.
+2. Save the asset under `mta_archives/` with its original name. Use the browser or the GitHub CLI
+   command below. Start with an empty directory so an old file cannot stand in for a failed download.
+3. Go directly to [Verify and inspect](#verify-and-inspect). A local build can overwrite this file.
+
+```bash
+gh release download v1.13.0 --repo arc-mcp/arc-1 --pattern arc1-mcp_1.13.0.mtar --dir mta_archives
+```
+
+If the release has no MTAR, build from the same tag below.
+If a download fails or its digest is missing or different, stop and resolve the discrepancy.
+
+### Build locally
+
+Skip this section for a downloaded MTAR. In a clean checkout, check the tracked descriptors and
+build the base archive under `mta_archives/`.
+
+```bash
+npm ci
 npm run btp:validate
-npx mbt validate -e mta-overrides.mtaext
 npm run btp:build
 ```
 
-`npm run btp:validate` checks the repository's base and tracked example descriptors. The explicit
-`npx mbt validate -e` command checks the customer's actual protected override. Expected result:
-both checks succeed and MBT creates
-`mta_archives/arc1-mcp_<version>.mtar`.
+For the optional browser UI, replace the last command with `npm run btp:build-ui-ext`.
+Follow the [UI route and callback instructions](xsuaa-setup.md#upgrading-an-existing-deployment)
+and inspect both modules. Use a separate checkout per variant. Both use the same filename,
+and the UI deploy command always reads `mta_archives/arc1-mcp_<version>.mtar` in that checkout.
 
-If the matching [GitHub Release](https://github.com/arc-mcp/arc-1/releases) includes
-`arc1-mcp_<version>.mtar`, you can use it in place of the local base build. Verify the download
-against the asset's SHA-256 digest and inspect it as described below. CI builds the tagged
-`mta.yaml` with safe defaults. Supply your protected extension at deploy time
-(`cf deploy arc1-mcp_<version>.mtar -e mta-overrides.mtaext`).
-The archive job runs independently of the other release jobs. If the asset is absent, build
-from the matching tag. For the UI AppRouter variant, use `npm run btp:build-ui-ext`.
+### Verify and inspect
 
-Before a customer deploy, inspect the archive in a protected workspace. Three things make a naive
-listing useless here:
+From the project root, select **one exact file**. Use the block for your shell and keep that
+session open through deployment. Record the file path, build source and SHA-256.
 
-- **The MTAR is a wrapper.** Each deployed module is one nested `<module>/data.zip`, and the
-  application lives inside it. Listing the MTAR shows you `META-INF/` and those nested archives and
-  nothing about their contents. The UI variant (`npm run btp:build-ui-ext`) ships more than one
-  payload, so inspect every member rather than assuming one.
-- **`mta_archives/` accumulates every version you have built.** A glob matching several archives is
-  a false green: `unzip -l` treats the second path as a filter *inside* the first and reports
-  **0 files** (exit 11), while PowerShell's `OpenRead` fails outright. Resolve one archive and echo
-  which one.
-- **A gate that cannot find anything must fail, not pass.** No archive, no `data.zip` member, or an
-  unreadable payload has to be an error; otherwise a broken workspace reports a clean release.
-- **No module needs a packaged `.npmrc`.** AppRouter 23.3 no longer uses the local decoder
-  compatibility bridge, so the checks below deny npm configuration in every payload.
+```bash
+MTAR="mta_archives/arc1-mcp_1.13.0.mtar"
+shasum -a 256 "$MTAR"
+```
+
+```powershell
+$MTAR = 'mta_archives/arc1-mcp_1.13.0.mtar'
+Get-FileHash -LiteralPath $MTAR -Algorithm SHA256 | Format-List
+```
+
+**Download only.** Replace the placeholder with the 64 hex digits after `sha256:` from the
+approved release asset. Use the recorded value from GitHub, never the hash you just calculated.
+Run the check for your shell. **Stop if it fails.**
+
+```bash
+EXPECTED='paste-the-64-hex-digits-here'
+printf '%s  %s\n' "$EXPECTED" "$MTAR" | shasum -a 256 -c -
+```
+
+```powershell
+$Expected = 'paste-the-64-hex-digits-here'
+if ((Get-FileHash -LiteralPath $MTAR -Algorithm SHA256).Hash -ne $Expected) {
+  throw 'FAIL: digest mismatch'
+}
+```
+
+**Both paths.** Inspect every `<module>/data.zip` inside the MTAR in a protected workspace.
+Repeat verification if you change the file or open a new shell.
+For a base archive you can also repeat the release check with `python3 scripts/ci/check-mtar.py 1.13.0`
+to verify the expected structure, runtime files and package version. That check rejects the UI variant.
+
+**Bash**
 
 ```bash
 inspect_mtar() (
   set -o pipefail
-  deny='\.env|\.npmrc|service-key|\.(key|pem|p12|pfx|pse|jks|keystore)$'
-  mtar=$(ls -t mta_archives/*.mtar 2>/dev/null | head -1)
-  [ -n "$mtar" ] || { echo 'FAIL: no archive in mta_archives/'; return 1; }
-  echo "$mtar"
-  unzip -l "$mtar" || { echo 'FAIL: unreadable archive'; return 1; }
-  members=$(unzip -Z1 "$mtar" | grep '/data\.zip$') ||
+  deny='\.env|\.npmrc|service-key|default-env|\.arc1|cookies\.txt|\.(key|pem|p12|pfx|pse|jks|keystore|mtaext)$'
+  [ -f "${MTAR:-}" ] || { echo 'FAIL: select the verified MTAR first'; return 1; }
+  echo "$MTAR"
+  unzip -l "$MTAR" || { echo 'FAIL: unreadable archive'; return 1; }
+  members=$(unzip -Z1 "$MTAR" | grep '/data\.zip$') ||
     { echo 'FAIL: no <module>/data.zip member'; return 1; }
   tmp=$(mktemp -d) || return 1
   trap 'rm -rf "$tmp"' EXIT
   while IFS= read -r member; do
-    unzip -p "$mtar" "$member" > "$tmp/payload.zip" || { echo "FAIL: cannot extract $member"; return 1; }
+    unzip -p "$MTAR" "$member" > "$tmp/payload.zip" || { echo "FAIL: cannot extract $member"; return 1; }
     entries=$(unzip -Z1 "$tmp/payload.zip") || { echo "FAIL: cannot read $member"; return 1; }
     n=$(printf '%s\n' "$entries" | wc -l) || { echo "FAIL: cannot count $member"; return 1; }
     echo "-- $member: $n entries"
+    printf '%s\n' "$entries"
     bad=$(printf '%s\n' "$entries" | grep -Ei "$deny" || true)
     [ -z "$bad" ] || { printf '%s\n' "$bad"; echo "FAIL: denied path in $member"; return 1; }
   done <<< "$members"
@@ -380,42 +447,28 @@ inspect_mtar() (
 inspect_mtar
 ```
 
-It returns zero only after inspecting every payload successfully, so it is safe to run unattended.
-The function body is a subshell, so `pipefail` and the cleanup trap do not leak into your session.
-
-Read a full listing too — the pattern covers today's known names, and the point of the gate is to
-catch a file type no denylist anticipated. Take the member names from the wrapper listing above:
-
-```bash
-MTAR="mta_archives/arc1-mcp_$(node -p "require('./package.json').version").mtar"
-inspect_dir=$(mktemp -d)
-unzip -p "$MTAR" '<module>/data.zip' > "$inspect_dir/payload.zip" &&
-  unzip -l "$inspect_dir/payload.zip" | less
-rm -rf "$inspect_dir"
-```
-
-On Windows, `Expand-Archive` needs a `.zip` extension, so copy first:
+**PowerShell**
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$deny = '\.env|\.npmrc|service-key|\.(key|pem|p12|pfx|pse|jks|keystore)$'
-$mtar = Get-ChildItem mta_archives\*.mtar | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $mtar) { throw 'FAIL: no archive in mta_archives/' }
-$mtar.FullName
-$tmp = Join-Path $env:TEMP ([guid]::NewGuid())
+$deny = '\.env|\.npmrc|service-key|default-env|\.arc1|cookies\.txt|\.(key|pem|p12|pfx|pse|jks|keystore|mtaext)$'
+$archive = Get-Item -LiteralPath $MTAR
+$archive.FullName
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
 try {
-  Copy-Item $mtar.FullName "$tmp.zip"
+  Copy-Item -LiteralPath $archive.FullName -Destination "$tmp.zip"
   Expand-Archive "$tmp.zip" "$tmp-outer"
   $members = @(Get-ChildItem "$tmp-outer" -Recurse -Filter data.zip -File)
-  if ($members.Count -eq 0) { throw "FAIL: no <module>/data.zip member in $($mtar.Name)" }
+  if ($members.Count -eq 0) { throw "FAIL: no <module>/data.zip member in $($archive.Name)" }
   $bad = @()
   foreach ($member in $members) {
     $dest = Join-Path "$tmp-payload" $member.Directory.Name
     Expand-Archive $member.FullName $dest
-    $files = @(Get-ChildItem $dest -Recurse -File)
+    $files = @(Get-ChildItem $dest -Recurse -File -Force)
     if ($files.Count -eq 0) { throw "FAIL: empty payload $($member.Directory.Name)" }
     "-- $($member.Directory.Name): $($files.Count) files"
-    $bad += $files | Where-Object { $_.Name -match $deny }
+    $files.FullName
+    $bad += $files | Where-Object { $_.FullName.Substring($dest.Length) -match $deny }
   }
   if ($bad) { $bad.FullName; throw 'FAIL: denied path in payload' }
   'PASS: every payload inspected, no denied paths or unreviewed npm config'
@@ -424,26 +477,26 @@ try {
 }
 ```
 
-A checksum is not a substitute: it proves the archive did not change, not that no secret was packaged.
-
-The application payload must not contain `.env*`, service-key exports, customer `.mtaext` files,
-private keys, certificates, local MCP configuration, source tests, operator artifacts, or any
-`.npmrc`. The MTA
-build has an explicit denylist and CI coverage for critical names; archive inspection is still a
-release gate because a future file type can evade a denylist.
+Check the full listing. Stop on errors or unexpected contents. Exclude `.env*`, service keys, customer
+`.mtaext` files, private keys, certificates, local MCP configuration, tests, operator files and
+`.npmrc`. A matching digest confirms the file you received. It cannot detect secrets in the build.
 
 ## 6. Deploy the MTA
 
-Run from the reviewed checkout as the CF Space Developer:
+**Updating?** Return to the [update steps for your identity mode](updating.md#prepare-the-update-before-stopping-an-app)
+before running a deploy command.
+
+As CF Space Developer, confirm the org and space again with `cf target`. Deploy once from
+the same shell. A combined build and deploy can replace the verified file.
+
+- **UI AppRouter only.** Recheck the digest at the fixed path against your build record and run
+  [`npm run btp:deploy-ui-ext`](xsuaa-setup.md#upgrading-an-existing-deployment). The helper ignores
+  `$MTAR` and generates the UI deployment extension from your settings. Skip the base command.
+- **Base server, downloaded or built locally.** Deploy the file you inspected with the protected
+  extension from step 4.
 
 ```bash
-npm run btp:deploy-ext
-```
-
-Or build and deploy together:
-
-```bash
-npm run btp:build-deploy-ext
+cf deploy "$MTAR" -e mta-overrides.mtaext
 ```
 
 The deployment creates/updates:
@@ -649,7 +702,7 @@ startup logs after every memory or limit change.
 Before customer users connect, complete the
 [pre-customer acceptance checklist](btp-administration.md#pre-customer-acceptance). Record:
 
-- the reviewed Git revision and `.mtaext` desired state;
+- the reviewed tag or commit, downloaded or locally built MTAR, SHA-256 and `.mtaext` desired state;
 - exact route, org/space, services, mode, instance count, target ownership, and role assignments;
 - DCR-key backup/rotation owner without recording the value in the ticket;
 - SAP/Cloud Connector evidence and the first successful safe reads;

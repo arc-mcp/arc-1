@@ -259,7 +259,7 @@ want "developer without CTS/Git", create your own role template referencing just
 
 1. Update `xs-security.json` in your repo (already done in the ARC-1 v0.7 release).
 2. For an MTA-owned service, continue with the full MTA deployment below. For a manually owned service, update with its route-specific `xs-security.landscape.json`; a service update alone does not create role collections from `mta.yaml`.
-3. Run the full MTA deployment: `npm run btp:build-deploy-ext` (or `mbt build && cf deploy mta_archives/arc1-mcp_*.mtar -e mta-overrides.mtaext`). If you don't have a `mta-overrides.mtaext` yet, copy it from the tracked `mta-overrides.mtaext.example` first. The base `mta.yaml` is deliberately target-free; the extension preserves the existing single-target names or enables multi-target mode explicitly.
+3. Follow the [BTP update procedure](#updating-on-btp) with your reviewed landscape extension. The base MTAR has no SAP target. Preserve existing destination names and identity settings.
 4. In BTP Cockpit, verify the current checkout's [expected role collections](btp-administration.md#role-and-user-administration) exist and contain current roles. Existing assignments survive, but `cf update-service` alone does not create collections from `mta.yaml`. Assign newly added collections only deliberately; leave All Targets unassigned unless approved.
 5. Test with a developer user: `SAPTransport(action=check)` should succeed with a read-scoped user now; `SAPTransport(action=create)` should succeed for users in `ARC-1 Developer`.
 
@@ -379,14 +379,22 @@ The default version rule, `SAME_HIGHER`, already permits a same-version redeploy
 An approved rollback to an older version needs `--version-rule ALL`; check
 `cf deploy --help` for your installed plugin.
 
+### Prepare the update before stopping an app
+
+1. Check the [callback upgrade table](xsuaa-setup.md#upgrading-an-existing-deployment)
+   and the CF target. Keep the previous archive, digest, extension and DCR secret for rollback.
+2. [Check out the approved tag or revision in a new directory](btp-cloud-foundry-deployment.md#get-the-reviewed-project-files).
+   Copy your **existing** protected `mta-overrides.mtaext` into its root. Skip the profile templates.
+3. [Validate the extension and prepare one MTAR](btp-cloud-foundry-deployment.md#5-validate-build-and-inspect-the-mtar).
+   Stop after step 5. Keep `$MTAR` set in that shell and choose your procedure below.
+   For an existing UI AppRouter, prepare the UI build in step 5. Recheck the digest in that
+   checkout and substitute [`npm run btp:deploy-ui-ext`](xsuaa-setup.md#upgrading-an-existing-deployment)
+   for the base `cf deploy` command below.
+
 ### Single-target or PP-only multi-target
 
 ```bash
-git fetch origin
-git checkout <reviewed-tag-or-commit>
-npm ci
-npm run btp:validate
-npm run btp:build-deploy-ext
+cf deploy "$MTAR" -e mta-overrides.mtaext
 cf app arc1-mcp-server
 cf logs arc1-mcp-server --recent
 ```
@@ -399,14 +407,11 @@ all processes in the SAP concurrency calculation.
 
 The lockout/credential-generation guard is process-local. Rolling or blue-green replacement can
 temporarily run old and new processes together and is therefore not allowed, even when the desired
-instance count is one. Use a maintenance window:
+instance count is one. In a maintenance window, run each command in order. Stop on any error.
 
 ```bash
 cf stop arc1-mcp-server
-git checkout <reviewed-tag-or-commit>
-npm ci
-npm run btp:validate
-npm run btp:build-deploy-ext
+cf deploy "$MTAR" -e mta-overrides.mtaext
 cf scale arc1-mcp-server -i 1
 cf start arc1-mcp-server
 cf app arc1-mcp-server
@@ -430,8 +435,8 @@ For every mode:
    filtered mode. Confirm the SAP user from SAP-side evidence; `SAPRead SYSTEM` alone is not proof
    ([Verify the backend identity](principal-propagation-setup.md#verify-the-backend-identity)).
 
-Keep the previous reviewed MTAR, `.mtaext`, and DCR signing secret available. Roll back through the
-same strategy as the update, explicitly permitting the older archive:
+Verify the previous MTAR against its recorded SHA-256. Use its matching `.mtaext` and DCR signing
+secret. Follow the same strategy as the update and explicitly permit the older archive.
 
 ```bash
 cf deploy <previous-reviewed.mtar> -e <previous-reviewed.mtaext> --version-rule ALL

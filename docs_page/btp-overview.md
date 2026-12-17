@@ -15,7 +15,9 @@ its artifact; ask the deployment owner if that revision is unknown. Proposed set
     **read-only BTP Cloud Foundry deployment using XSUAA and Principal Propagation**:
 
     Follow [BTP Cloud Foundry Deployment](btp-cloud-foundry-deployment.md). Step 4 selects a
-    single-PP or multi-PP example from the same checkout; keep following that runbook through acceptance.
+    single-PP or multi-PP example from the same checkout. You can use a
+    [prebuilt release MTAR](btp-cloud-foundry-deployment.md#choose-an-mtar) with either profile.
+    Follow the runbook through acceptance.
 
     **Optional, not a prerequisite:** if teams need different target lists, especially in a larger
     landscape, use [target filtering](multi-target-authorization.md#when-to-use-it). It follows IAM
@@ -114,7 +116,7 @@ results. It does not add setup steps.
 
 | Question | Page |
 |----------|------|
-| How do I build and deploy the MTAR? | [BTP Cloud Foundry Deployment](btp-cloud-foundry-deployment.md) |
+| Can I deploy without building locally? | [Choose a prebuilt MTAR or a local build](btp-cloud-foundry-deployment.md#choose-an-mtar) |
 | Which destination fields and authentication modes are valid? | [BTP Destination Reference](btp-destination-setup.md) |
 | How do I configure Cloud Connector and SAP certificate mapping? | [Principal Propagation](principal-propagation-setup.md) |
 | How do roles, scopes, and the instance ceiling interact? | [Authorization & Roles](authorization.md) |
