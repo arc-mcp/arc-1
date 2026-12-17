@@ -3,6 +3,7 @@
 import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
 import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
+import { messageClassReadUrl } from '../adt/message-class.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
@@ -230,12 +231,11 @@ async function dispatchWrite(
     invalidateInactiveList(cachingLayer, client, cacheSecurity);
   };
 
-  // Helper: enforce allowedPackages for existing objects (update/delete/edit_method/scaffold_rap_handlers).
-  // Only fetches metadata when package restrictions are configured — no extra HTTP call otherwise.
-  // Fail-closed: if the package cannot be determined from ADT metadata, refuse the write
-  // rather than silently passing through the allowlist gate.
   async function enforcePackageForExistingObject(): Promise<string | undefined> {
-    return enforceAllowedPackageForObjectUrl(client, objectUrl, `Operations on ${type} '${name}'`, undefined, {
+    // On 750 a translated MSAG can return 404 on the default GET.
+    const url =
+      type === 'MSAG' && typeof args.language === 'string' ? messageClassReadUrl(name, args.language) : objectUrl;
+    return enforceAllowedPackageForObjectUrl(client, url, `Operations on ${type} '${name}'`, undefined, {
       includeGroupHint: true,
     });
   }

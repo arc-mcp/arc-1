@@ -1,4 +1,5 @@
 import { extensionReadProperties } from './extension-input.js';
+import { messageClassToolFields } from './message-class-input.js';
 
 /** Intent-based tool schemas; BTP omits classic object types and adjusts descriptions. */
 
@@ -790,24 +791,7 @@ export function getToolDefinitions(
           setGetParameter: { type: 'string', description: 'DTEL: SET/GET parameter ID' },
           defaultComponentName: { type: 'string', description: 'DTEL: default component name' },
           changeDocument: { type: 'boolean', description: 'DTEL: enable change document flag' },
-          messages: {
-            type: 'array',
-            description: 'MSAG: create; update merges by number',
-            items: {
-              type: 'object',
-              properties: {
-                number: { type: 'string', pattern: '^\\d{1,3}$' },
-                shortText: { type: 'string', description: 'Short text with &1, &2 placeholders' },
-              },
-              required: ['number', 'shortText'],
-            },
-          },
-          deleteMessages: {
-            type: 'array',
-            maxItems: 1000,
-            items: { type: 'string', pattern: '^\\d{1,3}$' },
-            description: 'MSAG update: existing numbers to delete.',
-          },
+          ...messageClassToolFields(btp),
           parameters: {
             type: 'array',
             description:
@@ -926,8 +910,7 @@ export function getToolDefinitions(
                   description: 'Object-specific transport request. Overrides top-level transport for this item.',
                 },
                 ...(btp ? {} : FuncProcessing.FUNCTION_MODULE_BATCH_TOOL_PROPERTIES),
-                // DDIC metadata fields (DOMA/DTEL/TTYP/MSAG/SRVB) mirror the top-level SAPWrite
-                // params 1:1 — descriptions omitted here to keep the tools/list payload small (#520).
+                // Batch DDIC fields omit descriptions (#520) and per-call MSAG language.
                 dataType: { type: 'string' },
                 ...TABLE_TYPE_BATCH_TOOL_PROPERTIES,
                 ...TABLE_TYPE_DIMENSION_TOOL_PROPERTIES,
@@ -967,7 +950,7 @@ export function getToolDefinitions(
                   type: 'array',
                   items: {
                     type: 'object',
-                    properties: { number: { type: 'string' }, shortText: { type: 'string' } },
+                    properties: { number: { type: 'string' }, shortText: { type: 'string', maxLength: 73 } },
                     required: ['number', 'shortText'],
                   },
                 },

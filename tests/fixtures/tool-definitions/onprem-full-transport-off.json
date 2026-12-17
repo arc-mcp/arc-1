@@ -715,9 +715,13 @@
           "type": "boolean",
           "description": "DTEL: enable change document flag"
         },
+        "language": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
         "messages": {
           "type": "array",
-          "description": "MSAG: create; update merges by number",
+          "description": "MSAG create or merge by number. Optional language (DE) for create or texts-only update.",
           "items": {
             "type": "object",
             "properties": {
@@ -727,6 +731,7 @@
               },
               "shortText": {
                 "type": "string",
+                "maxLength": 73,
                 "description": "Short text with &1, &2 placeholders"
               }
             },
@@ -1124,7 +1129,8 @@
                       "type": "string"
                     },
                     "shortText": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 73
                     }
                   },
                   "required": [

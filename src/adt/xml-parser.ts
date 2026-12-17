@@ -944,15 +944,14 @@ export function parseServiceBinding(xml: string): string {
 
 /** Parse message class metadata XML from /sap/bc/adt/messageclass/{name} (<mc:messageClass>). */
 export function parseMessageClass(xml: string): MessageClassInfo {
-  const parsed = parseXml(xml);
+  const parsed = parseXml(xml, true);
   const mc = (parsed.messageClass ?? {}) as Record<string, unknown>;
   const pkgRef = (mc.packageRef ?? {}) as Record<string, unknown>;
   const boolAttr = (v: unknown) => {
     const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
     return s === 'true' ? true : s === 'false' ? false : undefined;
   };
-  const msgNodes = Array.isArray(mc.messages) ? (mc.messages as Array<Record<string, unknown>>) : [];
-  const messages = msgNodes.map((m) => {
+  const messages = getNestedArray(parsed, 'messageClass', 'messages').map((m) => {
     const selfExplanatory = boolAttr(m['@_selfexplainatory']);
     const documented = boolAttr(m['@_documented']);
     return {
@@ -964,6 +963,7 @@ export function parseMessageClass(xml: string): MessageClassInfo {
   });
   return {
     name: String(mc['@_name'] ?? ''),
+    ...(mc['@_masterLanguage'] ? { masterLanguage: String(mc['@_masterLanguage']) } : {}),
     description: String(mc['@_description'] ?? ''),
     messages,
     package: String(pkgRef['@_name'] ?? ''),

@@ -133,6 +133,7 @@ export function multiTargetInvocationDecision(
 // the pinned-surface test fails when tools.ts wording drifts.
 const EXCLUDED_GUIDANCE: ReadonlyArray<readonly [string, string]> = [
   ['; edit_content (also TABL, FUNC) replaces one exact match and requires expectedSourceHash.', '.'],
+  [' Optional language (DE) for create or texts-only update.', ''],
   ['Required for edit_content; otherwise optional', 'Optional'],
   [', add_unit and edit_content run', ' and add_unit run'],
   ['Whole RAP OData service for an existing table: action="generate", dryRun=true first. ', ''],
@@ -153,6 +154,7 @@ function pruneDefinition(tool: ToolDefinition, config: ServerConfig): ToolDefini
       oldContent: _oldContent,
       newContent: _newContent,
       generator: _generator,
+      language: _language,
       ...properties
     } = tool.inputSchema.properties as Record<string, Record<string, unknown>>;
     const pruned = Object.fromEntries(

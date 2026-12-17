@@ -924,6 +924,7 @@ export interface MessageClassMessage {
 
 /** Message class metadata from /sap/bc/adt/messageclass/{name} */
 export interface MessageClassInfo {
+  masterLanguage?: string;
   name: string;
   description: string;
   messages: MessageClassMessage[];

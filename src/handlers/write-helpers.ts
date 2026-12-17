@@ -244,6 +244,7 @@ export function getMetadataWriteProperties(input: Record<string, unknown>): Reco
     changeDocument: input.changeDocument,
     messages: input.messages,
     deleteMessages: input.deleteMessages,
+    language: input.language,
     serviceDefinition: input.serviceDefinition,
     bindingType: input.bindingType,
     category: input.category,
@@ -285,16 +286,23 @@ export async function mergeMetadataWriteProperties(
   type: string,
   name: string,
   provided: Record<string, unknown>,
+  cloud = false,
 ): Promise<Record<string, unknown>> {
   if (type === 'MSAG') {
-    const existing = await client.getMessageClassInfo(name);
+    const language = provided.language as string | undefined;
+    const existing = await client.getMessageClassInfo(name, language);
     const changes = provided.messages as MessageClassCreateParams['messages'];
     const deleteMessages = provided.deleteMessages as string[] | undefined;
-    const messages = mergeMessageClassUpdate(name, existing, changes, deleteMessages);
+    const messages = await mergeMessageClassUpdate(client, name, existing, changes, deleteMessages, {
+      language,
+      cloud,
+    });
     return {
       _description: existing.description,
       _package: existing.package,
       _omitUnknownMessageFlags: true,
+      _masterLanguage: cloud ? undefined : existing.masterLanguage,
+      language,
       messages,
       deleteMessages,
     };
@@ -839,7 +847,8 @@ function buildCreateXmlBody(
         // BLANK language key (texts never resolve at runtime; ATC/SLIN flags
         // every number as missing). The sap-language URL param alone does NOT
         // prevent this.
-        language: masterLanguage,
+        language: (properties?.language as string | undefined) ?? masterLanguage,
+        masterLanguage: properties?._masterLanguage as string | undefined,
       };
       return buildMessageClassXml(params);
     }

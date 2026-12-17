@@ -14,7 +14,7 @@ interface StoredMessage {
 
 function renderClassXml(name: string, messages: StoredMessage[], description = 'Stored description') {
   return `<?xml version="1.0" encoding="utf-8"?>
-<mc:messageClass xmlns:mc="http://www.sap.com/adt/MessageClass" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="${name}" adtcore:description="${description}">
+<mc:messageClass xmlns:mc="http://www.sap.com/adt/MessageClass" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="${name}" adtcore:masterLanguage="EN" adtcore:description="${description}">
   <adtcore:packageRef adtcore:name="$TMP"/>
 ${messages
   .map((m) => {
@@ -53,6 +53,10 @@ function mockMessageClass(
       bodies.push(String(opts.body));
       return mockResponse(200, '', { 'x-csrf-token': 'T' });
     }
+    if (parsed.searchParams.has('all_languages'))
+      return mockResponse(200, '<mc:messageClass><mc:languages mc:language="EN"/></mc:messageClass>', {
+        'x-csrf-token': 'T',
+      });
     if (parsed.pathname === encodedPath) {
       operations.push('read');
       const rows = written ? afterMessages : beforeMessages;
@@ -87,7 +91,7 @@ describe('MSAG preserves selfexplainatory and documented flags on update', () =>
     });
 
     expect(result.isError, JSON.stringify(result)).toBeUndefined();
-    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'put', 'read', 'unlock']);
+    expect(operations.slice(operations.indexOf('lock'))).toEqual(['lock', 'read', 'read', 'put', 'read', 'unlock']);
     expect(bodies).toHaveLength(1);
     const body = bodies[0]!;
     expect(body).toContain(

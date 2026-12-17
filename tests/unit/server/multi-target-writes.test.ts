@@ -254,7 +254,7 @@ describe('pinned write policy composition', () => {
     expect(write.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false });
     const single = getToolDefinitions(config);
     const singleWrite = single.find((t) => t.name === 'SAPWrite')!;
-    const excludedFields = new Set(['oldContent', 'newContent', 'generator']);
+    const excludedFields = new Set(['oldContent', 'newContent', 'generator', 'language']);
     expect(Object.keys(write.inputSchema.properties as object)).toEqual(
       Object.keys(singleWrite.inputSchema.properties as object).filter((key) => !excludedFields.has(key)),
     );
@@ -266,6 +266,7 @@ describe('pinned write policy composition', () => {
     expect((singleWrite.inputSchema.properties as any).action.enum).toEqual(
       expect.arrayContaining(['edit_content', 'generate']),
     );
+    expect(JSON.stringify(write)).not.toContain('Optional language');
     expect(JSON.stringify(write)).not.toMatch(/edit_content|oldContent|newContent|\bgenerate\b|generator/);
     const activate = definitions.find((t) => t.name === 'SAPActivate')!;
     expect(activate.inputSchema.properties).not.toHaveProperty('preaudit');

@@ -1,4 +1,10 @@
 import { extensionReadFields, validateExtensionReadInput } from './extension-input.js';
+import {
+  batchMessageClassFields,
+  messageClassFields,
+  messageLanguage,
+  validateMessageClassInput,
+} from './message-class-input.js';
 
 /**
  * Zod v4 input schemas for all 12 MCP tools.
@@ -457,21 +463,9 @@ const ddicFixedValueSchema = z.object({
     .optional(),
 });
 
-const messageClassMessageSchema = z.object({
-  number: z.string().regex(/^\d{1,3}$/, 'Message number must be 1-3 digits (000-999), e.g. "001".'),
-  shortText: z.string(),
-});
-
-const deleteMessagesUsage = 'deleteMessages requires action="update" and type="MSAG"; nothing was changed.';
 /** batch_create has no preview; a stripped item-level dryRun would otherwise create the object. */
 const batchItemDryRunUsage = 'batch_create has no dryRun preview; remove dryRun from objects[]. No write was made.';
 const batchItemDryRun = looseOptionalBoolean.refine((v) => v !== true, batchItemDryRunUsage);
-const deleteMessagesSchema = z
-  .array(messageClassMessageSchema.shape.number)
-  .max(1000)
-  .transform((numbers) => [...new Set(numbers.map((number) => number.padStart(3, '0')))])
-  .optional();
-
 const functionProcessingTypeSchema = z.enum(FUNCTION_PROCESSING_TYPES);
 const functionUpdateTaskKindSchema = z.enum(FUNCTION_UPDATE_TASK_KINDS);
 const ktdShortTextSchema = z.object({
@@ -501,6 +495,9 @@ function validateSapWriteInput(
     updateTaskKind?: string;
     shortTexts?: unknown[];
     deleteMessages?: string[];
+    language?: string;
+    messages?: unknown[];
+    description?: string;
     oldContent?: string;
     newContent?: string;
     expectedSourceHash?: string;
@@ -508,11 +505,9 @@ function validateSapWriteInput(
     rowTypeLength?: number;
     rowTypeDecimals?: number;
   },
-  ctx: { addIssue: (issue: { code: 'custom'; path: string[]; message: string }) => void },
+  ctx: z.RefinementCtx,
 ): void {
-  if (input.deleteMessages?.length && (input.action !== 'update' || input.type !== 'MSAG')) {
-    ctx.addIssue({ code: 'custom', path: ['deleteMessages'], message: deleteMessagesUsage });
-  }
+  validateMessageClassInput(input, ctx);
   if (input.type === 'TABL/DTT' && input.action !== 'update') {
     ctx.addIssue({
       code: 'custom',
@@ -710,8 +705,7 @@ const batchObjectSchemaOnprem = z
     defaultComponentName: z.string().optional(),
     deactivateInputHistory: looseOptionalBoolean,
     changeDocument: looseOptionalBoolean,
-    messages: z.array(messageClassMessageSchema).optional(),
-    deleteMessages: z.custom<never>(() => false, deleteMessagesUsage).optional(),
+    ...batchMessageClassFields,
     dryRun: batchItemDryRun,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
@@ -768,8 +762,7 @@ const batchObjectSchemaBtp = z
     defaultComponentName: z.string().optional(),
     deactivateInputHistory: looseOptionalBoolean,
     changeDocument: looseOptionalBoolean,
-    messages: z.array(messageClassMessageSchema).optional(),
-    deleteMessages: z.custom<never>(() => false, deleteMessagesUsage).optional(),
+    ...batchMessageClassFields,
     dryRun: batchItemDryRun,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
@@ -867,8 +860,8 @@ export const SAPWriteSchema = z
     defaultComponentName: z.string().optional(),
     deactivateInputHistory: looseOptionalBoolean,
     changeDocument: looseOptionalBoolean,
-    messages: z.array(messageClassMessageSchema).optional(),
-    deleteMessages: deleteMessagesSchema,
+    ...messageClassFields,
+    language: messageLanguage,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),
@@ -979,8 +972,7 @@ export const SAPWriteSchemaBtp = z
     defaultComponentName: z.string().optional(),
     deactivateInputHistory: looseOptionalBoolean,
     changeDocument: looseOptionalBoolean,
-    messages: z.array(messageClassMessageSchema).optional(),
-    deleteMessages: deleteMessagesSchema,
+    ...messageClassFields,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),

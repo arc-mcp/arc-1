@@ -44,8 +44,8 @@ const BUDGETS = {
   // +4: parent function group for SAPTransport check/history.
   // SAPQuery action-dependent schemas now live in query-tool.ts; lower the ratchet after extraction.
   // +references packages/detail: keep two small parameter definitions beside SAPNavigate.
-  'src/handlers/tools.ts': 1801,
-  'src/handlers/schemas.ts': 1671, // ATC proposal input bounds and action-specific validation (#990).
+  'src/handlers/tools.ts': 1784,
+  'src/handlers/schemas.ts': 1659, // MSAG fields and checks live in message-class-input.ts.
   // +shared parseNamedItems relocated here from transport.ts (now used by ATC variants too) +
   // parseAtcSystemCheckVariant (FEAT-68 ATC variant listing) + parseFunctionModuleProperties and
   // the pre-7.52 projectexplorer function-group parser.
@@ -78,7 +78,7 @@ const BUDGETS = {
   // TABL write-route cache removed (never cache subtype routes for mutations); +9 for refusing TABL
   // mutations whose subtype cannot be verified on 7.50/7.51 (the resolver's error text).
   // +1: forward the arc-1/embed requestHeadersProvider. +1: forward its clientCertificate.
-  'src/adt/client.ts': 1618, // Shared FUGR/URI/package modules, SQL work bounds and budgeted active DDLS reads.
+  'src/adt/client.ts': 1616, // Shared FUGR/URI/package modules, SQL work bounds and budgeted active DDLS reads.
   // The single live ADT integration suite covers every read/write surface against a real system;
   // it passed the 3000-line default test budget with the ATC check-variant binding cases
   // (docs/research/2026-08-19-atc-default-check-variant.md). Split by domain before raising again.

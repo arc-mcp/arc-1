@@ -30,6 +30,7 @@ import { AdtHttpClient, type AdtHttpConfig, type AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
+import { getMessageClass } from './message-class.js';
 import { readObjectPackage } from './object-package.js';
 import { getDirectPackageContents } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
@@ -95,7 +96,6 @@ import {
   parseFunctionModuleProperties,
   parseInactiveObjects,
   parseInstalledComponents,
-  parseMessageClass,
   parseRevisionFeed,
   parseSearchResults,
   parseServerDrivenMetadata,
@@ -1496,10 +1496,8 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
   }
 
   /** Get structured message class info from /sap/bc/adt/messageclass/{name} */
-  async getMessageClassInfo(name: string): Promise<MessageClassInfo> {
-    checkOperation(this.safety, OperationType.Read, 'GetMessageClassInfo');
-    const resp = await this.http.get(`/sap/bc/adt/messageclass/${encodeURIComponent(name)}`);
-    return parseMessageClass(resp.body);
+  async getMessageClassInfo(name: string, language?: string): Promise<MessageClassInfo> {
+    return getMessageClass(this.http, this.safety, name, language);
   }
 
   /** Read an object's text elements (CLAS/PROG/FUGR). Without `part`, every subobject that carries
