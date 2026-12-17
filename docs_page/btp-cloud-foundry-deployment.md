@@ -362,16 +362,23 @@ mbt validate -e mta-overrides.mtaext
 
 ### Download the release MTAR
 
-1. Open the approved tag in [GitHub Releases](https://github.com/arc-mcp/arc-1/releases).
-   Under **Assets**, find `arc1-mcp_<version>.mtar` and record the `sha256:` digest beside that file.
-   `SHA256SUMS.txt` covers the standalone executables only.
-2. Save the asset under `mta_archives/` with its original name. Use the browser or the GitHub CLI
-   command below. Start with an empty directory so an old file cannot stand in for a failed download.
-3. Go directly to [Verify and inspect](#verify-and-inspect). A local build can overwrite this file.
+1. Record the `sha256:` digest of `arc1-mcp_<version>.mtar`. Open the approved tag in
+   [GitHub Releases](https://github.com/arc-mcp/arc-1/releases) and read it beside that file under
+   **Assets**. Without a browser, list every asset's digest with the GitHub CLI and take the line
+   for that file. `SHA256SUMS.txt` covers the standalone executables only.
 
-```bash
-gh release download "v$VERSION" --repo arc-mcp/arc-1 --pattern "arc1-mcp_$VERSION.mtar" --dir mta_archives
-```
+    ```bash
+    gh release view "v$VERSION" --repo arc-mcp/arc-1 --json assets --jq '.assets[] | [.digest, .name] | @tsv'
+    ```
+
+2. Save the asset under `mta_archives/` with its original name, in the browser or with the GitHub
+   CLI. Start with an empty directory so an old file cannot stand in for a failed download.
+
+    ```bash
+    gh release download "v$VERSION" --repo arc-mcp/arc-1 --pattern "arc1-mcp_$VERSION.mtar" --dir mta_archives
+    ```
+
+3. Go directly to [Verify and inspect](#verify-and-inspect). A local build can overwrite this file.
 
 If the release has no MTAR, build from the same tag below.
 If a download fails or its digest is missing or different, stop and resolve the discrepancy.
