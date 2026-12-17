@@ -92,6 +92,8 @@ Keep your existing settings and follow the deployment strategy for your identity
 - Both paths need the CF CLI with the MultiApps plugin and the
   [standalone Cloud MTA Build Tool](https://github.com/SAP/cloud-mta-build-tool/releases)
   (`mbt`) to validate the landscape extension.
+- Both paths need `git`, or the tag's source ZIP, for the descriptors and examples. The download
+  commands use the optional [GitHub CLI](https://cli.github.com/) (`gh`).
 - For inspection use Bash with `unzip` and `shasum`, or PowerShell.
 - Local builds also need Node.js 22.19 or later, npm and GNU Make.
 - The operator is logged in and targeted at the intended org and space.
