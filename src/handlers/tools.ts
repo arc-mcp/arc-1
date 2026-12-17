@@ -1,4 +1,5 @@
 import { extensionReadProperties } from './extension-input.js';
+import * as Transport from './transport-input.js';
 
 /** Intent-based tool schemas; BTP omits classic object types and adjusts descriptions. */
 
@@ -203,9 +204,6 @@ const SAPMANAGE_ACTIONS_WRITE = [
   'flp_delete_catalog',
   'set_api_state',
 ];
-
-const SAPTRANSPORT_ACTIONS_READ = ['list', 'get', 'diff', 'check', 'history', 'layers', 'targets'];
-const SAPTRANSPORT_ACTIONS_WRITE = ['create', 'release', 'delete', 'remove_object', 'reassign', 'release_recursive'];
 
 const SAPGIT_ACTIONS_READ = ['list_repos', 'whoami', 'config', 'branches', 'history', 'objects', 'check'];
 const SAPGIT_ACTIONS_WRITE = [
@@ -1593,12 +1591,11 @@ export function getToolDefinitions(
     },
   });
 
-  // Transport reads stay available; writes also require transports scope + allowTransportWrites.
   if (config.featureTransport !== 'off') {
-    const sapTransportActions =
-      config.allowWrites && config.allowTransportWrites
-        ? [...SAPTRANSPORT_ACTIONS_READ, ...SAPTRANSPORT_ACTIONS_WRITE]
-        : SAPTRANSPORT_ACTIONS_READ;
+    const sapTransportActions: string[] = [...Transport.transportReadActions];
+    const canWrite = config.allowWrites && config.allowTransportWrites;
+    if (canWrite) sapTransportActions.push(...Transport.transportWriteActions);
+    if (canWrite && !btp) sapTransportActions.push(...Transport.attributeActions);
     tools.push({
       name: 'SAPTransport',
       description: btp ? SAPTRANSPORT_DESC_BTP : SAPTRANSPORT_DESC_ONPREM,
@@ -1617,10 +1614,13 @@ export function getToolDefinitions(
               'check: transport needs for type, name, package. history: lock and assignment candidates for type, name, not complete transport history. ' +
               'layers and targets: read-only create value help where supported. Never guess values.',
           },
+          ...(canWrite && !btp && Transport.attributeToolFields),
           id: {
             type: 'string',
             description:
-              'Transport request ID, e.g. A4HK900123 (required for get/diff/release/delete/reassign/release_recursive/remove_object)',
+              canWrite && !btp
+                ? 'Request ID, e.g. A4HK900123 (get/diff/release/delete/reassign/release_recursive/remove_object). Attribute writes need id, attribute and value. Modify needs position from get.'
+                : 'Transport request ID, e.g. A4HK900123 (required for get/diff/release/delete/reassign/release_recursive/remove_object)',
           },
           offset: { type: 'number', description: 'diff: first object to diff (default 0).' },
           limit: { type: 'number', description: 'diff: objects per call (default 20, max 40); page with offset.' },

@@ -43,6 +43,9 @@ const MULTI_TARGET_ACTION_RULES = new Map<
       omittedProperties: new Set([
         'description',
         'pgmid',
+        'attribute',
+        'value',
+        'position',
         'target',
         'transportLayer',
         'requestType',

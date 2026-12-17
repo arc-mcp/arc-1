@@ -2238,13 +2238,27 @@
             "delete",
             "remove_object",
             "reassign",
-            "release_recursive"
+            "release_recursive",
+            "add_attribute",
+            "modify_attribute"
           ],
           "description": "list: current user, modifiable by default. get: tasks and objects. diff: source review. Released requests need attributed snapshots; open requests use active source, never drafts. baselineStatus: prior-revision=attributed pair; prior-revision-unverified=unattributed candidate; no-prior-snapshot=missing history, NOT creation; baseline-ambiguous=uncertain predecessor; baseline-unavailable=no comparison, NOT unchanged. Non-source gaps are explicit. Follow nextOffset; pages are not snapshots. create requires description. Empty resolved target means LOCAL, no onward transport. release one request/task or release_recursive (unreleased tasks first). delete removes a request/task. remove_object detaches pgmid+type+name, keeping the request. reassign changes owner. check: transport needs for type, name, package. history: lock and assignment candidates for type, name, not complete transport history. layers and targets: read-only create value help where supported. Never guess values."
         },
+        "attribute": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^(?!000000)[0-9]{6}$"
+        },
         "id": {
           "type": "string",
-          "description": "Transport request ID, e.g. A4HK900123 (required for get/diff/release/delete/reassign/release_recursive/remove_object)"
+          "description": "Request ID, e.g. A4HK900123 (get/diff/release/delete/reassign/release_recursive/remove_object). Attribute writes need id, attribute and value. Modify needs position from get."
         },
         "offset": {
           "type": "number",

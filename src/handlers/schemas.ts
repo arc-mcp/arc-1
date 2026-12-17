@@ -54,6 +54,7 @@ import {
   SAPWRITE_TYPES_BTP,
   SAPWRITE_TYPES_ONPREM,
 } from './tool-registry.js';
+import * as Transport from './transport-input.js';
 import { BATCH_CREATE_MAX_OBJECTS } from './write/batch-results.js';
 
 // Re-export the write-type matrix for schema consumers.
@@ -1375,23 +1376,9 @@ const SAPDiagnoseSchemaBtp = sapDiagnoseInput
 
 // ─── SAPTransport ───────────────────────────────────────────────────
 
-export const SAPTransportSchema = z
+const transportBase = z
   .object({
-    action: z.enum([
-      'list',
-      'get',
-      'diff',
-      'create',
-      'release',
-      'delete',
-      'remove_object',
-      'reassign',
-      'release_recursive',
-      'check',
-      'history',
-      'layers',
-      'targets',
-    ]),
+    action: z.enum([...Transport.transportReadActions, ...Transport.transportWriteActions]),
     id: z.string().optional(),
     description: z.string().optional(),
     name: z.string().optional(),
@@ -1420,30 +1407,43 @@ export const SAPTransportSchema = z
     offset: z.coerce.number().optional(),
     limit: z.coerce.number().optional(),
   })
-  .strict()
-  .superRefine((input, ctx) => {
-    if (input.requestType !== undefined && input.action !== 'create') {
-      ctx.addIssue({ code: 'custom', path: ['requestType'], message: 'requestType is only supported for create.' });
-    }
-    // `type` is the object type; a request category there would silently create a Workbench request.
-    if (input.action === 'create' && /^[KWT]$/i.test(input.type ?? '')) {
-      ctx.addIssue({ code: 'custom', path: ['type'], message: 'type is an object type. Use requestType (K or W).' });
-    }
-    if (input.requestType === 'W' && (input.package !== undefined || input.transportLayer !== undefined)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['requestType'],
-        message: 'package and transportLayer apply to Workbench requests only. Use target to set the destination.',
-      });
-    }
-    if (input.timeoutSeconds !== undefined && input.action !== 'release' && input.action !== 'release_recursive') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['timeoutSeconds'],
-        message: 'SAPTransport timeoutSeconds is only supported for release and release_recursive.',
-      });
-    }
-  });
+  .strict();
+
+// The BTP schema excludes both the mutations and their fields. A strict schema
+// rejects misplaced attribute values before an unrelated CTS operation runs.
+const withAttributes = transportBase.extend({
+  action: z.enum([...transportBase.shape.action.options, ...Transport.attributeActions]),
+  ...Transport.attributeFields,
+});
+
+function validateTransport(input: z.infer<typeof withAttributes>, ctx: z.RefinementCtx) {
+  if (input.requestType !== undefined && input.action !== 'create') {
+    ctx.addIssue({ code: 'custom', path: ['requestType'], message: 'requestType is only supported for create.' });
+  }
+  // `type` is the object type; a request category there would silently create a Workbench request.
+  if (input.action === 'create' && /^[KWT]$/i.test(input.type ?? '')) {
+    ctx.addIssue({ code: 'custom', path: ['type'], message: 'type is an object type. Use requestType (K or W).' });
+  }
+  if (input.requestType === 'W' && (input.package !== undefined || input.transportLayer !== undefined)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['requestType'],
+      message: 'package and transportLayer apply to Workbench requests only. Use target to set the destination.',
+    });
+  }
+  if (input.timeoutSeconds !== undefined && input.action !== 'release' && input.action !== 'release_recursive') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['timeoutSeconds'],
+      message: 'SAPTransport timeoutSeconds is only supported for release and release_recursive.',
+    });
+  }
+}
+
+export const SAPTransportSchema = withAttributes
+  .superRefine(validateTransport)
+  .superRefine(Transport.validateAttributeFields);
+const SAPTransportSchemaBtp = transportBase.superRefine(validateTransport);
 
 // ─── SAPGit ─────────────────────────────────────────────────────────
 
@@ -1652,7 +1652,7 @@ export function getToolSchema(toolName: string, isBtp: boolean, textSearchAvaila
     case 'SAPDiagnose':
       return isBtp ? SAPDiagnoseSchemaBtp : SAPDiagnoseSchema;
     case 'SAPTransport':
-      return SAPTransportSchema;
+      return isBtp ? SAPTransportSchemaBtp : SAPTransportSchema;
     case 'SAPGit':
       return SAPGitSchema;
     case 'SAPContext':

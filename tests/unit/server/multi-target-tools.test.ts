@@ -214,7 +214,8 @@ describe('multi-target tool surface', () => {
     expect(multiTargetInvocationDecision('SAPLint', { action: 'lint' }, DEFAULT_CONFIG)).toBe('allowed');
     expect(multiTargetInvocationDecision('SAPLint', { action: 'format' }, DEFAULT_CONFIG)).toBe('forbidden');
     expect(multiTargetInvocationDecision('SAPTransport', { action: 'list' }, DEFAULT_CONFIG)).toBe('allowed');
-    expect(multiTargetInvocationDecision('SAPTransport', { action: 'create' }, DEFAULT_CONFIG)).toBe('forbidden');
+    for (const action of ['create', 'add_attribute', 'modify_attribute'])
+      expect(multiTargetInvocationDecision('SAPTransport', { action }, DEFAULT_CONFIG)).toBe('forbidden');
     expect(multiTargetInvocationDecision('SAPTransport', { action: 'layers' }, DEFAULT_CONFIG)).toBe('forbidden');
     expect(multiTargetInvocationDecision('SAPDiagnose', { action: 'atc' }, DEFAULT_CONFIG)).toBe('allowed');
     expect(multiTargetInvocationDecision('SAPDiagnose', { action: 'atc_ci' }, DEFAULT_CONFIG)).toBe('forbidden');

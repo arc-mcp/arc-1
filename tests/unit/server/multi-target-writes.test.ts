@@ -127,6 +127,8 @@ describe('pinned write policy composition', () => {
       ['SAPWrite', { action: 'generate', generator: 'smbc', type: 'TABL', name: 'ZTEST', package: '$TMP' }],
       ['Custom_tool', {}],
       ['SAPTransport', { action: 'create' }],
+      ['SAPTransport', { action: 'add_attribute' }],
+      ['SAPTransport', { action: 'modify_attribute' }],
       ['SAPTransport', { action: 'release' }],
       ['SAPManage', { action: 'create_package' }],
       ['SAPActivate', { action: 'publish_srvb', name: 'ZSB' }],

@@ -2386,8 +2386,11 @@ a valid empty Atom feed still returns empty history.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `action` | string | Yes | `list`, `get`, `diff`, `create`, `release`, `delete`, `remove_object`, `reassign`, `release_recursive`, `check`, `history`, `layers`, or `targets` (the last two are advertised only when transport support is enabled) |
-| `id` | string | No | Transport request ID, e.g. `A4HK900123` (for get/diff/release/delete/remove_object/reassign/release_recursive) |
+| `action` | string | Yes | `list`, `get`, `diff`, `create`, `add_attribute`, `modify_attribute`, `release`, `delete`, `remove_object`, `reassign`, `release_recursive`, `check`, `history`, `layers`, or `targets` (the last two are advertised only when transport support is enabled) |
+| `id` | string | No | Transport request ID, e.g. `A4HK900123` (for get/diff/add_attribute/modify_attribute/release/delete/remove_object/reassign/release_recursive) |
+| `attribute` | string | No | Required for both attribute writes. CTS attribute name, uppercase, up to 30 characters. |
+| `value` | string | No | Required for both attribute writes. Nonempty single-line value up to 32 characters without surrounding spaces. |
+| `position` | string | No | Required only for `modify_attribute`. Copy the six digits including leading zeros from `get`. |
 | `offset` | number | No | For `diff`: index of the first object to diff (default 0). Page with `limit`. |
 | `limit` | number | No | For `diff`: objects per call (default 20, max 40 — the same ceiling SAP's own transport-diff tool uses). |
 | `description` | string | No | Transport description text (required for create) |
@@ -2413,7 +2416,11 @@ a valid empty Atom feed still returns empty history.
 **Actions:**
 
 - **`list`** — List transport requests. Defaults to current user, modifiable (status D), all types (Workbench, Customizing, Transport of Copies). Returns a paged envelope `{total, shown, truncated, transports}` — `total` is the full backlog, so a capped page still reports it. Summarised by default (object lists dropped, `objectCount` kept): scan cheaply, then `get` the one you want in full; pass `summary=false` for the object lists. Paged at `maxResults` (default 50, max 1000). Live: 55 requests went 104 KB / ~26K tokens → 23 KB / ~5.7K tokens.
-- **`get`** — Get transport details including tasks and objects. When SAP returns request attributes, `attributes` lists each `attribute` and `value` in order, including repeated names. The optional `position` is a string such as `"000001"`. Attributes are read-only and omitted from `list`.
+- **`get`** — Get transport details including tasks and objects. When SAP returns request attributes, `attributes` lists each `attribute` and `value` in order, including repeated names. The optional `position` is a string such as `"000001"`. Attributes are omitted from `list`.
+- **`add_attribute`** adds one configured CTS attribute. For example, `SAPTransport(action="add_attribute", id="A4HK900123", attribute="Z_TICKET", value="DEV-42")`. Omit `position`.
+- **`modify_attribute`** changes a single entry by name and position. For example, `SAPTransport(action="modify_attribute", id="A4HK900123", attribute="Z_TICKET", position="000001", value="DEV-43")`. SAP can reorder the entries after each save. Read the current positions with `get` before the next change. There is no delete action for attributes.
+
+  Attribute writes require a modifiable Workbench, Customizing or Transport of Copies request on a single on-premise target with SAP_BASIS 756 or later. SAP checks whether the specified attribute may be changed. Use only attributes approved for manual maintenance in your landscape. Reserved project and change-management attributes were not tested. The API was captured on 756 SP05 and tested locally on 758 SP02 and 816 SP01. On 750 the same PUT attempts an owner change, so ARC-1 refuses it. ARC-1 checks the organizer response and reads the request again. If the result is unverified, inspect `get` before retrying to avoid duplicate entries.
 - **`create`** — Requires `description`. Workbench (`K`, default) uses `CreateCorrectionRequest` on all three tested releases when `target` is omitted. Customizing (`W`) uses the organizer’s `newrequest` action on 7.58 and 8.16. Set `target` for a specific destination, or omit it to send an empty target. This produced a local request on systems without routes. Default-route behavior is unverified. Only Workbench requests accept `package` and `transportLayer`. On 7.50, create Customizing requests in SE09/SE10.
 - **`release`** — Release a single request or task, then verify terminal CTS evidence. Requests are read back in `R` or `N`; released tasks may disappear from SAP's organizer tree and are then confirmed only after an accepted release report. Timeout, unknown state, or unexplained disappearance is an error. Use `resultFormat="structured"` for convergence evidence.
 - **`delete`** — Delete a transport. Use `recursive=true` to delete tasks first. `removeLockedObjects=true` first strips locked entries from each task when necessary; it is not a dry-run option.
@@ -2466,7 +2473,7 @@ one parent request, and `candidateTransports` is empty.
 
 **Protocol compatibility:** ARC-1 uses startup ADT service discovery (`/sap/bc/adt/discovery`) to proactively select endpoint MIME types, with endpoint-specific CTS media types and a one-retry 406/415 fallback as defense-in-depth.
 
-**Note:** Transport mutations (`create`, `release`, `release_recursive`, `reassign`, `delete`, `remove_object`) require `write` + `transports` scopes and both `SAP_ALLOW_WRITES=true` and `SAP_ALLOW_TRANSPORT_WRITES=true`. `list`, `get`, `diff`, `check`, `history`, `layers`, and `targets` are read actions and work without `--allow-transport-writes`.
+**Note:** Transport mutations (`create`, `add_attribute`, `modify_attribute`, `release`, `release_recursive`, `reassign`, `delete`, `remove_object`) require `write` + `transports` scopes and both `SAP_ALLOW_WRITES=true` and `SAP_ALLOW_TRANSPORT_WRITES=true`. `list`, `get`, `diff`, `check`, `history`, `layers`, and `targets` are read actions and work without `--allow-transport-writes`.
 
 ---
 

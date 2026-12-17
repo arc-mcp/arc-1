@@ -17,7 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { ACTION_POLICY, allPolicyKeys } from '../src/authz/policy.js';
 import { OperationType, type OperationTypeCode } from '../src/adt/safety.js';
 import { SAPQuerySchema } from '../src/handlers/query-input.js';
-import { SAPDiagnoseSchema } from '../src/handlers/schemas.js';
+import { SAPDiagnoseSchema, SAPTransportSchema } from '../src/handlers/schemas.js';
 import { SAPREAD_TYPES_ONPREM } from '../src/handlers/tool-registry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -62,7 +62,8 @@ function extractToolActions(source: string): { tool: string; actions: string[] }
   // SAPQuery's action-specific validation lives in query-input.ts; use its actual enum.
   results.push({ tool: 'SAPQuery', actions: [...SAPQuerySchema.shape.action.unwrap().options] });
 
-  // SAPDiagnose derives its BTP schema from the on-prem action superset.
+  // SAPTransport and SAPDiagnose have separate BTP schemas. Use the on-premise supersets.
+  results.push({tool:'SAPTransport',actions:[...SAPTransportSchema.shape.action.options]});
   results.push({ tool: 'SAPDiagnose', actions: [...SAPDiagnoseSchema.shape.action.options] });
 
   // SAPTargets is a synthetic aggregate-only tool defined outside handlers/schemas.ts.
