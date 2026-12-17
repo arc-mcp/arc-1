@@ -154,13 +154,21 @@ durable landscape-specific settings. Destinations own target-local connection an
 ### Get the reviewed project files
 
 Work in the root of a clean checkout or extracted source ZIP for the reviewed revision.
-For a release download, use the **same tag** for the files and the MTAR. The examples below
-use `v1.13.0`. Replace `1.13.0` throughout with your approved version.
+For a release download, use the **same tag** for the files and the MTAR. Set your approved
+version once. The later commands read `$VERSION`, so keep this shell open through deployment
+and set the variable again if you open a new one.
 
+<!-- x-release-please-start-version -->
 ```bash
-git clone --branch v1.13.0 --depth 1 https://github.com/arc-mcp/arc-1.git
+VERSION=1.13.0
+git clone --branch "v$VERSION" --depth 1 https://github.com/arc-mcp/arc-1.git
 cd arc-1
 ```
+
+In PowerShell, replace the first line with `$VERSION = '1.13.0'`.
+<!-- x-release-please-end -->
+
+For a local build of another revision, set `VERSION` to the `version` in that revision's `mta.yaml`.
 
 **Upgrading?** Follow [update preparation](updating.md#prepare-the-update-before-stopping-an-app)
 to reuse your protected extension or reconstruct missing settings before validation.
@@ -362,7 +370,7 @@ mbt validate -e mta-overrides.mtaext
 3. Go directly to [Verify and inspect](#verify-and-inspect). A local build can overwrite this file.
 
 ```bash
-gh release download v1.13.0 --repo arc-mcp/arc-1 --pattern arc1-mcp_1.13.0.mtar --dir mta_archives
+gh release download "v$VERSION" --repo arc-mcp/arc-1 --pattern "arc1-mcp_$VERSION.mtar" --dir mta_archives
 ```
 
 If the release has no MTAR, build from the same tag below.
@@ -390,12 +398,12 @@ From the project root, select **one exact file**. Use the block for your shell a
 session open through deployment. Record the file path, build source and SHA-256.
 
 ```bash
-MTAR="mta_archives/arc1-mcp_1.13.0.mtar"
+MTAR="mta_archives/arc1-mcp_$VERSION.mtar"
 shasum -a 256 "$MTAR"
 ```
 
 ```powershell
-$MTAR = 'mta_archives/arc1-mcp_1.13.0.mtar'
+$MTAR = "mta_archives/arc1-mcp_$VERSION.mtar"
 Get-FileHash -LiteralPath $MTAR -Algorithm SHA256 | Format-List
 ```
 
@@ -417,7 +425,7 @@ if ((Get-FileHash -LiteralPath $MTAR -Algorithm SHA256).Hash -ne $Expected) {
 
 **Both paths.** Inspect every `<module>/data.zip` inside the MTAR in a protected workspace.
 Repeat verification if you change the file or open a new shell.
-For a base archive you can also repeat the release check with `python3 scripts/ci/check-mtar.py 1.13.0`
+For a base archive you can also repeat the release check with `python3 scripts/ci/check-mtar.py "$VERSION"`
 to verify the expected structure, runtime files and package version. That check rejects the UI variant.
 
 **Bash**
