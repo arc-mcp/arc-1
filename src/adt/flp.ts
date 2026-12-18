@@ -120,6 +120,20 @@ export function normalizeCatalogId(catalogId: string): string {
   return catalogId;
 }
 
+/**
+ * Resolve a catalog identifier to an external OData `Catalogs('<id>')` key.
+ *
+ * `/UI2/CL_EDM_DA_V06_CATALOG~DELETE_ENTITY` splits the key at the first `:`
+ * into `<provider>:<internalId>` and fails with HTTP 500 when no provider
+ * prefix is present. Preserve any provider-prefixed ID verbatim (e.g.
+ * `X-SAP-UI2-CATALOGPAGE:...`, `X-SAP-UI2-ADCAT:...`, `X-SAP-REMOTE:...`) and
+ * default bare domain IDs (including `/NS/...` namespaced IDs) to
+ * `X-SAP-UI2-CATALOGPAGE:<domainId>`.
+ */
+export function toCatalogEntityId(catalogId: string): string {
+  return catalogId.includes(':') ? catalogId : `${CATALOG_PAGE_PREFIX}${catalogId}`;
+}
+
 function buildTileConfiguration(tile: FlpTileInput): string {
   const tileConfiguration: Record<string, unknown> = {
     id: tile.id,
@@ -305,6 +319,7 @@ export async function addTileToGroup(
 export async function deleteCatalog(http: AdtHttpClient, safety: SafetyConfig, catalogId: string): Promise<void> {
   checkOperation(safety, OperationType.Workflow, 'DeleteFlpCatalog');
 
-  const path = `${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(catalogId)}')`;
+  const entityId = toCatalogEntityId(catalogId);
+  const path = `${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(entityId)}')`;
   await http.delete(path, { Accept: 'application/json' });
 }

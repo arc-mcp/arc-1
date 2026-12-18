@@ -3244,7 +3244,7 @@ group membership; inspect a group's tiles in SAP Fiori Launchpad Designer.
 | `apiState` | string | No | For `set_api_state`: `RELEASED` (default) or `NOT_RELEASED`; visibility follows SAP's contract defaults. |
 | `apiVisibility` | string[] | No | `set_api_state` with `RELEASED`: complete explicit selection of `cloudDevelopment` and/or `keyUserApps`. `[]` selects neither; SAP decides whether the contract permits it. Omit for the contract defaults. Native read-only flags are respected; exact visibility is verified even on a no-op. |
 | `contract` | string | No | For `set_api_state`: `C0`–`C4` (default `C1`). Support varies by type/release; inspect `SAPRead(type="API_STATE")` and SAP's supported-contract response. |
-| `catalogId` | string | No | Required for `flp_list_tiles`, `flp_create_tile`, `flp_add_tile_to_group` |
+| `catalogId` | string | No | Required for `flp_list_tiles`, `flp_create_tile`, `flp_add_tile_to_group`, `flp_delete_catalog`. Accepts either a full catalog ID (e.g., `X-SAP-UI2-CATALOGPAGE:MY_CAT`) or a bare domain ID (`MY_CAT`, defaulted to `X-SAP-UI2-CATALOGPAGE:`). |
 | `groupId` | string | No | Required for `flp_create_group`, `flp_add_tile_to_group` |
 | `domainId` | string | No | Required for `flp_create_catalog` |
 | `title` | string | No | Required for `flp_create_catalog`, `flp_create_group` |

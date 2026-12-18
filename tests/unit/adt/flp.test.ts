@@ -11,6 +11,7 @@ import {
   listGroups,
   listTiles,
   normalizeCatalogId,
+  toCatalogEntityId,
 } from '../../../src/adt/flp.js';
 import type { AdtHttpClient, AdtResponse } from '../../../src/adt/http.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
@@ -256,13 +257,46 @@ describe('FLP OData client', () => {
       expect(payload.pageId).toBe('MY_GROUP');
     });
 
-    it('deleteCatalog sends DELETE with encoded key', async () => {
+    it('deleteCatalog sends DELETE with encoded full key unchanged', async () => {
       const http = mockHttp('');
 
       await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
 
       expect(http.delete).toHaveBeenCalledWith(
-        expect.stringContaining("Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')"),
+        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')`,
+        expect.objectContaining({ Accept: 'application/json' }),
+      );
+    });
+
+    it('deleteCatalog prefixes bare domainId with X-SAP-UI2-CATALOGPAGE:', async () => {
+      const http = mockHttp('');
+
+      await deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST');
+
+      expect(http.delete).toHaveBeenCalledWith(
+        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')`,
+        expect.objectContaining({ Accept: 'application/json' }),
+      );
+    });
+
+    it('deleteCatalog prefixes namespaced bare domainId and encodes slashes', async () => {
+      const http = mockHttp('');
+
+      await deleteCatalog(http, unrestrictedSafetyConfig(), '/NS/ZARC1_TEST');
+
+      expect(http.delete).toHaveBeenCalledWith(
+        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3A%2FNS%2FZARC1_TEST')`,
+        expect.objectContaining({ Accept: 'application/json' }),
+      );
+    });
+
+    it('deleteCatalog preserves non-CATALOGPAGE provider prefixes', async () => {
+      const http = mockHttp('');
+
+      await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-ADCAT:SAP_SFIN_BC_AP:SAP_SFIN_TC_T');
+
+      expect(http.delete).toHaveBeenCalledWith(
+        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-ADCAT%3ASAP_SFIN_BC_AP%3ASAP_SFIN_TC_T')`,
         expect.objectContaining({ Accept: 'application/json' }),
       );
     });
@@ -304,6 +338,27 @@ describe('FLP OData client', () => {
 
     it('strips prefix from IDs with slashes', () => {
       expect(normalizeCatalogId('X-SAP-UI2-CATALOGPAGE:/UI2/CATALOG_ALL')).toBe('/UI2/CATALOG_ALL');
+    });
+  });
+
+  describe('toCatalogEntityId', () => {
+    it('adds X-SAP-UI2-CATALOGPAGE: prefix to bare domain IDs', () => {
+      expect(toCatalogEntityId('ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
+    });
+
+    it('adds X-SAP-UI2-CATALOGPAGE: prefix to bare namespaced domain IDs', () => {
+      expect(toCatalogEntityId('/NS/ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST');
+      expect(toCatalogEntityId('/UI2/FLP_ADMIN')).toBe('X-SAP-UI2-CATALOGPAGE:/UI2/FLP_ADMIN');
+    });
+
+    it('preserves X-SAP-UI2-CATALOGPAGE: prefixed IDs unchanged', () => {
+      expect(toCatalogEntityId('X-SAP-UI2-CATALOGPAGE:ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
+      expect(toCatalogEntityId('X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST');
+    });
+
+    it('preserves other provider-prefixed catalog IDs unchanged', () => {
+      expect(toCatalogEntityId('X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE')).toBe('X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE');
+      expect(toCatalogEntityId('X-SAP-REMOTE:/UI2/REMOTE_CAT')).toBe('X-SAP-REMOTE:/UI2/REMOTE_CAT');
     });
   });
 
