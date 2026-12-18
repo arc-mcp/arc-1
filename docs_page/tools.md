@@ -3222,6 +3222,11 @@ inspect it before another create. Use `flp_list_catalogs`, `flp_list_groups` and
 `flp_list_tiles` for catalogs, groups and catalog tiles. These actions do not list
 group membership; inspect a group's tiles in SAP Fiori Launchpad Designer.
 
+**FLP transport requests:** FLP write actions do not support selecting a transport request
+through `transport`; calls passing a non-empty `transport` are rejected before contacting
+SAP. If a specific customizing request is required, verify the SAP customizing transport
+settings before performing the operation.
+
 **Parameters:**
 
 | Parameter | Type | Required | Description |
@@ -3235,7 +3240,7 @@ group membership; inspect a group's tiles in SAP Fiori Launchpad Designer.
 | `transportLayer` | string | No | Optional transport layer for `create_package` |
 | `recordChanges` | boolean | No | Whether the new package records object changes in transports. The default follows software-component/transport-layer context; literal LOCAL packages default false. |
 | `packageType` | string | No | Optional package type for `create_package`: `development`, `structure`, `main` (default: `development`) |
-| `transport` | string | No | Optional transport request ID (`corrNr`) for `create_package`/`delete_package`/`change_package` |
+| `transport` | string | No | Optional transport request ID (`corrNr`) for `create_package`, `delete_package`, `change_package`, or `set_api_state`. Rejected for all other actions (including FLP writes). |
 | `objectName` | string | No | Required for `change_package` — name of the object to move (e.g., `ZCL_MY_CLASS`) |
 | `objectType` | string | No | Required for `change_package` — ADT object type (e.g., `CLAS/OC`, `DDLS/DF`, `PROG/P`) |
 | `objectUri` | string | No | Optional for `change_package` — ADT URI of the object. Auto-resolved from objectName + objectType if not provided |
