@@ -43,7 +43,7 @@ import { CI_PACKAGES_SCHEMA, DIAGNOSE_ADT_ID_SCHEMA, DIAGNOSE_OBJECT_NAME_SCHEMA
 import { dumpFilters, validateDumpFilterInputs } from './dump-filter-inputs.js';
 import { resultHashError, sourcePreconditionError, supportsEditContent } from './editable-source.js';
 import { FUNCTION_PROCESSING_TYPES, FUNCTION_UPDATE_TASK_KINDS } from './function-processing.js';
-import { MANAGE_OBJECT_URI_SCHEMA } from './manage-fields.js';
+import { MANAGE_OBJECT_URI_SCHEMA, SAPMANAGE_ACTIONS, validateManageInput } from './manage-fields.js';
 import { KNOWN_BASE_TYPES, SAPREAD_TYPE_INCLUDES, SAPWRITE_INCLUDES, sapWriteIncludeError } from './object-types.js';
 import { SAPQuerySchema, SAPQuerySchemaBtp } from './query-input.js';
 import { readMethodOptionError } from './read-method-options.js';
@@ -1550,23 +1550,7 @@ const flpTileSchema = z.object({
 
 export const SAPManageSchema = z
   .object({
-    action: z.enum([
-      'features',
-      'probe',
-      'cache_stats',
-      'create_package',
-      'delete_package',
-      'change_package',
-      'flp_list_catalogs',
-      'flp_list_groups',
-      'flp_list_tiles',
-      'flp_create_catalog',
-      'flp_create_group',
-      'flp_create_tile',
-      'flp_add_tile_to_group',
-      'flp_delete_catalog',
-      'set_api_state',
-    ]),
+    action: z.enum(SAPMANAGE_ACTIONS),
     apiState: z.enum(['RELEASED', 'NOT_RELEASED']).optional(),
     apiVisibility: z
       .array(z.enum(API_RELEASE_VISIBILITIES))
@@ -1596,15 +1580,7 @@ export const SAPManageSchema = z
     newPackage: z.string().optional(),
   })
   .strict()
-  .superRefine((input, ctx) => {
-    if (input.apiVisibility !== undefined && (input.action !== 'set_api_state' || input.apiState === 'NOT_RELEASED')) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['apiVisibility'],
-        message: 'apiVisibility requires set_api_state with apiState=RELEASED (the default).',
-      });
-    }
-  });
+  .superRefine(validateManageInput);
 
 // ─── Hyperfocused SAP ───────────────────────────────────────────────
 

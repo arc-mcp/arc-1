@@ -113,11 +113,12 @@ export async function handleSAPManage(
       }
       // Fail-closed package gate against the object's REAL package (resolves via the object URI).
       await enforceAllowedPackageForObjectUrl(client, objectUri, `set_api_state on ${objectUri}`);
+      const transport = String(args.transport ?? '').trim() || undefined;
       const result = await client.setApiReleaseState(objectUri, {
         state: stateArg,
         visibility: args.apiVisibility as ApiReleaseVisibility | undefined,
         contract,
-        transport: args.transport as string | undefined,
+        transport,
       });
       const c = result.contracts.find((ct) => ct.contract === contract);
       const vis = [c?.useInSAPCloudPlatform ? 'ABAP Cloud' : '', c?.useInKeyUserApps ? 'Key User Apps' : '']
