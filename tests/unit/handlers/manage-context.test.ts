@@ -1001,6 +1001,25 @@ describe('SAPManage / SAPContext handlers', () => {
 
       expect(result.isError).toBeUndefined();
       expect(result.content[0]?.text).toContain('Deleted FLP catalog');
+      const deleteCall = mockFetch.mock.calls.find((call) => (call[1] as RequestInit)?.method === 'DELETE');
+      expect(String(deleteCall?.[0])).toContain("Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')");
+    });
+
+    it('flp_delete_catalog normalizes bare domainId to X-SAP-UI2-CATALOGPAGE:', async () => {
+      mockFetch.mockReset();
+      mockFetch
+        .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'csrf' }))
+        .mockResolvedValueOnce(mockResponse(204, ''));
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', {
+        action: 'flp_delete_catalog',
+        catalogId: 'ZARC1_TEST',
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0]?.text).toContain('Deleted FLP catalog');
+      const deleteCall = mockFetch.mock.calls.find((call) => (call[1] as RequestInit)?.method === 'DELETE');
+      expect(String(deleteCall?.[0])).toContain("Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')");
     });
 
     it('flp_create_tile serializes configuration correctly', async () => {
