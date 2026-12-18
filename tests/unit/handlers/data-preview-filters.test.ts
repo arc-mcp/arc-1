@@ -54,4 +54,18 @@ describe('SAPRead data preview filters', () => {
     expect(result.content[0]?.text).toContain('TABLE_QUERY');
     expect(result.content[0]?.text).not.toContain('condition expression only');
   });
+
+  it('lists portable allowed operators when TABLE_QUERY rejects a disallowed operator before any SAP request', async () => {
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+      type: 'TABLE_QUERY',
+      name: 'T000',
+      where: [{ field: 'MANDT', op: 'EQ', value: '100' }],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(
+      'TABLE_QUERY: operator "EQ" is not allowed. Allowed operators: =, <>, <, <=, >, >=, LIKE, NOT LIKE, IN, NOT IN, IS NULL, IS NOT NULL, STARTS_WITH',
+    );
+    expect(result.content[0]?.text).not.toContain('!=');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 });
