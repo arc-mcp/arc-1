@@ -988,19 +988,48 @@ describe('SAPManage / SAPContext handlers', () => {
       expect(result.content[0]?.text).toContain('"catalogId" is required');
     });
 
-    it('flp_delete_catalog sends DELETE request', async () => {
+    it.each([
+      ['full ID', 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST'],
+      ['bare domain ID', 'ZARC1_TEST'],
+    ])('flp_delete_catalog deletes and reports the resolved catalog for a %s', async (_label, catalogId) => {
       mockFetch.mockReset();
-      mockFetch
-        .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'csrf' }))
-        .mockResolvedValueOnce(mockResponse(204, ''));
+      mockFetch.mockImplementation(async (_url, init) =>
+        (init as RequestInit)?.method === 'DELETE'
+          ? mockResponse(204, '')
+          : mockResponse(200, '{"d":{"results":[{"id":"X-SAP-UI2-CATALOGPAGE:ZARC1_TEST"}]}}', {
+              'x-csrf-token': 'csrf',
+            }),
+      );
 
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', {
         action: 'flp_delete_catalog',
-        catalogId: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST',
+        catalogId,
       });
 
       expect(result.isError).toBeUndefined();
-      expect(result.content[0]?.text).toContain('Deleted FLP catalog');
+      expect(result.content[0]?.text).toBe('SAP accepted deletion of FLP catalog "X-SAP-UI2-CATALOGPAGE:ZARC1_TEST".');
+      const deleteCall = mockFetch.mock.calls.find((call) => (call[1] as RequestInit)?.method === 'DELETE');
+      expect(String(deleteCall?.[0])).toContain("Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')");
+    });
+
+    it('flp_delete_catalog reports a missing catalog instead of a false success', async () => {
+      mockFetch.mockReset();
+      mockFetch.mockImplementation(async (_url, init) =>
+        (init as RequestInit)?.method === 'DELETE'
+          ? mockResponse(204, '')
+          : mockResponse(200, '{"d":{"results":[]}}', { 'x-csrf-token': 'csrf' }),
+      );
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', {
+        action: 'flp_delete_catalog',
+        catalogId: 'ZARC1_TYPO',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(
+        'No visible FLP catalog matched "X-SAP-UI2-CATALOGPAGE:ZARC1_TYPO". No DELETE request was sent.',
+      );
+      expect(mockFetch.mock.calls.some((call) => (call[1] as RequestInit)?.method === 'DELETE')).toBe(false);
     });
 
     it('flp_create_tile serializes configuration correctly', async () => {

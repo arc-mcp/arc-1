@@ -13,7 +13,7 @@ import {
   normalizeCatalogId,
 } from '../../../src/adt/flp.js';
 import type { AdtHttpClient, AdtResponse } from '../../../src/adt/http.js';
-import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { defaultSafetyConfig, unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 
 function mockHttp(responseBody = '', statusCode = 200): AdtHttpClient {
   return {
@@ -256,15 +256,69 @@ describe('FLP OData client', () => {
       expect(payload.pageId).toBe('MY_GROUP');
     });
 
-    it('deleteCatalog sends DELETE with encoded key', async () => {
-      const http = mockHttp('');
+    it.each([
+      ['ZARC1_TEST', 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST'],
+      ['X-SAP-UI2-CATALOGPAGE:ZARC1_TEST', 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST'],
+      ['/NS/ZARC1_TEST', 'X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST'],
+      ['X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE', 'X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE'],
+      ['X-SAP-REMOTE:/UI2/REMOTE_CAT', 'X-SAP-REMOTE:/UI2/REMOTE_CAT'],
+    ])('deleteCatalog looks up and deletes the same exact key for %s', async (input, entityId) => {
+      const http = mockHttp(odataCollection([{ id: entityId }]));
 
-      await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
-
-      expect(http.delete).toHaveBeenCalledWith(
-        expect.stringContaining("Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')"),
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), input)).toEqual({ entityId, deleteAccepted: true });
+      const lookup = new URL(vi.mocked(http.get).mock.calls[0]![0], 'https://sap.example');
+      expect(lookup.searchParams.get('$filter')).toBe(`id eq '${entityId}'`);
+      expect(http.delete).toHaveBeenCalledExactlyOnceWith(
+        `${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(entityId)}')`,
         expect.objectContaining({ Accept: 'application/json' }),
       );
+    });
+
+    it('doubles every apostrophe in OData literals and compares the original ID', async () => {
+      const entityId = "X-SAP-UI2-CATALOGPAGE:ZARC1_O'NEIL'S";
+      const http = mockHttp(odataCollection([{ id: entityId }]));
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), "ZARC1_O'NEIL'S")).toEqual({
+        entityId,
+        deleteAccepted: true,
+      });
+      const lookup = new URL(vi.mocked(http.get).mock.calls[0]![0], 'https://sap.example');
+      expect(lookup.searchParams.get('$filter')).toBe("id eq 'X-SAP-UI2-CATALOGPAGE:ZARC1_O''NEIL''S'");
+      expect(vi.mocked(http.delete).mock.calls[0]![0]).toBe(
+        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_O''NEIL''S')`,
+      );
+    });
+
+    it.each([
+      ['ZARC1_TEST', []],
+      ['ZARC1_TEST', [{ id: 'X-SAP-UI2-CATALOGPAGE:zarc1_test' }]],
+      ['/UI2/CATALOG_ALL', [{ id: '/UI2/CATALOG_ALL' }]],
+    ] as const)('does not delete without a visible, case-sensitive provider match for %s', async (input, results) => {
+      const http = mockHttp(odataCollection([...results]));
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), input)).toEqual({
+        entityId: `X-SAP-UI2-CATALOGPAGE:${input}`,
+        deleteAccepted: false,
+      });
+      expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('checks write permission before looking up the catalog', async () => {
+      const http = mockHttp();
+      await expect(deleteCatalog(http, defaultSafetyConfig(), 'ZARC1_TEST')).rejects.toThrow();
+      expect(http.get).not.toHaveBeenCalled();
+      expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not report a malformed lookup as a missing catalog', async () => {
+      const http = mockHttp(odataCollection([{}]));
+      await expect(deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST')).rejects.toThrow('Unexpected OData');
+      expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed deletion after an exact match', async () => {
+      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST' }]));
+      const error = new AdtApiError('Forbidden', 403, '/Catalogs');
+      vi.mocked(http.delete).mockRejectedValueOnce(error);
+      await expect(deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST')).rejects.toBe(error);
     });
 
     it('createGroup sends correct payload', async () => {

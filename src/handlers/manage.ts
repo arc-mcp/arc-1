@@ -513,8 +513,13 @@ export async function handleSAPManage(
       }
       const catalogId = String(args.catalogId ?? '');
       if (!catalogId) return errorResult('"catalogId" is required for flp_delete_catalog action.');
-      await deleteCatalog(client.http, client.safety, catalogId);
-      return textResult(`Deleted FLP catalog: ${catalogId}`);
+      const { entityId, deleteAccepted } = await deleteCatalog(client.http, client.safety, catalogId);
+      if (!deleteAccepted) {
+        return errorResult(
+          `No visible FLP catalog matched "${entityId}". No DELETE request was sent. IDs are case-sensitive. A bare ID selects a launchpad designer catalog (X-SAP-UI2-CATALOGPAGE:).`,
+        );
+      }
+      return textResult(`SAP accepted deletion of FLP catalog "${entityId}".`);
     }
 
     case 'cache_stats': {
