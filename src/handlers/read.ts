@@ -1184,23 +1184,21 @@ async function handleSAPReadBase(
     }
     case 'SOBJ': {
       const method = String(args.method ?? '');
-      // Sanitize inputs — BOR names are alphanumeric + underscore + namespace slash; methods are alphanumeric + underscore.
-      const normalizedName = name.toUpperCase().replace(/\s/g, '');
-      const safeName = normalizedName.replace(/[^A-Z0-9_/]/g, '');
-      if (!safeName || safeName !== normalizedName) {
+      const objectName = name.trim();
+      const methodName = method.trim();
+      if (!/^[A-Za-z0-9_/]+$/.test(objectName)) {
         return errorResult(
           `Invalid BOR object name: "${name}". Only alphanumeric characters, underscores, and slashes are allowed.`,
         );
       }
-      // "*" lists methods, as for CLAS.
-      const normalizedMethod = method.toUpperCase().replace(/\s/g, '').replace(/^\*$/, '');
-      const safeMethod = normalizedMethod.replace(/[^A-Z0-9_]/g, '');
-      if (normalizedMethod && safeMethod !== normalizedMethod) {
+      if (methodName && methodName !== '*' && !/^[A-Za-z0-9_]+$/.test(methodName)) {
         return errorResult(
           `Invalid BOR method name: "${method}". Only alphanumeric characters and underscores are allowed. Omit method to list all methods.`,
         );
       }
 
+      const safeName = objectName.toUpperCase();
+      const safeMethod = methodName === '*' ? '' : methodName.toUpperCase();
       const canFreeSQL = isOperationAllowed(client.safety, OperationType.FreeSQL);
       const canQuery = isOperationAllowed(client.safety, OperationType.Query);
       if (!canFreeSQL && !canQuery) {
