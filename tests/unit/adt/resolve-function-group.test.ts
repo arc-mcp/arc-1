@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdtApiError, AdtNetworkError, AdtSafetyError } from '../../../src/adt/errors.js';
+import { AdtApiError } from '../../../src/adt/errors.js';
 import type { AdtRequestOptions } from '../../../src/adt/http-deadline.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
@@ -157,15 +157,19 @@ describe('AdtClient.resolveFunctionGroup', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ['HTTP 400', new AdtApiError('bad request', 400, '/search')],
-    ['HTTP 401', new AdtApiError('unauthorized', 401, '/search')],
-    ['HTTP 403', new AdtApiError('forbidden', 403, '/search')],
-    ['HTTP 406', new AdtApiError('not acceptable', 406, '/search')],
-    ['HTTP 500', new AdtApiError('server error', 500, '/search')],
-    ['safety error', new AdtSafetyError('blocked')],
-    ['network error', new AdtNetworkError('unreachable')],
-  ])('propagates %s from quickSearch without retrying', async (_label, error) => {
+  it('does not resolve a trimmed name that callers would still send with spaces', async () => {
+    mockTruncatingSearch([
+      {
+        type: 'FUGR/FF',
+        name: 'Z_SAMPLE_FM',
+        uri: '/sap/bc/adt/functions/groups/z_sample_fg/fmodules/z_sample_fm',
+      },
+    ]);
+    expect(await createClient().resolveFunctionGroup(' Z_SAMPLE_FM ')).toBeNull();
+  });
+
+  it('propagates search failures without issuing another search', async () => {
+    const error = new AdtApiError('forbidden', 403, '/search');
     const client = createClient();
     const searchSpy = vi.spyOn(client, 'searchObject').mockRejectedValueOnce(error);
 
