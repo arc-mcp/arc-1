@@ -377,6 +377,13 @@ ENDCLASS.`;
   // ─── Function module bodies ───────────────────────────────────────
 
   describe('function module bodies', () => {
+    it.each([Version.Cloud, Version.v758])('extracts classic calls with the %s parser setting', (version) => {
+      const source = "FUNCTION z_demo.\n  CALL FUNCTION 'Z_CHILD'.\nENDFUNCTION.";
+      expect(extractDependencies(source, 'Z_DEMO', true, version)).toEqual([
+        expect.objectContaining({ name: 'Z_CHILD', kind: 'function_call', line: 2 }),
+      ]);
+    });
+
     it('extracts dependencies when the signature is inside the FUNCTION statement', () => {
       // How ADT returns a function module's source/main.
       const source = [
