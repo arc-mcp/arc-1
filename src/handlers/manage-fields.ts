@@ -59,7 +59,7 @@ export function validateManageInput(
       code: 'custom',
       path: ['transport'],
       message: FLP_WRITE_ACTIONS.has(input.action)
-        ? `transport is not supported for ${input.action}. ARC-1 cannot select a transport request for FLP writes. Do not retry without transport if a specific request is required. Verify the SAP customizing transport settings (e.g. /UI2/WD_TRKORR_CUST) first.`
+        ? `transport is not supported for ${input.action}. ARC-1 cannot select a transport request for FLP writes. If a specific request is required, ask the user before retrying without transport; the default request may come from user parameter /UI2/WD_TRKORR_CUST of the SAP user ARC-1 connects as.`
         : `transport is only supported for create_package, delete_package, change_package, and set_api_state (not ${input.action}).`,
     });
   }

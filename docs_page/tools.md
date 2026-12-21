@@ -3224,8 +3224,9 @@ group membership; inspect a group's tiles in SAP Fiori Launchpad Designer.
 
 **FLP transport requests:** FLP write actions do not support selecting a transport request
 through `transport`; calls passing a non-empty `transport` are rejected before contacting
-SAP. If a specific customizing request is required, verify the SAP customizing transport
-settings before performing the operation.
+SAP. If a specific customizing request is required, check user parameter
+`/UI2/WD_TRKORR_CUST` of the SAP user ARC-1 connects as (transaction SU01, or SU3 for your own user)
+before performing the operation; it may supply the default.
 
 **Parameters:**
 

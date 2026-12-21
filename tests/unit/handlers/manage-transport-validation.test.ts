@@ -25,8 +25,8 @@ describe('SAPManage transport validation through handleToolCall', () => {
     expect(text).toContain('Invalid arguments for SAPManage:');
     expect(text).toContain('"transport": transport is not supported for flp_create_catalog');
     expect(text).toContain('ARC-1 cannot select a transport request for FLP writes');
-    expect(text).toContain('/UI2/WD_TRKORR_CUST');
-    expect(text).toContain('Do not retry without transport');
+    expect(text).toContain('user parameter /UI2/WD_TRKORR_CUST');
+    expect(text).toContain('ask the user before retrying without transport');
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
