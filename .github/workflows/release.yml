@@ -29,7 +29,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a  # v5
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759  # v5
         id: release
         # No release-type here — the action reads release-please-config.json.
         # From 1.0 the pre-major bump flags are gone, so semver applies normally:
