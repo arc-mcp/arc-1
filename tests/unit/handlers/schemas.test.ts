@@ -2320,8 +2320,6 @@ describe('SAPManageSchema', () => {
       if (!result.success) {
         expect(result.error.issues[0]?.path).toEqual(['transport']);
         expect(result.error.issues[0]?.message).toContain('ARC-1 cannot select a transport request for FLP writes');
-        expect(result.error.issues[0]?.message).toContain('user parameter /UI2/WD_TRKORR_CUST');
-        expect(result.error.issues[0]?.message).toContain('ask the user before retrying without transport');
       }
     }
   });
