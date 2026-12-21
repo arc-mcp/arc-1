@@ -51,11 +51,6 @@ describe('AdtClient.resolveFunctionGroup', () => {
     mockFetch.mockReset();
   });
 
-  it.each(['', '   ', '\t\n'])('returns null without SAP I/O for blank name %j', async (blank) => {
-    expect(await createClient().resolveFunctionGroup(blank)).toBeNull();
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
-
   it('resolves a function module ranked past the old 10-result cutoff', async () => {
     const entries: SearchEntry[] = [
       ...mixedTypeCollisions('Z_SAMPLE_FM'),
@@ -79,7 +74,7 @@ describe('AdtClient.resolveFunctionGroup', () => {
     expect(url.searchParams.get('objectType')).toBeNull();
   });
 
-  it('trims surrounding whitespace and uppercases the query for case-sensitive search backends', async () => {
+  it('uppercases the query for case-sensitive search backends', async () => {
     mockFetch.mockResolvedValueOnce(
       mockResponse(
         200,
@@ -93,7 +88,7 @@ describe('AdtClient.resolveFunctionGroup', () => {
       ),
     );
 
-    const group = await createClient().resolveFunctionGroup('  z_sample_fm  ');
+    const group = await createClient().resolveFunctionGroup('z_sample_fm');
 
     expect(group).toBe('Z_SAMPLE_FG');
     expect(mockFetch).toHaveBeenCalledTimes(1);

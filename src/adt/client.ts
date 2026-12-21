@@ -543,8 +543,7 @@ export class AdtClient {
 
   /** Resolve by URI (names can carry "(Function Module)"); uppercase: 7.50 search is case-sensitive. */
   async resolveFunctionGroup(fmName: string, request?: AdtRequestOptions): Promise<string | null> {
-    const name = fmName.trim().toUpperCase();
-    if (!name) return null;
+    const name = fmName.toUpperCase();
     for (const r of await this.searchObject(name, 100, undefined, request)) {
       const object = readRepositoryObjectUri(r.uri);
       if (object?.kind === 'function-module' && object.name === name) return object.group;
