@@ -31,13 +31,8 @@ import type { Dependency, DependencyKind } from './types.js';
 
 /**
  * abaplint version for parsing.
- * We use Cloud (the superset of all on-prem versions) so that source code
- * from ANY SAP release (7.00 through 7.58, S/4HANA, BTP ABAP Environment)
- * parses successfully.  Lower versions silently produce no AST structure
- * when they encounter unknown syntax (e.g. v740sp02 fails on ENUM types,
- * GLOBAL FRIENDS, and other 7.50+ features found in /DMO/ demo objects).
- * Since we only extract dependencies here (no linting), the permissive
- * parser is the correct choice.
+ * Cloud tracks the newest syntax, but restricts classic statements such as
+ * ENDFUNCTION. Standalone function modules need the standard ABAP grammar.
  */
 export const DEFAULT_DEPENDENCY_VERSION = Version.Cloud;
 
@@ -166,9 +161,11 @@ export function extractDependencies(
 ): Dependency[] {
   // Normalize CRLF → LF (SAP ADT returns CRLF which can break abaplint parsing)
   const normalizedSource = source.replace(/\r\n/g, '\n');
-  const config = getDefaultAbaplintConfig(abaplintVersion ?? DEFAULT_DEPENDENCY_VERSION);
   const filename = detectFilename(normalizedSource, objectName);
-  let reg = filename.endsWith('.fugr.abap') ? parseFunctionModule(normalizedSource, objectName, config) : undefined;
+  const isFunctionGroup = filename.endsWith('.fugr.abap');
+  const version = abaplintVersion ?? DEFAULT_DEPENDENCY_VERSION;
+  const config = getDefaultAbaplintConfig(isFunctionGroup && version === Version.Cloud ? Version.v816 : version);
+  let reg = isFunctionGroup ? parseFunctionModule(normalizedSource, objectName, config) : undefined;
   if (!reg) {
     reg = new Registry(config);
     reg.addFile(new MemoryFile(filename, normalizedSource));
