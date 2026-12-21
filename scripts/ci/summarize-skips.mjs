@@ -100,6 +100,7 @@ const CATEGORIES = [
       /SAP credentials not configured/i,
       /TEST_TRANSPORT_PACKAGE not configured/i,
       /TEST_TRANSPORT_OBJECT_NAME/i,
+      /TEST_TRANSPORT_COPY_SOURCE/i,
       /Transports not enabled on MCP server/i,
       /scope denied/i,
     ],

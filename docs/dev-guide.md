@@ -440,6 +440,13 @@ only `/cts/transportrequests` sets the target, discovery-gated (7.58 yes, 7.50 n
 Customizing (`requestType=W`) always uses `newrequest`, passing the explicit target or an empty string.
 Verified on 7.58 and 8.16. On 7.50 use SE09/SE10. Workbench K retains package/layer routing.
 
+### Transport of Copies (`requestType=T`, `targets requestType=T`, `include_objects`)
+
+`src/adt/transport-copies.ts` (`listCopyTargets`, `readTransportObjectSource`, `includeTransportObjects`), `src/handlers/transport.ts`, `src/handlers/transport-input.ts` (on-premise fields and checks).
+Create: `newrequest` with `tm:type="T"`; SAP creates no task, objects sit on the request (`requestObjects`, also what `list` counts for T). The read-back must hold exactly the requested target (7.58 rejects a lower-case target as unknown; nothing is normalized).
+Targets: the target value help returns consolidation targets unless `requestType=T`; then `targetType=group` gives TMS groups and `targetType=system` systems, unfiltered (7.58 also returns `SAP`); without `targetType` both merge indistinguishably.
+Include: PUT `tm:useraction="addobjectfromrequest" tm:number=<source>` on the T request → `TR_COPY_COMM`, which reads only the source number's own E071 list. A request with an open task returns 200 and copies nothing, hence the pre-check (any task not R/N, empty or unknown status included); released tasks' objects appear on the request level in the organizer GET. A task GET returns the parent request without tasks plus a sibling `<tm:task>`. SAP adds a `CORR MERG <source>` entry and does not copy the source's `CORR` history rows (`CORR RELE` per released task), so verification ignores PGMID `CORR` and splits the source objects into `alreadyPresent`, `added` and `missing`. Release: `newreleasejobs` answers a T with report status `relwithignlock` (objects locked in their original request, SE09's "release anyway?"); the handler sets `releaseLockedObjects` except on BTP (explicit or detected with `auto`, the same check that refuses T create/targets/include there); the submission answers only a request whose initial CTS read has type T and only when every report is `relwithignlock`, POSTing `/relwithignlock` once with `noReplay` and `<tm:root tm:useraction="relwithignlock" tm:number=…/>` (backend sets `ignore_locks`); the question stays in the submission's `lockQuestion`, and `abortrelobjlock` or a mixed report is never answered. Live-verified 7.58.
+
 ### Modify SAPTransport.check / transport preflight parsing
 
 `src/adt/transport.ts` (`getTransportInfo` + `parseTransportInfo`), `src/handlers/transport.ts`, `src/handlers/{schemas,tools}.ts`, `tests/fixtures/xml/transport-check-*.xml`

@@ -30,6 +30,7 @@ The base codes live in [tests/helpers/skip-policy.ts](../tests/helpers/skip-poli
 | `NO_DUMPS` | ST22 shows no short dumps on this system |
 | `NO_TRANSPORT_PACKAGE` | `TEST_TRANSPORT_PACKAGE` env var not set |
 | `TRANSPORT_PACKAGE_WRITES_DISABLED` | `TEST_TRANSPORT_PACKAGE_WRITE_TESTS=true` not set |
+| `NO_TRANSPORT_COPY_SOURCE` | `TEST_TRANSPORT_COPY_SOURCE` or `TEST_TRANSPORT_COPY_TARGET` not set |
 | `BACKEND_UNSUPPORTED` | Feature genuinely not available on this SAP release |
 
 Tests typically suffix these with a specific clause explaining *which* fixture or feature, e.g. `NO_FIXTURE (/DMO/CL_FLIGHT_LEGACY) — S/4 demo content`.
@@ -133,6 +134,7 @@ On **SAP_BASIS < 7.51** the ADT REST handler `CL_REST_HTTP_HANDLER` does not hon
 |---|---|---|
 | `TEST_TRANSPORT_PACKAGE not configured` | transport-scoped CRUD (~3 tests) | Opt-in: set `TEST_TRANSPORT_PACKAGE=Z_LLM_TEST_PACKAGE`; write paths additionally require `TEST_TRANSPORT_PACKAGE_WRITE_TESTS=true` |
 | `TEST_TRANSPORT_PACKAGE_WRITE_TESTS not enabled` | transportable-package write cleanup can leave locked CTS tasks | Expected on shared SAP systems unless running a manual destructive cleanup experiment |
+| `TEST_TRANSPORT_COPY_SOURCE or TEST_TRANSPORT_COPY_TARGET not configured` | Transport of Copies create/include (1 test) and release (1 slow test) | Opt-in: set a source request or task with objects and a copy target from `targets requestType=T`; the default test deletes the request it creates, and only the slow test (with `TEST_TRANSPORT_RELEASE_TESTS=true`) releases one, permanently |
 | `NO_FIXTURE (RSHOWTIM)` | search by pattern (1 test) | RSHOWTIM report not on this system |
 | `NO_FIXTURE: set TEST_APPLICATION_LOG_NUMBERS` | `application-log.integration.test.ts` (1) | No stable saved logs configured; set 1–10 exact log numbers for a read-only qualification run. Configured fixtures must succeed, including native authorization. |
 

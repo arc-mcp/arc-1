@@ -1578,7 +1578,7 @@ export function getToolDefinitions(
     const sapTransportActions: string[] = [...Transport.transportReadActions];
     const canWrite = config.allowWrites && config.allowTransportWrites;
     if (canWrite) sapTransportActions.push(...Transport.transportWriteActions);
-    if (canWrite && !btp) sapTransportActions.push(...Transport.attributeActions);
+    if (canWrite && !btp) sapTransportActions.push(...Transport.attributeActions, ...Transport.copyActions);
     tools.push({
       name: 'SAPTransport',
       description: btp ? SAPTRANSPORT_DESC_BTP : SAPTRANSPORT_DESC_ONPREM,
@@ -1594,10 +1594,11 @@ export function getToolDefinitions(
               'create requires description. Empty resolved target means LOCAL, no onward transport. ' +
               'release one request/task or release_recursive (unreleased tasks first). delete removes a request/task. ' +
               'remove_object detaches pgmid+type+name, keeping the request. reassign changes owner. ' +
+              (canWrite && !btp ? 'include_objects copies source objects into T request id. ' : '') +
               'check: transport needs for type, name, package. history: lock and assignment candidates for type, name, not complete transport history. ' +
-              'layers and targets: read-only create value help where supported. Never guess values.',
+              `layers and targets: read-only create value help where supported${btp ? '' : ' (requestType T: groups first)'}. Never guess values.`,
           },
-          ...(canWrite && !btp && Transport.attributeToolFields),
+          ...(canWrite && !btp && { ...Transport.attributeToolFields, ...Transport.copyToolFields }),
           id: {
             type: 'string',
             description:
@@ -1608,11 +1609,7 @@ export function getToolDefinitions(
           offset: { type: 'number', description: 'diff: first object to diff (default 0).' },
           limit: { type: 'number', description: 'diff: objects per call (default 20, max 40); page with offset.' },
           description: { type: 'string' },
-          requestType: {
-            type: 'string',
-            enum: ['K', 'W'],
-            description: 'Create: K Workbench (default), W Customizing.',
-          },
+          requestType: Transport.requestTypeToolField(btp),
           name: { type: 'string', description: 'Object name (for check, history, or remove_object actions)' },
           package: {
             type: 'string',

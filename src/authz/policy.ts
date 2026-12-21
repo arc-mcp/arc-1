@@ -196,6 +196,7 @@ export const ACTION_POLICY: Record<string, ActionPolicy> = {
   'SAPTransport.add_attribute': { scope: 'transports', opType: OperationType.Transport, featureGate: 'transport' },
   'SAPTransport.modify_attribute': { scope: 'transports', opType: OperationType.Transport, featureGate: 'transport' },
   'SAPTransport.remove_object': { scope: 'transports', opType: OperationType.Transport, featureGate: 'transport' },
+  'SAPTransport.include_objects': { scope: 'transports', opType: OperationType.Transport, featureGate: 'transport' },
 
   // ── SAPGit ───────────────────────────────────────────────────────
   SAPGit: { scope: 'read', opType: OperationType.Read, featureGate: 'git' },
