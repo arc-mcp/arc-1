@@ -1010,7 +1010,7 @@
         },
         "transport": {
           "type": "string",
-          "description": "Optional transport request (corrNr) for create_package, delete_package, or change_package."
+          "description": "Optional transport request (corrNr) for create_package, delete_package, change_package, or set_api_state (not FLP actions)."
         },
         "objectUri": {
           "type": "string",

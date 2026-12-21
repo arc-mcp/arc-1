@@ -22,6 +22,7 @@ import { SAPDIAGNOSE_ADDITIONAL_INPUTS } from './diagnose-fields.js';
 import { dumpFiltersJson } from './dump-filter-inputs.js';
 import * as FuncProcessing from './function-processing.js';
 import { getHyperfocusedToolDefinition } from './hyperfocused.js';
+import { SAPMANAGE_ACTIONS_READ, SAPMANAGE_ACTIONS_WRITE } from './manage-fields.js';
 import { SAPWRITE_INCLUDES } from './object-types.js';
 import { createQueryDefinition } from './query-tool.js';
 import { addLiveRelationsDefinition } from './relation-tool.js';
@@ -186,26 +187,6 @@ const SAPMANAGE_DESC_BTP =
   '(requires "objectUri", or "name" + "objectType"; "apiState" defaults to RELEASED, "contract" defaults to C1 — pass C0 for SRVD, C3 for classic views). The write counterpart of SAPRead(type="API_STATE").\n\n' +
   'Returns JSON with features and systemType="btp". On BTP, RAP/CDS and transports are always available. ' +
   'abapGit, UI5/BSP, and FLP customization may not be available depending on the BTP ABAP configuration.';
-
-const SAPMANAGE_ACTIONS_READ = [
-  'features',
-  'probe',
-  'cache_stats',
-  'flp_list_catalogs',
-  'flp_list_groups',
-  'flp_list_tiles',
-];
-const SAPMANAGE_ACTIONS_WRITE = [
-  'create_package',
-  'delete_package',
-  'change_package',
-  'flp_create_catalog',
-  'flp_create_group',
-  'flp_create_tile',
-  'flp_add_tile_to_group',
-  'flp_delete_catalog',
-  'set_api_state',
-];
 
 const SAPGIT_ACTIONS_READ = ['list_repos', 'whoami', 'config', 'branches', 'history', 'objects', 'check'];
 const SAPGIT_ACTIONS_WRITE = [
@@ -1508,7 +1489,8 @@ export function getToolDefinitions(
         },
         transport: {
           type: 'string',
-          description: 'Optional transport request (corrNr) for create_package, delete_package, or change_package.',
+          description:
+            'Optional transport request (corrNr) for create_package, delete_package, change_package, or set_api_state (not FLP actions).',
         },
         objectUri: {
           type: 'string',

@@ -2273,6 +2273,76 @@ describe('SAPManageSchema', () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it('accepts transport for package and API release actions', () => {
+    for (const input of [
+      { action: 'create_package', name: 'ZPKG', description: 'Package', transport: 'A4HK900123' },
+      { action: 'delete_package', name: 'ZPKG', transport: 'A4HK900123' },
+      {
+        action: 'change_package',
+        objectName: 'ZARC1_TEST',
+        objectType: 'DDLS/DF',
+        oldPackage: '$TMP',
+        newPackage: 'Z_TARGET',
+        transport: 'A4HK900123',
+      },
+      {
+        action: 'set_api_state',
+        objectUri: '/sap/bc/adt/oo/classes/zcl_test',
+        transport: 'A4HK900123',
+      },
+    ]) {
+      expect(SAPManageSchema.safeParse(input).success).toBe(true);
+    }
+  });
+
+  it('rejects transport for FLP write actions with transport guidance', () => {
+    for (const input of [
+      { action: 'flp_create_catalog', domainId: 'ZCAT', title: 'Test Catalog', transport: 'A4HK900123' },
+      { action: 'flp_create_group', groupId: 'ZGROUP', title: 'Group', transport: 'A4HK900123' },
+      {
+        action: 'flp_create_tile',
+        catalogId: 'ZCAT',
+        tile: { id: 'tile-1', title: 'Tile', semanticObject: 'ZSO', semanticAction: 'display' },
+        transport: 'A4HK900123',
+      },
+      {
+        action: 'flp_add_tile_to_group',
+        groupId: 'ZGROUP',
+        catalogId: 'ZCAT',
+        tileInstanceId: 'TILE123',
+        transport: 'A4HK900123',
+      },
+      { action: 'flp_delete_catalog', catalogId: 'ZCAT', transport: 'A4HK900123' },
+    ]) {
+      const result = SAPManageSchema.safeParse(input);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(['transport']);
+        expect(result.error.issues[0]?.message).toContain('ARC-1 cannot select a transport request for FLP writes');
+      }
+    }
+  });
+
+  it('rejects transport for read-only and non-transport actions', () => {
+    for (const input of [
+      { action: 'features', transport: 'A4HK900123' },
+      { action: 'probe', transport: 'A4HK900123' },
+      { action: 'cache_stats', transport: 'A4HK900123' },
+      { action: 'flp_list_catalogs', transport: 'A4HK900123' },
+      { action: 'flp_list_groups', transport: 'A4HK900123' },
+      { action: 'flp_list_tiles', catalogId: 'ZCAT', transport: 'A4HK900123' },
+    ]) {
+      const result = SAPManageSchema.safeParse(input);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(['transport']);
+        expect(result.error.issues[0]?.message).toContain(
+          'create_package, delete_package, change_package, and set_api_state',
+        );
+      }
+    }
+  });
 });
 
 describe('SAPHyperfocusedSchema', () => {
