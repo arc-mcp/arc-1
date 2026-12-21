@@ -159,7 +159,7 @@
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "@xmldom/xmldom": "^0.9.12",
-    "audit-ci": "7.1.1",
+    "audit-ci": "8.0.1",
     "esbuild": "^0.28.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
