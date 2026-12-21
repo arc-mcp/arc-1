@@ -296,8 +296,8 @@ describe('Tool Definitions', () => {
     expect(schema.properties.maxRows.description).toContain('Returned row cap');
     expect(schema.properties.sqlFilter.description).toContain('broken on 758');
     expect(schema.properties.sqlFilter.description).toContain('TABLE_QUERY where');
-    expect(schema.properties.where.description).toContain('Use <>; 758 rejects !=');
-    expect(schema.properties.where.description).toContain('STARTS_WITH: literal prefix');
+    expect(schema.properties.where.description).toContain('Use <> for inequality. SAP may reject !=');
+    expect(schema.properties.where.description).toContain('STARTS_WITH (literal prefix)');
     expect(schema.properties.where.description).not.toContain('Ops: =, !=');
   });
 

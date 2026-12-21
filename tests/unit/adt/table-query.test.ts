@@ -162,6 +162,15 @@ describe('buildTableQuerySql', () => {
     expect(sql).toBe("SELECT * FROM MSEG WHERE MATNR = '300006888' AND BWART = '262' AND BUDAT_MKPF >= '20250101'");
   });
 
+  it('handles <> and legacy != inequality operators', () => {
+    expect(buildTableQuerySql('MARA', undefined, [{ field: 'MTART', op: '<>', value: 'ZRAW' }])).toBe(
+      "SELECT * FROM MARA WHERE MTART <> 'ZRAW'",
+    );
+    expect(buildTableQuerySql('MARA', undefined, [{ field: 'MTART', op: '!=', value: 'ZRAW' }])).toBe(
+      "SELECT * FROM MARA WHERE MTART != 'ZRAW'",
+    );
+  });
+
   it('handles LIKE operator', () => {
     expect(buildTableQuerySql('MARA', undefined, [{ field: 'MATNR', op: 'LIKE', value: 'Z%' }])).toBe(
       "SELECT * FROM MARA WHERE MATNR LIKE 'Z%'",
@@ -308,10 +317,14 @@ describe('buildTableQuerySql', () => {
     );
   });
 
-  it('throws on disallowed operator', () => {
-    expect(() => buildTableQuerySql('T000', undefined, [{ field: 'MANDT', op: 'DROP TABLE', value: '100' }])).toThrow(
-      'TABLE_QUERY: operator "DROP TABLE" is not allowed',
-    );
+  it('throws on disallowed operator and lists portable allowed operators (preferring <> over !=)', () => {
+    const expectedList =
+      'Allowed operators: =, <>, <, <=, >, >=, LIKE, NOT LIKE, IN, NOT IN, IS NULL, IS NOT NULL, STARTS_WITH';
+    for (const badOp of ['EQ', 'NE', 'DROP TABLE']) {
+      expect(() => buildTableQuerySql('T000', undefined, [{ field: 'MANDT', op: badOp, value: '100' }])).toThrow(
+        new Error(`TABLE_QUERY: operator "${badOp}" is not allowed. ${expectedList}`),
+      );
+    }
   });
 
   it('throws on operator with extra spaces that normalise to allowed op', () => {

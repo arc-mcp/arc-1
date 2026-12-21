@@ -65,10 +65,9 @@ export function fitFreestyleSqlLines(sql: string): string {
     .join('\r\n');
 }
 
-/** Allowed SQL comparison operators for TABLE_QUERY where conditions. */
-const ALLOWED_OPS = new Set([
+/** Portable operators advertised by the tool schema and error messages. */
+export const PORTABLE_TABLE_QUERY_OPS = [
   '=',
-  '!=',
   '<>',
   '<',
   '<=',
@@ -81,7 +80,10 @@ const ALLOWED_OPS = new Set([
   'IS NULL',
   'IS NOT NULL',
   'STARTS_WITH',
-]);
+] as const;
+
+// Preserve legacy "!=" input unchanged. SAP rejects it on 754, 758 and 816.
+const ALLOWED_OPS: ReadonlySet<string> = new Set([...PORTABLE_TABLE_QUERY_OPS, '!=']);
 
 // BETWEEN is intentionally excluded: the value would require parsing "low AND high"
 // where AND is a reserved word, making safe escaping complex and error-prone.
@@ -151,7 +153,11 @@ export function buildTableQuerySql(
     const clauses = where.map(({ field, op, value }) => {
       const safeField = exactSqlIdentifier(field, 'field');
       const safeOp = op.trim().toUpperCase();
-      if (!ALLOWED_OPS.has(safeOp)) throw new Error(`TABLE_QUERY: operator "${op}" is not allowed`);
+      if (!ALLOWED_OPS.has(safeOp)) {
+        throw new Error(
+          `TABLE_QUERY: operator "${op}" is not allowed. Allowed operators: ${PORTABLE_TABLE_QUERY_OPS.join(', ')}`,
+        );
+      }
       if (safeOp === 'STARTS_WITH') {
         const prefix = String(value ?? '');
         if (preserveLiteralSpaces && / {2}/u.test(prefix)) {
