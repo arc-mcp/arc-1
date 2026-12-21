@@ -304,6 +304,7 @@ Use this table to answer: "what must be true before this action can run?" For HT
 | Search objects | `read` | Nothing | `SAPSearch` |
 | Navigate / code intelligence | `read` | Nothing | Find definition, references, completion. Class hierarchy is the exception below. |
 | Class hierarchy (`SAPNavigate.hierarchy`) | `data` or `sql` plus `read` | `SAP_ALLOW_DATA_PREVIEW=true` or `SAP_ALLOW_FREE_SQL=true` | Reads `SEOMETAREL` via table preview or SQL |
+| BOR business objects (`SAPRead(type="SOBJ")`) | `data` or `sql` plus `read` | `SAP_ALLOW_DATA_PREVIEW=true` or `SAP_ALLOW_FREE_SQL=true` | Reads `SWOTLV` via table preview or SQL. Omit `method` or use `*` to list methods. A method name also reads program source. |
 | Lint / local format / diagnostics | `read` | Nothing | Unit tests can execute code but do not mutate repository objects |
 | Update SAP PrettyPrinter settings | `write` | `SAP_ALLOW_WRITES=true` | `SAPLint.set_formatter_settings` mutates global formatter settings |
 | Read transport info | `read` | Nothing | `SAPTransport.list`, `get`, `diff`, `check`, `history` |
