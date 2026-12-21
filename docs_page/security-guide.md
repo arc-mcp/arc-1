@@ -729,7 +729,7 @@ The temporary `picomatch` exception has also been removed:
 18 November 2026 because it was not a security issue. There are no advisory exceptions in
 `audit-ci.json`; high/critical findings and audit failures remain blocking.
 
-Run `npm run audit:ci` and `npm run audit:ci -- --directory btp/approuter` to reproduce the PR
+Run `npm run audit:ci` and `npm run audit:ci:approuter` to reproduce the PR
 checks. Both audit production and development dependencies with the existing optional dependency
 omission. The separate, version-specific BSD license selection in Dependency Review is not a
 vulnerability exception. Dependabot, GitHub Dependency Review, and container scans remain enabled.

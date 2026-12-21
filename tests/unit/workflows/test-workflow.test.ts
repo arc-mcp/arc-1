@@ -79,11 +79,16 @@ describe('test workflow gate behavior', () => {
     const testJob = jobBlock('test');
 
     expect(testJob).not.toContain('needs: gate');
-    expect(testJob).toContain('npm run audit:ci');
-    expect(testJob).toContain('npm run audit:ci -- --directory btp/approuter');
+    expect(testJob).toMatch(/^\s*run: npm run audit:ci$/m);
+    expect(testJob).toMatch(/^\s*run: npm run audit:ci:approuter$/m);
     expect(testJob).toContain('npm run lint');
     expect(testJob).toContain('npm run typecheck');
     expect(testJob).toContain('npm test');
+  });
+
+  it('audits the AppRouter lockfile with the root audit policy', () => {
+    const { scripts } = JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf8'));
+    expect(scripts['audit:ci:approuter']).toBe('cd btp/approuter && audit-ci --config ../../audit-ci.json');
   });
 
   it('keeps SAP-heavy jobs behind the gate, unit job, and stale-head guard', () => {
