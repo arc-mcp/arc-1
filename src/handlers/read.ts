@@ -1192,11 +1192,12 @@ async function handleSAPReadBase(
           `Invalid BOR object name: "${name}". Only alphanumeric characters, underscores, and slashes are allowed.`,
         );
       }
-      const normalizedMethod = method.toUpperCase().replace(/\s/g, '');
+      // "*" lists methods, as for CLAS.
+      const normalizedMethod = method.toUpperCase().replace(/\s/g, '').replace(/^\*$/, '');
       const safeMethod = normalizedMethod.replace(/[^A-Z0-9_]/g, '');
       if (normalizedMethod && safeMethod !== normalizedMethod) {
         return errorResult(
-          `Invalid BOR method name: "${method}". Only alphanumeric characters and underscores are allowed.`,
+          `Invalid BOR method name: "${method}". Only alphanumeric characters and underscores are allowed. Omit method to list all methods.`,
         );
       }
 

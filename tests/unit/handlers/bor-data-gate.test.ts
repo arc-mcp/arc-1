@@ -298,6 +298,27 @@ describe('SAPRead SOBJ data access gate', () => {
     expect(missingMethod.content[0]?.text).toContain('BOR method "NO_SUCH_METHOD" not found on object type "BUS2032"');
   });
 
+  it('lists the method catalog for method="*", as SAPRead CLAS does', async () => {
+    mockFetch.mockResolvedValue(
+      mockResponse(200, '<dataPreview:tableData xmlns:dataPreview="http://www.sap.com/adt/dataPreview"/>', {
+        'x-csrf-token': 'TOKEN123',
+      }),
+    );
+    const client = new AdtClient({
+      baseUrl: 'https://sap.example',
+      safety: { ...defaultSafetyConfig(), allowDataPreview: true, allowFreeSQL: false },
+    });
+    const bodies: string[] = [];
+    for (const method of [undefined, '*']) {
+      mockFetch.mockClear();
+      await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', { type: 'SOBJ', name: 'BUS2032', method });
+      const post = mockFetch.mock.calls.find((call) => (call[1] as RequestInit)?.method === 'POST');
+      bodies.push(String((post?.[1] as RequestInit)?.body));
+    }
+    expect(bodies[0]).toContain('SWOTLV');
+    expect(bodies[1]).toBe(bodies[0]);
+  });
+
   it('rejects empty BOR object names and invalid BOR method names before any SAP request', async () => {
     const client = new AdtClient({
       baseUrl: 'https://sap.example',
@@ -323,6 +344,7 @@ describe('SAPRead SOBJ data access gate', () => {
     });
     expect(symbolOnlyMethod.isError).toBe(true);
     expect(symbolOnlyMethod.content[0]?.text).toContain('Invalid BOR method name');
+    expect(symbolOnlyMethod.content[0]?.text).toContain('Omit method to list all methods');
 
     expect(mockFetch).not.toHaveBeenCalled();
   });
