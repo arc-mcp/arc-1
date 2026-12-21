@@ -20,7 +20,7 @@
 import { Version } from '@abaplint/core';
 import type { FeatureConfig, FeatureMode } from './config.js';
 import { fetchDiscoveryDocument } from './discovery.js';
-import { AdtApiError } from './errors.js';
+import { AdtApiError, AdtNetworkError } from './errors.js';
 import type { AdtHttpClient, AdtRequestOptions } from './http.js';
 import { parseReleaseNumber } from './release.js';
 import type { AuthProbeResult, FeatureStatus, ResolvedFeatures, SystemType, TextSearchStatus } from './types.js';
@@ -401,7 +401,10 @@ export async function probeTextSearch(client: AdtHttpClient, request?: AdtReques
         typeof apiError.responseBody === 'string' ? apiError.responseBody : undefined,
       );
     }
-    return { available: false, reason: 'Network error — cannot reach the textsearch endpoint.' };
+    return {
+      available: false,
+      reason: `Network error — no HTTP response from the textsearch endpoint${netDetail(err)}.`,
+    };
   }
 }
 
@@ -464,6 +467,13 @@ export function classifyTextSearchError(statusCode: number, responseBody?: strin
   }
 }
 
+/** Why a probe got no HTTP response: timeout/cancel, else undici's error code. Code only: its text can name hosts. */
+function netDetail(err: unknown): string {
+  if (!(err instanceof AdtNetworkError)) return '';
+  const why = err.isTimeout ? 'timeout' : err.isCancelled ? 'cancelled' : err.lowLevelCause?.code;
+  return why ? ` (${why})` : '';
+}
+
 /**
  * Probe basic SAP authorization at startup.
  *
@@ -505,7 +515,7 @@ async function probeSearchAccess(
     if (err && typeof err === 'object' && 'statusCode' in err) {
       return classifyAuthProbeError((err as { statusCode: number }).statusCode, 'search');
     }
-    return { available: false, reason: 'Network error — cannot reach the search endpoint.' };
+    return { available: false, reason: `Network error — no HTTP response from the search endpoint${netDetail(err)}.` };
   }
 }
 
@@ -526,7 +536,10 @@ async function probeTransportAccess(
     if (err && typeof err === 'object' && 'statusCode' in err) {
       return classifyAuthProbeError((err as { statusCode: number }).statusCode, 'transport');
     }
-    return { available: false, reason: 'Network error — cannot reach the transport endpoint.' };
+    return {
+      available: false,
+      reason: `Network error — no HTTP response from the transport endpoint${netDetail(err)}.`,
+    };
   }
 }
 

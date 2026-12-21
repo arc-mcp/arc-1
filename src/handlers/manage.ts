@@ -30,7 +30,12 @@ import type { CachingLayer } from '../cache/caching-layer.js';
 import { getCurrentContext } from '../server/context.js';
 import type { ServerConfig } from '../server/types.js';
 import { VERSION } from '../version.js';
-import { cacheProbedFeatures, getCachedFeatures, isPackagesEndpointAvailable } from './feature-cache.js';
+import {
+  cacheProbedFeatures,
+  getCachedFeatures,
+  hasCompletedFeatureProbe,
+  isPackagesEndpointAvailable,
+} from './feature-cache.js';
 import { functionModuleObjectUrl, inferObjectType, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import {
@@ -41,9 +46,14 @@ import {
 
 // ─── SAPManage Handler ────────────────────────────────────────────────
 
-function featureResult({ discoveryMap, ...features }: Partial<ResolvedFeatures>): ToolResult {
+function featureResult({ discoveryMap, ...features }: Partial<ResolvedFeatures>, extra?: object): ToolResult {
   return textResult(
-    toolJson({ ...features, serverVersion: VERSION, discovery: discoveryMap && { endpointCount: discoveryMap.size } }),
+    toolJson({
+      ...features,
+      serverVersion: VERSION,
+      discovery: discoveryMap && { endpointCount: discoveryMap.size },
+      ...extra,
+    }),
   );
 }
 
@@ -69,7 +79,16 @@ export async function handleSAPManage(
           }),
         );
       }
-      return featureResult(features);
+      // A failed startup probe leaves only partial facts (e.g. authProbe) and is not retried in single-target mode.
+      return featureResult(
+        features,
+        hasCompletedFeatureProbe()
+          ? undefined
+          : {
+              probeComplete: false,
+              hint: 'The feature probe did not complete, so the facts above are partial (abapRelease may be missing, in which case ABAP lint falls back to v702). Run SAPManage action="probe" to retry; authProbe reasons name the failure cause.',
+            },
+      );
     }
 
     case 'set_api_state': {

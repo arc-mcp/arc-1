@@ -3294,6 +3294,6 @@ SAPManage(action="flp_create_tile", catalogId="ZARC1_SALES", tile={"id":"tile_sa
 SAPManage(action="flp_add_tile_to_group", groupId="ZARC1_SALES_GRP", catalogId="ZARC1_SALES", tileInstanceId="00O2TO3741QLWH4GV74AHMWQE")
 ```
 
-Both `features` and `probe` return `serverVersion`, the running ARC-1 version. Even before the first probe, `features` returns the version alongside its guidance without contacting SAP.
+Both `features` and `probe` return `serverVersion`, the running ARC-1 version. Even before the first probe, `features` returns the version alongside its guidance without contacting SAP. If the cached probe never completed (for example SAP did not answer at startup), `features` adds `probeComplete: false` and a `hint` to run `probe`; the `authProbe` reasons then name the failure cause (`timeout`, or an error code such as `ETIMEDOUT`) instead of only "Network error".
 
 **Note:** The `probe`, `features`, and `cache_stats` actions are read operations that work without `--allow-writes` and require only `read` scope in HTTP auth mode. Mutating SAPManage actions require `write` scope and writable safety config.
