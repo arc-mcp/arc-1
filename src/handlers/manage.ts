@@ -19,7 +19,6 @@ import {
   listCatalogs,
   listGroups,
   listTiles,
-  toCatalogEntityId,
 } from '../adt/flp.js';
 import { changePackage } from '../adt/refactoring.js';
 import { checkOperation, checkPackage, OperationType } from '../adt/safety.js';
@@ -513,13 +512,13 @@ export async function handleSAPManage(
       }
       const catalogId = String(args.catalogId ?? '');
       if (!catalogId) return errorResult('"catalogId" is required for flp_delete_catalog action.');
-      const entityId = toCatalogEntityId(catalogId);
-      if (!(await deleteCatalog(client.http, client.safety, entityId))) {
+      const { entityId, deleteAccepted } = await deleteCatalog(client.http, client.safety, catalogId);
+      if (!deleteAccepted) {
         return errorResult(
-          `FLP catalog "${entityId}" not found; nothing was deleted. IDs are case-sensitive, and an ID without a provider prefix means a launchpad designer catalog (X-SAP-UI2-CATALOGPAGE:).`,
+          `No visible FLP catalog matched "${entityId}". No DELETE request was sent. IDs are case-sensitive. A bare ID selects a launchpad designer catalog (X-SAP-UI2-CATALOGPAGE:).`,
         );
       }
-      return textResult(`Deleted FLP catalog: ${entityId}`);
+      return textResult(`SAP accepted deletion of FLP catalog "${entityId}".`);
     }
 
     case 'cache_stats': {

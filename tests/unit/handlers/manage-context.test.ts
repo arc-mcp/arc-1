@@ -1007,7 +1007,7 @@ describe('SAPManage / SAPContext handlers', () => {
       });
 
       expect(result.isError).toBeUndefined();
-      expect(result.content[0]?.text).toBe('Deleted FLP catalog: X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
+      expect(result.content[0]?.text).toBe('SAP accepted deletion of FLP catalog "X-SAP-UI2-CATALOGPAGE:ZARC1_TEST".');
       const deleteCall = mockFetch.mock.calls.find((call) => (call[1] as RequestInit)?.method === 'DELETE');
       expect(String(deleteCall?.[0])).toContain("Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')");
     });
@@ -1026,7 +1026,9 @@ describe('SAPManage / SAPContext handlers', () => {
       });
 
       expect(result.isError).toBe(true);
-      expect(result.content[0]?.text).toContain('FLP catalog "X-SAP-UI2-CATALOGPAGE:ZARC1_TYPO" not found');
+      expect(result.content[0]?.text).toContain(
+        'No visible FLP catalog matched "X-SAP-UI2-CATALOGPAGE:ZARC1_TYPO". No DELETE request was sent.',
+      );
       expect(mockFetch.mock.calls.some((call) => (call[1] as RequestInit)?.method === 'DELETE')).toBe(false);
     });
 

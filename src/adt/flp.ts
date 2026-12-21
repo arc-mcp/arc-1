@@ -130,7 +130,7 @@ export function normalizeCatalogId(catalogId: string): string {
  * default bare domain IDs (including `/NS/...` namespaced IDs) to
  * `X-SAP-UI2-CATALOGPAGE:<domainId>`.
  */
-export function toCatalogEntityId(catalogId: string): string {
+function toCatalogEntityId(catalogId: string): string {
   return catalogId.includes(':') ? catalogId : `${CATALOG_PAGE_PREFIX}${catalogId}`;
 }
 
@@ -316,18 +316,27 @@ export async function addTileToGroup(
   return mapTile(parseODataSingle<FlpTileEntity>(resp.body));
 }
 
-/** Returns false, without deleting, when the catalog does not exist: SAP answers that DELETE with success. */
-export async function deleteCatalog(http: AdtHttpClient, safety: SafetyConfig, catalogId: string): Promise<boolean> {
+/** SAP also accepts DELETE for missing IDs. Only send it for an exact match visible to this user. */
+export async function deleteCatalog(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  catalogId: string,
+): Promise<{ entityId: string; deleteAccepted: boolean }> {
   checkOperation(safety, OperationType.Workflow, 'DeleteFlpCatalog');
 
   const entityId = toCatalogEntityId(catalogId);
+  // Escape the OData literal before URL encoding. SAP returns the original ID in JSON.
+  const key = encodeURIComponent(entityId.replaceAll("'", "''"));
   // Filter instead of reading the entity: its 404 would look like an inactive service.
-  const filter = encodeURIComponent(`id eq '${entityId}'`);
-  const found = await http.get(`${FLP_SERVICE_PATH}/Catalogs?$format=json&$select=id&$filter=${filter}`, {
+  const found = await http.get(`${FLP_SERVICE_PATH}/Catalogs?$format=json&$select=id&$filter=id%20eq%20'${key}'`, {
     Accept: 'application/json',
   });
-  if (!parseODataCollection<FlpCatalogEntity>(found.body).some((c) => c.id === entityId)) return false;
+  const catalogs = parseODataCollection<FlpCatalogEntity>(found.body);
+  if (catalogs.some((catalog) => typeof catalog?.id !== 'string')) {
+    throw new Error('Unexpected OData response: missing catalog ID');
+  }
+  if (!catalogs.some((catalog) => catalog.id === entityId)) return { entityId, deleteAccepted: false };
 
-  await http.delete(`${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(entityId)}')`, { Accept: 'application/json' });
-  return true;
+  await http.delete(`${FLP_SERVICE_PATH}/Catalogs('${key}')`, { Accept: 'application/json' });
+  return { entityId, deleteAccepted: true };
 }

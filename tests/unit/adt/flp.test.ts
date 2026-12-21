@@ -11,10 +11,9 @@ import {
   listGroups,
   listTiles,
   normalizeCatalogId,
-  toCatalogEntityId,
 } from '../../../src/adt/flp.js';
 import type { AdtHttpClient, AdtResponse } from '../../../src/adt/http.js';
-import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { defaultSafetyConfig, unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 
 function mockHttp(responseBody = '', statusCode = 200): AdtHttpClient {
   return {
@@ -257,60 +256,69 @@ describe('FLP OData client', () => {
       expect(payload.pageId).toBe('MY_GROUP');
     });
 
-    it('deleteCatalog sends DELETE with encoded full key unchanged', async () => {
-      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST' }]));
+    it.each([
+      ['ZARC1_TEST', 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST'],
+      ['X-SAP-UI2-CATALOGPAGE:ZARC1_TEST', 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST'],
+      ['/NS/ZARC1_TEST', 'X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST'],
+      ['X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE', 'X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE'],
+      ['X-SAP-REMOTE:/UI2/REMOTE_CAT', 'X-SAP-REMOTE:/UI2/REMOTE_CAT'],
+    ])('deleteCatalog looks up and deletes the same exact key for %s', async (input, entityId) => {
+      const http = mockHttp(odataCollection([{ id: entityId }]));
 
-      await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
-
-      expect(http.delete).toHaveBeenCalledWith(
-        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')`,
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), input)).toEqual({ entityId, deleteAccepted: true });
+      const lookup = new URL(vi.mocked(http.get).mock.calls[0]![0], 'https://sap.example');
+      expect(lookup.searchParams.get('$filter')).toBe(`id eq '${entityId}'`);
+      expect(http.delete).toHaveBeenCalledExactlyOnceWith(
+        `${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(entityId)}')`,
         expect.objectContaining({ Accept: 'application/json' }),
       );
     });
 
-    it('deleteCatalog prefixes bare domainId with X-SAP-UI2-CATALOGPAGE:', async () => {
-      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST' }]));
-
-      await deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST');
-
-      expect(http.delete).toHaveBeenCalledWith(
-        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST')`,
-        expect.objectContaining({ Accept: 'application/json' }),
-      );
-    });
-
-    it('deleteCatalog prefixes namespaced bare domainId and encodes slashes', async () => {
-      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST' }]));
-
-      await deleteCatalog(http, unrestrictedSafetyConfig(), '/NS/ZARC1_TEST');
-
-      expect(http.delete).toHaveBeenCalledWith(
-        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3A%2FNS%2FZARC1_TEST')`,
-        expect.objectContaining({ Accept: 'application/json' }),
-      );
-    });
-
-    it('deleteCatalog preserves non-CATALOGPAGE provider prefixes', async () => {
-      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-ADCAT:SAP_SFIN_BC_AP:SAP_SFIN_TC_T' }]));
-
-      await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-ADCAT:SAP_SFIN_BC_AP:SAP_SFIN_TC_T');
-
-      expect(http.delete).toHaveBeenCalledWith(
-        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-ADCAT%3ASAP_SFIN_BC_AP%3ASAP_SFIN_TC_T')`,
-        expect.objectContaining({ Accept: 'application/json' }),
+    it('doubles every apostrophe in OData literals and compares the original ID', async () => {
+      const entityId = "X-SAP-UI2-CATALOGPAGE:ZARC1_O'NEIL'S";
+      const http = mockHttp(odataCollection([{ id: entityId }]));
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), "ZARC1_O'NEIL'S")).toEqual({
+        entityId,
+        deleteAccepted: true,
+      });
+      const lookup = new URL(vi.mocked(http.get).mock.calls[0]![0], 'https://sap.example');
+      expect(lookup.searchParams.get('$filter')).toBe("id eq 'X-SAP-UI2-CATALOGPAGE:ZARC1_O''NEIL''S'");
+      expect(vi.mocked(http.delete).mock.calls[0]![0]).toBe(
+        `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-CATALOGPAGE%3AZARC1_O''NEIL''S')`,
       );
     });
 
     it.each([
-      ['no match', []],
-      ['only another catalog', [{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_OTHER' }]],
-    ])('deleteCatalog returns false without a DELETE for %s', async (_label, results) => {
-      const http = mockHttp(odataCollection(results));
-
-      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST')).toBe(false);
-
-      expect(vi.mocked(http.get).mock.calls[0]![0]).toContain("$filter=id%20eq%20'X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST'");
+      ['ZARC1_TEST', []],
+      ['ZARC1_TEST', [{ id: 'X-SAP-UI2-CATALOGPAGE:zarc1_test' }]],
+      ['/UI2/CATALOG_ALL', [{ id: '/UI2/CATALOG_ALL' }]],
+    ] as const)('does not delete without a visible, case-sensitive provider match for %s', async (input, results) => {
+      const http = mockHttp(odataCollection([...results]));
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), input)).toEqual({
+        entityId: `X-SAP-UI2-CATALOGPAGE:${input}`,
+        deleteAccepted: false,
+      });
       expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('checks write permission before looking up the catalog', async () => {
+      const http = mockHttp();
+      await expect(deleteCatalog(http, defaultSafetyConfig(), 'ZARC1_TEST')).rejects.toThrow();
+      expect(http.get).not.toHaveBeenCalled();
+      expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not report a malformed lookup as a missing catalog', async () => {
+      const http = mockHttp(odataCollection([{}]));
+      await expect(deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST')).rejects.toThrow('Unexpected OData');
+      expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed deletion after an exact match', async () => {
+      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST' }]));
+      const error = new AdtApiError('Forbidden', 403, '/Catalogs');
+      vi.mocked(http.delete).mockRejectedValueOnce(error);
+      await expect(deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST')).rejects.toBe(error);
     });
 
     it('createGroup sends correct payload', async () => {
@@ -350,27 +358,6 @@ describe('FLP OData client', () => {
 
     it('strips prefix from IDs with slashes', () => {
       expect(normalizeCatalogId('X-SAP-UI2-CATALOGPAGE:/UI2/CATALOG_ALL')).toBe('/UI2/CATALOG_ALL');
-    });
-  });
-
-  describe('toCatalogEntityId', () => {
-    it('adds X-SAP-UI2-CATALOGPAGE: prefix to bare domain IDs', () => {
-      expect(toCatalogEntityId('ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
-    });
-
-    it('adds X-SAP-UI2-CATALOGPAGE: prefix to bare namespaced domain IDs', () => {
-      expect(toCatalogEntityId('/NS/ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST');
-      expect(toCatalogEntityId('/UI2/FLP_ADMIN')).toBe('X-SAP-UI2-CATALOGPAGE:/UI2/FLP_ADMIN');
-    });
-
-    it('preserves X-SAP-UI2-CATALOGPAGE: prefixed IDs unchanged', () => {
-      expect(toCatalogEntityId('X-SAP-UI2-CATALOGPAGE:ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
-      expect(toCatalogEntityId('X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST')).toBe('X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST');
-    });
-
-    it('preserves other provider-prefixed catalog IDs unchanged', () => {
-      expect(toCatalogEntityId('X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE')).toBe('X-SAP-UI2-ADCAT:SAP_APP:SAP_SCOPE');
-      expect(toCatalogEntityId('X-SAP-REMOTE:/UI2/REMOTE_CAT')).toBe('X-SAP-REMOTE:/UI2/REMOTE_CAT');
     });
   });
 
