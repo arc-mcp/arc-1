@@ -182,10 +182,7 @@ class DataSourceLineageError extends Error {
  * deliberate trade rather than an oversight.
  */
 export type DataSourcePolicyErrorCode =
-  | 'DATA_SOURCE_BLOCKED'
-  | 'DATA_POLICY_UNAVAILABLE'
-  | 'DATA_LINEAGE_UNRESOLVED'
-  | 'DATA_SQL_UNSUPPORTED';
+  'DATA_SOURCE_BLOCKED' | 'DATA_POLICY_UNAVAILABLE' | 'DATA_LINEAGE_UNRESOLVED' | 'DATA_SQL_UNSUPPORTED';
 
 /** Opaque, bounded, non-secret correlation id shared by the client error and the audit record. */
 export function newDecisionId(): string {

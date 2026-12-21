@@ -29,11 +29,7 @@
  */
 
 export type RapHandlerKind =
-  | 'action'
-  | 'determination'
-  | 'validation'
-  | 'instance_authorization'
-  | 'global_authorization';
+  'action' | 'determination' | 'validation' | 'instance_authorization' | 'global_authorization';
 
 export interface RapHandlerRequirement {
   kind: RapHandlerKind;

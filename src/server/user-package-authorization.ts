@@ -14,9 +14,7 @@ const MAX_VALUES = 256;
 const MAX_VALUE_LENGTH = 128;
 
 export type UserPackageGrant =
-  | { status: 'all' }
-  | { status: 'valid'; packages: readonly string[] }
-  | { status: 'missing' | 'malformed' };
+  { status: 'all' } | { status: 'valid'; packages: readonly string[] } | { status: 'missing' | 'malformed' };
 
 /** One rule: `*`, or a package name (TDEVC syntax) used exact, as prefix `NAME*` or as subtree `NAME/**`. */
 function isPackageRule(entry: string): boolean {

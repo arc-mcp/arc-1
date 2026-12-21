@@ -641,9 +641,7 @@ function methodBoundaries(source: string, version: Version): { opening: string; 
 }
 
 type MethodReplacementClassification =
-  | { kind: 'body' }
-  | { kind: 'full'; hasClosingComment: boolean }
-  | { kind: 'invalid'; error: string };
+  { kind: 'body' } | { kind: 'full'; hasClosingComment: boolean } | { kind: 'invalid'; error: string };
 
 /**
  * Classify `edit_method` input using abaplint statements rather than comment-blind regexes:

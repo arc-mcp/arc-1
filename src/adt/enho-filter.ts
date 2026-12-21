@@ -11,8 +11,7 @@ import type { EnhancementImplementationInfo } from './types.js';
 import { escapeXmlAttr, getNestedArray, toRecordArray } from './xml-parser.js';
 
 export type FilterNode =
-  | { kind: 'Filter'; name: string; comparator: string; value: string }
-  | { kind: 'And' | 'Or'; children: FilterNode[] };
+  { kind: 'Filter'; name: string; comparator: string; value: string } | { kind: 'And' | 'Or'; children: FilterNode[] };
 
 /** An ABAP repository name, optionally namespaced (`/NS/NAME`); upper case. */
 export const ABAP_NAME_RE = /^(?:\/[A-Z0-9_]+\/)?[A-Z0-9_]+$/;

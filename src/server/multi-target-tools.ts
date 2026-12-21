@@ -285,8 +285,7 @@ export function sapTargetsDefinition(enforced = false): ToolDefinition {
 }
 
 export type NormalizedTarget =
-  | { ok: true; target: string }
-  | { ok: false; code: 'TARGET_REQUIRED' | 'INVALID_TARGET'; message: string };
+  { ok: true; target: string } | { ok: false; code: 'TARGET_REQUIRED' | 'INVALID_TARGET'; message: string };
 
 export function normalizeTarget(value: unknown): NormalizedTarget {
   if (typeof value !== 'string' || value.trim() === '') {

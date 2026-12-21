@@ -101,8 +101,7 @@ interface RuntimeState extends CliExecutionState {
 }
 
 export type CliToolCallOutcome =
-  | { kind: 'tool'; result: ToolResult }
-  | { kind: 'usage'; message: string; knownTools?: string[] };
+  { kind: 'tool'; result: ToolResult } | { kind: 'usage'; message: string; knownTools?: string[] };
 
 export interface CliRuntime {
   state: CliExecutionState;
