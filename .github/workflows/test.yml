@@ -103,7 +103,7 @@ jobs:
       # The optional BTP UI AppRouter has an independent lockfile and is not
       # included in the root npm audit above.
       - name: Security audit (BTP AppRouter)
-        run: npm run audit:ci -- --directory btp/approuter
+        run: npm run audit:ci:approuter
 
       # Exercise the installed AppRouter's pre-auth query rewriting and request
       # wrapper. The old query-string/decoder chain is gone in 23.2+, but keep
