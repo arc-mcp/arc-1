@@ -82,7 +82,7 @@ const BUDGETS = {
   // The single live ADT integration suite covers every read/write surface against a real system;
   // it passed the 3000-line default test budget with the ATC check-variant binding cases
   // (docs/research/2026-08-19-atc-default-check-variant.md). Split by domain before raising again.
-  'tests/integration/adt.integration.test.ts': 2944, // API-release and package-content lifecycles moved to focused live suites.
+  'tests/integration/adt.integration.test.ts': 2943, // API-release and package-content lifecycles moved to focused live suites.
   'tests/unit/adt/client.test.ts': 2874,
   // Typed attempt accounting, scoped response ownership, and stateful-context teardown must stay at
   // the transport choke point. Relation parsing/traversal and feature algorithms live elsewhere.

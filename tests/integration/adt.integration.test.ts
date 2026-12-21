@@ -259,20 +259,19 @@ describe('ADT Integration Tests', () => {
     it('CRUD lifecycle — create and delete catalog', async (ctx) => {
       requireOrSkip(ctx, serviceAvailable, SkipReason.BACKEND_UNSUPPORTED);
       const domainId = `ZARC1_INTTEST_${Date.now().toString(36).toUpperCase()}`.slice(0, 30);
+      const safety = unrestrictedSafetyConfig();
       let createdCatalogId: string | undefined;
 
       try {
-        const created = await createCatalog(
-          client.http,
-          unrestrictedSafetyConfig(),
-          domainId,
-          'ARC1 Integration Catalog',
-        );
+        const created = await createCatalog(client.http, safety, domainId, 'ARC1 Integration Catalog');
         createdCatalogId = created.id;
         expect(created.id.startsWith('X-SAP-UI2-CATALOGPAGE:')).toBe(true);
       } finally {
         if (createdCatalogId) {
-          expect(await deleteCatalog(client.http, unrestrictedSafetyConfig(), createdCatalogId)).toBe(true);
+          expect(await deleteCatalog(client.http, safety, createdCatalogId)).toEqual({
+            entityId: createdCatalogId,
+            deleteAccepted: true,
+          });
         }
       }
     }, 120000);
