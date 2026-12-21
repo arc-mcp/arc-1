@@ -11,6 +11,7 @@ import {
 } from '../adt/atc-batch.js';
 import { ATC_MARKER_PATTERN, ATC_PROPOSAL_ACTION, ATC_WORKLIST_ID_PATTERN } from '../adt/atc-exemption-proposal.js';
 import { KTD_SHORT_TEXT_MAX_LENGTH } from '../adt/ddic-xml.js';
+import { PORTABLE_TABLE_QUERY_OPS } from '../adt/table-query.js';
 import { TEXT_ELEMENT_PARTS } from '../adt/text-elements.js';
 import type { ResolvedFeatures } from '../adt/types.js';
 import { MAX_GREP_PATTERN_LENGTH } from '../context/grep.js';
@@ -557,8 +558,7 @@ export function getToolDefinitions(
           where: {
             type: 'array',
             description:
-              'For TABLE_QUERY: structured WHERE conditions, ANDed together. Each item: {field, op, value?}. ' +
-              'Ops: =, <>, <, <=, >, >=, LIKE, NOT LIKE, IN, NOT IN, IS NULL, IS NOT NULL; STARTS_WITH: literal prefix. Use <>; 758 rejects !=. ' +
+              `For TABLE_QUERY: structured WHERE conditions, ANDed together. Each item: {field, op, value?}. Ops: ${PORTABLE_TABLE_QUERY_OPS.join(', ')} (literal prefix). Use <> for inequality. SAP may reject !=. ` +
               'IN/NOT IN: bare comma-separated values, e.g. "261,262". ARC-1 quotes/escapes them; no subqueries. ' +
               'Example: [{"field":"MATNR","op":"=","value":"300006888"},{"field":"BUDAT_MKPF","op":">=","value":"20250101"}].',
             items: {

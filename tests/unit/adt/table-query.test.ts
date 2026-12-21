@@ -321,14 +321,9 @@ describe('buildTableQuerySql', () => {
     const expectedList =
       'Allowed operators: =, <>, <, <=, >, >=, LIKE, NOT LIKE, IN, NOT IN, IS NULL, IS NOT NULL, STARTS_WITH';
     for (const badOp of ['EQ', 'NE', 'DROP TABLE']) {
-      let thrown: Error | undefined;
-      try {
-        buildTableQuerySql('T000', undefined, [{ field: 'MANDT', op: badOp, value: '100' }]);
-      } catch (err) {
-        thrown = err as Error;
-      }
-      expect(thrown?.message).toBe(`TABLE_QUERY: operator "${badOp}" is not allowed. ${expectedList}`);
-      expect(thrown?.message).not.toContain('!=');
+      expect(() => buildTableQuerySql('T000', undefined, [{ field: 'MANDT', op: badOp, value: '100' }])).toThrow(
+        new Error(`TABLE_QUERY: operator "${badOp}" is not allowed. ${expectedList}`),
+      );
     }
   });
 

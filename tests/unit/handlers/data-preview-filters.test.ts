@@ -62,10 +62,7 @@ describe('SAPRead data preview filters', () => {
       where: [{ field: 'MANDT', op: 'EQ', value: '100' }],
     });
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain(
-      'TABLE_QUERY: operator "EQ" is not allowed. Allowed operators: =, <>, <, <=, >, >=, LIKE, NOT LIKE, IN, NOT IN, IS NULL, IS NOT NULL, STARTS_WITH',
-    );
-    expect(result.content[0]?.text).not.toContain('!=');
+    expect(result.content[0]?.text).toContain('TABLE_QUERY: operator "EQ" is not allowed. Allowed operators:');
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });

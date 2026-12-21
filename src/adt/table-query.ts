@@ -65,8 +65,8 @@ export function fitFreestyleSqlLines(sql: string): string {
     .join('\r\n');
 }
 
-/** Portable SQL comparison operators listed in TABLE_QUERY error messages (mirrors src/handlers/tools.ts). */
-const ADVERTISED_OPS = [
+/** Portable operators advertised by the tool schema and error messages. */
+export const PORTABLE_TABLE_QUERY_OPS = [
   '=',
   '<>',
   '<',
@@ -82,8 +82,8 @@ const ADVERTISED_OPS = [
   'STARTS_WITH',
 ] as const;
 
-/** Allowed operators accepted by buildTableQuerySql; keeps legacy "!=" unadvertised (sent unchanged, rejected on 754/758/816 — see docs_page/tools.md). */
-const ALLOWED_OPS: ReadonlySet<string> = new Set([...ADVERTISED_OPS, '!=']);
+// Preserve legacy "!=" input unchanged. SAP rejects it on 754, 758 and 816.
+const ALLOWED_OPS: ReadonlySet<string> = new Set([...PORTABLE_TABLE_QUERY_OPS, '!=']);
 
 // BETWEEN is intentionally excluded: the value would require parsing "low AND high"
 // where AND is a reserved word, making safe escaping complex and error-prone.
@@ -155,7 +155,7 @@ export function buildTableQuerySql(
       const safeOp = op.trim().toUpperCase();
       if (!ALLOWED_OPS.has(safeOp)) {
         throw new Error(
-          `TABLE_QUERY: operator "${op}" is not allowed. Allowed operators: ${ADVERTISED_OPS.join(', ')}`,
+          `TABLE_QUERY: operator "${op}" is not allowed. Allowed operators: ${PORTABLE_TABLE_QUERY_OPS.join(', ')}`,
         );
       }
       if (safeOp === 'STARTS_WITH') {
