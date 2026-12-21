@@ -82,7 +82,7 @@ const ADVERTISED_OPS = [
   'STARTS_WITH',
 ] as const;
 
-/** Allowed operators accepted by buildTableQuerySql; keeps legacy "!=" unadvertised (sent unchanged, rejected on 758 — see docs_page/tools.md). */
+/** Allowed operators accepted by buildTableQuerySql; keeps legacy "!=" unadvertised (sent unchanged, rejected on 754/758/816 — see docs_page/tools.md). */
 const ALLOWED_OPS: ReadonlySet<string> = new Set([...ADVERTISED_OPS, '!=']);
 
 // BETWEEN is intentionally excluded: the value would require parsing "low AND high"
