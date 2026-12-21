@@ -316,10 +316,18 @@ export async function addTileToGroup(
   return mapTile(parseODataSingle<FlpTileEntity>(resp.body));
 }
 
-export async function deleteCatalog(http: AdtHttpClient, safety: SafetyConfig, catalogId: string): Promise<void> {
+/** Returns false, without deleting, when the catalog does not exist: SAP answers that DELETE with success. */
+export async function deleteCatalog(http: AdtHttpClient, safety: SafetyConfig, catalogId: string): Promise<boolean> {
   checkOperation(safety, OperationType.Workflow, 'DeleteFlpCatalog');
 
   const entityId = toCatalogEntityId(catalogId);
-  const path = `${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(entityId)}')`;
-  await http.delete(path, { Accept: 'application/json' });
+  // Filter instead of reading the entity: its 404 would look like an inactive service.
+  const filter = encodeURIComponent(`id eq '${entityId}'`);
+  const found = await http.get(`${FLP_SERVICE_PATH}/Catalogs?$format=json&$select=id&$filter=${filter}`, {
+    Accept: 'application/json',
+  });
+  if (!parseODataCollection<FlpCatalogEntity>(found.body).some((c) => c.id === entityId)) return false;
+
+  await http.delete(`${FLP_SERVICE_PATH}/Catalogs('${encodeURIComponent(entityId)}')`, { Accept: 'application/json' });
+  return true;
 }

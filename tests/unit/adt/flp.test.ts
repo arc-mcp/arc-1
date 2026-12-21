@@ -258,7 +258,7 @@ describe('FLP OData client', () => {
     });
 
     it('deleteCatalog sends DELETE with encoded full key unchanged', async () => {
-      const http = mockHttp('');
+      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST' }]));
 
       await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST');
 
@@ -269,7 +269,7 @@ describe('FLP OData client', () => {
     });
 
     it('deleteCatalog prefixes bare domainId with X-SAP-UI2-CATALOGPAGE:', async () => {
-      const http = mockHttp('');
+      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_TEST' }]));
 
       await deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST');
 
@@ -280,7 +280,7 @@ describe('FLP OData client', () => {
     });
 
     it('deleteCatalog prefixes namespaced bare domainId and encodes slashes', async () => {
-      const http = mockHttp('');
+      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-CATALOGPAGE:/NS/ZARC1_TEST' }]));
 
       await deleteCatalog(http, unrestrictedSafetyConfig(), '/NS/ZARC1_TEST');
 
@@ -291,7 +291,7 @@ describe('FLP OData client', () => {
     });
 
     it('deleteCatalog preserves non-CATALOGPAGE provider prefixes', async () => {
-      const http = mockHttp('');
+      const http = mockHttp(odataCollection([{ id: 'X-SAP-UI2-ADCAT:SAP_SFIN_BC_AP:SAP_SFIN_TC_T' }]));
 
       await deleteCatalog(http, unrestrictedSafetyConfig(), 'X-SAP-UI2-ADCAT:SAP_SFIN_BC_AP:SAP_SFIN_TC_T');
 
@@ -299,6 +299,18 @@ describe('FLP OData client', () => {
         `${FLP_SERVICE_PATH}/Catalogs('X-SAP-UI2-ADCAT%3ASAP_SFIN_BC_AP%3ASAP_SFIN_TC_T')`,
         expect.objectContaining({ Accept: 'application/json' }),
       );
+    });
+
+    it.each([
+      ['no match', []],
+      ['only another catalog', [{ id: 'X-SAP-UI2-CATALOGPAGE:ZARC1_OTHER' }]],
+    ])('deleteCatalog returns false without a DELETE for %s', async (_label, results) => {
+      const http = mockHttp(odataCollection(results));
+
+      expect(await deleteCatalog(http, unrestrictedSafetyConfig(), 'ZARC1_TEST')).toBe(false);
+
+      expect(vi.mocked(http.get).mock.calls[0]![0]).toContain("$filter=id%20eq%20'X-SAP-UI2-CATALOGPAGE%3AZARC1_TEST'");
+      expect(http.delete).not.toHaveBeenCalled();
     });
 
     it('createGroup sends correct payload', async () => {

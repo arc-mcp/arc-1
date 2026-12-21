@@ -3214,7 +3214,7 @@ classic FLP lifecycle operations, and set an object's API release contract.
 - `flp_create_group` — Create an FLP group.
 - `flp_create_tile` — Create a tile in an FLP catalog.
 - `flp_add_tile_to_group` — Assign a catalog tile instance into a group.
-- `flp_delete_catalog` — Delete an FLP designer catalog.
+- `flp_delete_catalog` — Delete an FLP designer catalog. A missing catalog is an error, although SAP reports success for it. IDs are case-sensitive.
 
 **Unconfirmed FLP creation:** Catalog/group/tile creation and tile assignment do not
 replay after HTTP 429/5xx or response loss. SAP may already have created the entry;

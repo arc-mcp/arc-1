@@ -272,7 +272,7 @@ describe('ADT Integration Tests', () => {
         expect(created.id.startsWith('X-SAP-UI2-CATALOGPAGE:')).toBe(true);
       } finally {
         if (createdCatalogId) {
-          await deleteCatalog(client.http, unrestrictedSafetyConfig(), createdCatalogId);
+          expect(await deleteCatalog(client.http, unrestrictedSafetyConfig(), createdCatalogId)).toBe(true);
         }
       }
     }, 120000);
