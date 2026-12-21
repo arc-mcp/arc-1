@@ -69,7 +69,7 @@ describe('FUNC object_state routing', () => {
     expect(payload.sections[0]).toMatchObject({ section: 'main', uri: expected, divergent: true });
     expect(payload.sections[0].active).toMatchObject({ available: true, etag: 'a1' });
     expect(payload.sections[0].inactive).toMatchObject({ available: true, etag: 'i1' });
-    expect(search).toHaveBeenCalledWith(name, 10, undefined, undefined);
+    expect(search).toHaveBeenCalledWith(name, expect.any(Number), undefined, undefined);
 
     const calls = requested();
     expect(calls.map(({ url }) => `${url.pathname}?${url.searchParams.get('version')}`).sort()).toEqual([

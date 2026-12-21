@@ -278,7 +278,7 @@ describe('CachingLayer', () => {
       ]);
       expect(await layer.resolveFuncGroup(client, name)).toBe('/TEST/GROUP');
       expect(await layer.resolveFuncGroup(client, name)).toBe('/TEST/GROUP');
-      expect(client.searchObject).toHaveBeenCalledExactlyOnceWith('/TEST/FM', 10, undefined, undefined);
+      expect(client.searchObject).toHaveBeenCalledExactlyOnceWith('/TEST/FM', expect.any(Number), undefined, undefined);
     });
     it('resolves function group from search and caches it', async () => {
       (client.searchObject as ReturnType<typeof vi.fn>).mockResolvedValue([

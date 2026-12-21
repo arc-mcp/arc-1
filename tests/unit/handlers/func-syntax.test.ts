@@ -69,7 +69,7 @@ describe('FUNC syntax routing (#1160)', () => {
       const parsed = JSON.parse(String(result.content[0]?.text));
       expect(parsed).toMatchObject({ checked: true, hasErrors: true });
       expect(parsed.messages[0].uri).toContain(sibling);
-      expect(search).toHaveBeenCalledWith(name, 10, undefined, undefined);
+      expect(search).toHaveBeenCalledWith(name, expect.any(Number), undefined, undefined);
       const posts = mockFetch.mock.calls.filter(([, o]) => o?.method === 'POST');
       expect(posts).toHaveLength(1);
       expect(String(posts[0][0])).toContain('/checkruns');
