@@ -144,8 +144,7 @@ interface AunitPackageSourceSnapshot {
 }
 
 type AunitSelectionSnapshot =
-  | { kind: 'object'; tree: AunitSourceTree }
-  | { kind: 'package'; package: AunitPackageSourceSnapshot };
+  { kind: 'object'; tree: AunitSourceTree } | { kind: 'package'; package: AunitPackageSourceSnapshot };
 
 function presentAunitSourceBlock(id: string, result: SourceReadResult): AunitSourceBlock {
   return {

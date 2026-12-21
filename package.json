@@ -150,7 +150,7 @@
     "*.{ts,js,json}": "biome check --write --no-errors-on-unmatched"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.11",
     "@types/better-sqlite3": "^9.6.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -165,8 +165,8 @@
     "lint-staged": "^17.7.0",
     "postject": "^1.0.0-alpha.6",
     "supertest": "^7.3.2",
-    "tsx": "^4.23.15",
-    "typescript": "~7.0.2",
+    "tsx": "^4.23.16",
+    "typescript": "~7.1.2",
     "vitest": "^5.0.0",
     "yaml": "^2.9.1"
   }

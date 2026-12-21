@@ -54,15 +54,7 @@ export interface ExtensionSource {
   provider: string;
 }
 export type ExtensionOmission =
-  | 'requests'
-  | 'wire_bytes'
-  | 'deadline'
-  | 'nodes'
-  | 'depth'
-  | 'output'
-  | 'sources'
-  | 'candidates'
-  | 'edges';
+  'requests' | 'wire_bytes' | 'deadline' | 'nodes' | 'depth' | 'output' | 'sources' | 'candidates' | 'edges';
 export interface ExtensionDiscoveryResult extends ExtensionRequest {
   mode: Exclude<ExtensionMode, 'none'>;
   providers: ExtensionProvider[];
