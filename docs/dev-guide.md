@@ -684,7 +684,9 @@ failed TABL activation checks the resolved `/tables/` or `/structures/` draft ev
 ### Method-level surgery
 
 `src/context/method-surgery.ts`
-`<localclass>~<method>` specifiers; ambiguous bare names error
+`<localclass>~<method>` specifiers; bare and `zif_x~method` names shared by several local classes error.
+Implementations come from abaplint statements, because CCIMP sources have no class structure. When a METHOD/ENDMETHOD
+cannot be paired, listing, reading and editing all refuse; never drop a method or fall back to line regexes.
 
 **Background** (Add method-level surgery):
 `src/context/method-surgery.ts`. `MethodInfo.containingClass` tracks the local class per METHOD block (CCDEF/CCIMP);

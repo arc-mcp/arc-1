@@ -7,21 +7,16 @@
  * 3. spliceMethod   — Surgically replace a single method body, return new full source
  *
  * All functions are pure (no I/O) — they operate on source strings and return results.
- * Uses @abaplint/core AST for accurate parsing with regex fallback for unparseable source.
+ * Uses @abaplint/core statements for implementations; signatures fall back to regex without a class structure.
  */
 
-import { MemoryFile, Registry, Statements, Structures, Unknown, Version } from '@abaplint/core';
+import { MemoryFile, type Objects, Registry, Statements, Structures, Unknown, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
-import {
-  closingTerminatorPattern,
-  HORIZONTAL_BLANK,
-  parseProgramFragment,
-  SAME_LINE_INLINE_COMMENT,
-} from './abap-fragment.js';
+import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from './abap-fragment.js';
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
-const REGEX_ENDMETHOD_LINE = closingTerminatorPattern('ENDMETHOD', true);
+const ENDMETHOD_LINE = /^\s*ENDMETHOD\s*\./i;
 // Catch unterminated METHOD/ENDMETHOD lines that abaplint leaves as Unknown (e.g. missing trailing period)
 // without tripping on valid body statements using `method` or `endmethod` as identifiers (`method = 1.`).
 const UNKNOWN_METHOD_BOUNDARY = /^(?:METHOD\s+[a-z_/]|ENDMETHOD(?:\s|$))/i;
@@ -102,8 +97,6 @@ type AstNode = {
   findAllStructuresRecursive(type: unknown): AstNode[];
   findAllStructures(type: unknown): AstNode[];
   concatTokens(): string;
-  getFirstStatement(): { concatTokens(): string; getFirstToken(): { getRow(): number } } | undefined;
-  getLastToken(): { getRow(): number };
 };
 
 // ─── List Methods ───────────────────────────────────────────────────
@@ -114,83 +107,92 @@ type AstNode = {
 export function listMethods(source: string, className: string, abaplintVersion?: Version): MethodListResult {
   const normalized = source.replace(/\r\n/g, '\n');
   try {
-    const result = listMethodsAST(normalized, className, abaplintVersion ?? DEFAULT_VERSION);
-    if (result.success && result.methods.length > 0) return result;
-    // Fallback to regex if AST found nothing
-    const regexResult = listMethodsRegex(normalized, className);
-    return regexResult;
-  } catch (_err: unknown) {
-    // AST parsing failed — use regex fallback
-    const regexResult = listMethodsRegex(normalized, className);
-    return regexResult;
+    const reg = new Registry(getDefaultAbaplintConfig(abaplintVersion ?? DEFAULT_VERSION));
+    reg.addFile(new MemoryFile(`${className.toLowerCase().replace(/\//g, '#')}.clas.abap`, normalized));
+    reg.parse();
+    const file = (reg.getFirstObject() as Objects.Class | undefined)?.getMainABAPFile();
+    if (!file) throw new Error(`Could not parse ${className} as an ABAP class.`);
+
+    const implementations = findImplementations(normalized, className, file.getStatements());
+    const structure = file.getStructure() as AstNode | undefined;
+    const result = structure && listMethodsAST(structure, className, implementations);
+    // Sources without one complete global class (e.g. CCIMP) have no structure
+    return result?.methods.length ? result : listMethodsRegex(normalized, className, implementations);
+  } catch (error) {
+    return { className, methods: [], success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
-function listMethodsAST(source: string, className: string, ver: Version): MethodListResult {
-  const config = getDefaultAbaplintConfig(ver);
-  const reg = new Registry(config);
-  reg.addFile(new MemoryFile(`${className.toLowerCase().replace(/\//g, '#')}.clas.abap`, source));
-  reg.parse();
+type MethodImplementation = { name: string; startLine: number; endLine: number; containingClass: string };
 
+/**
+ * Locate every METHOD block from statements, which exist even without a class structure.
+ * Throws when one cannot be identified: a dropped method makes an ambiguous name look unique,
+ * or hides inside the line range of its neighbor.
+ */
+function findImplementations(
+  source: string,
+  className: string,
+  statements: ReturnType<NonNullable<ReturnType<Objects.Class['getMainABAPFile']>>['getStatements']>,
+): MethodImplementation[] {
+  const unidentified = (line: number) =>
+    new Error(
+      `Cannot identify every method implementation in ${className}: unmatched or unreadable METHOD/ENDMETHOD at line ${line}. ` +
+        'Read and update the full source instead.',
+    );
+  const implementations: MethodImplementation[] = [];
+  const closingLines = new Set<number>();
+  let containingClass = '';
+  let open: Omit<MethodImplementation, 'endLine'> | undefined;
+
+  for (const statement of statements) {
+    const type = statement.get();
+    const line = statement.getStart().getRow();
+    if (type instanceof Statements.EndMethod) {
+      if (!open) throw unidentified(line);
+      implementations.push({ ...open, endLine: statement.getEnd().getRow() });
+      closingLines.add(line);
+      open = undefined;
+      continue;
+    }
+    const text = statement.concatTokens();
+    const classHeader = text.match(/^CLASS\s+(\S+)\s+IMPLEMENTATION/i);
+    if (classHeader || type instanceof Statements.EndClass) {
+      if (open) throw unidentified(open.startLine);
+      containingClass = classHeader?.[1] ?? '';
+    } else if (
+      type instanceof Statements.MethodImplementation ||
+      (type instanceof Unknown && UNKNOWN_METHOD_BOUNDARY.test(text))
+    ) {
+      const name = text.match(/^METHOD\s+([^\s.]+)/i)?.[1];
+      if (open || !name || !containingClass) throw unidentified(open?.startLine ?? line);
+      open = { name, startLine: line, containingClass };
+    }
+  }
+  if (open) throw unidentified(open.startLine);
+
+  // A lone "|" in an AMDP comment makes abaplint read ENDMETHOD and the next METHOD as SQL.
+  const swallowed = source.split('\n').findIndex((l, i) => ENDMETHOD_LINE.test(l) && !closingLines.has(i + 1));
+  if (swallowed >= 0) throw unidentified(swallowed + 1);
+  return implementations;
+}
+
+function listMethodsAST(
+  structure: AstNode,
+  className: string,
+  implementations: MethodImplementation[],
+): MethodListResult {
   // Collect method signatures from DEFINITION with visibility
   const signatures = new Map<
     string,
     { signature: string; visibility: 'public' | 'protected' | 'private'; isRedefinition: boolean }
   >();
 
-  // Collect method line ranges from IMPLEMENTATION, tagged with the containing
-  // local-class name. Multiple local classes inside one source can declare the
-  // same bare method name; the upper-case name alone is not unique, so the map
-  // key combines containing-class + method name.
-  const implementations = new Map<
-    string,
-    { startLine: number; endLine: number; containingClass: string; bareName: string }
-  >();
-
-  for (const obj of reg.getObjects()) {
-    const file = (obj as { getMainABAPFile?: () => unknown }).getMainABAPFile?.() as
-      | { getStructure(): AstNode | undefined }
-      | undefined;
-    if (!file) continue;
-
-    const structure = file.getStructure();
-    if (!structure) continue;
-
-    // ── Definition: extract method signatures with visibility ──
-    const classDefs = structure.findAllStructuresRecursive(Structures.ClassDefinition);
-    for (const classDef of classDefs) {
-      extractMethodSignatures(classDef, 'public', Structures.PublicSection, signatures);
-      extractMethodSignatures(classDef, 'protected', Structures.ProtectedSection, signatures);
-      extractMethodSignatures(classDef, 'private', Structures.PrivateSection, signatures);
-    }
-
-    // ── Implementation: extract METHOD ... ENDMETHOD line ranges ──
-    const classImpls = structure.findAllStructuresRecursive(Structures.ClassImplementation);
-    for (const classImpl of classImpls) {
-      // Capture the containing local-class name from "CLASS <name> IMPLEMENTATION."
-      const classFirstStmt = classImpl.getFirstStatement?.();
-      const classTokens = classFirstStmt?.concatTokens() ?? '';
-      const classMatch = classTokens.match(/^CLASS\s+(\S+)\s+IMPLEMENTATION/i);
-      const containingClass = classMatch?.[1] ?? '';
-
-      const methods = classImpl.findAllStructuresRecursive(Structures.Method) as AstNode[];
-      for (const method of methods) {
-        const firstStmt = method.getFirstStatement();
-        if (!firstStmt) continue;
-        const tokens = firstStmt.concatTokens();
-        // Extract method name from "METHOD method_name."
-        const match = tokens.match(/^METHOD\s+(\S+)/i);
-        if (match) {
-          const name = match[1]!.replace(/\.$/, '');
-          const startLine = firstStmt.getFirstToken().getRow();
-          const endLine = method.getLastToken().getRow();
-          // Composite key: containing class + bare method name. Two local
-          // classes can legally declare a method with the same bare name.
-          const mapKey = `${containingClass.toUpperCase()}~${name.toUpperCase()}`;
-          implementations.set(mapKey, { startLine, endLine, containingClass, bareName: name });
-        }
-      }
-    }
+  const classDefs = structure.findAllStructuresRecursive(Structures.ClassDefinition);
+  for (const classDef of classDefs) {
+    extractMethodSignatures(classDef, 'public', Structures.PublicSection, signatures);
+    extractMethodSignatures(classDef, 'protected', Structures.ProtectedSection, signatures);
+    extractMethodSignatures(classDef, 'private', Structures.PrivateSection, signatures);
   }
 
   // Build a set of all definition method names (upper) so we can detect impl-only methods
@@ -200,10 +202,10 @@ function listMethodsAST(source: string, className: string, ver: Version): Method
   const methods: MethodInfo[] = [];
   const processed = new Set<string>();
 
-  for (const [, impl] of implementations) {
+  for (const impl of implementations) {
     // The statement already carries the original spelling. A line may contain multiple methods.
-    const originalName = impl.bareName;
-    const upperImplName = impl.bareName.toUpperCase();
+    const originalName = impl.name;
+    const upperImplName = impl.name.toUpperCase();
 
     // Try to match to a definition signature
     // For interface methods like "zif_order~create", the definition has "create" (INTERFACES zif_order)
@@ -305,15 +307,18 @@ function extractMethodSignatures(
 
 // ─── Regex Fallback ─────────────────────────────────────────────────
 
-function listMethodsRegex(source: string, className: string): MethodListResult {
+function listMethodsRegex(
+  source: string,
+  className: string,
+  implementations: MethodImplementation[],
+): MethodListResult {
   const lines = source.split('\n');
-  const methods: MethodInfo[] = [];
   const signatureMap = new Map<
     string,
     { signature: string; visibility: 'public' | 'protected' | 'private'; isRedefinition: boolean }
   >();
 
-  // Phase 1: Scan DEFINITION for method signatures and visibility
+  // Scan DEFINITION for method signatures and visibility
   let inDefinition = false;
   let currentVisibility: 'public' | 'protected' | 'private' = 'public';
 
@@ -366,53 +371,16 @@ function listMethodsRegex(source: string, className: string): MethodListResult {
     }
   }
 
-  // Phase 2: Scan IMPLEMENTATION for METHOD ... ENDMETHOD line ranges
-  let inImplementation = false;
-  let currentContainingClass = '';
-  let currentMethodName = '';
-  let methodStartLine = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i]!.trim();
-    const upper = trimmed.toUpperCase();
-
-    const implOpen = trimmed.match(/^CLASS\s+(\S+)\s+IMPLEMENTATION\s*\.?$/i);
-    if (implOpen) {
-      inImplementation = true;
-      currentContainingClass = implOpen[1]!;
-      continue;
-    }
-    if (upper === 'ENDCLASS.' && inImplementation) {
-      inImplementation = false;
-      currentContainingClass = '';
-      continue;
-    }
-
-    if (inImplementation) {
-      const methodStart = trimmed.match(/^METHOD\s+(\S+)\s*\./i);
-      if (methodStart) {
-        currentMethodName = methodStart[1]!;
-        methodStartLine = i + 1; // 1-based
-      }
-      if (REGEX_ENDMETHOD_LINE.test(trimmed) && currentMethodName) {
-        const endLine = i + 1; // 1-based
-        const sig = signatureMap.get(currentMethodName.toUpperCase());
-
-        methods.push({
-          name: currentMethodName,
-          visibility: sig?.visibility ?? 'public',
-          signature: sig?.signature ?? `METHODS ${currentMethodName}.`,
-          startLine: methodStartLine,
-          endLine,
-          isRedefinition: sig?.isRedefinition ?? false,
-          isInterfaceMethod: currentMethodName.includes('~'),
-          containingClass: currentContainingClass,
-        });
-
-        currentMethodName = '';
-      }
-    }
-  }
+  const methods = implementations.map((impl): MethodInfo => {
+    const sig = signatureMap.get(impl.name.toUpperCase());
+    return {
+      ...impl,
+      visibility: sig?.visibility ?? 'public',
+      signature: sig?.signature ?? `METHODS ${impl.name}.`,
+      isRedefinition: sig?.isRedefinition ?? false,
+      isInterfaceMethod: impl.name.includes('~'),
+    };
+  });
 
   // Sort: public first, then protected, then private
   const order = { public: 0, protected: 1, private: 2 };
@@ -433,9 +401,9 @@ function listMethodsRegex(source: string, className: string): MethodListResult {
  * Extract a single method's implementation from a class.
  *
  * Lookup order:
- * 1. **Cross-class ambiguity guard** — if the caller passed a bare name (no `~`)
- *    and multiple methods with that name exist in different containing local
- *    classes, error with a list of qualified candidates. Prevents silent
+ * 1. **Cross-class ambiguity guard** — if the name as passed (bare, or an
+ *    interface method like `zif_order~create`) exists in different containing
+ *    local classes, error with a list of qualified candidates. Prevents silent
  *    first-match wins on CCIMP sources.
  * 2. **Exact match** — `m.name === methodName`. Catches both unique bare names
  *    and global-interface implementations stored as `zif_order~create`.
@@ -484,28 +452,26 @@ export function extractMethod(
   //   CLASS lhc_task IMPLEMENTATION.    METHOD approve_project. ENDMETHOD.
   // …then `find()` would silently pick whichever appears first in source order.
   // Detect the multi-class match early and ask the caller to qualify.
-  if (!hasTilde) {
-    const exactCandidates = listing.methods.filter((m) => m.name.toUpperCase() === upperName);
-    if (exactCandidates.length > 1) {
-      const distinctClasses = Array.from(
-        new Set(exactCandidates.map((c) => (c.containingClass ?? '').trim()).filter((c) => c.length > 0)),
-      );
-      if (distinctClasses.length > 1) {
-        const qualified = distinctClasses.map((cls) => `${cls}~${methodName}`).join(', ');
-        return {
-          className,
-          methodName,
-          methodSource: '',
-          bodySource: '',
-          startLine: 0,
-          endLine: 0,
-          success: false,
-          error:
-            `Ambiguous method name "${methodName}" in ${className}. ` +
-            `Multiple local classes define it: ${distinctClasses.join(', ')}. ` +
-            `Use a qualified name like "${qualified.split(', ')[0]}".`,
-        };
-      }
+  const exactCandidates = listing.methods.filter((m) => m.name.toUpperCase() === upperName);
+  if (exactCandidates.length > 1) {
+    const distinctClasses = Array.from(
+      new Set(exactCandidates.map((c) => (c.containingClass ?? '').trim()).filter((c) => c.length > 0)),
+    );
+    if (distinctClasses.length > 1) {
+      const qualified = distinctClasses.map((cls) => `${cls}~${methodName}`).join(', ');
+      return {
+        className,
+        methodName,
+        methodSource: '',
+        bodySource: '',
+        startLine: 0,
+        endLine: 0,
+        success: false,
+        error:
+          `Ambiguous method name "${methodName}" in ${className}. ` +
+          `Multiple local classes define it: ${distinctClasses.join(', ')}. ` +
+          `Use a qualified name like "${qualified.split(', ')[0]}".`,
+      };
     }
   }
 

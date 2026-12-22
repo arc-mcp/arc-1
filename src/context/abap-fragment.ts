@@ -13,12 +13,8 @@ export const HORIZONTAL_BLANK = /^[ \t]*$/;
 export const SAME_LINE_INLINE_COMMENT = /^[ \t]*(?:"[^\r\n]*)?$/;
 
 /** Build a regex matching a closing statement followed only by an optional same-line `"` comment. */
-export function closingTerminatorPattern(
-  keyword: 'ENDFORM' | 'ENDMODULE' | 'ENDMETHOD',
-  anchoredStart = false,
-): RegExp {
-  const prefix = anchoredStart ? '^' : '';
-  return new RegExp(`${prefix}${keyword}\\s*\\.[ \\t]*(?:"[^\\r\\n]*)?$`, 'i');
+export function closingTerminatorPattern(keyword: 'ENDFORM' | 'ENDMODULE'): RegExp {
+  return new RegExp(`${keyword}\\s*\\.[ \\t]*(?:"[^\\r\\n]*)?$`, 'i');
 }
 
 type ProgramFile = NonNullable<ReturnType<Objects.Program['getMainABAPFile']>>;

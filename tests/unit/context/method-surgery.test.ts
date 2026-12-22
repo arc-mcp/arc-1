@@ -849,3 +849,125 @@ describe('spliceMethod — qualified specifier on CCIMP source', () => {
     expect(result.newSource).toContain("WRITE 'task'");
   });
 });
+
+// ─── Every implementation is identified, or nothing is ──────────────
+
+/** Two local classes declaring `run`; only the second one's class/method headers vary. */
+function twoClasses(methodHeader: string, classHeader = 'CLASS lcl_b IMPLEMENTATION.', body = '    WRITE 2.'): string {
+  return `CLASS lcl_a IMPLEMENTATION.
+  METHOD run.
+    WRITE 1.
+  ENDMETHOD.
+ENDCLASS. "lcl_a
+${classHeader}
+${methodHeader}
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+}
+
+describe('method identification across header layouts', () => {
+  const amdp = 'BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT';
+  it.each([
+    { label: 'name on the next line', source: twoClasses('  METHOD\n    run.') },
+    { label: 'blank line before the name', source: twoClasses('  METHOD\n\n    run.') },
+    { label: 'inline comment before the name', source: twoClasses('  METHOD " run of lcl_b\n    run.') },
+    { label: 'full-line comment before the name', source: twoClasses('  METHOD\n* run of lcl_b\n    run.') },
+    { label: 'pragma before the name', source: twoClasses('  METHOD ##NEEDED\n    run.') },
+    { label: 'pragma after the name', source: twoClasses('  METHOD run ##NEEDED.') },
+    { label: 'period on the next line', source: twoClasses('  METHOD run\n  .') },
+    { label: 'chained colon', source: twoClasses('  METHOD: run.') },
+    { label: 'AMDP header on one line', source: twoClasses(`  METHOD run ${amdp}.`) },
+    {
+      label: 'comment after the class header',
+      source: twoClasses('  METHOD run.', 'CLASS lcl_b IMPLEMENTATION. "lcl_b'),
+    },
+    { label: 'class header across lines', source: twoClasses('  METHOD run.', 'CLASS\n  lcl_b\n  IMPLEMENTATION.') },
+    {
+      label: 'namespaced class',
+      source: twoClasses('  METHOD\n    run.', 'CLASS /foo/cl_b IMPLEMENTATION.'),
+      owner: '/foo/cl_b',
+    },
+  ])('lists, reads and edits the right class: $label', ({ source, owner = 'lcl_b' }) => {
+    const listing = listMethods(source, 'ZCL_C');
+    expect(listing.methods.map((m) => `${m.containingClass}~${m.name}`)).toEqual(['lcl_a~run', `${owner}~run`]);
+
+    for (const bare of [extractMethod(source, 'ZCL_C', 'run'), spliceMethod(source, 'ZCL_C', 'run', '    WRITE 9.')]) {
+      expect(bare.success).toBe(false);
+      expect(bare.error).toContain('Ambiguous method name "run"');
+      expect(bare.error).toContain(`lcl_a, ${owner}`);
+    }
+
+    const read = extractMethod(source, 'ZCL_C', `${owner}~run`);
+    expect(read.methodSource).toContain('WRITE 2.');
+    expect(read.methodSource).not.toContain('WRITE 1.');
+    const edited = spliceMethod(source, 'ZCL_C', `${owner}~run`, '    WRITE 9.');
+    expect(edited.success, edited.error).toBe(true);
+    expect(edited.newSource).toBe(source.replace('WRITE 2.', 'WRITE 9.'));
+  });
+
+  it('edits a namespaced global class whose method name is on the next line', () => {
+    const source = `CLASS /foo/cl_x DEFINITION PUBLIC.
+  PRIVATE SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS /foo/cl_x IMPLEMENTATION.
+  METHOD
+    run.
+    WRITE 2.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(listMethods(source, '/FOO/CL_X').methods).toEqual([
+      expect.objectContaining({ name: 'run', visibility: 'private', startLine: 6, endLine: 9 }),
+    ]);
+    expect(spliceMethod(source, '/FOO/CL_X', 'run', '    WRITE 9.').newSource).toBe(
+      source.replace('WRITE 2.', 'WRITE 9.'),
+    );
+  });
+
+  it('refuses an interface method implemented by several local classes until it is qualified', () => {
+    const source = twoClasses('  METHOD zif_x~run.').replace('METHOD run.', 'METHOD zif_x~run.');
+    for (const result of [
+      extractMethod(source, 'ZCL_C', 'zif_x~run'),
+      spliceMethod(source, 'ZCL_C', 'zif_x~run', '    WRITE 9.'),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Use a qualified name like "lcl_a~zif_x~run"');
+    }
+    expect(spliceMethod(source, 'ZCL_C', 'lcl_b~zif_x~run', '    WRITE 9.').newSource).toBe(
+      source.replace('WRITE 2.', 'WRITE 9.'),
+    );
+  });
+
+  it('lists a method whose header lacks the period but refuses to edit it', () => {
+    const source = twoClasses('  METHOD run');
+    expect(listMethods(source, 'ZCL_C').methods.map((m) => m.containingClass)).toEqual(['lcl_a', 'lcl_b']);
+    expect(spliceMethod(source, 'ZCL_C', 'run', '    WRITE 9.').error).toContain('Ambiguous method name "run"');
+    expect(spliceMethod(source, 'ZCL_C', 'lcl_b~run', '    WRITE 9.').error).toContain('Cannot isolate');
+  });
+
+  it.each([
+    { label: 'missing ENDMETHOD', source: twoClasses('  METHOD other.\n  METHOD run.'), line: 7 },
+    { label: 'ENDMETHOD without a METHOD', source: twoClasses('  my_macro run.'), line: 9 },
+    { label: 'unreadable class header', source: twoClasses('  METHOD run.', 'CLASS lcl_b IMPLEMENTATON.'), line: 7 },
+    {
+      // abaplint reads "| ... |" as one template, including the ENDMETHOD and METHOD in between
+      label: 'ENDMETHOD hidden by an AMDP comment',
+      source: twoClasses(
+        `  METHOD run ${amdp}.`,
+        undefined,
+        '    -- a | b\n  ENDMETHOD.\n  METHOD after.\n    x = |a{ b }|.',
+      ),
+      line: 9,
+    },
+  ])('refuses to list, read or edit when a method cannot be identified: $label', ({ source, line }) => {
+    for (const result of [
+      listMethods(source, 'ZCL_C'),
+      extractMethod(source, 'ZCL_C', 'run'),
+      spliceMethod(source, 'ZCL_C', 'lcl_b~run', '    WRITE 9.'),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error).toContain(`METHOD/ENDMETHOD at line ${line}.`);
+    }
+  });
+});
