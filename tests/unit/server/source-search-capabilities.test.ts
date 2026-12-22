@@ -28,7 +28,10 @@ function exception(id: string, number: string) {
 const unsupported = () => features.classifyTextSearchError(403, exception('SADT_REST', '020'));
 const args = { searchType: 'source_code', query: 'cl_abap_typedescr', maxResults: 3 };
 const client = () =>
-  ({ http: { setDiscoveryMap: vi.fn() }, searchSource: vi.fn().mockResolvedValue([]) }) as unknown as AdtClient;
+  ({
+    http: { head: vi.fn().mockResolvedValue({}), setDiscoveryMap: vi.fn() },
+    searchSource: vi.fn().mockResolvedValue([]),
+  }) as unknown as AdtClient;
 const target = 'DEV/001';
 const inTarget = <T>(key: string, action: () => T) =>
   requestContext.run({ requestId: 'capability-test', target: key }, action);
