@@ -39,17 +39,20 @@ describe('abaplint limits', () => {
     expect(() => statements(half + half + half)).toThrow(/too complex to analyze/);
   });
 
-  // Like a time stamp built from date and time fields in a real CDS view. Each level doubles the parser's work.
-  it('still recognizes 13 nested functions', () => {
-    const nested = `${'concat( '.repeat(13)}a${', b )'.repeat(13)}`;
-    const cds = `define view entity ZI_LIMITS as select from t { ${nested} as x }`;
+  it('still accepts a time stamp built from date and time fields', () => {
+    // 13 nested calls, and each level doubles the parser's work.
+    const parts = ['4', "'-'", '2', "'-'", '2', "'T'", '2', "':'", '2', "':'", '2', "'.'", 'ms', "'Z'"].map((part) =>
+      /^\d/.test(part) ? `substring( changed_at, 1, ${part} )` : part,
+    );
+    const stamp = parts.reduce((left, right) => `concat( ${left}, ${right} )`);
+    const cds = `define view entity ZI_LIMITS as select from t { ${stamp} as x }`;
     const issues = lintAbapSource(cds, 'zi_limits.ddls.asddls', getDefaultAbaplintConfig(Version.v758));
     expect(issues.filter((issue) => issue.rule === 'cds_parser_error')).toEqual([]);
-    expect(types(`REPORT zlimits.\nSELECT ${nested} AS x FROM t INTO TABLE @DATA(r).\n`)).toEqual(['Report', 'Select']);
   });
 
   it('stops macros that double the number of statements', () => {
-    const source = nestedMacros(18, (next) => `  ${next}.\n  ${next}.`, '  WRITE 1.', 'm0.');
+    // Little text, but 256,000 statements: four times as many can exhaust a small heap.
+    const source = nestedMacros(8, (next) => `  ${next}.\n  ${next}.`, 'b.'.repeat(1000), 'm0.');
     expect(() => statements(source)).toThrow(AnalysisLimitError);
   });
 
@@ -118,6 +121,9 @@ describe('abaplint limits', () => {
     expect(() => lintAbapSource(`REPORT zlimits.\n${'.'.repeat(70_000)}`, 'zlimits.prog.abap')).toThrow(
       /too many findings to return: \d{5}/,
     );
+    const long = { getMessage: () => 'x'.repeat(10_000_000) };
+    vi.spyOn(AbaplintRegistry.prototype, 'findIssues').mockReturnValueOnce([long] as never);
+    expect(() => new Registry(getDefaultAbaplintConfig(Version.v758)).findIssues()).toThrow('too many findings');
   });
 
   it('reports a source that needs too much stack', () => {

@@ -15,10 +15,9 @@ import { withTimeLimit } from '../context/time-limit.js';
 
 /** About 1.5 MB of ordinary ABAP. Dense source needs up to 0.5 KB of memory per character. */
 const MAX_SOURCE_TOKENS = 300_000;
-/** Characters one parse may copy for macros and chains; words and calls count extra. SAP's largest use: a tenth. */
+/** Characters one parse may copy for macros and chains; words count extra. SAP's largest use: a tenth. */
 const MAX_COPIES = 5_000_000;
 const COPIED_TOKEN = 10;
-const MACRO_CALL = 50;
 /** Text of all findings, with their positions. Real sources need up to 800,000. */
 const MAX_FINDINGS_CHARS = 10_000_000;
 const FINDING_CHARS = 150;
@@ -143,7 +142,7 @@ ExpandMacros.prototype.expandContents = function (name, call) {
       if (length > budget) spend(length);
       text = parts.join(value);
     }
-    spend(MACRO_CALL + text.length + countTokens(text) * COPIED_TOKEN);
+    spend(text.length + countTokens(text) * COPIED_TOKEN);
   }
   return expandContents.call(this, name, call);
 };

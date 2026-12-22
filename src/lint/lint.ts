@@ -15,7 +15,7 @@
  */
 
 import { setImmediate } from 'node:timers/promises';
-import { type Config, Edits, MemoryFile, Version } from '@abaplint/core';
+import { type Config, Edits, type Issue, MemoryFile, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from './abaplint-config-cache.js';
 import { Registry } from './abaplint-limits.js';
 import { buildPreWriteConfig, getLintSyntaxVersion, type LintConfigOptions } from './config-builder.js';
@@ -74,7 +74,11 @@ export function lintAbapSource(source: string, filename: string, config?: Config
   reg.addFile(new MemoryFile(filename, source));
   reg.parse();
 
-  return reg.findIssues().map((issue) => ({
+  return reg.findIssues().map(toLintResult);
+}
+
+function toLintResult(issue: Issue): LintResult {
+  return {
     rule: issue.getKey(),
     message: issue.getMessage(),
     line: issue.getStart().getRow(),
@@ -82,7 +86,7 @@ export function lintAbapSource(source: string, filename: string, config?: Config
     endLine: issue.getEnd().getRow(),
     endColumn: issue.getEnd().getCol(),
     severity: mapSeverity(issue.getSeverity()),
-  }));
+  };
 }
 
 /**
@@ -95,6 +99,7 @@ export function lintAbapSource(source: string, filename: string, config?: Config
  * abaplint's native fix system.
  */
 export async function lintAndFix(source: string, filename: string, config?: Config): Promise<LintFixResult> {
+  const deadline = Date.now() + MAX_FIX_MS;
   const cfg = config ?? DEFAULT_CONFIG;
   const reg = new Registry(cfg);
   reg.addFile(new MemoryFile(filename, source));
@@ -106,7 +111,6 @@ export async function lintAndFix(source: string, filename: string, config?: Conf
   // Iterative fix loop — apply one fix at a time, re-parse, repeat
   // Limit iterations to prevent infinite loops from conflicting fixes
   const MAX_FIXES = 50;
-  const deadline = Date.now() + MAX_FIX_MS;
   let issues = reg.findIssues();
   while (appliedFixes < MAX_FIXES) {
     await setImmediate(); // Every fix parses the whole source again; answer other requests in between.
@@ -119,20 +123,10 @@ export async function lintAndFix(source: string, filename: string, config?: Conf
     issues = reg.findIssues();
   }
 
-  const remainingIssues = issues.map((issue) => ({
-    rule: issue.getKey(),
-    message: issue.getMessage(),
-    line: issue.getStart().getRow(),
-    column: issue.getStart().getCol(),
-    endLine: issue.getEnd().getRow(),
-    endColumn: issue.getEnd().getCol(),
-    severity: mapSeverity(issue.getSeverity()),
-  }));
-
   const file = reg.getFileByName(filename);
   const fixedSource = file ? file.getRaw() : source;
 
-  return { fixedSource, appliedFixes, fixedRules, remainingIssues };
+  return { fixedSource, appliedFixes, fixedRules, remainingIssues: issues.map(toLintResult) };
 }
 
 /**

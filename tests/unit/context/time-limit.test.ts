@@ -50,10 +50,10 @@ describe('withTimeLimit', () => {
   });
 
   it.each([
-    ['z.prog.abap', `REPORT z.\nSELECT ${'coalesce( '.repeat(30)}a${', b )'.repeat(30)} AS x FROM t INTO TABLE @r.`],
+    ['z.prog.abap', `REPORT z.\nSELECT ${'coalesce( '.repeat(16)}a${', b )'.repeat(16)} AS x FROM t INTO TABLE @r.`],
     [
       'z.ddls.asddls',
-      `define view entity Z as select from t { ${'cast( '.repeat(30)}a${' as abap.int4 )'.repeat(30)} as x }`,
+      `define view entity Z as select from t { ${'cast( '.repeat(18)}a${' as abap.int4 )'.repeat(18)} as x }`,
     ],
     ['zstop.prog.abap', `REPORT zstop.\n${'foo\n'.repeat(19_000)}.`],
   ])('stops nested expressions and missing full stops (%s)', async (file, source) => {

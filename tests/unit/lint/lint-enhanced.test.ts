@@ -102,6 +102,15 @@ ENDCLASS.`;
       expect(turns).toBeGreaterThanOrEqual(5);
     });
 
+    it('applies at most 50 fixes and reports what is left in the returned source', async () => {
+      const config = buildLintConfig({ abapRelease: '758' });
+      const source = `REPORT zfix.\nDATA a TYPE i.\n${'WRITE  a.\n'.repeat(51)}`;
+      const result = await lintAndFix(source, 'zfix.prog.abap', config);
+      expect(result.appliedFixes).toBe(50);
+      expect(result.remainingIssues.filter((issue) => issue.rule === 'double_space')).toHaveLength(1);
+      expect(result.remainingIssues).toEqual(lintAbapSource(result.fixedSource, 'zfix.prog.abap', config));
+    });
+
     it('starts no fix after ten seconds', async () => {
       const source = `REPORT zfix.\n${'WRITE   sy-datum.\n'.repeat(5)}`;
       let now = 0;
