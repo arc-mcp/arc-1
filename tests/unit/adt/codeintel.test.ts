@@ -47,6 +47,28 @@ describe('Code Intelligence', () => {
       expect(result?.column).toBe(16);
     });
 
+    // SAP sends only the uri (SAP_BASIS 750, 758 and 816). 750 names a table by its generic workbench path.
+    it.each([
+      ['oo/classes/cl_abap_typedescr/source/main#start=2,6', 'CLAS/OC', 'CL_ABAP_TYPEDESCR'],
+      ['functions/groups/srfc/fmodules/rfc_ping', 'FUGR/FF', 'RFC_PING'],
+      ['functions/groups/srfc/includes/lsrfctop/source/main#start=1,0', 'FUGR/I', 'LSRFCTOP'],
+      ['functions/groups/srfc/source/main#start=1,0', 'FUGR/F', 'SRFC'],
+      ['ddic/typegroups/abap/source/main#start=22,2', 'TYPE/DG', 'ABAP'],
+      ['ddic/typegroups/%2fns%2f/source/main#start=5,2', 'TYPE/DG', '/NS/'],
+      ['ddic/typegroups//map//source/main#start=7,7', 'TYPE/DG', '/MAP/'], // 750 leaves these slashes unencoded.
+      ['ddic/structures/bapiret2/source/main#start=3,17;end=3,25', 'TABL/DS', 'BAPIRET2'],
+      ['vit/wb/object_type/tabldt/object_name/T000', 'TABL/DT', 'T000'],
+      ['oo/classes/%zz/source/main#start=2,6', '', ''],
+      ['some/unknown/collection/zfoo#start=1,1', '', ''],
+    ])('names the target of %s', async (path, type, name) => {
+      const uri = `/sap/bc/adt/${path}`;
+      const http = mockHttp(
+        `<adtcore:objectReference adtcore:uri="${uri}" xmlns:adtcore="http://www.sap.com/adt/core"/>`,
+      );
+      const result = await findDefinition(http, unrestrictedSafetyConfig(), '/source', 1, 1, 'DATA x.');
+      expect(result).toMatchObject({ uri, type, name });
+    });
+
     it('returns null for an objectReference without a uri', async () => {
       const http = mockHttp('<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core"/>');
       const result = await findDefinition(http, unrestrictedSafetyConfig(), '/source', 1, 1, 'DATA: lv_x.');

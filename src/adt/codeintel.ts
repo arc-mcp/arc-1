@@ -8,6 +8,7 @@ import type { AdtRequestOptions } from './http-deadline.js';
  */
 
 import type { AdtHttpClient } from './http.js';
+import { identifyAdtUri } from './relation-objects.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr, findDeepNodes, parseXml } from './xml-parser.js';
 
@@ -92,10 +93,12 @@ export async function findDefinition(
 
   const uri = String(nav['@_uri']);
   const start = /#start=(\d+),(\d+)/.exec(uri);
+  // ADT sends neither type nor name for a definition target.
+  const object = identifyAdtUri(uri);
   return {
     uri,
-    type: String(nav['@_type'] ?? ''),
-    name: String(nav['@_name'] ?? ''),
+    type: String(nav['@_type'] || object?.type || ''),
+    name: String(nav['@_name'] || object?.name || ''),
     ...(start ? { line: Number(start[1]), column: Number(start[2]) } : {}),
   };
 }

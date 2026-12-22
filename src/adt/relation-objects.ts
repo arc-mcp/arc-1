@@ -1,3 +1,5 @@
+import { readRepositoryObjectUri } from './repository-object-uri.js';
+
 export const TYPE_GROUP_PATH = 'ddic/typegroups';
 
 /** Live-verified identity adapters, not a registry of everything SAP can display. */
@@ -216,6 +218,27 @@ export class RelationProtocolError extends Error {
 
 export function relationObjectSpec(type: string) {
   return RELATION_OBJECTS.find((spec) => spec.native === type || spec.type === type);
+}
+
+/** Name the object an ADT URI points into, or null when its collection is unknown. */
+export function identifyAdtUri(rawUri: string): { type: string; name: string } | null {
+  // SAP can leave the slashes of a namespaced name unencoded: ddic/typegroups//map//source/main.
+  const uri = rawUri.replace(/\/\/([^/?#]+)\//g, '/%2f$1%2f');
+  const grouped = readRepositoryObjectUri(uri);
+  if (grouped?.kind === 'function-module') return { type: 'FUGR/FF', name: grouped.name };
+  if (grouped?.kind === 'function-group-include') return { type: 'FUGR/I', name: grouped.name };
+  const path = uri.replace(/^\/sap\/bc\/adt\/|[?#].*/g, '');
+  // 7.50 names a table by its generic path, which carries the native type without its slash: tabldt.
+  const generic = /^vit\/wb\/object_type\/([a-z]{4})([a-z]+)\/object_name/.exec(path);
+  const spec = RELATION_OBJECTS.find((candidate) => path.startsWith(`${candidate.path}/`));
+  const type = generic ? `${generic[1]}/${generic[2]}`.toUpperCase() : spec?.native;
+  const name = path.slice((generic?.[0] ?? spec?.path ?? path).length + 1).split('/')[0];
+  if (!type || !name) return null;
+  try {
+    return { type, name: decodeURIComponent(name).toUpperCase() };
+  } catch {
+    return null; // Malformed percent encoding in an object name.
+  }
 }
 
 function validName(name: string): string {

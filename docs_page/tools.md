@@ -2154,6 +2154,11 @@ the same convention. Object metadata URIs and `type`+`name` are insufficient.
 The source can contain unsaved changes; ARC-1 does not replace it with a backend read. A returned
 target URI may include a cursor fragment; an explicit new line/column replaces that fragment.
 
+The result names the target with `type` (for example `CLAS/OC` or `TABL/DS`) and `name`; both are empty
+for a URI ARC-1 does not know. For a symbol of a classic type group (`TYPE/DG`), such as a type pool constant,
+`declaration` also shows the target line with three lines on each side, or a `warning` if that read fails.
+ARC-1 leaves `declaration` out when `SAP_DENY_ACTIONS` denies `SAPRead` or the cursor is in that group itself.
+
 `completion` takes the same inputs: the source URI (SAP rejects object metadata URIs),
 the current source text and an ADT cursor (line from 1, column from 0) placed right after
 the typed prefix, for example column 3 after `DAT`. ARC-1 sends the cursor as the URI fragment

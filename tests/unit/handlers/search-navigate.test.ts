@@ -1972,6 +1972,85 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
       expect(String(mockFetch.mock.calls.at(-1)?.[0])).toContain(encodeURIComponent(`${uri}#start=2,0`));
     });
 
+    describe('definition in a type group', () => {
+      const target = '/sap/bc/adt/ddic/typegroups/zpool/source/main';
+      const pool = [
+        'TYPE-POOL zpool.',
+        '* codes',
+        'TYPES zpool_code TYPE c LENGTH 1.',
+        'CONSTANTS:',
+        "  zpool_type_a TYPE zpool_code VALUE 'W',",
+        "  zpool_type_b TYPE zpool_code VALUE 'X'.",
+      ].join('\r\n');
+      const metadata = 'application/vnd.sap.adt.ddic.typegroups.v3+xml';
+      // SAP's position refers to the caller's own draft when there is one, so the draft must be read.
+      const draft = (url: URL) =>
+        url.pathname === target
+          ? mockResponse(200, url.searchParams.get('version') === 'inactive' ? pool : 'TYPE-POOL zpool.', {
+              'content-type': 'text/plain; charset=utf-8',
+            })
+          : mockResponse(
+              200,
+              '<atypgr:abapTypeGroup adtcore:name="ZPOOL" adtcore:type="TYPE/DG" adtcore:version="inactive" xmlns:atypgr="http://www.sap.com/adt/ddic/typegroups" xmlns:adtcore="http://www.sap.com/adt/core"/>',
+              { 'content-type': metadata },
+            );
+      const navigate = async (respond: (url: URL) => Response, { start = '5,2', uri = '', deny = [''] } = {}) => {
+        const reads: string[] = [];
+        mockFetch.mockImplementation(async (input: string | URL) => {
+          const url = new URL(String(input));
+          if (url.pathname.endsWith('/navigation/target'))
+            return mockResponse(
+              200,
+              `<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core" adtcore:uri="${target}#start=${start}"/>`,
+            );
+          if (!url.pathname.endsWith('/discovery')) {
+            reads.push(url.pathname);
+            return respond(url);
+          }
+          return mockResponse(
+            200,
+            `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="/sap/bc/adt/ddic/typegroups"><app:accept>${metadata}</app:accept></app:collection></app:workspace></app:service>`,
+            { 'x-csrf-token': 'T' },
+          );
+        });
+        const client = createClient();
+        const restricted = client.withSafety({ ...client.safety, denyActions: deny });
+        const result = await handleToolCall(restricted, DEFAULT_CONFIG, 'SAPNavigate', {
+          action: 'definition',
+          uri: uri || '/sap/bc/adt/oo/classes/zcl_order/source/main',
+          line: 1,
+          column: 5,
+          source: 'x = zpool_type_a.',
+        });
+        expect(result.isError).toBeUndefined();
+        const { declaration, warning, ...named } = JSON.parse(result.content[0]!.text);
+        const [line, column] = start.split(',').map(Number);
+        expect(named).toEqual({ uri: `${target}#start=${start}`, type: 'TYPE/DG', name: 'ZPOOL', line, column });
+        return { declaration, warning, reads };
+      };
+
+      it('returns the declaration with a few numbered lines around it', async () => {
+        const { declaration } = await navigate(draft);
+        expect(declaration).toContain("    5:   zpool_type_a TYPE zpool_code VALUE 'W',");
+        expect(declaration).toContain('Lines 2-6 of 6 total');
+      });
+
+      it.each([
+        ['SAP_DENY_ACTIONS has SAPRead', { deny: ['SAPRead'] }],
+        ['SAP_DENY_ACTIONS has SAP.read', { deny: ['SAP.read'] }],
+        ['the cursor is in the pool itself', { uri: target }],
+        ['SAP names no line', { start: '0,0' }],
+      ])('reads no pool when %s', async (_label, options) => {
+        expect(await navigate(draft, options)).toEqual({ declaration: undefined, warning: undefined, reads: [] });
+      });
+
+      it('keeps the target when SAP refuses the read', async () => {
+        const { declaration, warning } = await navigate(() => mockResponse(403, 'no authorization'));
+        expect(declaration).toBeUndefined();
+        expect(warning).toContain('SAPRead(type="TYPE", name="ZPOOL"');
+      });
+    });
+
     it.each([
       ['line', { column: 5, source: 'REPORT ztest.' }],
       ['column', { line: 1, source: 'REPORT ztest.' }],

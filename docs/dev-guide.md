@@ -566,6 +566,10 @@ refuses it before SAP I/O; a type pool name has at most five characters. With a 
 draft disappears. Recheck the inactive identity, version and plain-text source link ETag before returning
 the text, using the same response budget for all three GETs. Evidence: `docs/research/abap-types/types/type.md`.
 
+`SAPNavigate(action="definition")` adds a type group declaration through the same reader. Keep `auto`: with an
+own draft, SAP's position refers to the draft, not the active source (758 and 816). ADT sends no type or name
+for any definition target, so `identifyAdtUri` (`src/adt/relation-objects.ts`) reads them from the URI.
+
 ### ENHO/XHB (BAdI implementation) write
 
 `src/adt/enhancement-impl.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`, `src/handlers/object-types.ts`
