@@ -438,14 +438,8 @@ function buildBaseErrorMessage(
         return `${enriched}\nCheck the assignment's referenced API object in SAP.`;
       const syntaxHint = withDependentSyntaxHint(err, enriched);
       if (syntaxHint !== enriched || err.creationOutcome === 'confirmed') return syntaxHint;
-      if (
-        tool === 'SAPRead' &&
-        argType === 'FUGR' &&
-        err.statusCode === 500 &&
-        (err.path.endsWith('/objectstructure') || err.path.startsWith('/sap/bc/adt/repository/nodestructure?'))
-      ) {
+      if (tool === 'SAPRead' && argType === 'FUGR' && err.statusCode === 500 && /(object|node)structure/.test(err.path))
         return `${enriched}\n\nHint: To read the function group source, use SAPRead with expand_includes=true. This skips the structure request.`;
-      }
       return `${enriched}\n\nHint: SAP application server error (${err.statusCode}). This is often transient — wait 10-30 seconds and retry. If the error persists, check SAPDiagnose(action="dumps") for short dumps, or verify the SAP system is responding via SAPRead(type="SYSTEM").`;
     }
     return enriched;
