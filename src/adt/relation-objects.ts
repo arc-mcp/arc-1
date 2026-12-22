@@ -1,3 +1,4 @@
+import { decodeUriComponentSafe } from './diagnostics.js';
 import { readRepositoryObjectUri } from './repository-object-uri.js';
 
 export const TYPE_GROUP_PATH = 'ddic/typegroups';
@@ -227,19 +228,13 @@ export function identifyAdtUri(rawUri: string): { type: string; name: string } |
   const grouped = readRepositoryObjectUri(uri);
   if (grouped?.kind === 'function-module') return { type: 'FUGR/FF', name: grouped.name };
   if (grouped?.kind === 'function-group-include') return { type: 'FUGR/I', name: grouped.name };
-  const path = /^\/sap\/bc\/adt\/([^?#]+)/.exec(uri)?.[1];
-  if (!path) return null;
-  // The generic workbench path carries the native type without its slash, such as tabldt for TABL/DT.
-  const generic = /^vit\/wb\/object_type\/([a-z]{4})([a-z]+)\/object_name\/([^/]+)/.exec(path);
+  const path = uri.replace(/^\/sap\/bc\/adt\/|[?#].*/g, '');
+  // 7.50 names a table by its generic path, which carries the native type without its slash: tabldt.
+  const generic = /^vit\/wb\/object_type\/([a-z]{4})([a-z]+)\/object_name/.exec(path);
   const spec = RELATION_OBJECTS.find((candidate) => path.startsWith(`${candidate.path}/`));
   const type = generic ? `${generic[1]}/${generic[2]}`.toUpperCase() : spec?.native;
-  const name = generic?.[3] ?? (spec && path.slice(spec.path.length + 1).split('/')[0]);
-  if (!type || !name) return null;
-  try {
-    return { type, name: decodeURIComponent(name).toUpperCase() };
-  } catch {
-    return null; // Malformed percent encoding in an object name.
-  }
+  const name = path.slice((generic?.[0] ?? spec?.path ?? path).length + 1).split('/')[0];
+  return type && name ? { type, name: decodeUriComponentSafe(name).toUpperCase() } : null;
 }
 
 function validName(name: string): string {

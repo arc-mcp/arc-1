@@ -13,7 +13,6 @@ import { isOperationAllowed, OperationType } from '../adt/safety.js';
 import { readTypeGroupSource } from '../adt/type-group.js';
 import type { ClassHierarchy } from '../adt/types.js';
 import { readLineRange } from '../context/line-range.js';
-import { getCurrentContext } from '../server/context.js';
 import { isActionDenied } from '../server/deny-actions.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import { lookupLiveUsages, resolveWhereUsedUri } from './where-used.js';
@@ -41,28 +40,22 @@ async function typeGroupDeclaration(
   client: AdtClient,
   { type, name, line }: DefinitionResult,
   postedUri: string,
-  postedSource: string,
 ): Promise<{ declaration?: string; warning?: string }> {
-  if (type !== 'TYPE/DG' || !line) return {};
-  let reason = 'the position is not in the source SAP returned';
+  // Inside the pool itself, SAP's position refers to the posted text, which the caller has.
+  const posted = identifyAdtUri(postedUri);
+  if (type !== 'TYPE/DG' || !line || (posted?.type === type && posted.name === name)) return {};
+  // This read must not bypass a denied SAPRead (SAP.read when hyperfocused).
+  const denied = client.safety.denyActions ?? [];
+  if (isActionDenied('SAPRead', 'TYPE', denied) || isActionDenied('SAP', 'read', denied)) return {};
   try {
-    // SAP's position refers to the posted text when that is this pool, and otherwise to the caller's
-    // own draft when there is one, which "auto" also reads.
-    const posted = identifyAdtUri(postedUri);
-    const isPosted = posted?.type === type && posted.name === name;
-    // The extra read is a SAPRead of the pool (SAP.read when hyperfocused), so it must not bypass a denial of that.
-    const denied = client.safety.denyActions ?? [];
-    if (!isPosted && (isActionDenied('SAPRead', 'TYPE', denied) || isActionDenied('SAP', 'read', denied))) return {};
-    const source = isPosted ? postedSource : await readTypeGroupSource(client.http, client.safety, name, 'auto');
-    const { output, invalidRange } = readLineRange(source, Math.max(1, line - 3), line + 3, 2_500);
-    if (!invalidRange && source.split('\n').length >= line) return { declaration: output };
-  } catch (err) {
-    if (getCurrentContext()?.signal?.aborted) throw err;
-    reason = err instanceof AdtApiError ? `HTTP ${err.statusCode}` : 'the read failed';
+    // "auto", because SAP's position refers to the caller's own draft when there is one.
+    const source = await readTypeGroupSource(client.http, client.safety, name, 'auto');
+    return { declaration: readLineRange(source, Math.max(1, line - 3), line + 3, 2_500).output };
+  } catch {
+    return {
+      warning: `Could not read the declaration. Try SAPRead(type="TYPE", name="${name}", grep="<identifier>").`,
+    };
   }
-  return {
-    warning: `Could not show the declaration: ${reason}. Try SAPRead(type="TYPE", name="${name}", grep="<identifier>").`,
-  };
 }
 
 export async function handleSAPNavigate(
@@ -117,7 +110,7 @@ export async function handleSAPNavigate(
       if (!result) {
         return textResult('No definition found at this position.');
       }
-      return textResult(toolJson({ ...result, ...(await typeGroupDeclaration(client, result, uri, source)) }));
+      return textResult(toolJson({ ...result, ...(await typeGroupDeclaration(client, result, uri)) }));
     }
     case 'references': {
       if (!uri) {

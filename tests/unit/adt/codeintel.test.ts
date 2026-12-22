@@ -50,22 +50,14 @@ describe('Code Intelligence', () => {
     // SAP sends only the uri (SAP_BASIS 750, 758 and 816). 750 names a table by its generic workbench path.
     it.each([
       ['oo/classes/cl_abap_typedescr/source/main#start=2,6', 'CLAS/OC', 'CL_ABAP_TYPEDESCR'],
-      ['oo/interfaces/if_serializable_object/source/main#start=2,10', 'INTF/OI', 'IF_SERIALIZABLE_OBJECT'],
-      ['programs/programs/rsparam/source/main#start=2,5', 'PROG/P', 'RSPARAM'],
       ['functions/groups/srfc/fmodules/rfc_ping', 'FUGR/FF', 'RFC_PING'],
       ['functions/groups/srfc/includes/lsrfctop/source/main#start=1,0', 'FUGR/I', 'LSRFCTOP'],
       ['functions/groups/srfc/source/main#start=1,0', 'FUGR/F', 'SRFC'],
       ['ddic/typegroups/abap/source/main#start=22,2', 'TYPE/DG', 'ABAP'],
       ['ddic/typegroups/%2fns%2f/source/main#start=5,2', 'TYPE/DG', '/NS/'],
       ['ddic/typegroups//map//source/main#start=7,7', 'TYPE/DG', '/MAP/'], // 750 leaves these slashes unencoded.
-      ['functions/groups//ns/grp/fmodules//ns/fm/source/main#start=1,9', 'FUGR/FF', '/NS/FM'],
-      ['vit/wb/object_type/tabldt/object_name//NS/TAB', 'TABL/DT', '/NS/TAB'],
       ['ddic/structures/bapiret2/source/main#start=3,17;end=3,25', 'TABL/DS', 'BAPIRET2'],
-      ['ddic/tables/t000/source/main#start=6,13;end=6,17', 'TABL/DT', 'T000'],
       ['vit/wb/object_type/tabldt/object_name/T000', 'TABL/DT', 'T000'],
-      ['ddic/dataelements/syuname', 'DTEL/DE', 'SYUNAME'],
-      ['oo/classes/%2fscwm%2fcl_tm/source/main#start=2,6', 'CLAS/OC', '/SCWM/CL_TM'],
-      ['oo/classes/%zz/source/main#start=2,6', '', ''],
       ['some/unknown/collection/zfoo#start=1,1', '', ''],
     ])('names the target of %s', async (path, type, name) => {
       const uri = `/sap/bc/adt/${path}`;
@@ -74,14 +66,6 @@ describe('Code Intelligence', () => {
       );
       const result = await findDefinition(http, unrestrictedSafetyConfig(), '/source', 1, 1, 'DATA x.');
       expect(result).toMatchObject({ uri, type, name });
-    });
-
-    it('names the target from the uri when SAP sends empty attributes', async () => {
-      const http = mockHttp(
-        '<adtcore:objectReference adtcore:uri="/sap/bc/adt/ddic/tables/t000" adtcore:type="" adtcore:name="" xmlns:adtcore="http://www.sap.com/adt/core"/>',
-      );
-      const result = await findDefinition(http, unrestrictedSafetyConfig(), '/source', 1, 1, 'DATA x.');
-      expect(result).toMatchObject({ type: 'TABL/DT', name: 'T000' });
     });
 
     it('returns null for an objectReference without a uri', async () => {

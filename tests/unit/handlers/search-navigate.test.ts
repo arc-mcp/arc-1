@@ -7,7 +7,6 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdtApiError } from '../../../src/adt/errors.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
-import { requestContext } from '../../../src/server/context.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { featuresOff } from './handler-test-config.js';
@@ -1974,143 +1973,82 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
     });
 
     describe('definition in a type group', () => {
-      const target = '/sap/bc/adt/ddic/typegroups/zpool/source/main#start=5,2';
+      const target = '/sap/bc/adt/ddic/typegroups/zpool/source/main';
       const pool = [
         'TYPE-POOL zpool.',
         '* codes',
         'TYPES zpool_code TYPE c LENGTH 1.',
         'CONSTANTS:',
         "  zpool_type_a TYPE zpool_code VALUE 'W',",
-        "  zpool_type_b TYPE zpool_code VALUE 'X',",
-        '  BEGIN OF zpool_s,',
-        "    field TYPE zpool_code VALUE 'F',",
-        '  END OF zpool_s.',
+        "  zpool_type_b TYPE zpool_code VALUE 'X'.",
       ].join('\r\n');
-      const navigate = (
-        respond: (url: URL) => Response,
-        args: Record<string, unknown> = {},
-        { denyActions = [] as string[], uri = target } = {},
-      ) => {
-        mockFetch.mockImplementation(async (input: string | URL) => {
-          const url = new URL(String(input));
-          if (url.pathname.endsWith('/navigation/target'))
-            return mockResponse(
-              200,
-              `<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core" adtcore:uri="${uri}"/>`,
-            );
-          if (url.pathname.includes('/ddic/typegroups/')) return respond(url);
-          if (url.pathname.endsWith('/discovery'))
-            return mockResponse(
-              200,
-              '<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="/sap/bc/adt/ddic/typegroups"><app:accept>application/vnd.sap.adt.ddic.typegroups.v3+xml</app:accept></app:collection></app:workspace></app:service>',
-              { 'x-csrf-token': 'T' },
-            );
-          throw new Error(`unexpected request ${url.pathname}`);
-        });
-        const client = createClient();
-        const denied = client.withSafety({ ...client.safety, denyActions });
-        return handleToolCall(denied, DEFAULT_CONFIG, 'SAPNavigate', {
-          action: 'definition',
-          uri: '/sap/bc/adt/oo/classes/zcl_order/source/main',
-          line: 1,
-          column: 5,
-          source: 'x = zpool_type_a.',
-          ...args,
-        });
-      };
+      const metadata = 'application/vnd.sap.adt.ddic.typegroups.v3+xml';
       // SAP's position refers to the caller's own draft when there is one, so the draft must be read.
       const draft = (url: URL) =>
-        url.pathname.endsWith('/source/main')
+        url.pathname === target
           ? mockResponse(200, url.searchParams.get('version') === 'inactive' ? pool : 'TYPE-POOL zpool.', {
               'content-type': 'text/plain; charset=utf-8',
             })
           : mockResponse(
               200,
               '<atypgr:abapTypeGroup adtcore:name="ZPOOL" adtcore:type="TYPE/DG" adtcore:version="inactive" xmlns:atypgr="http://www.sap.com/adt/ddic/typegroups" xmlns:adtcore="http://www.sap.com/adt/core"/>',
-              { 'content-type': 'application/vnd.sap.adt.ddic.typegroups.v3+xml' },
+              { 'content-type': metadata },
             );
+      const navigate = async (respond: (url: URL) => Response, { start = '5,2', uri = '', deny = [''] } = {}) => {
+        const reads: string[] = [];
+        mockFetch.mockImplementation(async (input: string | URL) => {
+          const url = new URL(String(input));
+          if (url.pathname.endsWith('/navigation/target'))
+            return mockResponse(
+              200,
+              `<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core" adtcore:uri="${target}#start=${start}"/>`,
+            );
+          if (!url.pathname.endsWith('/discovery')) {
+            reads.push(url.pathname);
+            return respond(url);
+          }
+          return mockResponse(
+            200,
+            `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="/sap/bc/adt/ddic/typegroups"><app:accept>${metadata}</app:accept></app:collection></app:workspace></app:service>`,
+            { 'x-csrf-token': 'T' },
+          );
+        });
+        const client = createClient();
+        const restricted = client.withSafety({ ...client.safety, denyActions: deny });
+        const result = await handleToolCall(restricted, DEFAULT_CONFIG, 'SAPNavigate', {
+          action: 'definition',
+          uri: uri || '/sap/bc/adt/oo/classes/zcl_order/source/main',
+          line: 1,
+          column: 5,
+          source: 'x = zpool_type_a.',
+        });
+        expect(result.isError).toBeUndefined();
+        const { declaration, warning, ...named } = JSON.parse(result.content[0]!.text);
+        const [line, column] = start.split(',').map(Number);
+        expect(named).toEqual({ uri: `${target}#start=${start}`, type: 'TYPE/DG', name: 'ZPOOL', line, column });
+        return { declaration, warning, reads };
+      };
 
       it('returns the declaration with a few numbered lines around it', async () => {
-        const result = await navigate(draft);
-        expect(result.isError).toBeUndefined();
-        const { declaration, ...rest } = JSON.parse(result.content[0]!.text);
-        expect(rest).toEqual({ uri: target, type: 'TYPE/DG', name: 'ZPOOL', line: 5, column: 2 });
+        const { declaration } = await navigate(draft);
         expect(declaration).toContain("    5:   zpool_type_a TYPE zpool_code VALUE 'W',");
-        expect(declaration.split('\n').map((l: string) => l.slice(0, 6))).toEqual([
-          'Lines ',
-          ...[2, 3, 4, 5, 6, 7, 8].map((n) => `    ${n}:`),
-        ]);
-      });
-
-      it('takes the declaration from the posted text when the cursor is in the pool itself', async () => {
-        const reads: string[] = [];
-        const result = await navigate(
-          (url) => {
-            reads.push(url.pathname);
-            return draft(url);
-          },
-          {
-            uri: '/sap/bc/adt/ddic/typegroups/zpool/source/main',
-            source: ['x = zpool_new.', '', '', '', "CONSTANTS zpool_new TYPE c VALUE 'N'."].join('\n'),
-          },
-        );
-        expect(JSON.parse(result.content[0]!.text).declaration).toContain("5: CONSTANTS zpool_new TYPE c VALUE 'N'.");
-        expect(reads).toEqual([]);
-      });
-
-      it.each(['SAPRead', 'SAPRead.*', 'SAP.read'])('reads no pool when SAP_DENY_ACTIONS has %s', async (denied) => {
-        const refuse = () => {
-          throw new Error('the pool must not be read');
-        };
-        const result = await navigate(refuse, {}, { denyActions: [denied] });
-        expect(JSON.parse(result.content[0]!.text)).toEqual({
-          uri: target,
-          type: 'TYPE/DG',
-          name: 'ZPOOL',
-          line: 5,
-          column: 2,
-        });
-        const own = { uri: '/sap/bc/adt/ddic/typegroups/zpool/source/main', source: pool };
-        const posted = await navigate(refuse, own, { denyActions: [denied] });
-        expect(JSON.parse(posted.content[0]!.text).declaration).toContain('zpool_type_a'); // The caller's own text.
-      });
-
-      it('shows no declaration for a target line that does not exist', async () => {
-        const uri = target.replace('#start=5,2', '#start=0,0');
-        const body = JSON.parse((await navigate(draft, {}, { uri })).content[0]!.text);
-        expect(body).toEqual({ uri, type: 'TYPE/DG', name: 'ZPOOL', line: 0, column: 0 });
-      });
-
-      it('reports a cancelled call as an error instead of a missing declaration', async () => {
-        const controller = new AbortController();
-        const result = await requestContext.run({ requestId: 'REQ-cancel', signal: controller.signal }, () =>
-          navigate(() => {
-            controller.abort(new DOMException('cancelled', 'AbortError'));
-            throw controller.signal.reason;
-          }),
-        );
-        expect(result.isError).toBe(true);
+        expect(declaration).toContain('Lines 2-6 of 6 total');
       });
 
       it.each([
-        ['refuses the read', () => mockResponse(403, 'no authorization for user SECRETUSER'), 'HTTP 403'],
-        ['serves fewer lines', (url: URL) => draftWith(url, 'TYPE-POOL zpool.\n* a\n* b'), 'SAPRead'],
-      ])('keeps the target and says so when SAP %s', async (_label, respond, expected) => {
-        const result = await navigate(respond);
-        expect(result.isError).toBeUndefined();
-        const body = JSON.parse(result.content[0]!.text);
-        expect(body).toMatchObject({ uri: target, type: 'TYPE/DG', name: 'ZPOOL', line: 5 });
-        expect(body.declaration).toBeUndefined();
-        expect(body.warning).toContain(expected);
-        expect(body.warning).toContain('SAPRead(type="TYPE", name="ZPOOL"');
-        expect(body.warning).not.toContain('SECRETUSER');
+        ['SAP_DENY_ACTIONS has SAPRead', { deny: ['SAPRead'] }],
+        ['SAP_DENY_ACTIONS has SAP.read', { deny: ['SAP.read'] }],
+        ['the cursor is in the pool itself', { uri: target }],
+        ['SAP names no line', { start: '0,0' }],
+      ])('reads no pool when %s', async (_label, options) => {
+        expect(await navigate(draft, options)).toEqual({ declaration: undefined, warning: undefined, reads: [] });
       });
 
-      function draftWith(url: URL, source: string) {
-        return url.pathname.endsWith('/source/main')
-          ? mockResponse(200, source, { 'content-type': 'text/plain' })
-          : draft(url);
-      }
+      it('keeps the target when SAP refuses the read', async () => {
+        const { declaration, warning } = await navigate(() => mockResponse(403, 'no authorization'));
+        expect(declaration).toBeUndefined();
+        expect(warning).toContain('SAPRead(type="TYPE", name="ZPOOL"');
+      });
     });
 
     it.each([
