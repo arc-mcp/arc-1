@@ -36,7 +36,7 @@ const isUnreadBoundary = (statement: Nodes.StatementNode) =>
 
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
-  /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:".*|[^."])*\.?)([\s\S]*?)(?=^[ \t]*(?:END)?(?:METHOD|CLASS)\b|$(?![\s\S]))/gim;
+  /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:".*$|[^."])*\.?)([\s\S]*?)(?=^[ \t]*(?:END)?(?:METHOD|CLASS)\b|$(?![\s\S]))/gim;
 
 /**
  * Blanks the SQL of an AMDP, because abaplint reads it as ABAP, where quotes or "|" can hide the ENDMETHOD.
