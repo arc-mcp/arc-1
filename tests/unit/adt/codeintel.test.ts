@@ -76,6 +76,14 @@ describe('Code Intelligence', () => {
       expect(result).toMatchObject({ uri, type, name });
     });
 
+    it('names the target from the uri when SAP sends empty attributes', async () => {
+      const http = mockHttp(
+        '<adtcore:objectReference adtcore:uri="/sap/bc/adt/ddic/tables/t000" adtcore:type="" adtcore:name="" xmlns:adtcore="http://www.sap.com/adt/core"/>',
+      );
+      const result = await findDefinition(http, unrestrictedSafetyConfig(), '/source', 1, 1, 'DATA x.');
+      expect(result).toMatchObject({ type: 'TABL/DT', name: 'T000' });
+    });
+
     it('returns null for an objectReference without a uri', async () => {
       const http = mockHttp('<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core"/>');
       const result = await findDefinition(http, unrestrictedSafetyConfig(), '/source', 1, 1, 'DATA: lv_x.');

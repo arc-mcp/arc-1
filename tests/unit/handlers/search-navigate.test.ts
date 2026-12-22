@@ -1986,13 +1986,17 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
         "    field TYPE zpool_code VALUE 'F',",
         '  END OF zpool_s.',
       ].join('\r\n');
-      const navigate = (respond: (url: URL) => Response, args: Record<string, unknown> = {}) => {
+      const navigate = (
+        respond: (url: URL) => Response,
+        args: Record<string, unknown> = {},
+        { denyActions = [] as string[], uri = target } = {},
+      ) => {
         mockFetch.mockImplementation(async (input: string | URL) => {
           const url = new URL(String(input));
           if (url.pathname.endsWith('/navigation/target'))
             return mockResponse(
               200,
-              `<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core" adtcore:uri="${target}"/>`,
+              `<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core" adtcore:uri="${uri}"/>`,
             );
           if (url.pathname.includes('/ddic/typegroups/')) return respond(url);
           if (url.pathname.endsWith('/discovery'))
@@ -2003,7 +2007,9 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
             );
           throw new Error(`unexpected request ${url.pathname}`);
         });
-        return handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', {
+        const client = createClient();
+        const denied = client.withSafety({ ...client.safety, denyActions });
+        return handleToolCall(denied, DEFAULT_CONFIG, 'SAPNavigate', {
           action: 'definition',
           uri: '/sap/bc/adt/oo/classes/zcl_order/source/main',
           line: 1,
@@ -2050,6 +2056,32 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
         );
         expect(JSON.parse(result.content[0]!.text).declaration).toContain("5: CONSTANTS zpool_new TYPE c VALUE 'N'.");
         expect(reads).toEqual([]);
+      });
+
+      it.each(['SAPRead', 'SAPRead.*', 'SAPRead.TYPE'])(
+        'reads no pool when SAP_DENY_ACTIONS has %s',
+        async (denied) => {
+          const refuse = () => {
+            throw new Error('the pool must not be read');
+          };
+          const result = await navigate(refuse, {}, { denyActions: [denied] });
+          expect(JSON.parse(result.content[0]!.text)).toEqual({
+            uri: target,
+            type: 'TYPE/DG',
+            name: 'ZPOOL',
+            line: 5,
+            column: 2,
+          });
+          const own = { uri: '/sap/bc/adt/ddic/typegroups/zpool/source/main', source: pool };
+          const posted = await navigate(refuse, own, { denyActions: [denied] });
+          expect(JSON.parse(posted.content[0]!.text).declaration).toContain('zpool_type_a'); // The caller's own text.
+        },
+      );
+
+      it('shows no declaration for a target line that does not exist', async () => {
+        const uri = target.replace('#start=5,2', '#start=0,0');
+        const body = JSON.parse((await navigate(draft, {}, { uri })).content[0]!.text);
+        expect(body).toEqual({ uri, type: 'TYPE/DG', name: 'ZPOOL', line: 0, column: 0 });
       });
 
       it('reports a cancelled call as an error instead of a missing declaration', async () => {

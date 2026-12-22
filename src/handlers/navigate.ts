@@ -14,6 +14,7 @@ import { readTypeGroupSource } from '../adt/type-group.js';
 import type { ClassHierarchy } from '../adt/types.js';
 import { readLineRange } from '../context/line-range.js';
 import { getCurrentContext } from '../server/context.js';
+import { isActionDenied } from '../server/deny-actions.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import { lookupLiveUsages, resolveWhereUsedUri } from './where-used.js';
 
@@ -42,16 +43,16 @@ async function typeGroupDeclaration(
   postedUri: string,
   postedSource: string,
 ): Promise<{ declaration?: string; warning?: string }> {
-  if (type !== 'TYPE/DG' || line === undefined) return {};
+  if (type !== 'TYPE/DG' || !line) return {};
   let reason = 'the position is not in the source SAP returned';
   try {
     // SAP's position refers to the posted text when that is this pool, and otherwise to the caller's
     // own draft when there is one, which "auto" also reads.
     const posted = identifyAdtUri(postedUri);
-    const source =
-      posted?.type === type && posted.name === name
-        ? postedSource
-        : await readTypeGroupSource(client.http, client.safety, name, 'auto');
+    const isPosted = posted?.type === type && posted.name === name;
+    // The extra read is a SAPRead of the pool, so it must not bypass a denial of that.
+    if (!isPosted && isActionDenied('SAPRead', 'TYPE', client.safety.denyActions ?? [])) return {};
+    const source = isPosted ? postedSource : await readTypeGroupSource(client.http, client.safety, name, 'auto');
     const { output, invalidRange } = readLineRange(source, Math.max(1, line - 3), line + 3, 2_500);
     if (!invalidRange && source.split('\n').length >= line) return { declaration: output };
   } catch (err) {

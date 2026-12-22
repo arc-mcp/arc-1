@@ -2157,7 +2157,8 @@ target URI may include a cursor fragment; an explicit new line/column replaces t
 The result names the target with `type` (for example `CLAS/OC` or `TABL/DS`) and `name`, read from
 the target URI because SAP returns nothing else; both are empty for a URI ARC-1 does not know. For
 a symbol of a classic type group (`TYPE/DG`), such as a type pool constant, `declaration` also shows the target
-line with three lines on each side. If that read fails, a `warning` replaces it and the target stays.
+line with three lines on each side. If that read fails, a `warning` replaces it and the target stays. If
+`SAP_DENY_ACTIONS` denies `SAPRead` for `TYPE`, ARC-1 does not read the group and leaves `declaration` out.
 
 `completion` takes the same inputs: the source URI (SAP rejects object metadata URIs),
 the current source text and an ADT cursor (line from 1, column from 0) placed right after

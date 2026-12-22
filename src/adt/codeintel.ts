@@ -97,8 +97,8 @@ export async function findDefinition(
   const object = identifyAdtUri(uri);
   return {
     uri,
-    type: String(nav['@_type'] ?? object?.type ?? ''),
-    name: String(nav['@_name'] ?? object?.name ?? ''),
+    type: String(nav['@_type'] || object?.type || ''),
+    name: String(nav['@_name'] || object?.name || ''),
     ...(start ? { line: Number(start[1]), column: Number(start[2]) } : {}),
   };
 }
