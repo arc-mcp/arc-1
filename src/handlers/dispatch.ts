@@ -17,7 +17,6 @@ import {
   AdtSafetyError,
   classifySapDomainError,
 } from '../adt/errors.js';
-import { throwIfRequestCancelled } from '../adt/http-deadline.js';
 import { IAM_DEFINITIONS } from '../adt/iam-definition-type.js';
 import { AdtAnalysisDeadlineError, AdtRequestBudgetError } from '../adt/request-attempt-budget.js';
 /**
@@ -35,12 +34,7 @@ import { AdtAnalysisDeadlineError, AdtRequestBudgetError } from '../adt/request-
  */
 import { getActionPolicy, hasRequiredScope as hasScopeHelper, invocationPolicyKey } from '../authz/policy.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
-import {
-  type BeforeInvoke,
-  type RegistryEntry,
-  type ToolDispatchContext,
-  ToolRegistry,
-} from '../registry/tool-registry.js';
+import { type RegistryEntry, type ToolDispatchContext, ToolRegistry } from '../registry/tool-registry.js';
 import { sanitizeArgs } from '../server/audit.js';
 import { generateRequestId, getCurrentContext, requestContext } from '../server/context.js';
 import { appendIdeLinks } from '../server/ide-links.js';
@@ -816,10 +810,6 @@ export function getToolRegistry(): ToolRegistry {
       ctx.isPerUserClient,
       undefined,
       ctx.requestId,
-      undefined,
-      undefined,
-      undefined,
-      ctx.beforeInvoke,
     );
   });
   _toolRegistry = r;
@@ -1009,7 +999,6 @@ export async function handleToolCall(
   /** MCP caller cancellation; nested dispatch inherits it through RequestContext. */
   signal?: AbortSignal,
   ideContext?: IdeLinkContext,
-  beforeInvoke?: BeforeInvoke,
 ): Promise<ToolResult> {
   const reqId = requestId ?? generateRequestId();
   const start = Date.now();
@@ -1252,13 +1241,7 @@ export async function handleToolCall(
             cacheSecurity,
             server: _server,
             requestId: reqId,
-            beforeInvoke,
           };
-          if (toolName !== 'SAP' && beforeInvoke) {
-            await beforeInvoke(toolName, args);
-            // That can take seconds. A call cancelled meanwhile, above all a write, must not reach SAP.
-            throwIfRequestCancelled({ signal: getCurrentContext()?.signal });
-          }
           result = await entry.invoke(dispatchCtx);
         }
 

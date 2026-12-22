@@ -16,11 +16,6 @@ export function isLocalOnlyToolCall(toolName: string, args: unknown): boolean {
   return isLocalAction(toolName, args.action);
 }
 
-/** `features` and `cache_stats` only report state, and `probe` probes itself. Offline lint needs the SAP release. */
-export function needsFeatureProbe(toolName: string, args: Record<string, unknown>): boolean {
-  return toolName !== 'SAPManage' || !['features', 'cache_stats', 'probe'].includes(String(args.action));
-}
-
 // Cover every entry in the zero SAP HTTP requests test in tests/unit/server/server.test.ts.
 function isLocalAction(tool: string, action: unknown): boolean {
   if (tool === 'SAPLint') return action === 'lint' || action === 'lint_and_fix' || action === 'list_rules';

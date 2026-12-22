@@ -47,7 +47,6 @@ import {
   type TargetDescriptor,
   targetConnectionFingerprint,
 } from './destination-registry.js';
-import { createFeatureProbeRetry, type FeatureProbeRetry } from './feature-probe-retry.js';
 import { resolveHttpIdeContext } from './ide-request.js';
 import { authLibLogger, initLogger, logger } from './logger.js';
 import { createMcpRateLimiter, type McpRateLimiter } from './mcp-rate-limit.js';
@@ -464,7 +463,6 @@ export async function probeClientFeatures(
   btpConfig?: BTPConfig,
   cacheAuthorizationLimitedEvidence = false,
   perUserIdentity = config.ppEnabled && !!btpConfig,
-  deadline?: number,
 ): Promise<void> {
   const { defaultFeatureConfig } = await import('../adt/config.js');
   const { probeFeatures } = await import('../adt/features.js');
@@ -477,7 +475,7 @@ export async function probeClientFeatures(
   fc.transport = config.featureTransport as 'auto' | 'on' | 'off';
   fc.ui5repo = config.featureUi5Repo as 'auto' | 'on' | 'off';
   fc.flp = config.featureFlp as 'auto' | 'on' | 'off';
-  const request = { retryUnavailable: !config.targetId, deadline };
+  const request = { retryUnavailable: !config.targetId };
   const features = await probeFeatures(client.http, fc, config.systemType, request);
   // Log authorization probe results
   if (features.authProbe) {
@@ -532,6 +530,33 @@ export function runStartupProbe(
       // Probe failed (e.g., SAP system unreachable) — continue with default tool set
     }
   })();
+}
+
+/**
+ * SAP did not answer the startup probe (#1482): repeat it in the background, once a minute. Five full probes
+ * at most: with principal propagation, a startup user without ADT authorization never completes one.
+ */
+async function retryStartupProbe(
+  config: ServerConfig,
+  client: AdtClient,
+  btpConfig: BTPConfig | undefined,
+  onProbed: () => Promise<void>,
+): Promise<void> {
+  const refreshableLogin = !!config.cookieFile && !config.password;
+  let probes = 0;
+  while (probes < 5 && !hasCompletedFeatureProbe(config.targetId ?? config.destinationName)) {
+    await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+    try {
+      // One login first: a full probe with a rejected password could lock the SAP user.
+      await client.http.fetchCsrfToken();
+      probes++;
+      await probeClientFeatures(config, client, btpConfig);
+      await onProbed();
+    } catch (err) {
+      const rejected = err instanceof AdtApiError && (err.statusCode === 401 || err.statusCode === 403);
+      if (rejected && !refreshableLogin) return;
+    }
+  }
 }
 
 export interface StartupAuthPreflightResult {
@@ -674,7 +699,6 @@ export interface CreateServerOptions {
   cachingLayer?: CachingLayer;
   startupProbePromise?: Promise<void>;
   startupAuthPreflightPromise?: Promise<StartupAuthPreflightResult>;
-  retryFeatureProbe?: FeatureProbeRetry;
   adtSemaphore?: Semaphore;
   dataResultSemaphore?: Semaphore;
   mcpRateLimiter?: McpRateLimiter;
@@ -702,7 +726,6 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     cachingLayer,
     startupProbePromise,
     startupAuthPreflightPromise,
-    retryFeatureProbe,
     adtSemaphore,
     dataResultSemaphore,
     mcpRateLimiter,
@@ -892,6 +915,9 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         }
       }
 
+      const featureKey = activeConfig.targetId ?? activeConfig.destinationName;
+      resolvedClient.http.setDiscoveryMap(getCachedDiscovery(featureKey));
+
       let effectiveClient = resolvedClient;
       if (apiKeyProfile) {
         const profile = API_KEY_PROFILES[apiKeyProfile];
@@ -902,19 +928,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       } else if (extra.authInfo?.scopes) {
         effectiveClient = resolvedClient.withSafety(userSafetyFromToken(resolvedClient.safety, extra.authInfo, config));
       }
-
-      // Runs behind the dispatch checks, so a denied, rate-limited or invalid call sends SAP nothing.
-      const beforeInvoke = async (tool: string, toolArgs: Record<string, unknown>) => {
-        const loginCanRecover = perUserClient || (!!config.cookieFile && !config.password);
-        await retryFeatureProbe?.(tool, toolArgs, loginCanRecover, async (deadline) => {
-          // One login first: a full probe with a rejected password could lock the SAP user.
-          await resolvedClient.http.fetchCsrfToken({ deadline });
-          // Its requests share the caller's slots: without the deadline, slow ones would hold up the call itself.
-          await probeClientFeatures(config, resolvedClient, btpConfig, false, config.ppEnabled, deadline);
-          if (config.transport === 'stdio') await server.sendToolListChanged();
-        });
-        resolvedClient.http.setDiscoveryMap(getCachedDiscovery(activeConfig.targetId ?? activeConfig.destinationName));
-      };
+      effectiveClient.http.setDiscoveryMap(getCachedDiscovery(featureKey));
 
       const result = await handleToolCall(
         effectiveClient,
@@ -930,7 +944,6 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         postDispatchResult,
         extra.signal,
         resolveHttpIdeContext(activeConfig, extra.requestInfo?.headers),
-        beforeInvoke,
       );
       return { ...result } as Record<string, unknown>;
     };
@@ -1392,12 +1405,6 @@ export async function createAndStartServer(
         await runStartupProbe(config, btpProxy, bearerTokenProvider, btpConfig, adtSemaphore);
       })()
     : Promise.resolve();
-  // A service-key login can open a browser sign-in, which a retry in the background must not do.
-  const canRetryProbe = shouldStartSingleTarget && !bearerTokenProvider;
-  const retryFeatureProbe = createFeatureProbeRetry(
-    startupProbePromise.then(async () => canRetryProbe && !(await startupAuthPreflightPromise).blocking),
-    () => hasCompletedFeatureProbe(config.targetId ?? config.destinationName),
-  );
 
   // Retire transport state for new HTTP requests, preserving older requests and their late responses.
   // Configured cookies are reloaded, not revoked; see R21. Stdio builds its server only once.
@@ -1421,7 +1428,6 @@ export async function createAndStartServer(
       cachingLayer,
       startupProbePromise,
       startupAuthPreflightPromise,
-      retryFeatureProbe,
       adtSemaphore,
       dataResultSemaphore,
       mcpRateLimiter,
@@ -1512,6 +1518,17 @@ export async function createAndStartServer(
         multiTargets,
       ),
     );
+  }
+
+  // Not with a service key: its login can open a browser sign-in.
+  if (shouldStartSingleTarget && !bearerTokenProvider) {
+    void startupProbePromise.then(async () => {
+      if ((await startupAuthPreflightPromise).blocking) return;
+      const client = new AdtClient(buildAdtConfig(config, btpProxy, undefined, undefined, adtSemaphore));
+      await retryStartupProbe(config, client, btpConfig, async () => {
+        if (config.transport === 'stdio') await server.sendToolListChanged();
+      });
+    });
   }
 
   registerShutdownHandlers(

@@ -193,13 +193,10 @@ list. Clients that ignore that notification keep the superset, and unsupported c
 typed error. On HTTP each request builds its own server, so its first `tools/list` already reflects
 the cached probe.
 
-If the startup probe did not complete, for example because SAP was down, a single-target server tries it
-again before a later tool call, as the identity of that call. Calls refused by scope, `SAP_DENY_ACTIONS`, the
-rate limit or the tool's input schema do not trigger it. It checks the login first, tries at most once a minute
-and gives up after 10 seconds, so a call is not held longer than that. If SAP rejects the shared credentials,
-that call fails with this one login attempt (offline lint still answers) and the retries stop, unless the
-credentials come only from `SAP_COOKIE_FILE`. A BTP service-key login is never retried this way because it can
-open a browser sign-in.
+If SAP does not answer the startup probe, a single-target server repeats it in the background: one login a
+minute, then the full probe, at most five times. It stops when SAP rejects the credentials, except for a login
+from `SAP_COOKIE_FILE` alone, which can be refreshed. It never repeats a BTP service-key login, which can open a
+browser sign-in.
 
 Tool schemas also adapt to backend and configuration:
 

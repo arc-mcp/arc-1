@@ -2907,10 +2907,6 @@ Use `SAPLint(action="list_rules")` to inspect the effective configuration:
 - `warnings`: explains unknown-release findings using that effective syntax. Without a detected or
   configured release, standalone on-prem lint defaults to v702; Cloud and custom syntax settings can differ.
 
-When the startup probe did not complete, a single-target server retries it before later calls, including
-these lint actions, at most once a minute (see [Architecture](architecture.md)).
-`SAPManage(action="probe")` retries at once.
-
 Cached probe settings take precedence over lint's configuration fallback. The probe itself honors
 an explicit `SAP_SYSTEM_TYPE` override and preserves its `config` origin. A custom
 `SAP_ABAPLINT_CONFIG` can override lint syntax without changing the reported SAP release.
@@ -2930,7 +2926,7 @@ replacements still block, and lint should stay enabled while diagnosing the mism
 
 **Execution mode note:**
 
-`lint`, `lint_and_fix`, and `list_rules` run locally in ARC-1; they reach SAP only to retry a startup probe that did not complete. `format` and `*_formatter_settings` actions call the SAP system (ADT PrettyPrinter endpoints).
+`lint`, `lint_and_fix`, and `list_rules` run locally in ARC-1. `format` and `*_formatter_settings` actions call the SAP system (ADT PrettyPrinter endpoints).
 
 **Custom Configuration:**
 

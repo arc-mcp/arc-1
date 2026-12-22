@@ -105,40 +105,20 @@ it('completes with a known release while leaving an unrelated unavailable featur
   expect(getCachedFeatures('DEV/001')?.abapGit).toBeUndefined();
 });
 
-it('keeps the probe retryable when only the release requests lose their connection', async () => {
-  let lost = true;
+const lost = async (): Promise<never> => Promise.reject(new TypeError('fetch failed'));
+it.each([
+  ['both release requests lose their connection', lost, lost],
+  ['only the syntax fallback loses its connection', async () => mockResponse(200, '<feed/>'), lost],
+  ['only the syntax fallback gets a gateway failure', async () => mockResponse(200, '<feed/>'), async () => outage()],
+])('keeps the probe retryable when %s', async (_label, components, syntax) => {
   mockFetch.mockImplementation(async (input) => {
     const path = new URL(String(input)).pathname;
-    if (lost && (path.endsWith('/components') || path.endsWith('/syntax/configurations')))
-      throw new TypeError('fetch failed');
-    return healthy(path);
+    if (path.endsWith('/components')) return components();
+    return path.endsWith('/syntax/configurations') ? syntax() : healthy(path);
   });
   await invoke(client(), 'DEV/001');
   expect(getCachedFeatures('DEV/001')?.rap?.available).toBe(true);
   expect(hasCompletedFeatureProbe('DEV/001')).toBe(false);
-  lost = false;
-  await invoke(client(), 'DEV/001');
-  expect(hasCompletedFeatureProbe('DEV/001')).toBe(true);
-  expect(getCachedFeatures('DEV/001')?.abapRelease).toBe('758');
-});
-
-it.each([
-  ['lost connection', () => Promise.reject(new TypeError('fetch failed'))],
-  ['gateway failure', async () => outage()],
-])('keeps the probe retryable when components name no release and the syntax fallback has a %s', async (_l, fail) => {
-  let failing = true;
-  mockFetch.mockImplementation(async (input) => {
-    const path = new URL(String(input)).pathname;
-    if (failing && path.endsWith('/components')) return mockResponse(200, '<feed/>');
-    if (failing && path.endsWith('/syntax/configurations')) return fail();
-    return healthy(path);
-  });
-  await invoke(client(), 'DEV/001');
-  expect(hasCompletedFeatureProbe('DEV/001')).toBe(false);
-  failing = false;
-  await invoke(client(), 'DEV/001');
-  expect(hasCompletedFeatureProbe('DEV/001')).toBe(true);
-  expect(getCachedFeatures('DEV/001')?.abapRelease).toBe('758');
 });
 
 it('preserves known capabilities and real absences when a manual refresh encounters an outage', async () => {

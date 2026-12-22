@@ -42,12 +42,7 @@ export interface ToolDispatchContext {
   readonly cacheSecurity: CacheSecurityContext;
   readonly server?: Server;
   readonly requestId: string;
-  /** Handed on by the hyperfocused `SAP` wrapper to the call it expands to. */
-  readonly beforeInvoke?: BeforeInvoke;
 }
-
-/** Runs for the tool about to be executed, after every dispatch check has passed. A rejection fails the call. */
-export type BeforeInvoke = (toolName: string, args: Record<string, unknown>) => Promise<void>;
 
 /** A registered tool — a built-in or a plugin-contributed `Custom_*` tool. */
 export interface RegistryEntry {
