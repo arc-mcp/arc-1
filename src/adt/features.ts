@@ -83,7 +83,7 @@ function resolveFeature(mode: FeatureMode, probeOutcome: ProbeOutcome, id: strin
 /**
  * Probe all features and return resolved status.
  *
- * Runs all probes in parallel for speed.
+ * Loads discovery first, then runs all other probes in parallel for speed. Throws when SAP rejects the login.
  * Gateway, authentication and network failures can leave availability undetermined.
  */
 export async function probeFeatures(
@@ -106,8 +106,12 @@ export async function probeFeatures(
   // Only probe features that are in "auto" mode
   const probesToRun = PROBES.filter((p) => modeMap[p.id] === 'auto');
 
-  // Run feature probes + system detection + text search probe + auth probe + discovery in parallel
-  const [probeResults, systemDetection, textSearchResult, authProbeResult, discoveryResult] = await Promise.all([
+  // Discovery goes first and alone: every further request would repeat a rejected password and could lock the SAP user.
+  const discovery = await fetchDiscoveryDocument(client, request);
+  if (discovery.loginError) throw discovery.loginError;
+
+  // Run feature probes + system detection + text search probe + auth probe in parallel
+  const [probeResults, systemDetection, textSearchResult, authProbeResult] = await Promise.all([
     Promise.all(
       probesToRun.map(async (probe) => {
         try {
@@ -131,10 +135,7 @@ export async function probeFeatures(
     detectSystemFromComponents(client, request),
     probeTextSearch(client, request),
     probeAuthorization(client, request),
-    fetchDiscoveryDocument(client, request),
   ]);
-
-  const { map: discoveryMap, nhiPresent: discoveryNhiPresent } = discoveryResult;
 
   // Build result map keyed by feature id, carrying both availability and any diagnostic reason.
   const resultMap = new Map<string, ProbeOutcome>();
@@ -153,7 +154,7 @@ export async function probeFeatures(
 
   // NHI collections also exist on non-HANA systems (#932). Preserve them as context,
   // never as proof of the database when the endpoint and components do not confirm it.
-  if (!resultMap.get('hana')?.available && discoveryNhiPresent && modeMap.hana === 'auto') {
+  if (!resultMap.get('hana')?.available && discovery.nhiPresent && modeMap.hana === 'auto') {
     const reason = resultMap.get('hana')?.reason;
     resultMap.set('hana', {
       available: false,
@@ -190,7 +191,7 @@ export async function probeFeatures(
   }
   resolved.textSearch = textSearchResult;
   resolved.authProbe = authProbeResult;
-  resolved.discoveryMap = discoveryMap;
+  resolved.discoveryMap = discovery.map;
   return resolved;
 }
 

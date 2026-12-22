@@ -20,6 +20,7 @@ vi.mock('undici', async (original) => ({ ...(await original<typeof import('undic
 const components = '<feed><entry><id>SAP_BASIS</id><title>758;SAPK-75802;0002;SAP Basis</title></entry></feed>';
 const discovery =
   '<app:service><app:workspace><app:collection href="/sap/bc/adt/oo/classes"/></app:workspace></app:service>';
+const LOGIN_PAGE = '<html><form name="loginForm"><input name="sap-user"><input name="sap-password"></form></html>';
 const featureIds = ['hana', 'abapGit', 'gcts', 'rap', 'ui5', 'transport', 'ui5repo', 'flp'] as const;
 
 function client(host = 'sap', semaphore?: Semaphore) {
@@ -151,12 +152,27 @@ it('keeps single-target startup retry behavior and allows a manual probe after r
   expect(hasCompletedFeatureProbe()).toBe(true);
 });
 
-it('does not repeat a rejected password across a manual probe', async () => {
-  mockFetch.mockImplementation(async () => mockResponse(401, 'no'));
-  await expect(handleSAPManage(client(), DEFAULT_CONFIG, { action: 'probe' })).rejects.toMatchObject({
-    statusCode: 401,
+it.each([
+  // SAP answers HEAD discovery with 400 even for a valid login, so HEAD cannot tell.
+  ['a 401', 2, (method: string) => mockResponse(method === 'HEAD' ? 400 : 401, 'no')],
+  ['a login page', 1, () => mockResponse(200, LOGIN_PAGE, { 'content-type': 'text/html' })],
+])('stops every probe at the first request that SAP rejects with %s', async (_label, requests, reply) => {
+  mockFetch.mockImplementation(async (_input, init) => reply(init?.method ?? 'GET'));
+  const rejected = { statusCode: 401 };
+  await expect(handleSAPManage(client(), DEFAULT_CONFIG, { action: 'probe' })).rejects.toMatchObject(rejected);
+  expect(mockFetch).toHaveBeenCalledTimes(requests);
+  await expect(probeClientFeatures(DEFAULT_CONFIG, client())).rejects.toMatchObject(rejected);
+  expect(mockFetch).toHaveBeenCalledTimes(2 * requests);
+  expect(getCachedFeatures()).toBeUndefined();
+});
+
+it('still probes when the user may not read discovery', async () => {
+  mockFetch.mockImplementation(async (input) => {
+    const path = new URL(String(input)).pathname;
+    return path.endsWith('/discovery') ? mockResponse(403, 'no authorization') : healthy(path);
   });
-  expect(mockFetch).toHaveBeenCalledTimes(2); // One request and its expired-session repeat.
+  await handleSAPManage(client(), DEFAULT_CONFIG, { action: 'probe' });
+  expect(getCachedFeatures()?.abapRelease).toBe('758');
 });
 
 it('still runs a manual probe after the SAP session expired', async () => {

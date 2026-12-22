@@ -563,10 +563,6 @@ export async function handleSAPManage(
       featureConfig.ui5repo = config.featureUi5Repo as 'auto' | 'on' | 'off';
       featureConfig.flp = config.featureFlp as 'auto' | 'on' | 'off';
 
-      // One request first: the probe would repeat a rejected password in every request and could lock the SAP user.
-      await client.http.head('/sap/bc/adt/core/discovery', undefined, { retryUnavailable: false }).catch((err) => {
-        if (err instanceof AdtApiError && err.statusCode === 401) throw err;
-      });
       const probed = await probeFeatures(client.http, featureConfig, config.systemType);
 
       cacheProbedFeatures(probed, !!isPerUserClient || config.ppEnabled);

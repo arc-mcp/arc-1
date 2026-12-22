@@ -8,6 +8,8 @@ export interface DiscoveryFetchResult {
   map: DiscoveryMap;
   /** True when the discovery document contains any NHI (Native HANA Integration) endpoint. */
   nhiPresent: boolean;
+  /** Set when SAP rejected the login (401). */
+  loginError?: AdtApiError;
 }
 
 /**
@@ -49,7 +51,8 @@ export async function fetchDiscoveryDocument(
           ? err.message
           : String(err ?? 'unknown');
     logger.warn(`ADT discovery unavailable (${reason}) — continuing without proactive MIME negotiation`);
-    return { map: new Map(), nhiPresent: false };
+    const loginError = err instanceof AdtApiError && err.statusCode === 401 ? err : undefined;
+    return { map: new Map(), nhiPresent: false, loginError };
   }
 }
 
