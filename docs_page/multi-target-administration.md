@@ -614,7 +614,7 @@ ARC-1 reports the proven failure stage without exposing raw SAP responses:
 | `BASIC_CREDENTIALS_MISSING` | The authoritative request-time Find result has no usable `User`/`Password`. Repair the destination and retry without restart. |
 | `BASIC_CREDENTIALS_INVALID` | The Basic username contains `:` or surrounding whitespace. Correct the destination and retry without restart. |
 | `DESTINATION_AUTH_SETUP_FAILED` | Destination Find or Basic request-client preparation failed safely before ADT. Check the request ID and Destination/Connectivity health; retry only when transient or after repair. |
-| `PP_SETUP_FAILED` | Destination/Connectivity lookup or token exchange failed before ADT dispatch. Repair PP/Cloud Connector and retry immediately. |
+| `PP_SETUP_FAILED` | Destination/Connectivity lookup failed before ADT dispatch. Repair PP/Cloud Connector and retry immediately. |
 | `CLOUD_CONNECTOR_ACCESS_DENIED` | BTP Connectivity returned its specific exposure denial before SAP handled the ADT request. PP targets must match the reviewed HTTPS/X.509 PP mapping. Basic targets need a separate reviewed principal-type-None (`NONE_RESTRICTED`) OnPremise mapping and do not use the PP identity certificate. Allow the required ADT paths, then retry. |
 | `SAP_AUTHENTICATION_FAILED` | PP: SAP returned login/401 behavior and mapping/login must be repaired. Basic: SAP rejected the shared credential generation. ARC-1 will not retry that generation for 15 minutes, but an unchanged bad credential can be attempted once again after expiry or process restart. Update destination credentials promptly instead of treating the block as permanent. |
 | `SAP_AUTHORIZATION_DENIED` | SAP returned a structured authorization refusal. PP: repair the propagated user's role and retry; if SAP returned it as a 5xx on a write, `retryable` is `false` and the object must be read back before any replay. Basic canary: repair the technical user's least-privilege ADT role, then restart, wait 15 minutes for the temporary block, or rotate credentials. |
@@ -643,7 +643,7 @@ credential may be attempted once again after expiry, so SAP account-lock monitor
 necessary. A changed XSUAA role requires a new OAuth token/sign-in.
 
 HTTP middleware enforces XSUAA before tool dispatch. Audit events distinguish downstream target
-resolution, effective identity mode, PP exchange where applicable, Basic credential-generation
+resolution, effective identity mode, PP setup where applicable, Basic credential-generation
 state, Cloud Connector exposure denial, SAP authentication, SAP authorization, and execution. Raw
 authentication bodies and secrets are suppressed. SAP sees only the technical user for Basic
 targets, so human attribution requires the ARC-1 request/audit record. Whether SAP itself logs each

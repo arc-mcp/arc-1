@@ -398,16 +398,15 @@ also catches a newly created instance-level destination shadowing a subaccount t
 or mutate the snapshot in place.
 
 For BasicAuthentication, the owner-confirmed Find response supplies the request-local credentials.
-For PrincipalPropagation, multi-target v1 validates the already authenticated user's JWT with the
-Connectivity service jwt-bearer exchange and sends the original JWT as
-`SAP-Connectivity-Authentication` (PP Option 2). It does not use a provider destination or an
-instance destination as fallback. A failed validation produces no usable PP credential and is not
-cached.
+For PrincipalPropagation, multi-target v1 sends the already authenticated user's JWT as
+`SAP-Connectivity-Authentication` (PP Option 2); the Cloud Connector validates it. It does not use a
+provider destination or an instance destination as fallback. Without a Connectivity binding there is
+no usable PP credential.
 
 This does not change XSUAA scopes, roles, token claims, or the generic authorization model. The
 uncached owner check adds Destination Service token acquisition and Find requests to each
-SAP-contacting multi-target call; PP also adds its Connectivity validation exchange. Measure
-latency and service load in beta before considering narrowly scoped service-token caching.
+SAP-contacting multi-target call. Measure latency and service load in beta before considering
+narrowly scoped service-token caching.
 Immediate drift detection, PP repair, and Basic credential rotation take precedence in v1.
 
 For BasicAuthentication, acquire one process-wide per-target gate before Destination Find and hold
@@ -1042,11 +1041,10 @@ Work:
   are shared identity and never serve as PP fallback.
 - Resolve the exact destination without cache for every SAP-contacting request, require a
   subaccount owner, and verify all non-secret connection, target, language, and supported `arc1.*`
-  fingerprint fields. For PP, validate the user JWT through the Connectivity service and use PP
-  Option 2 without provider or instance fallback. For Basic,
+  fingerprint fields. For PP, use PP Option 2 without provider or instance fallback. For Basic,
   acquire the process-wide target gate before lookup, bind a HMAC credential generation, retain no
   raw secret, use a bounded queue/timeout and old-generation blocklist, and hold the gate through
-  dispatch. Never cache a failed PP validation; measure Destination and Connectivity service
+  dispatch. Never cache a failed PP lookup; measure Destination and Connectivity service
   latency/load in beta.
 - Force the target client into every ADT client/request.
 - Keep feature state keyed by public immutable target ID.

@@ -129,12 +129,11 @@ describe('multi-target runtime destination level enforcement', () => {
     });
   });
 
-  it('accepts an explicit subaccount PP destination after Connectivity validates the user JWT', async () => {
+  it('sends the user JWT for a subaccount PP destination without another token request', async () => {
     const fetchMock = vi
       .mocked(fetch)
       .mockResolvedValueOnce(tokenResponse())
-      .mockResolvedValueOnce(destinationResponse(PP_CONFIGURATION))
-      .mockResolvedValueOnce(jsonResponse({ access_token: 'validated-user-token' }));
+      .mockResolvedValueOnce(destinationResponse(PP_CONFIGURATION));
 
     const result = await resolveRuntimeSubaccountPpDestination(
       BTP_CONFIG,
@@ -148,14 +147,10 @@ describe('multi-target runtime destination level enforcement', () => {
       'sap-client': '100',
     });
     expect(result.authTokens.sapConnectivityAuth).toBe('Bearer header.payload.signature');
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      3,
-      BTP_CONFIG.connectivityTokenUrl,
-      expect.objectContaining({ method: 'POST', signal: expect.any(AbortSignal) }),
-    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects an instance PP shadow before validating the user JWT', async () => {
+  it('rejects an instance PP shadow', async () => {
     const fetchMock = vi
       .mocked(fetch)
       .mockResolvedValueOnce(tokenResponse())
@@ -170,14 +165,13 @@ describe('multi-target runtime destination level enforcement', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('returns no PP credential when Connectivity rejects the user JWT', async () => {
+  it('returns no PP credential without a Connectivity binding', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(tokenResponse())
-      .mockResolvedValueOnce(destinationResponse(PP_CONFIGURATION))
-      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+      .mockResolvedValueOnce(destinationResponse(PP_CONFIGURATION));
 
     const result = await resolveRuntimeSubaccountPpDestination(
-      BTP_CONFIG,
+      { ...BTP_CONFIG, connectivityClientId: '' },
       PP_CONFIGURATION.Name,
       'header.payload.signature',
     );
