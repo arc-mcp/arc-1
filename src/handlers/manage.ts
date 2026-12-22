@@ -79,14 +79,14 @@ export async function handleSAPManage(
           }),
         );
       }
-      // A failed startup probe leaves only partial facts (e.g. authProbe) and is not retried in single-target mode.
+      // Partial facts, for example only authProbe after SAP did not answer at startup.
       return featureResult(
         features,
         hasCompletedFeatureProbe()
           ? undefined
           : {
               probeComplete: false,
-              hint: 'The feature probe did not complete, so the facts above are partial (abapRelease may be missing, in which case ABAP lint falls back to v702). Run SAPManage action="probe" to retry; authProbe reasons name the failure cause.',
+              hint: 'The last feature probe did not complete, so these facts are partial. Without a known SAP release, on-premise ABAP lint falls back to v702. Run SAPManage(action="probe") to probe again now.',
             },
       );
     }
