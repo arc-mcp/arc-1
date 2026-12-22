@@ -159,6 +159,12 @@ describe('FUGR read given a function module name (A25)', () => {
     },
   );
 
+  it('keeps the syntax-error hint for a structure 500', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse(500, 'Syntax error in program SAPLZGROUP'));
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+    expect(result.content[0]?.text).toContain('The program "SAPLZGROUP" has syntax errors');
+  });
+
   it.each([
     ['invalid folder ID', tree(folder('FUGR/I', '12&amp;34')), undefined],
     ['duplicate module folders', tree(folder('FUGR/FF', '000002') + folder('FUGR/FF', '000003')), undefined],
