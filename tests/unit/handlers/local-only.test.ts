@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLocalOnlyToolCall } from '../../../src/handlers/local-only.js';
+import { isLocalOnlyToolCall, needsFeatureProbe } from '../../../src/handlers/local-only.js';
 
 describe('isLocalOnlyToolCall', () => {
   it.each([
@@ -40,5 +40,22 @@ describe('isLocalOnlyToolCall', () => {
     ['SAPLint', undefined],
   ])('fails closed for non-local or malformed %s %j', (toolName, args) => {
     expect(isLocalOnlyToolCall(toolName, args)).toBe(false);
+  });
+});
+
+describe('needsFeatureProbe', () => {
+  it.each(['features', 'cache_stats', 'probe'])('leaves SAPManage %s alone, also in hyperfocused mode', (action) => {
+    expect(needsFeatureProbe('SAPManage', { action })).toBe(false);
+    expect(needsFeatureProbe('SAP', { action: 'manage', params: { action } })).toBe(false);
+  });
+
+  it.each([
+    ['SAPLint', { action: 'lint' }],
+    ['SAP', { action: 'lint', params: { action: 'list_rules' } }],
+    ['SAPManage', { action: 'create_package' }],
+    ['SAPRead', { type: 'PROG', name: 'ZTEST' }],
+    ['Custom_Tool', undefined],
+  ])('covers %s %j', (toolName, args) => {
+    expect(needsFeatureProbe(toolName, args)).toBe(true);
   });
 });

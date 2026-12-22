@@ -20,7 +20,7 @@
 import { Version } from '@abaplint/core';
 import type { FeatureConfig, FeatureMode } from './config.js';
 import { fetchDiscoveryDocument } from './discovery.js';
-import { AdtApiError } from './errors.js';
+import { AdtApiError, AdtNetworkError } from './errors.js';
 import type { AdtHttpClient, AdtRequestOptions } from './http.js';
 import { parseReleaseNumber } from './release.js';
 import type { AuthProbeResult, FeatureStatus, ResolvedFeatures, SystemType, TextSearchStatus } from './types.js';
@@ -289,7 +289,9 @@ async function detectSystemFromComponents(
       hasHana: detectHanaFromComponents(components),
     };
   } catch (err) {
-    return err instanceof AdtApiError && AVAILABILITY_FAILURE_STATUSES.has(err.statusCode)
+    // Neither a lost connection nor a gateway failure says anything about the release.
+    return err instanceof AdtNetworkError ||
+      (err instanceof AdtApiError && AVAILABILITY_FAILURE_STATUSES.has(err.statusCode))
       ? { releaseProbePending: true }
       : {};
   }

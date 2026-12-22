@@ -1183,6 +1183,10 @@ Per-user package list (#1307, `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`)
 one endpoint per feature; `classifyFeatureProbeStatus` keeps 502/503/504 inconclusive;
 2xx and legacy unlisted errors (including 400/405/429/500) count as presence, 401/403/404 as unavailable.
 Thread request options through every probe, including discovery).
+Single-target retry of an incomplete startup probe: `src/server/feature-probe-retry.ts`, called from
+`dispatchWithClient`. Keep the one-request login check in front of it: a probe sends about 14 requests, enough
+to lock an SAP user whose password is rejected. Keep its deadline: a hanging first login holds the session gate
+for every call on that transport. `needsFeatureProbe` keeps `features`/`cache_stats` SAP-free.
 
 ### Add feature-gated write guard
 
@@ -1803,6 +1807,7 @@ src/
 │   ├── multi-target-runtime.ts, multi-target-server.ts # Selected-identity runtime + request preparation
 │   ├── multi-target-tools.ts, multi-target-catalog.ts # Scoped schemas + SAPTargets result
 │   ├── multi-target-feature-state.ts # Per-target feature-probe flight coordination
+│   ├── feature-probe-retry.ts  # Single-target retry of an incomplete startup probe
 │   ├── multi-target-shared-auth-state.ts # Process-wide Basic generation/lockout guard
 │   ├── logger.ts               # Structured logger (stderr only, never stdout)
 │   ├── audit.ts, sinks/        # Audit events + stderr/file/btp-auditlog sinks

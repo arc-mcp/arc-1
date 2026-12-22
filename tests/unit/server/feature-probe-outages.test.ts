@@ -105,6 +105,23 @@ it('completes with a known release while leaving an unrelated unavailable featur
   expect(getCachedFeatures('DEV/001')?.abapGit).toBeUndefined();
 });
 
+it('keeps the probe retryable when only the release requests lose their connection', async () => {
+  let lost = true;
+  mockFetch.mockImplementation(async (input) => {
+    const path = new URL(String(input)).pathname;
+    if (lost && (path.endsWith('/components') || path.endsWith('/syntax/configurations')))
+      throw new TypeError('fetch failed');
+    return healthy(path);
+  });
+  await invoke(client(), 'DEV/001');
+  expect(getCachedFeatures('DEV/001')?.rap?.available).toBe(true);
+  expect(hasCompletedFeatureProbe('DEV/001')).toBe(false);
+  lost = false;
+  await invoke(client(), 'DEV/001');
+  expect(hasCompletedFeatureProbe('DEV/001')).toBe(true);
+  expect(getCachedFeatures('DEV/001')?.abapRelease).toBe('758');
+});
+
 it('preserves known capabilities and real absences when a manual refresh encounters an outage', async () => {
   const sap = client();
   mockFetch.mockImplementation(async (input) => healthy(new URL(String(input)).pathname));

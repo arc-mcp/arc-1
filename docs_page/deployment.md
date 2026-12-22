@@ -88,7 +88,7 @@ Per-user JWT scopes and API-key profiles sit **beneath** that server ceiling —
 ARC-1 audit logs show the real MCP user; SAP audit logs show the shared service account. Trade-off — good compromise when you can't use PP.
 For shared credentials, ARC-1 checks authentication and CSRF bootstrap at startup. It tries core discovery first and falls back once to `/sap/bc/adt/discovery` when the core resource is missing or returns no usable token. HTTP 401/403 blocks SAP-backed calls to avoid repeated failed logins. After repairing the credentials, restart ARC-1 to clear the block. A 401 with `SAP_COOKIE_FILE` is an exception. Refresh the file and the next SAP call can reload it without a restart. Other bootstrap failures allow GET reads. A successful preflight only confirms access to discovery.
 
-Five actions run locally without waiting for preflight. These are `SAPLint` actions `lint`, `lint_and_fix` and `list_rules`, plus `SAPManage` actions `cache_stats` and `features`. Before the initial probe completes, `features` may report that no features have been probed. Scope and deny rules still apply.
+Five actions run locally without waiting for preflight. These are `SAPLint` actions `lint`, `lint_and_fix` and `list_rules`, plus `SAPManage` actions `cache_stats` and `features`. Before the initial probe completes, `features` may report that no features have been probed. If that probe fails, the three `SAPLint` actions may wait up to 10 seconds while ARC-1 [retries it](architecture.md). Scope and deny rules still apply.
 
 **Full references:**
 - [docker.md](docker.md) — image tags, build, ports, troubleshooting

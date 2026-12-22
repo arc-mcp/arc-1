@@ -30,7 +30,7 @@ import {
   setCachedDiscovery,
   setCachedFeatures,
 } from '../handlers/feature-cache.js';
-import { isLocalOnlyToolCall } from '../handlers/local-only.js';
+import { isLocalOnlyToolCall, needsFeatureProbe } from '../handlers/local-only.js';
 import { createQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
@@ -47,6 +47,7 @@ import {
   type TargetDescriptor,
   targetConnectionFingerprint,
 } from './destination-registry.js';
+import { createFeatureProbeRetry, type FeatureProbeRetry } from './feature-probe-retry.js';
 import { resolveHttpIdeContext } from './ide-request.js';
 import { authLibLogger, initLogger, logger } from './logger.js';
 import { createMcpRateLimiter, type McpRateLimiter } from './mcp-rate-limit.js';
@@ -672,6 +673,7 @@ export interface CreateServerOptions {
   cachingLayer?: CachingLayer;
   startupProbePromise?: Promise<void>;
   startupAuthPreflightPromise?: Promise<StartupAuthPreflightResult>;
+  retryFeatureProbe?: FeatureProbeRetry;
   adtSemaphore?: Semaphore;
   dataResultSemaphore?: Semaphore;
   mcpRateLimiter?: McpRateLimiter;
@@ -699,6 +701,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     cachingLayer,
     startupProbePromise,
     startupAuthPreflightPromise,
+    retryFeatureProbe,
     adtSemaphore,
     dataResultSemaphore,
     mcpRateLimiter,
@@ -886,6 +889,14 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         } catch {
           // Feature evidence stays unknown. The requested operation still gets one direct attempt.
         }
+      } else if (retryFeatureProbe && needsFeatureProbe(toolName, args)) {
+        const loginCanRecover = perUserClient || (!!config.cookieFile && !config.password);
+        await retryFeatureProbe(async (deadline) => {
+          // One login first: a full probe with a rejected password could lock the SAP user.
+          await resolvedClient.http.fetchCsrfToken({ deadline });
+          await probeClientFeatures(config, resolvedClient, btpConfig, false, config.ppEnabled);
+          if (config.transport === 'stdio') await server.sendToolListChanged();
+        }, loginCanRecover);
       }
 
       const featureKey = activeConfig.targetId ?? activeConfig.destinationName;
@@ -1378,6 +1389,12 @@ export async function createAndStartServer(
         await runStartupProbe(config, btpProxy, bearerTokenProvider, btpConfig, adtSemaphore);
       })()
     : Promise.resolve();
+  // A service-key login can open a browser sign-in, which a retry in the background must not do.
+  const canRetryProbe = shouldStartSingleTarget && !bearerTokenProvider;
+  const retryFeatureProbe = createFeatureProbeRetry(
+    startupProbePromise.then(async () => canRetryProbe && !(await startupAuthPreflightPromise).blocking),
+    () => hasCompletedFeatureProbe(config.targetId ?? config.destinationName),
+  );
 
   // Retire transport state for new HTTP requests, preserving older requests and their late responses.
   // Configured cookies are reloaded, not revoked; see R21. Stdio builds its server only once.
@@ -1401,6 +1418,7 @@ export async function createAndStartServer(
       cachingLayer,
       startupProbePromise,
       startupAuthPreflightPromise,
+      retryFeatureProbe,
       adtSemaphore,
       dataResultSemaphore,
       mcpRateLimiter,
