@@ -1,4 +1,3 @@
-import { decodeUriComponentSafe } from './diagnostics.js';
 import { readRepositoryObjectUri } from './repository-object-uri.js';
 
 export const TYPE_GROUP_PATH = 'ddic/typegroups';
@@ -234,7 +233,12 @@ export function identifyAdtUri(rawUri: string): { type: string; name: string } |
   const spec = RELATION_OBJECTS.find((candidate) => path.startsWith(`${candidate.path}/`));
   const type = generic ? `${generic[1]}/${generic[2]}`.toUpperCase() : spec?.native;
   const name = path.slice((generic?.[0] ?? spec?.path ?? path).length + 1).split('/')[0];
-  return type && name ? { type, name: decodeUriComponentSafe(name).toUpperCase() } : null;
+  if (!type || !name) return null;
+  try {
+    return { type, name: decodeURIComponent(name).toUpperCase() };
+  } catch {
+    return null; // Malformed percent encoding in an object name.
+  }
 }
 
 function validName(name: string): string {

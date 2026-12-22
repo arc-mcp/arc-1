@@ -58,6 +58,7 @@ describe('Code Intelligence', () => {
       ['ddic/typegroups//map//source/main#start=7,7', 'TYPE/DG', '/MAP/'], // 750 leaves these slashes unencoded.
       ['ddic/structures/bapiret2/source/main#start=3,17;end=3,25', 'TABL/DS', 'BAPIRET2'],
       ['vit/wb/object_type/tabldt/object_name/T000', 'TABL/DT', 'T000'],
+      ['oo/classes/%zz/source/main#start=2,6', '', ''],
       ['some/unknown/collection/zfoo#start=1,1', '', ''],
     ])('names the target of %s', async (path, type, name) => {
       const uri = `/sap/bc/adt/${path}`;
