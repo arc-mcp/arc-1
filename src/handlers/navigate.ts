@@ -50,7 +50,7 @@ async function typeGroupDeclaration(
   try {
     // "auto", because SAP's position refers to the caller's own draft when there is one.
     const source = await readTypeGroupSource(client.http, client.safety, name, 'auto');
-    return { declaration: readLineRange(source, Math.max(1, line - 3), line + 3, 2_500).output };
+    return { declaration: readLineRange(source, Math.max(1, line - 3), line + 3).output };
   } catch {
     return {
       warning: `Could not read the declaration. Try SAPRead(type="TYPE", name="${name}", grep="<identifier>").`,
