@@ -105,7 +105,7 @@ the complete inherited API.
 | `include` | string | No | For CLAS: `main`, `testclasses`, `definitions`, `implementations`, `macros`. With `method=`, an explicit include selects that exact source (including `main`) before method extraction. For DDLS: `elements` (extract CDS view elements). For TEXT_ELEMENTS: `symbols`, `selections`, or `headings` — one part of the text pool; omit for the whole PROG/FUGR pool or CLAS symbols. |
 | `method` | string | No | For CLAS: method name to read (e.g., `get_name`), a qualified local-class method (e.g., `lhc_travel~accept`), or `*` to list methods. With no `include=`, `lhc_*`/`lcl_*` automatically read `implementations`, `ltc_*` reads `testclasses`, and other names read MAIN. For SOBJ: BOR method name, or `*` to list methods. ARC-1 trims surrounding spaces and rejects spaces within object and method names. |
 | `methodView` | string | No | `"signature"`: return one method declaration owned by the global CLAS MAIN source, including parameter and exception clauses. Requires a bare `method` name; omit for the existing implementation-body read. No `method="*"`, locals, interface-qualified or inherited signatures; only omitted/`main` include and plain text format. Incompatible with grep, ranges, diff and editable reads. |
-| `grep` | string | No | Case-insensitive regex; returns only matching source lines (+3 lines of context, with line numbers) instead of the full object — token-efficient search over source-bearing types (`PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, VIEW, TYPE`). For CLAS, matches are annotated with the owning class/method; combine with `include=` to scope a section, but not with `method=`. For FUGR, `grep` implies `expand_includes` and searches each include on its own: matches are grouped under `=== <include> ===` with line numbers counted within that include. For PROG and INCL, `grep` searches the object itself unless `expand_includes=true`; the response then names the includes that the expansion would also search. Falls back to a literal search when the pattern is not valid regex. Patterns with more than 10 groups, optional parts and counted repetitions (`?`, `{0,3}`, `{2}`) and patterns that need more than half a second to match are refused; use a simpler pattern. |
+| `grep` | string | No | Case-insensitive regex; returns only matching source lines (+3 lines of context, with line numbers) instead of the full object — token-efficient search over source-bearing types (`PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, VIEW, TYPE`). For CLAS, matches are annotated with the owning class/method; combine with `include=` to scope a section, but not with `method=`. For FUGR, `grep` implies `expand_includes` and searches each include on its own: matches are grouped under `=== <include> ===` with line numbers counted within that include. For PROG and INCL, `grep` searches the object itself unless `expand_includes=true`; the response then names the includes that the expansion would also search. Falls back to a literal search when the pattern is not valid regex. Patterns with more than 10 of `(`, `{`, `?` and `\b`, or that need more than half a second, are refused. |
 | `extensions` | string | No | `none`, `summary`, or `sources`. Full TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF and BDEF source reads default to a bounded summary; partial reads default to none. Sources adds separate labelled extension bodies and a bounded graph. Interface coverage is limited. See [Extension discovery](#extension-discovery). |
 | `enhancementContext` | object | No | Standalone INCL only: `{type: "PROG"\|"FUGR"\|"CLAS", name: "..."}` identifies the owning main object. Required for standalone include plug-in discovery; actual child includes inherit their root context. |
 | `lineStart` | integer | No | First source line (1-based, inclusive); requires `lineEnd`. Supports PROG, CLAS, INTF, FUNC, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL and TYPE. CLAS `include` selects one source section. Plain text only: do not combine with grep, method, diff, structured/editable output, signature or element extraction. Draft/version notices precede the numbered source. |
@@ -2886,7 +2886,7 @@ accepted. `format` and formatter-settings actions contact or modify SAP and rema
 | `name` | string | No | Object name (used for filename detection) |
 | `indentation` | boolean | No | PrettyPrinter indentation toggle (for `set_formatter_settings`) |
 | `style` | string | No | PrettyPrinter keyword style: `keywordUpper`, `keywordLower`, `keywordAuto`, or `none` (for `set_formatter_settings`) |
-| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure. Options take a JSON boolean, an integer from 0 to 1000, an empty list, or nonnumeric text of up to 128 characters without digits, `(`, `*`, `+`, `?` or `{` |
+| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure. Options take a boolean, an integer from 0 to 1000, an empty list, or up to 128 characters without digits, `(`, `*`, `+`, `?` or `{` |
 
 **Actions:**
 
@@ -2950,13 +2950,9 @@ Use `--abaplint-config /path/to/abaplint.jsonc` to load custom rules. The file u
 }
 ```
 
-For standalone `SAPLint`, the file overrides the detected preset. A per-call options object replaces that rule's file settings for this call.
-Omit the rule to keep its file settings. Use JSON booleans such as `false` for option values.
-ARC-1 converts digit-only strings such as `"80"` to numbers. Non-finite counts such as `"Infinity"` are rejected.
-
-Set nonempty lists such as `ignoreNames` and `exclude` or patterns such as `"^LV_.+$"` in the administrator's file. Patterns for variable names need not cover the whole name, so a
-call can send `"^LV_."` instead. ARC-1 runs the patterns in this file against source that callers send, so avoid
-nested or adjacent quantifiers such as `(a+)+` or `.*.*`.
+For standalone `SAPLint`, the file overrides the detected preset. A per-call options object replaces that rule's file
+settings. Set lists and other patterns in the file only; ARC-1 runs them against source that callers send, so avoid nested
+or adjacent quantifiers such as `(a+)+` or `.*.*`.
 
 `SAPWrite` uses the file's `syntax` settings and accepts overrides for `parser_error`,
 `cds_parser_error`, `parser_missing_space`, `begin_end_names`, `unreachable_code` and

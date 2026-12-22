@@ -954,23 +954,14 @@ Raw XML scanners such as `errors.ts` and KTD envelope surgery own their separate
 
 `src/lint/lint.ts`, `src/lint/config-builder.ts`, `src/lint/presets/`
 
-Per-call `SAPLint` `rules` are untrusted: `lintRuleOption` in `src/handlers/schemas.ts` checks every option value,
-whatever the option is called (R28). `SAP_ABAPLINT_CONFIG` belongs to the administrator and is not checked.
-
 ### Limits on abaplint's work (R28)
 
-`src/lint/abaplint-limits.ts`, `src/lint/abaplint-internals.d.ts`, `src/context/time-limit.ts`
+`src/lint/abaplint-limits.ts`, `src/context/time-limit.ts`
 
-abaplint limits the length of one statement, but not the work for a source. `abaplint-limits.ts` exports a `Registry`
-with limits; every module that parses must import that one instead of abaplint's (a test checks this). Its hooks change
-abaplint's classes but do nothing outside that `Registry`, because an application that embeds ARC-1 can use abaplint
-itself.
-
-Reaching a limit throws `AnalysisLimitError`. Never handle it like a source without findings: a partial parse can miss
-a method, a dependency or a syntax error, so write paths must refuse. `package.json` pins the exact abaplint version,
-because the hooks import internal files that a minor release may move. Before an upgrade, run
-`tests/unit/lint/abaplint-limits.test.ts`. A worker thread is no replacement: running out of memory in one can abort
-the whole process, and it would not cover source read from SAP.
+Every module that parses must import `Registry` from `abaplint-limits.ts`; a test checks this. Reaching a limit throws
+`AnalysisLimitError`. Never handle it like a source without findings: a partial parse can miss a method, a dependency or
+a syntax error, so write paths must refuse. The limits patch internal abaplint files, so `package.json` pins the exact
+version; run `tests/unit/lint/abaplint-limits.test.ts` before an upgrade.
 
 ### abaplint beyond its grammar ceiling (8xx)
 
