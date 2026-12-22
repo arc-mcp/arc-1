@@ -401,10 +401,7 @@ export async function probeTextSearch(client: AdtHttpClient, request?: AdtReques
         typeof apiError.responseBody === 'string' ? apiError.responseBody : undefined,
       );
     }
-    return {
-      available: false,
-      reason: `Network error — no HTTP response from the textsearch endpoint${netDetail(err)}.`,
-    };
+    return { available: false, reason: `Network error — no response from the textsearch endpoint${netDetail(err)}.` };
   }
 }
 
@@ -467,10 +464,10 @@ export function classifyTextSearchError(statusCode: number, responseBody?: strin
   }
 }
 
-/** Why a probe got no HTTP response: timeout/cancel, else undici's error code. Code only: its text can name hosts. */
+/** Why a probe got no HTTP response: timeout, else undici's error code. Never its text, which can name hosts. */
 function netDetail(err: unknown): string {
   if (!(err instanceof AdtNetworkError)) return '';
-  const why = err.isTimeout ? 'timeout' : err.isCancelled ? 'cancelled' : err.lowLevelCause?.code;
+  const why = err.isTimeout ? 'timeout' : err.lowLevelCause?.code;
   return why ? ` (${why})` : '';
 }
 
@@ -515,7 +512,7 @@ async function probeSearchAccess(
     if (err && typeof err === 'object' && 'statusCode' in err) {
       return classifyAuthProbeError((err as { statusCode: number }).statusCode, 'search');
     }
-    return { available: false, reason: `Network error — no HTTP response from the search endpoint${netDetail(err)}.` };
+    return { available: false, reason: `Network error — no response from the search endpoint${netDetail(err)}.` };
   }
 }
 
@@ -536,10 +533,7 @@ async function probeTransportAccess(
     if (err && typeof err === 'object' && 'statusCode' in err) {
       return classifyAuthProbeError((err as { statusCode: number }).statusCode, 'transport');
     }
-    return {
-      available: false,
-      reason: `Network error — no HTTP response from the transport endpoint${netDetail(err)}.`,
-    };
+    return { available: false, reason: `Network error — no response from the transport endpoint${netDetail(err)}.` };
   }
 }
 

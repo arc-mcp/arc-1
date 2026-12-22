@@ -78,38 +78,25 @@ describe('SAPManage / SAPContext handlers', () => {
     });
 
     it('flags a cached probe that never completed and says how to retry', async () => {
-      const { resetCachedFeatures, cacheFeatureEvidence, hasCompletedFeatureProbe } = await import(
+      const { resetCachedFeatures, cacheFeatureEvidence, setCachedFeatures } = await import(
         '../../../src/handlers/feature-cache.js'
       );
+      const features = async () =>
+        JSON.parse(
+          (await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', { action: 'features' })).content[0].text,
+        );
       resetCachedFeatures();
       try {
         // Shape left by a failed startup probe: only authProbe survives caching.
-        cacheFeatureEvidence(
-          {
-            authProbe: { searchAccess: false, searchReason: 'Network error — x (ETIMEDOUT).', transportAccess: false },
-          },
-          false,
-        );
-        expect(hasCompletedFeatureProbe()).toBe(false);
-        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', { action: 'features' });
-        const out = JSON.parse(result.content[0].text);
-        expect(out.probeComplete).toBe(false);
-        expect(out.hint).toContain('action="probe"');
-        expect(out.authProbe.searchReason).toContain('ETIMEDOUT');
-      } finally {
-        resetCachedFeatures();
-      }
-    });
-
-    it('adds no probe hint once the probe completed', async () => {
-      const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
-      resetCachedFeatures();
-      try {
+        const searchReason = 'Network error — x (ETIMEDOUT).';
+        cacheFeatureEvidence({ authProbe: { searchAccess: false, searchReason, transportAccess: false } }, false);
+        const partial = await features();
+        expect(partial).toMatchObject({ probeComplete: false, authProbe: { searchReason } });
+        expect(partial.hint).toContain('action="probe"');
         setCachedFeatures({ abapRelease: '757' });
-        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', { action: 'features' });
-        const out = JSON.parse(result.content[0].text);
-        expect(out).not.toHaveProperty('hint');
-        expect(out).not.toHaveProperty('probeComplete');
+        const complete = await features();
+        expect(complete).not.toHaveProperty('hint');
+        expect(complete).not.toHaveProperty('probeComplete');
       } finally {
         resetCachedFeatures();
       }

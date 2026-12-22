@@ -46,14 +46,12 @@ import {
 
 // ─── SAPManage Handler ────────────────────────────────────────────────
 
-function featureResult({ discoveryMap, ...features }: Partial<ResolvedFeatures>, extra?: object): ToolResult {
+function featureResult({
+  discoveryMap,
+  ...features
+}: Partial<ResolvedFeatures> & { probeComplete?: false; hint?: string }): ToolResult {
   return textResult(
-    toolJson({
-      ...features,
-      serverVersion: VERSION,
-      discovery: discoveryMap && { endpointCount: discoveryMap.size },
-      ...extra,
-    }),
+    toolJson({ ...features, serverVersion: VERSION, discovery: discoveryMap && { endpointCount: discoveryMap.size } }),
   );
 }
 
@@ -79,16 +77,13 @@ export async function handleSAPManage(
           }),
         );
       }
+      if (hasCompletedFeatureProbe()) return featureResult(features);
       // Partial facts, for example only authProbe after SAP did not answer at startup.
-      return featureResult(
-        features,
-        hasCompletedFeatureProbe()
-          ? undefined
-          : {
-              probeComplete: false,
-              hint: 'The last feature probe did not complete, so these facts are partial. Without a known SAP release, on-premise ABAP lint falls back to v702. Run SAPManage(action="probe") to probe again now.',
-            },
-      );
+      return featureResult({
+        ...features,
+        probeComplete: false,
+        hint: 'The last feature probe did not complete, so these facts are partial. Without a known SAP release, on-premise ABAP lint falls back to v702. Run SAPManage(action="probe") to probe again now.',
+      });
     }
 
     case 'set_api_state': {
