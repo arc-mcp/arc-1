@@ -1670,33 +1670,40 @@ describe('SAPLintSchema', () => {
   });
 
   it.each([
-    [{ line_length: { severity: 'Warning', length: 80 }, abapdoc: false, contains_tab: true }],
+    [{ line_length: { severity: 'Warning', length: 80, exclude: [] }, abapdoc: false, contains_tab: true }],
     [{ keyword_case: { style: 'lower', ignoreExceptions: true }, local_variable_names: { expectedData: '^L[VS]_' } }],
     [{ class_attribute_names: { constants: '' }, method_length: { statements: 1000 } }],
   ])('accepts rule options of bounded cost: %j', (rules) => {
-    const result = SAPLintSchema.safeParse({ action: 'lint', rules });
-    expect(result.success).toBe(true);
-    expect(result.data?.rules).toEqual(rules);
+    expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual(rules);
   });
 
-  // GHSA-hrhw-6v33-2268: abaplint compiles these into regexes or repeats text by them.
+  it('passes a number sent as text on as a number', () => {
+    const rules = { line_length: { length: '80' } };
+    expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual({ line_length: { length: 80 } });
+  });
+
+  // GHSA-hrhw-6v33-2268: abaplint compiles text into regexes and appends it to numbers it repeats spaces by.
   it.each([
-    ['a nested quantifier', { local_variable_names: { expectedData: '^(a+)+$' } }],
-    ['adjacent quantifiers', { local_variable_names: { expectedData: '.*.*.*.*!' } }],
-    ['a counted quantifier', { local_variable_names: { expectedData: 'a{1,9}' } }],
-    ['optional characters', { local_variable_names: { expectedData: 'a?a?aa' } }],
-    ['group alternatives', { local_variable_names: { expectedData: '(a|a)(a|a)' } }],
-    ['a long text', { local_variable_names: { expectedData: 'a'.repeat(129) } }],
-    ['a list of patterns', { generic_regex: { regexes: ['TODO'] } }],
-    ['the exclude list', { double_space: { exclude: ['zfoo'] } }],
-    ['a nested object', { allowed_object_types: { allowedNames: { PROG: 'Z' } } }],
-    ['a large number', { contains_tab: { spaces: 1001 } }],
-    ['a large number as text', { contains_tab: { spaces: '0x7fffffff' } }],
-    ['a null option', { contains_tab: { spaces: null } }],
-  ])('rejects %s in a rule option', (_label, rules) => {
-    const issue = SAPLintSchema.safeParse({ action: 'lint', rules }).error?.issues[0];
-    expect(issue?.path).toEqual(['rules', ...Object.entries(rules).flatMap(([rule, o]) => [rule, Object.keys(o)[0]])]);
-    expect(issue?.message).toContain('SAP_ABAPLINT_CONFIG');
+    '.+',
+    '.*',
+    'a?a',
+    'a{,}',
+    '(a',
+    'e8',
+    '.0e8',
+    '0x7fffffff',
+    '1001',
+    1001,
+    'a'.repeat(129),
+    ['TODO'],
+    [[]],
+    { PROG: 'Z' },
+    null,
+  ])('rejects the rule option %j', (option) => {
+    const result = SAPLintSchema.safeParse({ action: 'lint', rules: { some_rule: { option } } });
+    expect(result.error?.issues).toMatchObject([
+      { path: ['rules', 'some_rule', 'option'], message: expect.stringContaining('SAP_ABAPLINT_CONFIG') },
+    ]);
   });
 
   it.each([null, 'false', ['a']])('rejects the rule value %j', (value) => {

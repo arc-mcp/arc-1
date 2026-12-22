@@ -48,21 +48,19 @@ ENDCLASS.`;
   });
 
   describe('detectFilename', () => {
-    // GHSA-hrhw-6v33-2268: abaplint compiles a function group's name into a regex (check_text_elements).
-    it.each([
-      ['a quantified group', `$|()|(a+)+c|${'a'.repeat(40)}b`],
-      ['an escaped "?"', `$|${'a%3F'.repeat(40)}${'a'.repeat(40)}c|${'a'.repeat(40)}b`],
-    ])('lints a function group whose name holds %s without backtracking', (_label, name) => {
-      const source = 'FUNCTION zfoo.\n  WRITE TEXT-001.\nENDFUNCTION.\n';
-      const config = buildLintConfig({ ruleOverrides: { check_text_elements: true } });
-      const rules = lintAbapSource(source, detectFilename(source, name), config).map((issue) => issue.rule);
-      expect(rules).toContain('check_text_elements');
+    // GHSA-hrhw-6v33-2268: abaplint compiles a function group's name into a regex.
+    it.each(['*', '+', '?', '{', '|', '%3f', '%3F'])('replaces %s in the name of a function group only', (text) => {
+      const path = `src${text}x/z${text}a`;
+      const lower = path.toLowerCase();
+      expect(detectFilename('FUNCTION z.', path)).toBe(`src${text.toLowerCase()}x/z_a.fugr.abap`);
+      expect(detectFilename('REPORT z.', `${path}.FUGR`)).toBe(`src${text.toLowerCase()}x/z_a.fugr.prog.abap`);
+      expect(detectFilename('REPORT z.', path)).toBe(`${lower}.prog.abap`);
     });
 
-    it('keeps namespaces and paths in the name', () => {
-      expect(detectFilename('CLASS a DEFINITION.', 'src/(ABC)ZCL_X')).toBe('src/(abc)zcl_x.clas.abap');
-      expect(detectFilename('CLASS a DEFINITION.', '/ABC/CL_X')).toBe('/abc/cl_x.clas.abap');
-      expect(detectFilename('CLASS a DEFINITION.', '%23abc%23cl_x')).toBe('%23abc%23cl_x.clas.abap');
+    it('keeps namespaces in the name of a function group', () => {
+      for (const name of ['(abc)zfoo', '#abc#zfoo', '%23abc%23zfoo', '/abc/zfoo']) {
+        expect(detectFilename('FUNCTION z.', name)).toBe(`${name}.fugr.abap`);
+      }
     });
 
     it('detects REPORT as .prog.abap', () => {

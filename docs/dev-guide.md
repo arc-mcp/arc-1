@@ -954,8 +954,8 @@ Raw XML scanners such as `errors.ts` and KTD envelope surgery own their separate
 
 `src/lint/lint.ts`, `src/lint/config-builder.ts`, `src/lint/presets/`
 
-Per-call `SAPLint` `rules` are untrusted: `lintRuleOption` in `src/handlers/schemas.ts` admits options by value, never
-by name, so new abaplint options stay bounded (R28). `SAP_ABAPLINT_CONFIG` is trusted and unrestricted.
+Per-call `SAPLint` `rules` are untrusted: `lintRuleOption` in `src/handlers/schemas.ts` checks every option value,
+whatever the option is called (R28). `SAP_ABAPLINT_CONFIG` belongs to the administrator and is not checked.
 
 ### abaplint beyond its grammar ceiling (8xx)
 

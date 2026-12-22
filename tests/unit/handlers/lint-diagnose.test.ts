@@ -308,7 +308,7 @@ ENDCLASS.`;
       const args = {
         action,
         name: 'ZPOC',
-        source: `REPORT zpoc.\n* ${'a'.repeat(60)}!\n`,
+        source: 'REPORT zpoc.\n* aaaa!\n',
         rules: { generic_regex: { regexes: ['(a+)+$'] } },
       };
       for (const [tool, input] of [

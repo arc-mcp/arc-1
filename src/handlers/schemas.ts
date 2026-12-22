@@ -1078,19 +1078,22 @@ export const SAPNavigateSchema = z
 
 // ─── SAPLint ────────────────────────────────────────────────────────
 
-// abaplint compiles string options into regexes and repeats text by numeric ones, coercing numeric strings.
-// Without repetition or groups a regex cannot backtrack (security-model R28).
-const lintRuleOption = z
-  .unknown()
-  .refine(
-    (value) =>
-      typeof value === 'boolean' ||
-      ((typeof value === 'number' || typeof value === 'string') &&
-        !(Number(value) > 1000) &&
-        /^[^(*+?{]{0,128}$/.test(String(value))),
-    'expected a boolean, a number up to 1000, or text of up to 128 characters without ( * + ? {. ' +
-      'Lists and other patterns can only be set by the administrator in SAP_ABAPLINT_CONFIG',
-  );
+// abaplint compiles text options into regexes, which cannot backtrack without repetition or groups, and repeats
+// spaces by numeric ones. It may append text to a number (3 + "e8"), so text has no digits (security-model R28).
+const lintRuleOption = z.preprocess(
+  (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value),
+  z
+    .unknown()
+    .refine(
+      (value) =>
+        typeof value === 'boolean' ||
+        (typeof value === 'number' && value <= 1000) ||
+        (typeof value === 'string' && /^[^(*+?{\d]{0,128}$/.test(value)) ||
+        (Array.isArray(value) && value.length === 0),
+      'expected a boolean, a number up to 1000, an empty list, or text of up to 128 characters without digits or ' +
+        '( * + ? {. Omit other lists and patterns; only the administrator can set them in SAP_ABAPLINT_CONFIG',
+    ),
+);
 
 export const SAPLintSchema = z
   .object({

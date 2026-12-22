@@ -190,9 +190,12 @@ export function detectFilename(source: string, objectName: string): string {
   const withoutCdsComments = source.replace(LEADING_CDS_COMMENTS, '');
   const stripped = withoutCdsComments.replace(/^(\s*(["*!].*)?[\r\n]*)*/m, '');
   const upper = stripped.toUpperCase().trimStart();
+  let name = objectName.toLowerCase();
   // abaplint compiles a function group's name into a regex; without repetition or alternatives it cannot
-  // backtrack. No ABAP name contains these characters (abaplint decodes %3f to "?").
-  const name = objectName.toLowerCase().replace(/[*+?{|]|%3f/g, '_');
+  // backtrack (security-model R28). abaplint decodes %3f to "?" and also takes the type from the name.
+  if (upper.startsWith('FUNCTION') || name.includes('.fugr')) {
+    name = name.replace(/(?:[*+?{|]|%3f)(?=[^/\\]*$)/g, '_');
+  }
 
   // ABAP types — check first keyword
   if (upper.startsWith('CLASS')) return `${name}.clas.abap`;
