@@ -532,6 +532,33 @@ export function runStartupProbe(
   })();
 }
 
+/**
+ * SAP did not answer the startup probe (#1482): repeat it in the background, once a minute. Five full probes
+ * at most, because a gateway that blocks the release requests keeps every one of them incomplete.
+ */
+async function retryStartupProbe(
+  config: ServerConfig,
+  client: AdtClient,
+  btpConfig: BTPConfig | undefined,
+  server: Server,
+): Promise<void> {
+  const refreshableLogin = !!config.cookieFile && !config.password;
+  let probes = 0;
+  while (probes < 5 && !hasCompletedFeatureProbe(config.targetId ?? config.destinationName)) {
+    await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+    try {
+      // One login first: a full probe with a rejected password could lock the SAP user.
+      await client.http.fetchCsrfToken({ retryUnavailable: false });
+      probes++;
+      await probeClientFeatures(config, client, btpConfig);
+      if (config.transport === 'stdio') await server.sendToolListChanged();
+    } catch (err) {
+      const rejected = err instanceof AdtApiError && (err.statusCode === 401 || err.statusCode === 403);
+      if (rejected && !refreshableLogin) return;
+    }
+  }
+}
+
 export interface StartupAuthPreflightResult {
   status: 'ok' | 'failed' | 'inconclusive' | 'skipped';
   /** When true, shared-client SAP tool calls must be blocked to prevent repeated auth failures. */
@@ -1491,6 +1518,17 @@ export async function createAndStartServer(
         multiTargets,
       ),
     );
+  }
+
+  // Not with a service key: its login can open a browser sign-in.
+  if (hasSingleTarget && !bearerTokenProvider) {
+    startupProbePromise
+      .then(async () => {
+        if ((await startupAuthPreflightPromise).blocking) return;
+        const client = new AdtClient(buildAdtConfig(config, btpProxy, undefined, undefined, adtSemaphore));
+        await retryStartupProbe(config, client, btpConfig, server);
+      })
+      .catch(() => logger.debug('Startup probe is not repeated: the SAP client could not be created'));
   }
 
   registerShutdownHandlers(

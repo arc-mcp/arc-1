@@ -102,7 +102,8 @@ const BUDGETS = {
   // PP pool wiring and secret-free reuse audit status; logic lives in per-user-transport.ts (#1085).
   // +8: arc-1/embed per-caller client hook and its per-user probe flag.
   // +3: the hook runs before every other identity branch.
-  'src/server/server.ts': 1504,
+  // +38: background retry of an incomplete startup probe, next to the startup probe (#1482).
+  'src/server/server.ts': 1542,
 };
 
 const DEFAULT_SRC = 1500;

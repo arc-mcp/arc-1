@@ -105,6 +105,22 @@ it('completes with a known release while leaving an unrelated unavailable featur
   expect(getCachedFeatures('DEV/001')?.abapGit).toBeUndefined();
 });
 
+const lost = async (): Promise<never> => Promise.reject(new TypeError('fetch failed'));
+it.each([
+  ['both release requests lose their connection', lost, lost],
+  ['only the syntax fallback loses its connection', async () => mockResponse(200, '<feed/>'), lost],
+  ['only the syntax fallback gets a gateway failure', async () => mockResponse(200, '<feed/>'), async () => outage()],
+])('keeps the probe retryable when %s', async (_label, components, syntax) => {
+  mockFetch.mockImplementation(async (input) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith('/components')) return components();
+    return path.endsWith('/syntax/configurations') ? syntax() : healthy(path);
+  });
+  await invoke(client(), 'DEV/001');
+  expect(getCachedFeatures('DEV/001')?.rap?.available).toBe(true);
+  expect(hasCompletedFeatureProbe('DEV/001')).toBe(false);
+});
+
 it('preserves known capabilities and real absences when a manual refresh encounters an outage', async () => {
   const sap = client();
   mockFetch.mockImplementation(async (input) => healthy(new URL(String(input)).pathname));

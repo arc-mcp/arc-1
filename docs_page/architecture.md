@@ -193,6 +193,11 @@ list. Clients that ignore that notification keep the superset, and unsupported c
 typed error. On HTTP each request builds its own server, so its first `tools/list` already reflects
 the cached probe.
 
+If SAP does not answer the startup probe, a single-target server repeats it in the background: one login a
+minute, then the full probe, at most five times. It stops when SAP rejects the credentials, except for a login
+from `SAP_COOKIE_FILE` alone, which can be refreshed. It never repeats a BTP service-key login, which can open a
+browser sign-in.
+
 Tool schemas also adapt to backend and configuration:
 
 - `ARC1_TOOL_MODE=standard` exposes the intent tools.

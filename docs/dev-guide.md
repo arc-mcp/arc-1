@@ -1183,6 +1183,10 @@ Per-user package list (#1307, `ARC1_USER_PACKAGE_AUTHORIZATION=xsuaa-attribute`)
 one endpoint per feature; `classifyFeatureProbeStatus` keeps 502/503/504 inconclusive;
 2xx and legacy unlisted errors (including 400/405/429/500) count as presence, 401/403/404 as unavailable.
 Thread request options through every probe, including discovery).
+Single-target mode repeats an incomplete startup probe in the background (`retryStartupProbe` in
+`src/server/server.ts`). Keep the single login in front of it: a probe sends about 14 requests, enough to lock an
+SAP user whose password is rejected. When neither release request (components, syntax
+configurations) names a release and one of them lost its connection or got a gateway failure, the probe is incomplete.
 
 ### Add feature-gated write guard
 
