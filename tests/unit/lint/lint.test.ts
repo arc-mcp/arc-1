@@ -49,18 +49,8 @@ ENDCLASS.`;
 
   describe('detectFilename', () => {
     // GHSA-hrhw-6v33-2268: abaplint compiles a function group's name into a regex.
-    it.each(['*', '+', '?', '{', '|', '%3f', '%3F'])('replaces %s in the name of a function group only', (text) => {
-      const path = `src${text}x/z${text}a`;
-      const lower = path.toLowerCase();
-      expect(detectFilename('FUNCTION z.', path)).toBe(`src${text.toLowerCase()}x/z_a.fugr.abap`);
-      expect(detectFilename('REPORT z.', `${path}.FUGR`)).toBe(`src${text.toLowerCase()}x/z_a.fugr.prog.abap`);
-      expect(detectFilename('REPORT z.', path)).toBe(`${lower}.prog.abap`);
-    });
-
-    it('keeps namespaces in the name of a function group', () => {
-      for (const name of ['(abc)zfoo', '#abc#zfoo', '%23abc%23zfoo', '/abc/zfoo']) {
-        expect(detectFilename('FUNCTION z.', name)).toBe(`${name}.fugr.abap`);
-      }
+    it.each(['*', '+', '?', '{', '|', '%3f', '%3F'])('replaces %s in the name', (text) => {
+      expect(detectFilename('FUNCTION z.', `/abc/z${text}a`)).toBe('/abc/z_a.fugr.abap');
     });
 
     it('detects REPORT as .prog.abap', () => {

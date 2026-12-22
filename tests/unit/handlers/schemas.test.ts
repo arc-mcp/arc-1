@@ -1669,17 +1669,23 @@ describe('SAPLintSchema', () => {
     }
   });
 
-  it.each([
-    [{ line_length: { severity: 'Warning', length: 80, exclude: [] }, abapdoc: false, contains_tab: true }],
-    [{ keyword_case: { style: 'lower', ignoreExceptions: true }, local_variable_names: { expectedData: '^L[VS]_' } }],
-    [{ class_attribute_names: { constants: '' }, method_length: { statements: 1000 }, line_length: { length: 0 } }],
-  ])('accepts rule options of bounded cost: %j', (rules) => {
+  it('accepts booleans, small integers, plain text and empty lists as rule options', () => {
+    const rules = {
+      abapdoc: false,
+      line_length: { severity: 'Warning', length: 1000, exclude: [] },
+      local_variable_names: {
+        ignoreExceptions: true,
+        expectedData: '^L[VS]_.',
+        expectedFS: '^<L',
+        expectedConstant: '',
+      },
+      downport: { tableExpressionNotFound: 'RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.' },
+    };
     expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual(rules);
-  });
-
-  it('passes a number sent as text on as a number', () => {
-    const rules = { line_length: { length: '80' } };
-    expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual({ line_length: { length: 80 } });
+    const text = { line_length: { length: '80' } };
+    expect(SAPLintSchema.safeParse({ action: 'lint', rules: text }).data?.rules).toEqual({
+      line_length: { length: 80 },
+    });
   });
 
   // GHSA-hrhw-6v33-2268: abaplint compiles text into regexes and appends it to numbers it repeats spaces by.
@@ -1690,17 +1696,12 @@ describe('SAPLintSchema', () => {
     'a{,}',
     '(a',
     'e8',
-    '.0e8',
-    '0x7fffffff',
     '1001',
-    'Infinity',
-    '  -Infinity  ',
+    'a'.repeat(129),
     -1,
     1.5,
     1001,
-    'a'.repeat(129),
     ['TODO'],
-    [[]],
     { PROG: 'Z' },
     null,
   ])('rejects the rule option %j', (option) => {

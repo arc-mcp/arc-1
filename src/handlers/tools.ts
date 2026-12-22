@@ -1102,7 +1102,7 @@ export function getToolDefinitions(
           rules: {
             type: 'object',
             description:
-              'Rule = boolean or object. Options allow booleans, integers 0-1000, [], or nonnumeric text up to 128 chars without digits or ( * + ? {',
+              'Rule overrides: { "rule_name": false } to disable, { "rule_name": { "severity": "Warning" } } to configure. Overrides system defaults.',
           },
         },
         required: ['action'],
