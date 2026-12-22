@@ -122,6 +122,25 @@ it('keeps the probe retryable when only the release requests lose their connecti
   expect(getCachedFeatures('DEV/001')?.abapRelease).toBe('758');
 });
 
+it.each([
+  ['lost connection', () => Promise.reject(new TypeError('fetch failed'))],
+  ['gateway failure', async () => outage()],
+])('keeps the probe retryable when components name no release and the syntax fallback has a %s', async (_l, fail) => {
+  let failing = true;
+  mockFetch.mockImplementation(async (input) => {
+    const path = new URL(String(input)).pathname;
+    if (failing && path.endsWith('/components')) return mockResponse(200, '<feed/>');
+    if (failing && path.endsWith('/syntax/configurations')) return fail();
+    return healthy(path);
+  });
+  await invoke(client(), 'DEV/001');
+  expect(hasCompletedFeatureProbe('DEV/001')).toBe(false);
+  failing = false;
+  await invoke(client(), 'DEV/001');
+  expect(hasCompletedFeatureProbe('DEV/001')).toBe(true);
+  expect(getCachedFeatures('DEV/001')?.abapRelease).toBe('758');
+});
+
 it('preserves known capabilities and real absences when a manual refresh encounters an outage', async () => {
   const sap = client();
   mockFetch.mockImplementation(async (input) => healthy(new URL(String(input)).pathname));

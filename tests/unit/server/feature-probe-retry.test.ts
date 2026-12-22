@@ -9,6 +9,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { AdtApiError } from '../../../src/adt/errors.js';
 import { DEFAULT_CONFIG, type ServerConfig } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { mockFetch } from '../handlers/setup-undici-mock.js';
@@ -42,6 +43,7 @@ const { getCachedFeatures, hasCompletedFeatureProbe, resetCachedFeatures } = awa
 
 const COMPONENTS = '/sap/bc/adt/system/components';
 const LOGIN = '/sap/bc/adt/core/discovery';
+const PROGRAM = '/sap/bc/adt/programs/programs/ZTEST/source/main';
 const components = '<feed><entry><id>SAP_BASIS</id><title>758;SAPK-75802;0002;SAP Basis</title></entry></feed>';
 const down = (): never => {
   throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
@@ -135,6 +137,39 @@ it.each([
   expect(sap.paths).toEqual([]); // A completed probe is never repeated.
 });
 
+const anyUser: AuthInfo = { token: 'verified', clientId: 'client', scopes: ['read'] };
+it.each([
+  ['a denied action', 'SAPLint', { action: 'list_rules' }, undefined, 'SAP_DENY_ACTIONS'],
+  [
+    'a denied action in hyperfocused mode',
+    'SAP',
+    { action: 'lint', params: { action: 'list_rules' } },
+    undefined,
+    'SAP_DENY_ACTIONS',
+  ],
+  [
+    'a user without the read scope',
+    'SAPRead',
+    { type: 'PROG', name: 'ZTEST' },
+    { ...anyUser, scopes: [] },
+    'Insufficient scope',
+  ],
+  ['invalid arguments', 'SAPRead', { type: 'NOPE' }, undefined, 'Invalid arguments'],
+])('sends SAP nothing for %s', async (_label, tool, args, authInfo, refusal) => {
+  const sap = await start(down, { denyActions: ['SAPLint.list_rules'] });
+  sap.reply = healthy;
+  expect(await call(tool, args, authInfo)).toContain(refusal);
+  expect(sap.paths).toEqual([]);
+});
+
+it('sends SAP nothing for a call over the rate limit', async () => {
+  const sap = await start(down, { rateLimit: 1 });
+  sap.reply = healthy;
+  await call('SAPManage', { action: 'features' }, anyUser);
+  expect(await call('SAPLint', { action: 'list_rules' }, anyUser)).toContain('rate_limited');
+  expect(sap.paths).toEqual([]);
+});
+
 it('sends one login check, not a full probe, while SAP stays down, at most once a minute', async () => {
   const sap = await start(down);
   const clock = vi.spyOn(performance, 'now');
@@ -163,6 +198,22 @@ it.each([
     expect(await lintVersion()).toBe('v702');
   }
   expect(sap.paths).toEqual([LOGIN]);
+});
+
+it('fails the waiting SAP calls with the one rejected login, while offline lint still answers', async () => {
+  const sap = await start(down);
+  sap.reply = () => mockResponse(401, 'no');
+  const read = () => call('SAPRead', { type: 'PROG', name: 'ZTEST' });
+  const [first, second, version] = await Promise.all([read(), read(), lintVersion()]);
+  expect(first).toContain('Authentication failed (401)');
+  expect(second).toContain('Authentication failed (401)');
+  expect(version).toBe('v702');
+  expect(sap.paths).toEqual([LOGIN]);
+
+  sap.reply = healthy; // Not a permanent block: an administrator may have unlocked the user.
+  sap.paths.length = 0;
+  await read();
+  expect(sap.paths).not.toEqual([]);
 });
 
 it('does not retry after a startup login check that blocks shared calls', async () => {
@@ -272,8 +323,11 @@ it('probes again once expired cookies from startup are refreshed', async () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000_000);
     expect(await lintVersion()).toBe('v702');
     expect(new Set(sap.paths)).toEqual(new Set([LOGIN]));
-    cookie('fresh');
     clock.mockReturnValue(1_060_000);
+    await call('SAPRead', { type: 'PROG', name: 'ZTEST' });
+    expect(sap.paths).toContain(PROGRAM); // The call may reload the cookie file, so it still goes ahead.
+    cookie('fresh');
+    clock.mockReturnValue(1_120_000);
     expect(await lintVersion()).toBe('v758');
   } finally {
     rmSync(dir, { recursive: true });
@@ -338,9 +392,19 @@ it('tells a stdio client to fetch the tool list again after a successful retry',
   }
 });
 
+it("does not hold one user's rejected login against the shared credentials", async () => {
+  const retry = createFeatureProbeRetry(Promise.resolve(true), () => false);
+  await Promise.resolve();
+  const probe = vi.fn().mockRejectedValue(new AdtApiError('no', 401, LOGIN));
+  const args = { type: 'PROG', name: 'ZTEST' };
+  // The second call uses the shared credentials and only waits for the first user's attempt.
+  await Promise.all([retry('SAPRead', args, true, probe), retry('SAPRead', args, false, probe)]);
+  expect(probe).toHaveBeenCalledTimes(1);
+});
+
 it('stays out of the way while the startup probe is still running', async () => {
   const probe = vi.fn(async () => undefined);
   const retry = createFeatureProbeRetry(new Promise<boolean>(() => {}), () => false);
-  await retry(probe, true);
+  await retry('SAPRead', { type: 'PROG', name: 'ZTEST' }, true, probe);
   expect(probe).not.toHaveBeenCalled();
 });

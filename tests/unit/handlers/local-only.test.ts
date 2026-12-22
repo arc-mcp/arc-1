@@ -44,17 +44,15 @@ describe('isLocalOnlyToolCall', () => {
 });
 
 describe('needsFeatureProbe', () => {
-  it.each(['features', 'cache_stats', 'probe'])('leaves SAPManage %s alone, also in hyperfocused mode', (action) => {
+  it.each(['features', 'cache_stats', 'probe'])('leaves SAPManage %s alone', (action) => {
     expect(needsFeatureProbe('SAPManage', { action })).toBe(false);
-    expect(needsFeatureProbe('SAP', { action: 'manage', params: { action } })).toBe(false);
   });
 
   it.each([
     ['SAPLint', { action: 'lint' }],
-    ['SAP', { action: 'lint', params: { action: 'list_rules' } }],
     ['SAPManage', { action: 'create_package' }],
     ['SAPRead', { type: 'PROG', name: 'ZTEST' }],
-    ['Custom_Tool', undefined],
+    ['Custom_Tool', {}],
   ])('covers %s %j', (toolName, args) => {
     expect(needsFeatureProbe(toolName, args)).toBe(true);
   });

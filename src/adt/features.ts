@@ -172,10 +172,12 @@ export async function probeFeatures(
   const resolved = result as unknown as ResolvedFeatures;
   // Prefer SAP_BASIS from installed components. If that feed does not expose a
   // release, fall back to the ADT syntax configuration metadata.
-  const abapRelease = systemDetection.abapRelease ?? (await detectReleaseFromSyntaxConfigurations(client, request));
-  if (abapRelease) {
-    resolved.abapRelease = abapRelease;
-  } else if (systemDetection.releaseProbePending) {
+  const release = systemDetection.abapRelease
+    ? systemDetection
+    : await detectReleaseFromSyntaxConfigurations(client, request);
+  if (release.abapRelease) {
+    resolved.abapRelease = release.abapRelease;
+  } else if (systemDetection.releaseProbePending || release.releaseProbePending) {
     resolved.releaseProbePending = true;
   }
   // Apply system type: manual override takes precedence over auto-detection
@@ -289,12 +291,15 @@ async function detectSystemFromComponents(
       hasHana: detectHanaFromComponents(components),
     };
   } catch (err) {
-    // Neither a lost connection nor a gateway failure says anything about the release.
-    return err instanceof AdtNetworkError ||
-      (err instanceof AdtApiError && AVAILABILITY_FAILURE_STATUSES.has(err.statusCode))
-      ? { releaseProbePending: true }
-      : {};
+    return unknownRelease(err);
   }
+}
+
+/** Neither a lost connection nor a gateway failure says anything about the release. */
+function unknownRelease(err: unknown): SystemDetection {
+  const pending =
+    err instanceof AdtNetworkError || (err instanceof AdtApiError && AVAILABILITY_FAILURE_STATUSES.has(err.statusCode));
+  return pending ? { releaseProbePending: true } : {};
 }
 
 /**
@@ -307,18 +312,18 @@ async function detectSystemFromComponents(
 async function detectReleaseFromSyntaxConfigurations(
   client: AdtHttpClient,
   request?: AdtRequestOptions,
-): Promise<string | undefined> {
+): Promise<SystemDetection> {
   try {
     const resp = await client.get(
       '/sap/bc/adt/abapsource/syntax/configurations',
       { Accept: 'application/vnd.sap.adt.syntaxconfigurations+xml' },
       { ...request, probe: true },
     );
-    if (resp.statusCode >= 400) return undefined;
+    if (resp.statusCode >= 400) return {};
     const configs = parseSyntaxConfigurations(resp.body);
-    return configs.find((c) => c.version === 'X')?.etag || undefined;
-  } catch {
-    return undefined;
+    return { abapRelease: configs.find((c) => c.version === 'X')?.etag || undefined };
+  } catch (err) {
+    return unknownRelease(err);
   }
 }
 
@@ -333,7 +338,7 @@ export async function detectAbapRelease(
   if (request?.signal?.aborted) return undefined;
   const release = (await detectSystemFromComponents(client, request)).abapRelease;
   if (release || request?.signal?.aborted) return release;
-  return detectReleaseFromSyntaxConfigurations(client, request);
+  return (await detectReleaseFromSyntaxConfigurations(client, request)).abapRelease;
 }
 
 /**

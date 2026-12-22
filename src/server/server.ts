@@ -30,7 +30,7 @@ import {
   setCachedDiscovery,
   setCachedFeatures,
 } from '../handlers/feature-cache.js';
-import { isLocalOnlyToolCall, needsFeatureProbe } from '../handlers/local-only.js';
+import { isLocalOnlyToolCall } from '../handlers/local-only.js';
 import { createQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
@@ -889,18 +889,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         } catch {
           // Feature evidence stays unknown. The requested operation still gets one direct attempt.
         }
-      } else if (retryFeatureProbe && needsFeatureProbe(toolName, args)) {
-        const loginCanRecover = perUserClient || (!!config.cookieFile && !config.password);
-        await retryFeatureProbe(async (deadline) => {
-          // One login first: a full probe with a rejected password could lock the SAP user.
-          await resolvedClient.http.fetchCsrfToken({ deadline });
-          await probeClientFeatures(config, resolvedClient, btpConfig, false, config.ppEnabled);
-          if (config.transport === 'stdio') await server.sendToolListChanged();
-        }, loginCanRecover);
       }
-
-      const featureKey = activeConfig.targetId ?? activeConfig.destinationName;
-      resolvedClient.http.setDiscoveryMap(getCachedDiscovery(featureKey));
 
       let effectiveClient = resolvedClient;
       if (apiKeyProfile) {
@@ -912,7 +901,18 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       } else if (extra.authInfo?.scopes) {
         effectiveClient = resolvedClient.withSafety(userSafetyFromToken(resolvedClient.safety, extra.authInfo, config));
       }
-      effectiveClient.http.setDiscoveryMap(getCachedDiscovery(featureKey));
+
+      // Runs behind the dispatch checks, so a denied, rate-limited or invalid call sends SAP nothing.
+      const beforeInvoke = async (tool: string, toolArgs: Record<string, unknown>) => {
+        const loginCanRecover = perUserClient || (!!config.cookieFile && !config.password);
+        await retryFeatureProbe?.(tool, toolArgs, loginCanRecover, async (deadline) => {
+          // One login first: a full probe with a rejected password could lock the SAP user.
+          await resolvedClient.http.fetchCsrfToken({ deadline });
+          await probeClientFeatures(config, resolvedClient, btpConfig, false, config.ppEnabled);
+          if (config.transport === 'stdio') await server.sendToolListChanged();
+        });
+        resolvedClient.http.setDiscoveryMap(getCachedDiscovery(activeConfig.targetId ?? activeConfig.destinationName));
+      };
 
       const result = await handleToolCall(
         effectiveClient,
@@ -928,6 +928,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         postDispatchResult,
         extra.signal,
         resolveHttpIdeContext(activeConfig, extra.requestInfo?.headers),
+        beforeInvoke,
       );
       return { ...result } as Record<string, unknown>;
     };
