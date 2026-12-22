@@ -886,6 +886,16 @@ describe('createServer request handlers', () => {
     expect(result.content?.[0]?.text).not.toContain('Invalid arguments');
   });
 
+  it('does not hold principal propagation calls for the login of the startup user', async () => {
+    const server = createServer(
+      { ...DEFAULT_CONFIG, ppEnabled: true },
+      { startupAuthPreflightPromise: new Promise(() => undefined) },
+    );
+    const handler = requestHandler(server, CallToolRequestSchema.shape.method.value);
+    const result = await handler({ method: 'tools/call', params: { name: 'UnknownTool', arguments: {} } }, {});
+    expect(result.isError).toBe(true);
+  });
+
   it('marks default-client cookies stale once after non-blocking cookie preflight 401', async () => {
     const markSpy = vi.spyOn(AdtHttpClient.prototype, 'markCookiesStale').mockImplementation(() => undefined);
     const startupAuth = Promise.resolve({
@@ -1512,6 +1522,21 @@ describe('startup auth preflight', () => {
       expect(result.status).toBe('failed');
       expect(result.blocking).toBe(true);
       expect(result.statusCode).toBe(403);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  it('names the rejected password next to a cookie file', async () => {
+    vi.spyOn(AdtHttpClient.prototype, 'fetchCsrfToken').mockRejectedValue(
+      new AdtApiError('Unauthorized', 401, '/sap/bc/adt/core/discovery', 'wrong creds'),
+    );
+    const fixture = writeCookieFixture('.example.com\tTRUE\t/\tFALSE\t0\tSAP_SESSIONID\txyz789\n');
+    const config = { ...DEFAULT_CONFIG, url: 'http://sap.example.com:8000', cookieFile: fixture.file };
+    try {
+      expect((await runStartupAuthPreflight(config)).reason).not.toContain('password');
+      const rejected = await runStartupAuthPreflight({ ...config, password: 'wrong' });
+      expect(rejected.reason).toContain('SAP rejected the password');
     } finally {
       fixture.cleanup();
     }

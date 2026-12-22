@@ -898,7 +898,8 @@ export async function executeCliToolCall(
   ) {
     const preflightStartedAt = Date.now();
     const preflight = await runtime.deps.authPreflight(config, direct.client);
-    if (preflight.blocking) {
+    // Unlike a server, one call cannot wait for a refreshed cookie file; repeats could lock the SAP user.
+    if (preflight.blocking || preflight.statusCode === 401) {
       auditBlockedDirectPreflight(config, toolName, args, preflightStartedAt);
       return { kind: 'tool', result: errorResult(formatStartupAuthPreflightToolError(preflight)) };
     }

@@ -480,6 +480,25 @@ describe('CLI runtime', () => {
     expect(dependencies.dispatchToolCall).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['SAPRead', '{"type":"SYSTEM"}'],
+    ['SAPManage', '{"action":"probe"}'],
+  ])('stops %s after a rejected login even with a cookie file, which one call cannot wait for', async (tool, args) => {
+    const dependencies = directDependencies(resolved({ url: 'https://sap.example.test' }), {
+      authPreflight: vi.fn(async () => ({
+        ...successfulAuthPreflight(),
+        status: 'inconclusive' as const,
+        statusCode: 401,
+      })),
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(await main(['call', tool, '--json', args], dependencies)).toBe(1);
+
+    expect(dependencies.probeFeatures).not.toHaveBeenCalled();
+    expect(dependencies.dispatchToolCall).not.toHaveBeenCalled();
+  });
+
   it('persists one redacted start/end audit pair when direct auth preflight blocks', async () => {
     const auditDir = mkdtempSync(join(tmpdir(), 'arc1-cli-preflight-audit-'));
     const auditFile = join(auditDir, 'audit.jsonl');

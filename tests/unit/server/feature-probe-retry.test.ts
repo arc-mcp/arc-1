@@ -1,4 +1,4 @@
-/** Single-target retry of a startup feature probe that did not complete (#1482). */
+/** Single-target startup probe: one login first, and a retry when it did not complete (#1482). */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -40,9 +40,9 @@ const healthy = (path: string) => {
 };
 type Reply = (path: string, headers: Record<string, string>) => Response;
 
-/** Start the server against `reply` and let the startup probe end. `paths` then collects later requests. */
+/** Start the server against `reply` and let the startup probe end. `paths` then collects requests after `startup`. */
 async function start(reply: Reply, config: Partial<ServerConfig> = {}) {
-  const sap = { reply, paths: [] as string[] };
+  const sap = { reply, paths: [] as string[], startup: [] as string[] };
   mockFetch.mockImplementation(async (url: string | URL, init: { headers: Record<string, string> }) => {
     const { pathname } = new URL(String(url));
     sap.paths.push(pathname);
@@ -59,7 +59,7 @@ async function start(reply: Reply, config: Partial<ServerConfig> = {}) {
     ...config,
   });
   await minutes(0);
-  sap.paths.length = 0;
+  sap.startup = sap.paths.splice(0);
   return sap;
 }
 
@@ -108,6 +108,22 @@ it('does not repeat a login that SAP already rejected at startup', async () => {
   const sap = await start(() => mockResponse(401, 'no'));
   await minutes(2);
   expect(sap.paths).toEqual([]);
+});
+
+it.each([
+  ['with principal propagation', { ppEnabled: true }, []],
+  // The file could be refreshed, so the retry looks once more.
+  ['next to a cookie file', { cookieFile: fileURLToPath(import.meta.url) }, [LOGIN]],
+])('sends a rejected startup password only for the login %s, never for the probe', async (_label, config, later) => {
+  const sap = await start(() => mockResponse(401, 'no'), config);
+  expect(sap.startup).toEqual([LOGIN]);
+  await minutes(3);
+  expect(sap.paths).toEqual(later);
+});
+
+it('still probes with principal propagation when the startup user may not read the login path', async () => {
+  await start((path) => (path === LOGIN ? mockResponse(403, 'no authorization') : healthy(path)), { ppEnabled: true });
+  expect(getCachedFeatures()?.abapRelease).toBe('758');
 });
 
 it('gives up after five probes that SAP does not complete', async () => {
