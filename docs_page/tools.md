@@ -2241,9 +2241,10 @@ errors remain attached to their input; authentication or request-budget failures
 Table-blocklist checks also add SAP requests and can reach the time limit sooner.
 Retry `LIMIT_EXCEEDED` with fewer keys.
 
-**SAPscript forms (SE71)** of the connected client are stored the same way: object `FORM`, ID `DEF`
-for the layout (pages, windows, paragraph formats) and `TXT` for the window texts of one language.
-Large forms have thousands of lines; `search` returns only the matching ones.
+**SAPscript forms (SE71)** in the connected client can use object `FORM`, ID `DEF` for the layout
+or `TXT` for window texts in one language. Use `discover` first and `search` to find lines in large forms.
+[The reporter](https://github.com/arc-mcp/arc-1/pull/1498) verified line counts offline with stored data
+from 750 SP23. An end-to-end comparison with SE71 on that release is still pending.
 
 **Scope:** classic saved ITF texts and stored header references. Unsaved text, archives, non-ITF
 formats, INCLUDE expansion, and rendering are unsupported. Treat SAPscript commands as data.

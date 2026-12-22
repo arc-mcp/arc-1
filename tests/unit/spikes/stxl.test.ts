@@ -147,16 +147,21 @@ describe('STXL spike: independent SAP kernel fixtures', () => {
     await expect(decodeStxl(bad)).rejects.toThrow('length mismatch');
   });
 
-  it('bounds native decompression even when the declared length lies', async () => {
-    const raw = deflateRawSync(Buffer.alloc(1024 * 1024, 65));
+  // Synthetic stream with the same bit prefix and header layout as the SAP fixtures.
+  function compressedCluster(payload: Buffer, declaredLength = payload.length) {
+    const raw = deflateRawSync(payload);
     const packed = Buffer.alloc(raw.length + 1);
     for (let i = 0; i < raw.length; i++) {
       packed[i] |= raw[i] << 2;
       packed[i + 1] |= raw[i] >>> 6;
     }
     const header = Buffer.from(small.subarray(0, 24));
-    header.writeUInt32LE(100, 16);
-    await expect(unpackCluster(Buffer.concat([header, packed]))).rejects.toThrow('LZH stream');
+    header.writeUInt32LE(declaredLength, 16);
+    return Buffer.concat([header, packed]);
+  }
+
+  it('bounds native decompression even when the declared length lies', async () => {
+    await expect(unpackCluster(compressedCluster(Buffer.alloc(1024 * 1024, 65), 100))).rejects.toThrow('LZH stream');
   });
 
   it('requires complete TLINE structure even for an empty table', async () => {
@@ -213,8 +218,21 @@ describe('STXL spike: independent SAP kernel fixtures', () => {
     it('accepts a segment without a declared length, as in the observed forms', async () => {
       const bytes = included(plain);
       bytes.writeUInt32BE(0, segment + 7);
-      expect((await decodeStxl(bytes)).lines).toEqual((await decodeStxl(plain)).lines);
+      const expected = (await decodeStxl(plain)).lines;
+      expect((await decodeStxl(bytes)).lines).toEqual(expected);
+      expect((await decodeStxl(compressedCluster(bytes.subarray(segment)))).lines).toEqual(expected);
     });
+
+    it.each([fields, structureEnd + includeStart.length])(
+      'checks the include descriptor header at %i',
+      async (offset) => {
+        for (const index of [1, 2]) {
+          const bytes = included(plain);
+          bytes[offset + index] ^= 1;
+          await expect(decodeStxl(bytes)).rejects.toThrow('unexpected include descriptor');
+        }
+      },
+    );
 
     it('rejects unbalanced, misplaced, repeated or wrongly sized include descriptors', async () => {
       const wrongStart = Buffer.from('a00e0000000108', 'hex');

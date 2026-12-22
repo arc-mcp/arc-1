@@ -1319,7 +1319,8 @@ ATC/Unit are workload-producing reads. Basic is default-off/shared/one-instance 
 
 `src/adt/stored-text/`, `src/handlers/{query-input,query-tool,long-text,long-text-input}.ts`, `tests/evals/scenarios/stored-text.ts`
 exact-key classic ITF only; data scope/preview, no RFC/helper/free-SQL fallback.
-A row type built with `INCLUDE STRUCTURE tline` (SE71 forms saved on 750) adds one `A0`/`A1` descriptor pair around the TLINE fields.
+[Issue #1497](https://github.com/arc-mcp/arc-1/issues/1497) reports one `A0`/`A1` pair around the TLINE fields
+in SE71 forms on 750 SP23. The link to `INCLUDE STRUCTURE tline` is inferred. Tests add the pair to SAP fixtures.
 See `docs/research/2026-10-17-stored-text-integration-evals.md`.
 
 ### Service binding OData info (`SAPRead type=SRVB include=service_info`)
