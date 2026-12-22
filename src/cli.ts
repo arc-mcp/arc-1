@@ -903,7 +903,8 @@ export async function executeCliToolCall(
       return { kind: 'tool', result: errorResult(formatStartupAuthPreflightToolError(preflight)) };
     }
 
-    if (config.url && !shouldSkipFeatureProbe(toolName, args)) {
+    // After a rejected login, the probe would repeat the password in every request and could lock the SAP user.
+    if (config.url && preflight.statusCode !== 401 && !shouldSkipFeatureProbe(toolName, args)) {
       try {
         await runtime.deps.probeFeatures(config, direct.client);
       } catch (err) {

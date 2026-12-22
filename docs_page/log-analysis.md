@@ -102,7 +102,8 @@ INFO: Authorization probe: transport access is available
 authenticated, and the SAP user can search the repository and read transports — the foundation every
 tool call builds on. (Under principal propagation the preflight is skipped — each user authenticates at
 runtime — so you'll instead see `Skipped startup auth preflight: principal propagation mode is enabled`;
-the per-user authorization probe then runs on that user's first call.)
+the per-user authorization probe then runs on that user's first call. If the startup user has a password,
+ARC-1 still tries that login once before the startup probe and logs the result.)
 
 If instead you see either of:
 

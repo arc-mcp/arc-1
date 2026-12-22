@@ -1394,10 +1394,16 @@ export async function createAndStartServer(
         checkedAt: new Date().toISOString(),
         reason: 'No single-target /mcp connection is configured.',
       });
+  // Principal propagation skips that preflight, but its startup probe still sends the startup user's password.
+  const probeLoginPromise =
+    shouldStartSingleTarget && config.ppEnabled && config.password
+      ? runStartupAuthPreflight({ ...config, ppEnabled: false }, btpProxy, undefined, adtSemaphore)
+      : startupAuthPreflightPromise;
   const startupProbePromise = shouldStartSingleTarget
     ? (async () => {
-        const authPreflight = await startupAuthPreflightPromise;
-        if (authPreflight.blocking) {
+        const login = await probeLoginPromise;
+        // The probe would repeat a rejected password in every request, which can lock the SAP user.
+        if (login.statusCode === 401 || (login.blocking && !config.ppEnabled)) {
           setCachedFeatures(undefined);
           setCachedDiscovery(new Map());
           return;
@@ -1524,7 +1530,7 @@ export async function createAndStartServer(
   if (hasSingleTarget && !bearerTokenProvider) {
     startupProbePromise
       .then(async () => {
-        if ((await startupAuthPreflightPromise).blocking) return;
+        if ((await probeLoginPromise).blocking) return;
         const client = new AdtClient(buildAdtConfig(config, btpProxy, undefined, undefined, adtSemaphore));
         await retryStartupProbe(config, client, btpConfig, server);
       })

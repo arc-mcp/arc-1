@@ -103,7 +103,8 @@ const BUDGETS = {
   // +8: arc-1/embed per-caller client hook and its per-user probe flag.
   // +3: the hook runs before every other identity branch.
   // +38: background retry of an incomplete startup probe, next to the startup probe (#1482).
-  'src/server/server.ts': 1542,
+  // +6: one login before the startup probe with principal propagation or a cookie file.
+  'src/server/server.ts': 1548,
 };
 
 const DEFAULT_SRC = 1500;
