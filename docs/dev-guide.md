@@ -685,12 +685,9 @@ failed TABL activation checks the resolved `/tables/` or `/structures/` draft ev
 
 `src/context/method-surgery.ts`
 `<localclass>~<method>` specifiers; bare and `zif_x~method` names shared by several local classes error.
-Implementations come from abaplint statements, because CCIMP sources have no class structure. When a METHOD/ENDMETHOD
-cannot be paired, listing, reading and editing all refuse; never drop a method or fall back to line regexes.
-abaplint lexes SQL (AMDP, `EXEC SQL`) as ABAP and can miss the `ENDMETHOD` (a lone `|` in a comment, a text literal across
-lines, `x = 1; ENDMETHOD` with its period on the next line). So an `ENDMETHOD` inside a SQL or misread statement is refused.
-Judge that statement only: pragmas, empty statements and macros may stand before the next `METHOD`.
-`!` escapes a name or component (`METHOD !run.`, `zif_x~!run`) and is ignored there; `ru!n` and `run!` are not `run`.
+Methods come from one pass over abaplint statements, because CCIMP sources have no class structure. abaplint reads the
+SQL of an AMDP as ABAP, where a lone `|` can hide the `ENDMETHOD`, so that SQL is blanked first. When a METHOD/ENDMETHOD
+still cannot be paired, listing, reading and editing all refuse; never drop a method or fall back to line regexes.
 
 **Background** (Add method-level surgery):
 `src/context/method-surgery.ts`. `MethodInfo.containingClass` tracks the local class per METHOD block (CCDEF/CCIMP);
