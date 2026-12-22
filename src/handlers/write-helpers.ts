@@ -1356,18 +1356,14 @@ export function runPreWriteLint(
 
     return { blocked: false };
   } catch (err) {
-    // A source that was too much to analyze was not checked at all.
-    if (err instanceof AnalysisLimitError) {
-      return {
-        blocked: true,
-        result: errorResult(
-          `Pre-write lint check could not finish for ${type} ${name}: ${err.message} ` +
-            `If the source is correct, ${overrideAdvice}`,
-        ),
-      };
-    }
-    // If lint itself fails, don't block the write
-    return { blocked: false };
+    // If lint itself fails, don't block the write. A source that was too much to analyze was not checked at all.
+    if (!(err instanceof AnalysisLimitError)) return { blocked: false };
+    return {
+      blocked: true,
+      result: errorResult(
+        `Pre-write lint check could not finish for ${type} ${name}: ${err.message} If the source is correct, ${overrideAdvice}`,
+      ),
+    };
   }
 }
 

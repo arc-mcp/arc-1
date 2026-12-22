@@ -682,10 +682,7 @@ async function handleSAPReadBase(
         const g = grepSource(clasSource, String(args.grep), listing.success ? { methods: listing.methods } : undefined);
         return g.invalidPattern
           ? errorResult(g.output)
-          : textResult(
-              `[${name} section=${rawSection ?? 'main'}]\n${g.output}` +
-                (listing.success ? '' : `\nMatches without method names: ${listing.error}`),
-            );
+          : textResult(`[${name} section=${rawSection ?? 'main'}]\n${g.output}`);
       }
       // Structured format: return JSON with metadata + decomposed source
       if (args.format === 'structured') {

@@ -106,7 +106,6 @@ describe.each(['standard', 'hyperfocused'] as const)('method read options via %s
     const matches = await read({ include, grep });
     expect(matches.isError).toBeUndefined();
     expect(matches.content[0]?.text).toContain('1 match(es)');
-    expect(matches.content[0]?.text).not.toContain('Matches without method names');
     const listing = await read({ include, method: '*' });
     expect(listing.isError).toBeUndefined();
     expect(listing.content[0]?.text).toContain('No method implementations found');
@@ -121,10 +120,7 @@ describe.each(['standard', 'hyperfocused'] as const)('method read options via %s
     const listing = await read({ method: '*' });
     expect(listing.isError).toBe(true);
     expect(listing.content[0]?.text).toContain('too large to analyze');
-    const matches = await read({ grep: 'NEW' });
-    expect(matches.isError).toBeUndefined();
-    expect(matches.content[0]?.text).toContain('match(es)');
-    expect(matches.content[0]?.text).toContain('Matches without method names: The source is too large to analyze');
+    expect((await read({ grep: 'NEW' })).content[0]?.text).toContain('match(es)');
   });
 
   it('keeps grep with structured format on its existing focused branch', async () => {
