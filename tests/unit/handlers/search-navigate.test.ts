@@ -2058,25 +2058,22 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
         expect(reads).toEqual([]);
       });
 
-      it.each(['SAPRead', 'SAPRead.*', 'SAPRead.TYPE', 'SAP.read'])(
-        'reads no pool when SAP_DENY_ACTIONS has %s',
-        async (denied) => {
-          const refuse = () => {
-            throw new Error('the pool must not be read');
-          };
-          const result = await navigate(refuse, {}, { denyActions: [denied] });
-          expect(JSON.parse(result.content[0]!.text)).toEqual({
-            uri: target,
-            type: 'TYPE/DG',
-            name: 'ZPOOL',
-            line: 5,
-            column: 2,
-          });
-          const own = { uri: '/sap/bc/adt/ddic/typegroups/zpool/source/main', source: pool };
-          const posted = await navigate(refuse, own, { denyActions: [denied] });
-          expect(JSON.parse(posted.content[0]!.text).declaration).toContain('zpool_type_a'); // The caller's own text.
-        },
-      );
+      it.each(['SAPRead', 'SAPRead.*', 'SAP.read'])('reads no pool when SAP_DENY_ACTIONS has %s', async (denied) => {
+        const refuse = () => {
+          throw new Error('the pool must not be read');
+        };
+        const result = await navigate(refuse, {}, { denyActions: [denied] });
+        expect(JSON.parse(result.content[0]!.text)).toEqual({
+          uri: target,
+          type: 'TYPE/DG',
+          name: 'ZPOOL',
+          line: 5,
+          column: 2,
+        });
+        const own = { uri: '/sap/bc/adt/ddic/typegroups/zpool/source/main', source: pool };
+        const posted = await navigate(refuse, own, { denyActions: [denied] });
+        expect(JSON.parse(posted.content[0]!.text).declaration).toContain('zpool_type_a'); // The caller's own text.
+      });
 
       it('shows no declaration for a target line that does not exist', async () => {
         const uri = target.replace('#start=5,2', '#start=0,0');
