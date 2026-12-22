@@ -534,13 +534,13 @@ export function runStartupProbe(
 
 /**
  * SAP did not answer the startup probe (#1482): repeat it in the background, once a minute. Five full probes
- * at most: with principal propagation, a startup user without ADT authorization never completes one.
+ * at most, because a gateway that blocks the release requests keeps every one of them incomplete.
  */
 async function retryStartupProbe(
   config: ServerConfig,
   client: AdtClient,
   btpConfig: BTPConfig | undefined,
-  onProbed: () => Promise<void>,
+  server: Server,
 ): Promise<void> {
   const refreshableLogin = !!config.cookieFile && !config.password;
   let probes = 0;
@@ -548,10 +548,10 @@ async function retryStartupProbe(
     await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
     try {
       // One login first: a full probe with a rejected password could lock the SAP user.
-      await client.http.fetchCsrfToken();
+      await client.http.fetchCsrfToken({ retryUnavailable: false });
       probes++;
       await probeClientFeatures(config, client, btpConfig);
-      await onProbed();
+      if (config.transport === 'stdio') await server.sendToolListChanged();
     } catch (err) {
       const rejected = err instanceof AdtApiError && (err.statusCode === 401 || err.statusCode === 403);
       if (rejected && !refreshableLogin) return;
@@ -1521,14 +1521,14 @@ export async function createAndStartServer(
   }
 
   // Not with a service key: its login can open a browser sign-in.
-  if (shouldStartSingleTarget && !bearerTokenProvider) {
-    void startupProbePromise.then(async () => {
-      if ((await startupAuthPreflightPromise).blocking) return;
-      const client = new AdtClient(buildAdtConfig(config, btpProxy, undefined, undefined, adtSemaphore));
-      await retryStartupProbe(config, client, btpConfig, async () => {
-        if (config.transport === 'stdio') await server.sendToolListChanged();
-      });
-    });
+  if (hasSingleTarget && !bearerTokenProvider) {
+    startupProbePromise
+      .then(async () => {
+        if ((await startupAuthPreflightPromise).blocking) return;
+        const client = new AdtClient(buildAdtConfig(config, btpProxy, undefined, undefined, adtSemaphore));
+        await retryStartupProbe(config, client, btpConfig, server);
+      })
+      .catch(() => logger.debug('Startup probe is not repeated: the SAP client could not be created'));
   }
 
   registerShutdownHandlers(

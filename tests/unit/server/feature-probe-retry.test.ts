@@ -1,7 +1,7 @@
 /** Single-target retry of a startup feature probe that did not complete (#1482). */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type ServerConfig } from '../../../src/server/types.js';
@@ -146,6 +146,18 @@ it('keeps trying with a cookie file, which can be refreshed', async () => {
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+it('survives a cookie file that disappears during the startup probe', async () => {
+  const cookieFile = join(mkdtempSync(join(tmpdir(), 'arc1-probe-retry-')), 'cookies.txt');
+  writeFileSync(cookieFile, 'SAP_SESSIONID_A4H_001=x');
+  const gone: Reply = (path) => {
+    if (path !== LOGIN) rmSync(dirname(cookieFile), { recursive: true, force: true });
+    return down();
+  };
+  const sap = await start(gone, { username: '', password: '', cookieFile });
+  await minutes(1); // Vitest fails the run on an unhandled rejection, which would end the real process.
+  expect(sap.paths).toEqual([]);
 });
 
 it('never repeats a BTP service-key login, which can open a browser sign-in', async () => {

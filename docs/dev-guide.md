@@ -1185,8 +1185,8 @@ one endpoint per feature; `classifyFeatureProbeStatus` keeps 502/503/504 inconcl
 Thread request options through every probe, including discovery).
 Single-target mode repeats an incomplete startup probe in the background (`retryStartupProbe` in
 `src/server/server.ts`). Keep the single login in front of it: a probe sends about 14 requests, enough to lock an
-SAP user whose password is rejected. A lost connection or gateway failure of either release request (components,
-syntax configurations) leaves the probe incomplete.
+SAP user whose password is rejected. When neither release request (components, syntax
+configurations) names a release and one of them lost its connection or got a gateway failure, the probe is incomplete.
 
 ### Add feature-gated write guard
 
