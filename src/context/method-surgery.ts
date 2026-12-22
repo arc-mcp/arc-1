@@ -427,9 +427,8 @@ function listMethodsRegex(source: string, className: string): MethodListResult {
     return a.name.toUpperCase().localeCompare(b.name.toUpperCase());
   });
 
-  // Success if we found methods OR if the source contains a class (even with no methods)
-  const hasClass = /CLASS\s+\S+\s+IMPLEMENTATION/i.test(source);
-  return { className, methods, success: methods.length > 0 || hasClass || source.trim().length === 0 };
+  // No methods is a valid answer: macros and type includes have none.
+  return { className, methods, success: true };
 }
 
 // ─── Extract Method ─────────────────────────────────────────────────
@@ -893,7 +892,7 @@ export function formatMethodListing(listing: MethodListResult): string {
   }
 
   if (listing.methods.length === 0) {
-    return `=== ${listing.className} (0 methods) ===\nNo methods found.`;
+    return `=== ${listing.className} (0 methods) ===\nNo method implementations found.`;
   }
 
   const lines: string[] = [];
