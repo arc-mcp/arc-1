@@ -1,7 +1,6 @@
 /** Level-pinned Destination Service resolution for multi-target request paths. */
 
 import type { BTPConfig, Destination, PerUserAuthTokens } from '@arc-mcp/xsuaa-auth/btp';
-import { logger } from './logger.js';
 import { isSupportedMultiTargetArcProperty } from './multi-target-destination-config.js';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
@@ -162,44 +161,6 @@ export async function resolveRuntimeSubaccountDestination(
   });
 }
 
-async function validateJwtForConnectivity(
-  btpConfig: BTPConfig,
-  destinationName: string,
-  userJwt: string,
-): Promise<boolean> {
-  if (!btpConfig.connectivityClientId || !btpConfig.connectivitySecret || !btpConfig.connectivityTokenUrl) {
-    return false;
-  }
-  try {
-    return await withRequestTimeout(btpConfig.requestTimeoutMs, async (signal) => {
-      const response = await fetch(btpConfig.connectivityTokenUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-          client_id: btpConfig.connectivityClientId,
-          client_secret: btpConfig.connectivitySecret,
-          assertion: userJwt,
-          token_format: 'jwt',
-          response_type: 'token',
-        }).toString(),
-        signal,
-      });
-      await response.arrayBuffer();
-      if (!response.ok) {
-        logger.warn('PP jwt-bearer validation failed', { destination: destinationName, status: response.status });
-      }
-      return response.ok;
-    });
-  } catch (error) {
-    logger.warn('PP jwt-bearer validation failed', {
-      destination: destinationName,
-      reason: error instanceof Error && error.name === 'AbortError' ? 'timeout' : 'request_failed',
-    });
-    return false;
-  }
-}
-
 /** Resolve PP from an owner-confirmed subaccount destination and verified user JWT. */
 export async function resolveRuntimeSubaccountPpDestination(
   btpConfig: BTPConfig,
@@ -208,9 +169,9 @@ export async function resolveRuntimeSubaccountPpDestination(
 ): Promise<{ destination: Destination; authTokens: PerUserAuthTokens }> {
   const destination = await resolveRuntimeSubaccountDestination(btpConfig, destinationName);
   const authTokens: PerUserAuthTokens = {};
-  if (await validateJwtForConnectivity(btpConfig, destinationName, userJwt)) {
-    // PP Option 2: the exchange validates the user token; Cloud Connector consumes the original
-    // token from SAP-Connectivity-Authentication to create the short-lived user certificate.
+  if (btpConfig.connectivityClientId && btpConfig.connectivitySecret && btpConfig.connectivityTokenUrl) {
+    // PP Option 2: Cloud Connector validates the user's own token from SAP-Connectivity-Authentication
+    // and creates the short-lived user certificate from it.
     authTokens.sapConnectivityAuth = `Bearer ${userJwt}`;
   }
   return { destination, authTokens };
