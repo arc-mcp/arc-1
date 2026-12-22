@@ -180,8 +180,13 @@ describe('FUGR read given a function module name (A25)', () => {
 
   it.each([
     ['invalid folder ID', tree(folder('FUGR/I', '12&amp;34')), undefined],
-    ['duplicate module folders', tree(folder('FUGR/FF', '000002') + folder('FUGR/FF', '000003')), undefined],
-    ['ID shared with a class folder', tree(folder('FUGR/FF', '000002') + folder('FUGR/PL', '000002')), undefined],
+    [
+      'duplicate module folders',
+      tree(folder('FUGR/FF', '000002') + folder('FUGR/FF', '000003') + folder('FUGR/I', '000143')),
+      undefined,
+    ],
+    ['ID shared with a class folder', tree(folder('FUGR/I', '000002') + folder('FUGR/PL', '000002')), undefined],
+    ['module folder without an include folder', tree(folder('FUGR/FF', '000002')), undefined],
     ['no relevant folders', tree(folder('FUGR/PL', '000051')), undefined],
     ['malformed XML', '<abap>', undefined],
     ['failed folder', tree(folder('FUGR/I', '000143')), tree('', node('', 'Error loading node'))],
