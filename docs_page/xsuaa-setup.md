@@ -325,9 +325,9 @@ https://<arc1-route>/mcp
 
 The inspector will perform OAuth discovery and redirect to XSUAA login.
 
-**Note:** Inspector's DCR registration binds its exact loopback callback, including
-`127.0.0.1` or `[::1]`. XSUAA redirects to ARC-1's callback proxy, so the Inspector callback
-does not need an entry in XSUAA.
+**Note:** Inspector's DCR registration binds its loopback callback, including `127.0.0.1` or
+`[::1]`; only the port may change later. XSUAA redirects to ARC-1's callback proxy, so the
+Inspector callback does not need an entry in XSUAA.
 
 ### Copilot Studio (Manual OAuth — recommended)
 
@@ -815,8 +815,9 @@ effective service configuration and follow
 another region's wildcard or apply the bare base file to an MTA-owned instance as a shortcut.
 
 If ARC-1 rejects `redirect_uri` before the XSUAA login page, check whether the client is using
-its DCR-issued ID or the shared manual ID. A DCR client must send the exact registered callback;
-an unrecognized manual callback should use DCR. An XSUAA configuration edit cannot fix this check.
+its DCR-issued ID or the shared manual ID. A DCR client must send the registered callback; only the
+port of a loopback HTTP address may differ. An unrecognized manual callback should use DCR. An XSUAA
+configuration edit cannot fix this check.
 
 ### "Malformed redirect URIs detected"
 `cf create-service` or `cf update-service` for the XSUAA instance fails with
