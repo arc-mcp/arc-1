@@ -145,6 +145,10 @@ async function setup() {
     logLevel: 'error',
   });
   await startup.close();
+  // The startup user logs in once before its probe; the tests count only what callers send.
+  await vi.waitFor(() => expect(adtFeatures.probeFeatures).toHaveBeenCalled());
+  expect(requests.splice(0)).toMatchObject([{ credential: '', path: expect.stringContaining('/core/discovery') }]);
+  issued = 0;
   return { requests, issued: () => issued, btpProxy, custom, audit };
 }
 
