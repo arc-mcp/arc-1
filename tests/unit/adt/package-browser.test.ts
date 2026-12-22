@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AdtHttpClient, AdtRequestOptions } from '../../../src/adt/http.js';
-import { getDirectPackageContents } from '../../../src/adt/repository-tree.js';
+import { getDirectPackageContents } from '../../../src/adt/package-browser.js';
 import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { requestContext } from '../../../src/server/context.js';
 

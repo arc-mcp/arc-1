@@ -370,7 +370,7 @@ refuses when `SAPRead.INCL` is denied), tests.
 
 ### FUGR structure read
 
-`src/adt/client.ts` (`getFunctionGroup`), `src/adt/repository-tree.ts` (`readFunctionGroupTree`).
+`src/adt/client.ts` (`getFunctionGroup`), `src/adt/package-browser.ts` (`readFunctionGroupTree`).
 7.50/7.51 answer 404 to the group structure. Then open only the `FUGR/FF` and `FUGR/I` folders of `nodestructure`, as
 Eclipse does: the generic `repository/objectstructure` dumps on local classes on 7.50 SP25 (#1496, not on SP02).
 An empty root means the group does not exist.
@@ -419,11 +419,11 @@ Full lifecycle live-verified on 758 (v3) and 750 (v2). See [the research record]
 
 ### Package listing (`SAPRead type=DEVC`)
 
-`src/adt/{client,package-contents,repository-tree}.ts`
+`src/adt/{client,package-contents,package-browser}.ts`
 default indexed search; explicit `packageScope=direct` is bounded native browsing, never write-authorization evidence (details: dev-guide).
 
 **Background** (Modify package listing (`SAPRead type=DEVC`)):
-`src/adt/client.ts` (`getPackageContents`: indexed search; array API retained), `src/adt/{package-contents,repository-tree}.ts`, `src/handlers/{read,schemas,tools,object-types}.ts`.
+`src/adt/client.ts` (`getPackageContents`: indexed search; array API retained), `src/adt/{package-contents,package-browser}.ts`, `src/handlers/{read,schemas,tools,object-types}.ts`.
 `packageScope=direct` uses two bounded native tree reads and preserves exact folder selectors;
 never reuse it as authorization evidence. Both modes return array + `listing`, or structured `{objects, listing}`.
 See `docs/plans/2026-10-22-direct-package-browser.md`.

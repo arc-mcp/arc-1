@@ -1,7 +1,7 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdtHttpClient } from '../../../src/adt/http.js';
-import { getDirectPackageContents } from '../../../src/adt/repository-tree.js';
+import { getDirectPackageContents } from '../../../src/adt/package-browser.js';
 import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { requestContext } from '../../../src/server/context.js';
 
