@@ -598,7 +598,8 @@ function buildStartupAuthFailureReason(statusCode: number, config: ServerConfig)
     if (config.cookieFile) {
       return (
         'Authentication failed (401) during startup auth preflight. ' +
-        'Your SAP cookies have expired. Re-extract them with `arc1-cli extract-cookies` — no restart needed, the next SAP call will reload them automatically.'
+        `Your SAP cookies have expired${config.password ? ' and SAP rejected the password' : ''}. ` +
+        'Re-extract them with `arc1-cli extract-cookies` — no restart needed, the next SAP call will reload them automatically.'
       );
     }
     if (config.cookieString) {
