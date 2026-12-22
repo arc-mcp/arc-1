@@ -57,14 +57,8 @@ const MAX_COSTLY_PARTS = 10;
 const COSTLY_PART = /[({?]|\\b/gi;
 const SIMPLER_PATTERN = 'Use a shorter literal token or a simpler regex.';
 const REGEX_META = /[.*+?^${}()|[\]\\]/;
-const NESTED_QUANTIFIER_GROUP =
-  /\((?:\?:)?(?:[^()[\]\\]|\\.|\[[^\]]*])*[*+{](?:[^()[\]\\]|\\.|\[[^\]]*])*\)\s*(?:[+*?]|\{\d)/;
 const BACKREFERENCE = /\\[1-9]/;
 const LOOKAROUND = /\(\?(?:[=!]|<[=!])/;
-
-interface RegexGroupFrame {
-  hasAlternation: boolean;
-}
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -79,61 +73,6 @@ function tryCompile(pattern: string): RegExp | null {
   }
 }
 
-function isRegexQuantifierAt(pattern: string, index: number): boolean {
-  const char = pattern[index];
-  if (char === '{') return /^\{\d+(?:,\d*)?\}/.test(pattern.slice(index));
-  return char === '+' || char === '*' || char === '?';
-}
-
-function hasQuantifiedAlternationGroup(pattern: string): boolean {
-  const stack: RegexGroupFrame[] = [];
-  let inCharClass = false;
-
-  for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i]!;
-
-    if (char === '\\') {
-      i++;
-      continue;
-    }
-
-    if (inCharClass) {
-      if (char === ']') inCharClass = false;
-      continue;
-    }
-
-    if (char === '[') {
-      inCharClass = true;
-      continue;
-    }
-
-    if (char === '(') {
-      stack.push({ hasAlternation: false });
-      continue;
-    }
-
-    if (char === '|') {
-      const top = stack[stack.length - 1];
-      if (top) top.hasAlternation = true;
-      continue;
-    }
-
-    if (char === ')') {
-      const frame = stack.pop();
-      if (!frame) continue;
-
-      if (frame.hasAlternation && isRegexQuantifierAt(pattern, i + 1)) {
-        return true;
-      }
-
-      const parent = stack[stack.length - 1];
-      if (parent && frame.hasAlternation) parent.hasAlternation = true;
-    }
-  }
-
-  return false;
-}
-
 function unsafePatternReason(pattern: string): string | null {
   if (pattern.length > MAX_GREP_PATTERN_LENGTH) {
     return `pattern is too long (${pattern.length} characters; maximum ${MAX_GREP_PATTERN_LENGTH})`;
@@ -143,12 +82,6 @@ function unsafePatternReason(pattern: string): string | null {
   }
   if (BACKREFERENCE.test(pattern)) {
     return 'backreferences are disabled for server-side grep';
-  }
-  if (NESTED_QUANTIFIER_GROUP.test(pattern)) {
-    return 'nested quantified groups are disabled for server-side grep';
-  }
-  if (hasQuantifiedAlternationGroup(pattern)) {
-    return 'quantified alternation groups are disabled for server-side grep';
   }
   if ((pattern.match(COSTLY_PART)?.length ?? 0) > MAX_COSTLY_PARTS) {
     return `more than ${MAX_COSTLY_PARTS} of "(", "{", "?" and "\\b" are disabled for server-side grep`;
