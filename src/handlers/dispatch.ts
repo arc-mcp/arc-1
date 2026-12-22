@@ -434,6 +434,14 @@ function buildBaseErrorMessage(
       );
     }
     if (err.isServerError) {
+      if (
+        tool === 'SAPRead' &&
+        argType === 'FUGR' &&
+        err.statusCode === 500 &&
+        (err.path.endsWith('/objectstructure') || err.path.startsWith('/sap/bc/adt/repository/nodestructure?'))
+      ) {
+        return `${enriched}\n\nHint: To read the function group source, use SAPRead with expand_includes=true. This skips the structure request.`;
+      }
       if (tool === 'SAPRead' && argType === 'SOD2' && !args.include)
         return `${enriched}\nCheck the assignment's referenced API object in SAP.`;
       const syntaxHint = withDependentSyntaxHint(err, enriched);

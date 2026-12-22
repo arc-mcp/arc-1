@@ -451,39 +451,6 @@ export function parseFunctionGroup(xml: string): FunctionGroupStructure {
 }
 
 /**
- * Parse a function group's structure from the GENERIC repository objectstructure
- * response (`/sap/bc/adt/repository/objectstructure?objectname=X&objecttype=FUGR/F`).
- *
- * This is the pre-7.52 fallback: `/functions/groups/<name>/objectstructure` 404s on
- * NW 7.50 under every Accept, while the generic resource works there. The payload is a
- * different shape — a FLAT list of `<projectexplorer:node>` elements with unprefixed
- * lowercase attributes — so it needs its own parser rather than a tweak to
- * `parseFunctionGroup`. Folder nodes carry an `objecttype` but no `objectname`, and real
- * groups also emit FUGR/PD|PM|PO|PT|PU|PZ (dynpros, PBO/PAI modules, text elements) plus
- * PROG/* nodes, so everything that is not FUGR/FF or FUGR/I is ignored.
- *
- * The group name is NOT in the response — callers pass it through.
- * Verified live on npl 7.50 (see tests/fixtures/xml/function-group-projectexplorer.xml).
- */
-export function parseFunctionGroupNodes(xml: string, groupName: string): FunctionGroupStructure {
-  const parsed = parseXml(xml);
-  const root = toRecordArray(parsed.objectstructure)[0] ?? {};
-  const functions: string[] = [];
-  const includes: string[] = [];
-  for (const node of toRecordArray(root.node)) {
-    // Folders are grouping headers ("Includes", "Function Modules") — they carry an
-    // objecttype but never an objectname, so the name check alone would not skip them.
-    if (String(node['@_isfolder'] ?? '') === 'true') continue;
-    const type = String(node['@_objecttype'] ?? '');
-    const nodeName = String(node['@_objectname'] ?? '');
-    if (!nodeName) continue;
-    if (type === 'FUGR/FF') functions.push(nodeName);
-    else if (type === 'FUGR/I') includes.push(nodeName);
-  }
-  return { name: groupName, functions, includes };
-}
-
-/**
  * Attributes ARC-1 writes on a function module. SAP's fmodule resource rejects a
  * hand-built partial envelope (`400 ExceptionInvalidData` / "Unexpected Case in Branch"),
  * so the only working write is GET → mutate this document → PUT it back verbatim.

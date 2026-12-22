@@ -296,7 +296,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `CLAS` | Class source |
 | `INTF` | Interface source |
 | `FUNC` | Function module source. On SAP_BASIS 758 and 816, a Function Builder source failure reports not found when the same module's metadata confirms it with SAP message FL/110. |
-| `FUGR` | Function group structure (function modules + includes). Uses `/functions/groups/{g}/objectstructure`, falling back to the generic `/repository/objectstructure` on releases that don't ship it (NW 7.50/7.51). |
+| `FUGR` | Lists function modules and includes. If `/functions/groups/{g}/objectstructure` returns 404, ARC-1 reads those folders via `/repository/nodestructure` to avoid an SAP dump on 7.50 groups with local classes. Use `expand_includes=true` to read the source directly. |
 | `INCL` | Include source |
 | `DDLS` | CDS view source |
 | `DCLS` | CDS access control source (authorization rules for CDS views) |

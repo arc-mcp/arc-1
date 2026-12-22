@@ -32,11 +32,11 @@ import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
 import { getMessageClass } from './message-class.js';
 import { readObjectPackage } from './object-package.js';
-import { getDirectPackageContents } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
 import { AdtPackageHierarchyResolver, fetchSuperPackage, type PackageHierarchyResolver } from './package-hierarchy.js';
 import { canonicalRevisionSourcePath } from './path-safety.js';
 import { readRepositoryObjectUri } from './repository-object-uri.js';
+import { getDirectPackageContents, readFunctionGroupTree } from './repository-tree.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { Semaphore } from './semaphore.js';
@@ -92,7 +92,6 @@ import {
   parseDomainMetadata,
   parseFeatureToggleStates,
   parseFunctionGroup,
-  parseFunctionGroupNodes,
   parseFunctionModuleProperties,
   parseInactiveObjects,
   parseInstalledComponents,
@@ -563,17 +562,9 @@ export class AdtClient {
       });
       return parseFunctionGroup(resp.body);
     } catch (err) {
-      // NW 7.50/7.51 don't ship the per-group objectstructure sub-resource (404 under every
-      // Accept), but the GENERIC repository resource works there and carries the same FF/I
-      // nodes in a flat projectexplorer shape. Note the LOWERCASE query params — objectName/
-      // objectType returns 400. Verified live on npl 7.50; §8.3 of the 2026-07-29 dossier.
       if (!isNotFoundError(err)) throw err;
-      const path = `/sap/bc/adt/repository/objectstructure?objectname=${encodeURIComponent(name)}&objecttype=${encodeURIComponent('FUGR/F')}`;
-      const fg = parseFunctionGroupNodes((await this.http.get(path, { Accept: accept })).body, name);
-      // A missing group answers 200 with no nodes; a real one always lists its TOP/UXX includes
-      // (both live on npl 7.50). Not `err`: its "No suitable resource" text draws the SICF hint.
-      if (fg.functions.length + fg.includes.length > 0) return fg;
-      throw new AdtApiError(`Function group ${name} not found`, 404, path);
+      // The generic objectstructure fallback can dump on local classes on 7.50 (#1496).
+      return readFunctionGroupTree(this.http, this.safety, name);
     }
   }
 

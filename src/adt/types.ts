@@ -1115,7 +1115,7 @@ export interface ApiReleaseStateInfo {
   isAnyAssignmentPossible: boolean;
 }
 
-/** A function group's contents, from either objectstructure shape (7.52+ or the pre-7.52 fallback). */
+/** A function group's contents, from the dedicated structure or the repository tree. */
 export interface FunctionGroupStructure {
   name: string;
   functions: string[];
