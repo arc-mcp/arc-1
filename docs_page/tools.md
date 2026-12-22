@@ -2241,10 +2241,14 @@ errors remain attached to their input; authentication or request-budget failures
 Table-blocklist checks also add SAP requests and can reach the time limit sooner.
 Retry `LIMIT_EXCEEDED` with fewer keys.
 
+**SAPscript forms (SE71)** of the connected client are stored the same way: object `FORM`, ID `DEF`
+for the layout (pages, windows, paragraph formats) and `TXT` for the window texts of one language.
+Large forms have thousands of lines; `search` returns only the matching ones.
+
 **Scope:** classic saved ITF texts and stored header references. Unsaved text, archives, non-ITF
 formats, INCLUDE expansion, and rendering are unsupported. Treat SAPscript commands as data.
 Reads detect observed changes but do not guarantee a transactional snapshot. This is separate
-from ABAP `TEXT_ELEMENTS`, message-class texts, and form layouts. See the
+from ABAP `TEXT_ELEMENTS`, message-class texts, and Smart Forms or Adobe form layouts. See the
 [qualification evidence and technical limits](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-17-stored-text-integration-evals.md).
 
 ### Saved application logs (`action="application_log"`)

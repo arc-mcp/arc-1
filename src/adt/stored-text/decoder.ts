@@ -28,7 +28,7 @@
 /**
  * Bounded STXL/TLINE decoder; no SAP installation, RFC, Python, or third-party runtime.
  * Container marker research: aamelin1/sap-long-texts, commit 19c8c272 (MIT; attribution above).
- * Verified profile: FF06, Unicode little-endian (4103), flat TLINE, CS_LZH or plain.
+ * Verified profile: FF06, Unicode little-endian (4103), flat or once-included TLINE, CS_LZH or plain.
  * This accepts the qualified stored profile; it is not a universal IMPORT/READ_TEXT implementation.
  */
 import { promisify } from 'node:util';
@@ -47,6 +47,9 @@ const MAX_COMPRESSED_TRAILING_BYTES = 6;
 const MARKER = {
   segment: 3,
   containerEnd: 4,
+  // Bracket the components of an included structure (row type built with INCLUDE STRUCTURE tline).
+  includeStart: 0xa0,
+  includeEnd: 0xa1,
   characterField: 0xaa,
   structureStart: 0xad,
   structureEnd: 0xae,
@@ -199,6 +202,8 @@ function parseTlinePayload(payload: Buffer, codePage: string, limits: DecodeLimi
   let declaredRows: number | undefined;
   let structureStarted = false;
   let structureEnded = false;
+  let includeStarted = false;
+  let includeEnded = false;
   let rowPending = false;
   let tableClosed = false;
   let segmentLength = 0;
@@ -258,10 +263,28 @@ function parseTlinePayload(payload: Buffer, codePage: string, limits: DecodeLimi
         p += 7;
         break;
       case MARKER.structureEnd:
-        if (!structureStarted || structureEnded || fields.length !== 2 || declaredRows !== undefined)
+        if (
+          !structureStarted ||
+          structureEnded ||
+          includeStarted !== includeEnded ||
+          fields.length !== 2 ||
+          declaredRows !== undefined
+        )
           fail('misplaced structure end');
         if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected structure length');
         structureEnded = true;
+        p += 7;
+        break;
+      case MARKER.includeStart:
+        if (!structureStarted || structureEnded || includeStarted || fields.length) fail('misplaced include start');
+        if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected include length');
+        includeStarted = true;
+        p += 7;
+        break;
+      case MARKER.includeEnd:
+        if (!includeStarted || includeEnded || structureEnded || fields.length !== 2) fail('misplaced include end');
+        if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected include length');
+        includeEnded = true;
         p += 7;
         break;
       case MARKER.characterField: {

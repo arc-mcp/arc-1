@@ -173,6 +173,69 @@ describe('STXL spike: independent SAP kernel fixtures', () => {
     await expect(decodeStxl(plain.subarray(0, -3))).rejects.toThrow('missing');
   });
 
+  describe('row type built with INCLUDE STRUCTURE tline', () => {
+    // SAP brackets the included components with A0/A1. Seen in SAPscript forms (STXH object FORM) saved on 750.
+    const includeStart = Buffer.from('a00e000000010c', 'hex');
+    const includeEnd = Buffer.from('a10e000000010c', 'hex');
+    const segment = 16; // after the container header
+    const structure = segment + 42; // segment header (32) + UTF-16 name TLINE (10)
+    const fields = structure + 7;
+    const structureEnd = fields + 14;
+    const table = structureEnd + 7;
+    /** Insert descriptors into a SAP kernel fixture and keep its declared segment length consistent. */
+    const insert = (source: Buffer, ...parts: Array<[offset: number, bytes: Buffer]>) => {
+      let result = source;
+      for (const [offset, bytes] of [...parts].sort((a, b) => b[0] - a[0]))
+        result = Buffer.concat([result.subarray(0, offset), bytes, result.subarray(offset)]);
+      result.writeUInt32BE(source.readUInt32BE(segment + 7) + result.length - source.length, segment + 7);
+      return result;
+    };
+    const included = (source: Buffer) => insert(source, [fields, includeStart], [structureEnd, includeEnd]);
+
+    it('builds the descriptor bytes observed on 750', () => {
+      expect(
+        included(plain)
+          .subarray(structure, structure + 42)
+          .toString('hex'),
+      ).toBe('ad0e000000010ca00e000000010caa000000000004aa000000000108a10e000000010cae0e000000010c');
+    });
+
+    for (const fixture of fixtures) {
+      for (const sample of fixture.cases.filter((entry) => entry.plain)) {
+        it(`${fixture.basis} ${sample.name} decodes to the same lines`, async () => {
+          const decoded = await decodeStxl(included(Buffer.from(sample.plain!, 'base64')));
+          expect(decoded.lines).toHaveLength(sample.lines);
+          expect(hash(decoded.lines)).toBe(sample.sha256);
+        });
+      }
+    }
+
+    it('accepts a segment without a declared length, as in the observed forms', async () => {
+      const bytes = included(plain);
+      bytes.writeUInt32BE(0, segment + 7);
+      expect((await decodeStxl(bytes)).lines).toEqual((await decodeStxl(plain)).lines);
+    });
+
+    it('rejects unbalanced, misplaced, repeated or wrongly sized include descriptors', async () => {
+      const wrongStart = Buffer.from('a00e0000000108', 'hex');
+      const wrongEnd = Buffer.from('a10e0000000108', 'hex');
+      const twice = (bytes: Buffer) => Buffer.concat([bytes, bytes]);
+      const cases: Array<[Buffer, string]> = [
+        [insert(plain, [fields, includeStart]), 'misplaced structure end'],
+        [insert(plain, [structureEnd, includeEnd]), 'misplaced include end'],
+        [insert(plain, [structure, includeStart]), 'misplaced include start'],
+        [insert(plain, [fields + 7, includeStart], [structureEnd, includeEnd]), 'misplaced include start'],
+        [insert(plain, [fields, includeStart], [fields + 7, includeEnd]), 'misplaced include end'],
+        [insert(plain, [fields, includeStart], [table, includeEnd]), 'misplaced structure end'],
+        [insert(plain, [fields, twice(includeStart)], [structureEnd, includeEnd]), 'misplaced include start'],
+        [insert(plain, [fields, includeStart], [structureEnd, twice(includeEnd)]), 'misplaced include end'],
+        [insert(plain, [fields, wrongStart], [structureEnd, includeEnd]), 'unexpected include length'],
+        [insert(plain, [fields, includeStart], [structureEnd, wrongEnd]), 'unexpected include length'],
+      ];
+      for (const [bytes, message] of cases) await expect(decodeStxl(bytes)).rejects.toThrow(message);
+    });
+  });
+
   it('rejects appended stale chunks instead of silently ignoring them', async () => {
     for (const length of [7, 7902]) {
       await expect(decodeStxl(Buffer.concat([small, Buffer.alloc(length)]))).rejects.toThrow('trailer');
