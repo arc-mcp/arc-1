@@ -128,6 +128,7 @@ sequence.
 | [FEAT-09](#feat-09) | Cross Trace result reader | P2 | M | Needs research | Diagnostics |
 | [FEAT-69](#feat-69) | Wider syntax-batch qualification | P3 | S | Needs research | Diagnostics |
 | [FEAT-105](#feat-105) | Caller-named main program for include syntax checks | P3 | S | Revisit on trigger | Diagnostics |
+| [FEAT-110](#feat-110) | Request an ATC exemption for one finding | P3 | S | Revisit on trigger | Diagnostics |
 | [FEAT-71](#feat-71) | Dictionary activation log | P3 | M | Needs research | Diagnostics |
 | [FEAT-91](#feat-91) | Validate the legacy dump user filter | P2 | S | Needs research | Diagnostics |
 | [FEAT-74](#feat-74) | Qualify dump-filter matching | P2 | S | Needs research | Diagnostics |
@@ -1366,6 +1367,25 @@ The `SAPRead` and `SAPDiagnose` schemas sit at their description-count budgets i
 
 **Resume when.** A user needs to check unsaved text of an include that has several main programs. Accept
 only a program from SAP's list and reuse the metadata path in `src/handlers/syntax.ts`.
+
+<a id="feat-110"></a>
+### FEAT-110 — Request an ATC exemption for one finding
+
+- **Priority / effort / status:** P3 / S / Revisit on trigger
+- **Category:** Diagnostics
+
+**Remaining gap.** `SAPDiagnose action="atc_exemption_proposal"` prepares SAP's proposal on 758 and 816
+([#1341](https://github.com/arc-mcp/arc-1/pull/1341)). Sending the request is not built, and approvers and
+reasons are not listed. [#990](https://github.com/arc-mcp/arc-1/issues/990) was closed without evidence
+from the reporter's landscape (BTP central check system).
+
+**Design.** Existing `write` scope and `SAP_ALLOW_WRITES`, no new flag or scope. Request only, one finding
+per call, no shared SAP user over HTTP, package allowlist against the object's real package. Extensions
+cannot provide it because they may not POST to ADT paths.
+
+**Resume when.** A user needs to send requests through ARC-1 and can test it on their system; for a central
+check system, a working proposal call there comes first.
+[Contract, SAP code findings and open points](https://github.com/arc-mcp/arc-1/blob/main/docs/research/issues/990-atc-exemption-request.md).
 
 <a id="feat-71"></a>
 ### FEAT-71 — Dictionary activation log

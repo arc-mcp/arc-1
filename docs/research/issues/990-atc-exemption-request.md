@@ -1,9 +1,11 @@
-# Issue #990 — ATC exemption requests: live wire contract and open decisions
+# Issue #990 — ATC exemption requests: live wire contract and decisions
 
-**Status (2026-12-01):** The read-only proposal step shipped in
+**Status (2026-12-22):** The read-only proposal step shipped in
 [#1341](https://github.com/arc-mcp/arc-1/pull/1341) (`SAPDiagnose action=atc_exemption_proposal`).
-Submission is not built. This note records the submit contract observed on the wire and what still
-blocks a build. Issue: [#990](https://github.com/arc-mcp/arc-1/issues/990).
+Submission is not built. [#990](https://github.com/arc-mcp/arc-1/issues/990) was closed as not planned
+because the reporter's landscape could not be tested; the idea is parked as
+[FEAT-110](../../../docs_page/roadmap.md#feat-110). This note records the submit contract observed on
+the wire, what SAP's code adds, and the authorization decision.
 
 **Tested:** raw ADT calls (Basic auth, one developer user with full authorizations), no ARC-1 code.
 
@@ -76,23 +78,39 @@ Every business answer is **HTTP 200**; only `<atcexmpt:type>` tells success from
   `softwareComponent`, `softwareComponentDescription`, `justification`, `notify`, `checkClass`,
   `validUntil`.
 
+## Read from SAP's code (2026-12-22, not exercised live)
+
+Active source on 758 SP02. The first three points and the per-check decision are the same on 816 SP01.
+
+- **Requester authorization:** proposal and submit both need `S_DEVELOP` activity 02 for object type
+  `PROG`, or `S_Q_GOVERN` activity 01 for exemptions.
+- **Marker wins over the body:** SAP takes check, object and package from `markerId`. The body only
+  supplies approver, reason, justification, notification, validity and scope.
+- **Scope trap:** unless `thisFinding` is both enabled and selected, SAP falls back to a wider scope
+  than the finding. An implementation must always set both.
+- **Central checks use the same URL:** SAP decides per check whether it is a remote one and then
+  forwards state, policy and the request to the reference check system by RFC.
+- **Requester in the central system:** taken from the calling user of the checked system, not from the
+  RFC user. A shared ARC-1 user would therefore appear as requester there as well.
+- **`isCCSTunnelEnabled` is a separate setting** (an ADT tunnel with its own RFC destination). SAP's
+  [developer scenario setup](https://help.sap.com/docs/BTP/65de2977205c403bbc107264b8eccf4b/3943c74328df43ad9a1fd22c39882aae.html)
+  does not mention it, so it does not show whether checks run centrally.
+
 ## Still not verified
 
 - A successful request on 816, and any request under principal propagation.
 - Finding attributes after approval and after rejection (needs the second user to act in SAP GUI).
-- Whether SAP checks the body's finding against `markerId`.
-- Which authorization SAP checks for the requester (needs a restricted user).
+- The requester authorization with a restricted user (known from SAP's code only).
 - `rangeOfFindings` requests and the `apprIsArea` element.
-- The reporter's landscape: on-premise checked system with a BTP central check system. The shipped
-  proposal action refuses any system that does not report local ATC customizing, so it most likely
-  refuses there.
+- The reporter's landscape: on-premise checked system with a BTP central check system. None of the
+  customizing values the proposal action checks marks this setup, so the action may work there.
 
 ## Consequences for an implementation
 
 - Parse `atcexmpt:status`; report success only for `type="S"`, and confirm it by re-reading the
   worklist (`exemptionApproval="U"`, marker gone).
 - Build the body from the proposal SAP returned for that marker in the same call, forcing
-  `thisFinding`; do not accept a caller-supplied body.
+  `thisFinding` (enabled and selected); do not accept a caller-supplied body.
 - Offer approvers from `/atc/approvers?name=*&maxItemCount=<n>`. A system without a second approver
   cannot accept any request.
 - SAP already refuses duplicates and self-approval on 758, so those need no ARC-1 state.
@@ -100,21 +118,23 @@ Every business answer is **HTTP 200**; only `<atcexmpt:type>` tells success from
   those are the ten `checkexemptionsview` counters, they stay zero after a real request too, so they
   prove nothing for classic exemptions.
 
-## Open decision: authorization
+## Decision: authorization (2026-12-22)
 
 A request is a mutation: it creates a record, notifies approvers and, once approved, hides the finding
-for every developer. Today `SAP_ALLOW_WRITES=false` blocks every mutation, and transport and Git
-writes also need `SAP_ALLOW_WRITES=true` plus the `write` scope. Two options:
+for every developer. If it is built, it uses the existing `write` scope and `SAP_ALLOW_WRITES`, like
+`trace_start`. SAP asks for change authorization too, so it is not a read action there either.
 
-| Option | Cost | Serves a read-only instance |
-|---|---|---|
-| Under `write` + `SAP_ALLOW_WRITES`, like `trace_start` | One `ACTION_POLICY` row | No |
-| Own default-off flag and a scope `write` does not imply | New flag, scope, operation class, `xs-security.json` change for every BTP deployment, ADR and security review | Yes |
+An own flag and scope were rejected: they need a new operation class and an `xs-security.json` change
+for every BTP deployment. An instance that should only allow exemption requests can enable writes and
+block the other write actions with `SAP_DENY_ACTIONS`. Checked on 1.13.1 without an SAP system:
+`SAPWrite`, `SAPActivate` and `SAPDiagnose.apply_quickfix` were refused by the deny list. Individually
+listed actions need a review after an upgrade that adds write actions.
 
-Independent of the choice: request only (no approve, reject, withdraw), one finding per call, refuse
-shared SAP identities over HTTP, package allowlist against the object's real package, a non-empty
-justification, an audit event per request. Pinned and aggregate multi-target routes stay excluded
-(ADR-0011).
+An extension cannot provide the request: extension POSTs to `/sap/bc/adt/` are always refused.
+
+Unchanged: request only (no approve, reject, withdraw), one finding per call, refuse shared SAP
+identities over HTTP, package allowlist against the object's real package, a non-empty justification,
+an audit event per request. Pinned and aggregate multi-target routes stay excluded (ADR-0011).
 
 ## SAP-side facts (documentation, not tested here)
 
@@ -122,7 +142,8 @@ justification, an audit event per request. Pinned and aggregate multi-target rou
   and an approver-list entry
   ([SAP Help](https://help.sap.com/docs/ABAP_PLATFORM_NEW/ba879a6e2ea04d9bb94c7ccd7cdac446/a64f255dc72c4f719ed0098b9975a563.html)).
 - SAP documents the four-eyes check as a Global User ID comparison; with BTP as central check system
-  it needs BTP release 2602 and SAP Note 3605916 on premise
+  it needs BTP release 2602 and [SAP Note 3605916](https://me.sap.com/notes/3605916) on premise
+  (758: SP06). Without the note SAP compares user names only, and these can differ between the systems
   ([SAP blog](https://community.sap.com/t5/technology-blog-posts-by-sap/how-to-work-with-exemptions-using-abap-test-cockpit-atc-in-the-cloud-during/ba-p/13574027)).
 - In the hybrid scenario approval happens only in the *Approve ATC Exemptions* app, which does not
   handle `CHKE` exemptions
