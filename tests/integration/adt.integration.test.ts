@@ -2533,19 +2533,12 @@ describe('ADT Integration Tests', () => {
     });
   });
 
-  // ─── getFunctionGroup (objectstructure-based, non-expand FUGR read) ───
-  describe('getFunctionGroup (objectstructure-based)', () => {
-    // Regression guard: the old implementation hit /functions/groups/<name> (metadata only,
-    // no function list) and parsed a shape ADT never emits, so it always returned
-    // {name:"", functions:[]}. It now reads /objectstructure and parses the FUGR/FF
-    // (function) + FUGR/I (include) elements. SUNI ships on all three on-prem test systems.
-    it('returns the group name + non-empty function-module list', async () => {
-      const fg = await client.getFunctionGroup('SUNI');
-      expect(fg.name).toBe('SUNI');
-      expect(fg.functions.length).toBeGreaterThan(0);
-      expect(fg.functions).toContain('FUNCTION_EXISTS');
-      expect(fg.includes.length).toBeGreaterThan(0);
-    });
+  // SUNI has a local class on 750. The generic repository/objectstructure can dump there (#1496).
+  it('getFunctionGroup lists both modules and includes for SUNI', async () => {
+    const fg = await client.getFunctionGroup('SUNI');
+    expect(fg.name).toBe('SUNI');
+    expect(fg.functions).toContain('FUNCTION_EXISTS');
+    expect(fg.includes).toContain('LSUNITOP');
   });
 
   // ─── FUGR recursive include expansion (getFunctionGroupExpanded) ──────

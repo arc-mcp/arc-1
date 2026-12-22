@@ -179,21 +179,22 @@ describe('FUGR read given a function module name (A25)', () => {
     expect(mockFetch).toHaveBeenCalledTimes(expansion ? 4 : 3);
   });
 
-  // An absent group returns HTTP 200 with an empty body on 750.
+  // 750 returned an empty body. An empty, well-formed tree also has no group evidence.
+  const moduleSearch =
+    '<objectReferences><objectReference type="FUGR/FF" name="Z_MY_FUNC" uri="/sap/bc/adt/functions/groups/zgroup/fmodules/z_my_func"/></objectReferences>';
+  const moduleHint = '"z_my_func" is a function module in function group ZGROUP';
   it.each([
-    [
-      'names the group for a lowercase function module name',
-      '<objectReferences><objectReference type="FUGR/FF" name="Z_MY_FUNC" uri="/sap/bc/adt/functions/groups/zgroup/fmodules/z_my_func"/></objectReferences>',
-      '"z_my_func" is a function module in function group ZGROUP',
-    ],
+    ['names the group for a lowercase function module name', '', moduleSearch, moduleHint],
+    ['keeps the module hint for an empty tree', tree(''), moduleSearch, moduleHint],
     [
       'reports a missing group instead of an empty one',
+      '',
       '<objectReferences/>',
       'Hint: Object "z_my_func" (type FUGR) was not found.',
     ],
-  ])('7.50 plain read: %s', async (_label, searchXml, expected) => {
+  ])('7.50 plain read: %s', async (_label, root, searchXml, expected) => {
     legacyGroup();
-    mockFetch.mockResolvedValueOnce(mockResponse(200, ''));
+    mockFetch.mockResolvedValueOnce(mockResponse(200, root));
     mockFetch.mockResolvedValueOnce(mockResponse(200, searchXml));
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'z_my_func' });
     expect(result.isError).toBe(true);

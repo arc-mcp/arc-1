@@ -111,13 +111,14 @@ function repositoryTreeReader(http: AdtHttpClient, type: 'DEVC/K' | 'FUGR/F', na
       request,
     );
     throwIfRequestCancelled(request);
-    if (!ids && !response.body.trim()) {
-      // A missing 750 function group returns 200 with no body. A real group lists at least its includes.
+    const root = ids === undefined;
+    const tree = root && !response.body.trim() ? undefined : parseTree(response.body, root);
+    throwIfRequestCancelled(request);
+    if (!tree || (root && !tree.objects.length && !tree.folders.length)) {
+      // A real group lists at least its includes. An empty package cannot be distinguished from a missing one.
       if (type === 'FUGR/F') throw new AdtApiError(`Function group ${name} not found`, 404, path);
       throw ambiguous();
     }
-    const tree = parseTree(response.body, !ids);
-    throwIfRequestCancelled(request);
     return tree;
   };
 }
@@ -159,7 +160,6 @@ export async function getDirectPackageContents(
     throw new AdtError('Use an exact advertised package folder type, for example CLAS/OC.');
   const read = repositoryTreeReader(http, 'DEVC/K', packageName);
   const root = await read();
-  if (!root.objects.length && !root.folders.length) throw ambiguous();
   if (objectType && !root.folders.some((folder) => folder.type === objectType)) {
     throw new AdtError(
       `Package folder ${objectType} is not advertised. Available types: ${[...new Set(root.folders.map((folder) => folder.type))].join(', ') || 'none'}.`,
