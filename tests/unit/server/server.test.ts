@@ -886,6 +886,16 @@ describe('createServer request handlers', () => {
     expect(result.content?.[0]?.text).not.toContain('Invalid arguments');
   });
 
+  it('does not hold principal propagation calls for the login of the startup user', async () => {
+    const server = createServer(
+      { ...DEFAULT_CONFIG, ppEnabled: true },
+      { startupAuthPreflightPromise: new Promise(() => undefined) },
+    );
+    const handler = requestHandler(server, CallToolRequestSchema.shape.method.value);
+    const result = await handler({ method: 'tools/call', params: { name: 'UnknownTool', arguments: {} } }, {});
+    expect(result.isError).toBe(true);
+  });
+
   it('marks default-client cookies stale once after non-blocking cookie preflight 401', async () => {
     const markSpy = vi.spyOn(AdtHttpClient.prototype, 'markCookiesStale').mockImplementation(() => undefined);
     const startupAuth = Promise.resolve({

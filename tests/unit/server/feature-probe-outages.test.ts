@@ -151,6 +151,25 @@ it('keeps single-target startup retry behavior and allows a manual probe after r
   expect(hasCompletedFeatureProbe()).toBe(true);
 });
 
+it('does not repeat a rejected password across a manual probe', async () => {
+  mockFetch.mockImplementation(async () => mockResponse(401, 'no'));
+  await expect(handleSAPManage(client(), DEFAULT_CONFIG, { action: 'probe' })).rejects.toMatchObject({
+    statusCode: 401,
+  });
+  expect(mockFetch).toHaveBeenCalledTimes(2); // One request and its expired-session repeat.
+});
+
+it('still runs a manual probe after the SAP session expired', async () => {
+  let expired = true;
+  mockFetch.mockImplementation(async (input) => {
+    if (!expired) return healthy(new URL(String(input)).pathname);
+    expired = false;
+    return mockResponse(401, 'session expired');
+  });
+  await handleSAPManage(client(), DEFAULT_CONFIG, { action: 'probe' });
+  expect(getCachedFeatures()?.abapRelease).toBe('758');
+});
+
 it.each([429, 500])('preserves HTTP %i recovery while disabling only unavailable-service replay', async (status) => {
   let componentSends = 0;
   mockFetch.mockImplementation(async (input) => {

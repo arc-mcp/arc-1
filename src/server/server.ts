@@ -572,11 +572,13 @@ export interface StartupAuthPreflightResult {
 const STARTUP_AUTH_ENDPOINT = '/sap/bc/adt/core/discovery';
 
 function skippedStartupAuthPreflight(config: ServerConfig): StartupAuthPreflightResult | undefined {
-  const reason = config.ppEnabled
-    ? 'Skipped startup auth preflight: principal propagation mode is enabled (per-user auth at runtime).'
-    : !config.url
-      ? 'Skipped startup auth preflight: SAP_URL is not configured.'
-      : undefined;
+  // A startup user's password is still checked under PP, because the startup probe sends it.
+  const reason =
+    config.ppEnabled && !config.password
+      ? 'Skipped startup auth preflight: principal propagation mode is enabled (per-user auth at runtime).'
+      : !config.url
+        ? 'Skipped startup auth preflight: SAP_URL is not configured.'
+        : undefined;
   if (!reason) return undefined;
   logger.info(reason);
   return {
@@ -621,7 +623,7 @@ function buildStartupAuthFailureReason(statusCode: number, config: ServerConfig)
   return `Startup auth preflight failed with HTTP ${statusCode}.`;
 }
 
-/** Shared-auth preflight: 401/403 block; PP/no-URL skip; other failures are non-blocking. */
+/** Startup login: 401/403 block shared calls, never PP; other failures are non-blocking. */
 export async function runStartupAuthPreflight(
   config: ServerConfig,
   btpProxy?: BTPProxyConfig,
@@ -664,7 +666,7 @@ export async function runStartupAuthPreflightWithClient(
       logger.warn(reason, { endpoint, statusCode: err.statusCode });
       return {
         status: 'failed',
-        blocking: true,
+        blocking: !config.ppEnabled,
         endpoint,
         checkedAt,
         statusCode: err.statusCode,
@@ -870,7 +872,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       multiTargetMcpRateLimitConsumed = prepared.mcpRateLimitConsumed;
     }
 
-    if (startupAuthPreflightPromise && !multiTarget && !isLocalOnlyToolCall(toolName, args)) {
+    if (startupAuthPreflightPromise && !config.ppEnabled && !multiTarget && !isLocalOnlyToolCall(toolName, args)) {
       const startupAuth = await startupAuthPreflightPromise;
       if (startupAuth.blocking) {
         return {
@@ -1381,8 +1383,7 @@ export async function createAndStartServer(
   }
 
   // Run feature probe once at startup — shared across all requests (stdio and HTTP).
-  // First run startup auth preflight in shared mode. If it blocks (401/403), skip feature probe
-  // to avoid firing many failing requests with invalid technical credentials.
+  // Log in once first: the probe would repeat a rejected password in every request, which can lock the SAP user.
   const hasSingleTarget = !!(config.url || btpDestination || bearerTokenProvider);
   const shouldStartSingleTarget = !config.multiTargetEndpoints || hasSingleTarget;
   const startupAuthPreflightPromise = shouldStartSingleTarget
@@ -1394,16 +1395,10 @@ export async function createAndStartServer(
         checkedAt: new Date().toISOString(),
         reason: 'No single-target /mcp connection is configured.',
       });
-  // Principal propagation skips that preflight, but its startup probe still sends the startup user's password.
-  const probeLoginPromise =
-    shouldStartSingleTarget && config.ppEnabled && config.password
-      ? runStartupAuthPreflight({ ...config, ppEnabled: false }, btpProxy, undefined, adtSemaphore)
-      : startupAuthPreflightPromise;
   const startupProbePromise = shouldStartSingleTarget
     ? (async () => {
-        const login = await probeLoginPromise;
-        // The probe would repeat a rejected password in every request, which can lock the SAP user.
-        if (login.statusCode === 401 || (login.blocking && !config.ppEnabled)) {
+        const login = await startupAuthPreflightPromise;
+        if (login.blocking || login.statusCode === 401) {
           setCachedFeatures(undefined);
           setCachedDiscovery(new Map());
           return;
@@ -1530,7 +1525,8 @@ export async function createAndStartServer(
   if (hasSingleTarget && !bearerTokenProvider) {
     startupProbePromise
       .then(async () => {
-        if ((await probeLoginPromise).blocking) return;
+        const login = await startupAuthPreflightPromise;
+        if (login.blocking || (login.statusCode === 401 && !config.cookieFile)) return;
         const client = new AdtClient(buildAdtConfig(config, btpProxy, undefined, undefined, adtSemaphore));
         await retryStartupProbe(config, client, btpConfig, server);
       })
