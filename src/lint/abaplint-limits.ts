@@ -16,14 +16,15 @@ import { withTimeLimit } from '../context/time-limit.js';
 
 /** About 1.5 MB of ordinary ABAP. Dense source needs up to 0.5 KB of memory per character. */
 const MAX_SOURCE_TOKENS = 300_000;
-/** The heaviest statement in 1,255 real files took 73,780 steps; most take a few hundred. */
+/** The heaviest statement in 1,298 real sources took 73,780 steps; most take a few hundred. */
 const MAX_STATEMENT_STEPS = 250_000;
 /** Steps for one parse. Real sources need about one step per character. */
 const MIN_PARSE_STEPS = 1_000_000;
 const PARSE_STEPS_PER_CHAR = 5;
-/** Expanded macro text for one source, and the cost of a call that adds none. */
-const MAX_MACRO_CHARS = 300_000;
-const MACRO_CALL_CHARS = 50;
+/** Macro expansion for one source: 1 per character, plus a cost for each token and call. SAP's largest user needs 420,000. */
+const MAX_MACRO_COST = 2_000_000;
+const MACRO_TOKEN_COST = 10;
+const MACRO_CALL_COST = 100;
 /** For one parse or one run of the rules. The largest accepted sources need a few seconds. */
 const MAX_ANALYSIS_MS = 10_000;
 
@@ -102,20 +103,27 @@ StatementParser.prototype.buildSplits = function* (tokens) {
   }
 };
 
-const macroChars = new WeakMap<ExpandMacros, number>();
+// ABAP has the placeholders &1 to &9; abaplint searches the text for every further argument in vain.
+const buildInput = ExpandMacros.prototype.buildInput;
+ExpandMacros.prototype.buildInput = function (call) {
+  return buildInput.call(this, call).slice(0, 9);
+};
+
+const macroCost = new WeakMap<ExpandMacros, number>();
 const expandContents = ExpandMacros.prototype.expandContents;
 ExpandMacros.prototype.expandContents = function (name, call) {
-  let used = (macroChars.get(this) ?? 0) + MACRO_CALL_CHARS;
+  const available = MAX_MACRO_COST - (macroCost.get(this) ?? 0) - MACRO_CALL_COST;
   // Same replacements as abaplint, but measured before the text is built.
   let text = (this.macros.getContents(name) ?? []).map((statement) => statement.concatTokens()).join('\n');
-  let fits = used + text.length <= MAX_MACRO_CHARS;
+  let fits = text.length <= available;
   for (const [index, value] of this.buildInput(call).entries()) {
     if (!fits) break;
     const parts = text.split(`&${index + 1}`);
-    fits = used + text.length + (parts.length - 1) * value.length <= MAX_MACRO_CHARS;
+    fits = text.length + (parts.length - 1) * value.length <= available;
     if (fits) text = parts.join(value);
   }
-  used += fits ? text.length : 0;
-  macroChars.set(this, used);
+  const cost = text.length + (fits ? countTokens(text) * MACRO_TOKEN_COST : 0);
+  fits &&= cost <= available;
+  macroCost.set(this, MAX_MACRO_COST - available + cost); // Measuring a refused call was work, too.
   return fits ? expandContents.call(this, name, call) : [];
 };

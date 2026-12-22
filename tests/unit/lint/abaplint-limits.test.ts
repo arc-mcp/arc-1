@@ -54,21 +54,26 @@ describe('abaplint limits', () => {
   });
 
   it('stops expanding macros that double the number of statements', () => {
-    const source = nestedMacros(13, (next) => `  ${next}.\n  ${next}.`, '  WRITE 1.', 'm0.');
-    expect(statements(source).length).toBeLessThan(10_000);
+    const source = nestedMacros(15, (next) => `  ${next}.\n  ${next}.`, '  WRITE 1.', 'm0.');
+    expect(statements(source).length).toBeLessThan(40_000);
   });
 
   it('stops expanding macros that double their text', () => {
-    const source = nestedMacros(17, (next) => `  ${next} &1&1.`, '  &1 = 1.', 'm0 aaaaaaaa.');
+    const source = nestedMacros(20, (next) => `  ${next} &1&1.`, '  &1 = 1.', 'm0 aaaaaaaa.');
     const longest = Math.max(...statements(source).map((statement) => statement.concatTokens().length));
     expect(longest).toBeGreaterThan(8);
-    expect(longest).toBeLessThan(300_000);
+    expect(longest).toBeLessThan(2_000_000);
   });
 
   it('stops one macro call whose arguments refer to each other', () => {
-    const args = Array.from({ length: 17 }, (_, i) => `&${i + 2}&${i + 2}`).join(' ');
+    const args = Array.from({ length: 8 }, (_, i) => `&${i + 2}`.repeat(5)).join(' ');
     const source = `REPORT zlimits.\nDEFINE m.\n  WRITE &1.\nEND-OF-DEFINITION.\nm ${args} aaaaaaaa.\n`;
     expect(types(source).slice(-1)).toEqual(['MacroCall']);
+  });
+
+  it('uses the nine arguments ABAP allows', () => {
+    const source = 'REPORT zlimits.\nDEFINE m.\n  WRITE &1&9.\nEND-OF-DEFINITION.\nm a b c d e f g h i &9 k.\n';
+    expect(statements(source).at(-1)!.concatTokens().replace(' .', '.')).toBe('WRITE ai.');
   });
 
   it('still expands ordinary nested macros with arguments', () => {
