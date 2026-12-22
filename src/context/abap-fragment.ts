@@ -3,8 +3,9 @@
  * for procedural (`unit-surgery.ts`) and class (`method-surgery.ts`) surgery.
  */
 
-import { Comment as AbapComment, MemoryFile, Objects, Registry, type Version } from '@abaplint/core';
+import { Comment as AbapComment, MemoryFile, Objects, type Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { Registry } from '../lint/abaplint-limits.js';
 
 /** Matches horizontal whitespace only — never matches `\r` or `\n`. */
 export const HORIZONTAL_BLANK = /^[ \t]*$/;

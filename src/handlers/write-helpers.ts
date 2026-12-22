@@ -59,6 +59,7 @@ import type { ResolvedFeatures, SystemType } from '../adt/types.js';
 import { escapeXmlAttr } from '../adt/xml-parser.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { sharedMethodStartLine } from '../context/method-signature.js';
+import { AnalysisLimitError } from '../lint/abaplint-limits.js';
 import type { LintConfigOptions, RuleOverrides } from '../lint/config-builder.js';
 import { validateBeforeWrite } from '../lint/lint.js';
 import type { ServerConfig } from '../server/types.js';
@@ -1305,6 +1306,10 @@ export function runPreWriteLint(
     return { blocked: false };
   }
 
+  const overrideAdvice = config.multiTargetWrite
+    ? 'ask the administrator to review the configured lint policy.'
+    : 'use lintBeforeWrite=false to skip this check for this call.';
+
   try {
     // The known object type selects the parser, even for comment headers, INCLUDE-led programs,
     // and source fragments. Content detection is only needed by callers without an object type.
@@ -1328,9 +1333,6 @@ export function runPreWriteLint(
       const fixAdvice = hasOtherFindings
         ? `Use SAPLint action="lint_and_fix" for fixable ${hasParserFindings ? 'non-parser ' : ''}findings. `
         : '';
-      const overrideAdvice = config.multiTargetWrite
-        ? 'ask the administrator to review the configured lint policy.'
-        : 'use lintBeforeWrite=false to skip this check for this call.';
       return {
         blocked: true,
         result: errorResult(
@@ -1353,7 +1355,17 @@ export function runPreWriteLint(
     }
 
     return { blocked: false };
-  } catch {
+  } catch (err) {
+    // A source that was too much to analyze was not checked at all.
+    if (err instanceof AnalysisLimitError) {
+      return {
+        blocked: true,
+        result: errorResult(
+          `Pre-write lint check could not finish for ${type} ${name}: ${err.message} ` +
+            `If the source is correct, ${overrideAdvice}`,
+        ),
+      };
+    }
     // If lint itself fails, don't block the write
     return { blocked: false };
   }

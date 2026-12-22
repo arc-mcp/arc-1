@@ -1,5 +1,5 @@
 import { Config } from '@abaplint/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildLintConfig } from '../../../src/lint/config-builder.js';
 import { lintAbapSource, lintAndFix, validateBeforeWrite } from '../../../src/lint/lint.js';
 
@@ -100,6 +100,16 @@ ENDCLASS.`;
       const result = await lintAndFix(source, 'zfix.prog.abap').finally(() => clearImmediate(next));
       expect(result.appliedFixes).toBeGreaterThanOrEqual(5);
       expect(turns).toBeGreaterThanOrEqual(5);
+    });
+
+    it('starts no further fix after ten seconds', async () => {
+      const source = `REPORT zfix.\n${'WRITE   sy-datum.\n'.repeat(5)}`;
+      let now = 0;
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 4000));
+      const result = await lintAndFix(source, 'zfix.prog.abap').finally(() => clock.mockRestore());
+      expect(result.appliedFixes).toBeGreaterThan(0);
+      expect(result.appliedFixes).toBeLessThan(5);
+      expect(result.remainingIssues.length).toBeGreaterThan(0);
     });
 
     it('returns original source when empty', async () => {

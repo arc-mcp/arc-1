@@ -8,7 +8,8 @@
  * local class / method via a `MethodRange[]` (mapped from `MethodInfo` by the
  * caller), so a hit can be followed up with a targeted `method=` read.
  *
- * The pattern checks below cannot recognize every slow regex, so each search also has a hard time limit.
+ * The pattern checks below cannot recognize every slow regex, so each search also has a time limit. It interrupts
+ * matching, but not compiling: V8 needs about n^7 steps for n optional parts, minutes for a short pattern.
  *
  * All functions are pure (no I/O) — they operate on source strings and return a
  * formatted string. Mirrors `src/context/method-surgery.ts`.
@@ -51,6 +52,11 @@ export const MAX_GREP_PATTERN_LENGTH = 512;
 export const MAX_GREP_LINE_LENGTH = 1000;
 /** Ordinary searches take a few milliseconds, also in several MB of source. */
 const MAX_GREP_MS = 500;
+/** 10 compile in milliseconds, 30 in more than a second. */
+const MAX_OPTIONAL_PARTS = 10;
+const ESCAPE_OR_CLASS = /\\.|\[(?:\\.|[^\]\\])*\]/g;
+/** A group, a counted repetition, or "?" as a quantifier ("*?" and "(?:" are something else). */
+const OPTIONAL_PART = /\(|\{\d|(?<![(*+?}])\?/g;
 const SIMPLER_PATTERN = 'Use a shorter literal token or a simpler regex.';
 const REGEX_META = /[.*+?^${}()|[\]\\]/;
 const NESTED_QUANTIFIER_GROUP =
@@ -145,6 +151,9 @@ function unsafePatternReason(pattern: string): string | null {
   }
   if (hasQuantifiedAlternationGroup(pattern)) {
     return 'quantified alternation groups are disabled for server-side grep';
+  }
+  if ((pattern.replace(ESCAPE_OR_CLASS, 'x').match(OPTIONAL_PART)?.length ?? 0) > MAX_OPTIONAL_PARTS) {
+    return `more than ${MAX_OPTIONAL_PARTS} groups and optional parts are disabled for server-side grep`;
   }
   return null;
 }

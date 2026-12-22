@@ -15,8 +15,9 @@
  */
 
 import { setImmediate } from 'node:timers/promises';
-import { type Config, Edits, MemoryFile, Registry, Version } from '@abaplint/core';
+import { type Config, Edits, MemoryFile, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from './abaplint-config-cache.js';
+import { Registry } from './abaplint-limits.js';
 import { buildPreWriteConfig, getLintSyntaxVersion, type LintConfigOptions } from './config-builder.js';
 import { inspectTablSource } from './pre-write-hints.js';
 
@@ -57,6 +58,9 @@ export interface PreWriteResult {
 
 /** Default abaplint configuration for ARC-1 (legacy, used as fallback) */
 const DEFAULT_CONFIG = getDefaultAbaplintConfig(Version.v702);
+
+/** Start no further fix after this time. The result lists what is left, so the caller can continue. */
+const MAX_FIX_MS = 10_000;
 
 /**
  * Lint ABAP source code using @abaplint/core.
@@ -102,7 +106,8 @@ export async function lintAndFix(source: string, filename: string, config?: Conf
   // Iterative fix loop — apply one fix at a time, re-parse, repeat
   // Limit iterations to prevent infinite loops from conflicting fixes
   const MAX_ITERATIONS = 50;
-  for (let i = 0; i < MAX_ITERATIONS; i++) {
+  const deadline = Date.now() + MAX_FIX_MS;
+  for (let i = 0; i < MAX_ITERATIONS && Date.now() < deadline; i++) {
     await setImmediate(); // Every fix parses the whole source again; answer other requests in between.
     const issues = reg.findIssues();
     let fixApplied = false;

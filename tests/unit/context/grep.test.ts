@@ -230,6 +230,28 @@ describe('grepSource', () => {
   });
 });
 
+describe('grep compile cost', () => {
+  // The time limit cannot interrupt V8 while it compiles. These take 0.6 to 2 seconds, even for an empty source.
+  it.each([
+    'a?'.repeat(30) + 'a'.repeat(30),
+    'a{0,3}'.repeat(25) + 'a'.repeat(25),
+    '(?:a|)'.repeat(30) + 'a'.repeat(30),
+    '[ab]??'.repeat(30) + 'a'.repeat(30),
+  ])('refuses %s', (pattern) => {
+    const result = grepSource('b', pattern);
+    expect(result.invalidPattern).toBe(true);
+    expect(result.output).toContain('more than 10 groups and optional parts are disabled');
+  });
+
+  it.each([
+    'SELECT|INSERT|UPDATE|MODIFY|DELETE|COMMIT|ROLLBACK|OPEN|FETCH|CLOSE|EXEC|CALL|WRITE',
+    '^\\s*(class-)?methods?\\s+.*?importing.*?exporting.*?changing.*?returning.*?raising.*?for.*?write',
+    'is this \\(really\\?\\) ok\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?|[?({][?({][?({][?({][?({][?({][?({][?({][?({][?({][?({]|write',
+  ])('accepts %s', (pattern) => {
+    expect(grepSource('WRITE 1.', pattern).invalidPattern).toBe(false);
+  });
+});
+
 describe('grep time limit', () => {
   // Passes every pattern check. Without the limit it ends after seconds with "No matches found".
   const slow = '.*.*.*.*.*!';

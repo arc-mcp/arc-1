@@ -5,8 +5,9 @@
  * anything that cannot be proven to be one complete static SELECT/WITH statement is refused.
  */
 
-import { Expressions, MemoryFile, Registry, Version } from '@abaplint/core';
+import { Expressions, MemoryFile, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { Registry } from '../lint/abaplint-limits.js';
 import { canonicalDataSourceName } from './data-source-name.js';
 import { MAX_FREESTYLE_SQL_CHARS } from './sql-batch-limits.js';
 

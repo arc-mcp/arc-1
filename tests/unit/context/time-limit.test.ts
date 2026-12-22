@@ -1,15 +1,20 @@
-import { MemoryFile, Registry } from '@abaplint/core';
+import { MemoryFile } from '@abaplint/core';
 import { describe, expect, it, vi } from 'vitest';
+import { grepSourceBlocks } from '../../../src/context/grep.js';
 import { withTimeLimit } from '../../../src/context/time-limit.js';
 import { getDefaultAbaplintConfig } from '../../../src/lint/abaplint-config-cache.js';
+import { Registry } from '../../../src/lint/abaplint-limits.js';
 
 vi.mock('../../../src/context/time-limit.js', async (importActual) => {
   const actual = await importActual<typeof import('../../../src/context/time-limit.js')>();
   return { withTimeLimit: vi.fn(actual.withTimeLimit) };
 });
 
+/** Far longer than every limit below, but finite: without a limit the test fails instead of hanging. */
 const forever = () => {
-  for (;;);
+  const end = Date.now() + 1500;
+  while (Date.now() < end);
+  return 'ran to the end';
 };
 
 describe('withTimeLimit', () => {
@@ -37,12 +42,20 @@ describe('withTimeLimit', () => {
     expect(() => withTimeLimit(1000, fail, forever)).toThrow(RangeError);
   });
 
+  it('covers all sources of one grep together', () => {
+    vi.mocked(withTimeLimit).mockClear();
+    const blocks = ['ZINC1', 'ZINC2', 'ZINC3'].map((name) => ({ name, source: 'WRITE 1.' }));
+    expect(grepSourceBlocks(blocks, 'write').matchCount).toBe(3);
+    expect(vi.mocked(withTimeLimit).mock.calls.map(([milliseconds]) => milliseconds)).toEqual([500]);
+  });
+
   it('covers every abaplint parse and rule run', () => {
     const registry = new Registry(getDefaultAbaplintConfig('v758' as never));
     registry.addFile(new MemoryFile('zlimits.prog.abap', 'REPORT zlimits.\n'));
     const timeOut = <T>(_ms: number, _run: () => T, onTimeout: () => T) => onTimeout();
     vi.mocked(withTimeLimit).mockImplementationOnce(timeOut);
     expect(() => registry.parse()).toThrow('takes too long to analyze');
+    registry.parse(); // Otherwise findIssues parses first and reports that time limit.
     vi.mocked(withTimeLimit).mockImplementationOnce(timeOut);
     expect(() => registry.findIssues()).toThrow('takes too long to analyze');
   });

@@ -961,12 +961,15 @@ whatever the option is called (R28). `SAP_ABAPLINT_CONFIG` belongs to the admini
 
 `src/lint/abaplint-limits.ts`, `src/lint/abaplint-internals.d.ts`, `src/context/time-limit.ts`
 
-ARC-1 wraps abaplint's parser because the library has no limits of its own. `abaplint-config-cache.ts` loads the
-wrapper, so every module that creates a `Registry` must take its configuration from there (a test checks this).
-`package.json` pins the exact abaplint version, because the wrapper imports internal files that a minor release may
-move. Before an upgrade, run `tests/unit/lint/abaplint-limits.test.ts`. A statement beyond a limit counts as `Unknown`
-and a macro call stays unexpanded; only a too large or too slow source throws. A worker thread is no replacement:
-running out of memory in one can abort the whole process, and it would not cover source read from SAP.
+abaplint has no limits of its own. `abaplint-limits.ts` exports a `Registry` with limits; every module that parses
+must import that one instead of abaplint's (a test checks this). Its hooks change abaplint's classes but do nothing
+outside that `Registry`, because an application that embeds ARC-1 can use abaplint itself.
+
+Reaching a limit throws `AnalysisLimitError`. Never handle it like a source without findings: a partial parse can miss
+a method, a dependency or a syntax error, so write paths must refuse. `package.json` pins the exact abaplint version,
+because the hooks import internal files that a minor release may move. Before an upgrade, run
+`tests/unit/lint/abaplint-limits.test.ts`. A worker thread is no replacement: running out of memory in one can abort
+the whole process, and it would not cover source read from SAP.
 
 ### abaplint beyond its grammar ceiling (8xx)
 
