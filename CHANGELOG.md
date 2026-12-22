@@ -5,6 +5,21 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
+## [1.13.1](https://github.com/arc-mcp/arc-1/compare/v1.13.0...v1.13.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **adt:** avoid missing function modules beyond the first 10 search results ([#1473](https://github.com/arc-mcp/arc-1/issues/1473)) ([23374e3](https://github.com/arc-mcp/arc-1/commit/23374e3ce649e07d1de8211113463959d3fc0e14))
+* **adt:** list allowed operators in TABLE_QUERY operator error ([#1474](https://github.com/arc-mcp/arc-1/issues/1474)) ([f1dfc84](https://github.com/arc-mcp/arc-1/commit/f1dfc847fae57bcf04722f37c70c2d459fdcd0bb))
+* **flp:** normalize bare domainId in flp_delete_catalog ([#1472](https://github.com/arc-mcp/arc-1/issues/1472)) ([948eaf1](https://github.com/arc-mcp/arc-1/commit/948eaf17fe7813b542fe4a622d51e83fe7ce1815))
+* **manage:** reject ignored transport parameter for unsupported actions ([#1471](https://github.com/arc-mcp/arc-1/issues/1471)) ([f73daaf](https://github.com/arc-mcp/arc-1/commit/f73daaf37fafde3057e8c36fc8746d995c4117b8))
+* **navigate:** name the definition target and show type pool declarations ([#1488](https://github.com/arc-mcp/arc-1/issues/1488)) ([d7c3c86](https://github.com/arc-mcp/arc-1/commit/d7c3c86ff58e4162bcb67c80edb9653718106ea9))
+* **read:** allow SOBJ lookups without requiring freestyle SQL ([#1470](https://github.com/arc-mcp/arc-1/issues/1470)) ([8ba65ed](https://github.com/arc-mcp/arc-1/commit/8ba65ede8febc051b77e12dc77ddf3beda2435de))
+* **server:** retry a startup feature probe that did not complete ([#1487](https://github.com/arc-mcp/arc-1/issues/1487)) ([ccdab05](https://github.com/arc-mcp/arc-1/commit/ccdab05d1d36385d112a4bd86249cdd5f93770ed))
+* **server:** stop repeating a rejected startup password ([#1490](https://github.com/arc-mcp/arc-1/issues/1490)) ([0dda6e3](https://github.com/arc-mcp/arc-1/commit/0dda6e3fdde912b1f4f709684d09df139b831177))
+* show why a feature probe failed and when it did not complete ([#1483](https://github.com/arc-mcp/arc-1/issues/1483)) ([af3b9b0](https://github.com/arc-mcp/arc-1/commit/af3b9b043336ad6a7bf70767d295c7b7238890a9))
+
 ## [1.13.0](https://github.com/arc-mcp/arc-1/compare/v1.12.0...v1.13.0) (2026-12-17)
 
 
