@@ -2886,7 +2886,7 @@ accepted. `format` and formatter-settings actions contact or modify SAP and rema
 | `name` | string | No | Object name (used for filename detection) |
 | `indentation` | boolean | No | PrettyPrinter indentation toggle (for `set_formatter_settings`) |
 | `style` | string | No | PrettyPrinter keyword style: `keywordUpper`, `keywordLower`, `keywordAuto`, or `none` (for `set_formatter_settings`) |
-| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure |
+| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure. Options take a boolean, a number up to 1000, or text of up to 128 characters without `(`, `*`, `+`, `?` or `{` |
 
 **Actions:**
 
@@ -2951,6 +2951,11 @@ Use `--abaplint-config /path/to/abaplint.jsonc` to load custom rules. The file u
 ```
 
 For standalone `SAPLint`, the file overrides the detected preset. Per-call `rules` take precedence over the file.
+
+Lists and unrestricted regular expressions, such as `ignoreNames`, `exclude` or `"^LV_.+$"`, work only in this
+file; per-call `rules` with them are refused. Naming patterns match anywhere in the name, so a call can send
+`"^LV_"` instead. ARC-1 runs the patterns in this file against source that callers send, so avoid nested or
+adjacent quantifiers such as `(a+)+` or `.*.*`.
 
 `SAPWrite` uses the file's `syntax` settings and accepts overrides for `parser_error`,
 `cds_parser_error`, `parser_missing_space`, `begin_end_names`, `unreachable_code` and

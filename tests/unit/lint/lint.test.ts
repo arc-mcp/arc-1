@@ -48,6 +48,23 @@ ENDCLASS.`;
   });
 
   describe('detectFilename', () => {
+    // GHSA-hrhw-6v33-2268: abaplint compiles a function group's name into a regex (check_text_elements).
+    it.each([
+      ['a quantified group', `$|()|(a+)+c|${'a'.repeat(40)}b`],
+      ['an escaped "?"', `$|${'a%3F'.repeat(40)}${'a'.repeat(40)}c|${'a'.repeat(40)}b`],
+    ])('lints a function group whose name holds %s without backtracking', (_label, name) => {
+      const source = 'FUNCTION zfoo.\n  WRITE TEXT-001.\nENDFUNCTION.\n';
+      const config = buildLintConfig({ ruleOverrides: { check_text_elements: true } });
+      const rules = lintAbapSource(source, detectFilename(source, name), config).map((issue) => issue.rule);
+      expect(rules).toContain('check_text_elements');
+    });
+
+    it('keeps namespaces and paths in the name', () => {
+      expect(detectFilename('CLASS a DEFINITION.', 'src/(ABC)ZCL_X')).toBe('src/(abc)zcl_x.clas.abap');
+      expect(detectFilename('CLASS a DEFINITION.', '/ABC/CL_X')).toBe('/abc/cl_x.clas.abap');
+      expect(detectFilename('CLASS a DEFINITION.', '%23abc%23cl_x')).toBe('%23abc%23cl_x.clas.abap');
+    });
+
     it('detects REPORT as .prog.abap', () => {
       expect(detectFilename('REPORT ztest.', 'ZTEST')).toBe('ztest.prog.abap');
     });

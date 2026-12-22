@@ -1078,6 +1078,20 @@ export const SAPNavigateSchema = z
 
 // ─── SAPLint ────────────────────────────────────────────────────────
 
+// abaplint compiles string options into regexes and repeats text by numeric ones, coercing numeric strings.
+// Without repetition or groups a regex cannot backtrack (security-model R28).
+const lintRuleOption = z
+  .unknown()
+  .refine(
+    (value) =>
+      typeof value === 'boolean' ||
+      ((typeof value === 'number' || typeof value === 'string') &&
+        !(Number(value) > 1000) &&
+        /^[^(*+?{]{0,128}$/.test(String(value))),
+    'expected a boolean, a number up to 1000, or text of up to 128 characters without ( * + ? {. ' +
+      'Lists and other patterns can only be set by the administrator in SAP_ABAPLINT_CONFIG',
+  );
+
 export const SAPLintSchema = z
   .object({
     action: z.enum([
@@ -1089,10 +1103,15 @@ export const SAPLintSchema = z
       'set_formatter_settings',
     ]),
     source: z.string().optional(),
-    name: z.string().optional(),
+    name: z.string().max(4096).optional(), // The CLI passes a file path.
     indentation: looseOptionalBoolean,
     style: z.enum(['keywordUpper', 'keywordLower', 'keywordAuto', 'none']).optional(),
-    rules: z.record(z.string(), z.any()).optional(),
+    rules: z
+      .record(
+        z.string(),
+        z.union([z.boolean(), z.record(z.string(), lintRuleOption)], 'expected true, false or an object of options'),
+      )
+      .optional(),
   })
   .strict();
 

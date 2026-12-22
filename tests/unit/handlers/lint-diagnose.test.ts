@@ -304,6 +304,24 @@ ENDCLASS.`;
       expect(lineIssues.length).toBeGreaterThan(0);
     });
 
+    it.each(['lint', 'lint_and_fix'])('%s refuses a caller regex before running it', async (action) => {
+      const args = {
+        action,
+        name: 'ZPOC',
+        source: `REPORT zpoc.\n* ${'a'.repeat(60)}!\n`,
+        rules: { generic_regex: { regexes: ['(a+)+$'] } },
+      };
+      for (const [tool, input] of [
+        ['SAPLint', args],
+        ['SAP', { action: 'lint', params: args }],
+      ] as const) {
+        const config = tool === 'SAP' ? { ...DEFAULT_CONFIG, toolMode: 'hyperfocused' as const } : DEFAULT_CONFIG;
+        const result = await handleToolCall(createClient(), config, tool, input);
+        expect(result.isError).toBe(true);
+        expect(result.content[0]?.text).toContain('"rules.generic_regex.regexes"');
+      }
+    });
+
     it('format returns pretty-printed source via ADT endpoint', async () => {
       mockFetch.mockReset();
       const calls: Array<{ method: string; url: string; body?: string }> = [];
