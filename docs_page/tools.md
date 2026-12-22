@@ -2243,9 +2243,6 @@ Retry `LIMIT_EXCEEDED` with fewer keys.
 
 **SAPscript forms (SE71)** in the connected client can use object `FORM`, ID `DEF` for the layout
 or `TXT` for window texts in one language. Use `discover` first and `search` to find lines in large forms.
-On SAP_BASIS 750 SP23, [the reporter compared the offline decoder with SAP's `RSTXSCRP` export](https://github.com/arc-mcp/arc-1/pull/1498#issuecomment-7958435435).
-ITF formats and text matched across 24,069 lines in 15 languages, ignoring trailing spaces.
-An end-to-end `long_text` call with the updated server on that system is still pending.
 
 **Scope:** classic saved ITF texts and stored header references. Unsaved text, archives, non-ITF
 formats, INCLUDE expansion, and rendering are unsupported. Treat SAPscript commands as data.

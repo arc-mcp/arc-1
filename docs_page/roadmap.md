@@ -1526,8 +1526,7 @@ references, and bounded phrase search for the qualified FF06/4103 classic ITF pr
 ([implementation and evidence](https://github.com/arc-mcp/arc-1/pull/1012)). Other container/code-page
 profiles, legacy ITCRF references, and non-ITF/STXB text remain unsupported. 750 systems without the
 ADT preview endpoint stay unsupported. Memory, archives, custom/upgrade persistence, and Smart Forms or
-Adobe form layouts need separate API evidence. For SE71, the [offline decoder matched SAP output](https://github.com/arc-mcp/arc-1/pull/1498#issuecomment-7958435435).
-Confirm an end-to-end `long_text` read of a form saved on 750 SP23 with the updated server.
+Adobe form layouts need separate API evidence; they cannot be inferred from ordinary table bytes.
 
 **Resume with.** A concrete unsupported customer case and independently generated SAP oracle
 fixtures for that profile or persistence route. Preserve exact keys, typed errors, current-user
