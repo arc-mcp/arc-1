@@ -1693,6 +1693,8 @@ describe('SAPLintSchema', () => {
     '.0e8',
     '0x7fffffff',
     '1001',
+    'Infinity',
+    '  -Infinity  ',
     -1,
     1.5,
     1001,

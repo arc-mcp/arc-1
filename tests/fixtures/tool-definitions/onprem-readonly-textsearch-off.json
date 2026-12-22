@@ -485,7 +485,7 @@
         },
         "rules": {
           "type": "object",
-          "description": "Set each rule to true, false or an object. Options allow booleans, integers 0-1000, [], or up to 128 chars excluding digits and ( * + ? {"
+          "description": "Rule = boolean or object. Options allow booleans, integers 0-1000, [], or nonnumeric text up to 128 chars without digits or ( * + ? {"
         }
       },
       "required": [
