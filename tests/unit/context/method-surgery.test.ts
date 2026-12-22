@@ -942,26 +942,22 @@ ENDCLASS.`;
     expect(extractMethod(twoClasses('  METHOD other.'), 'ZCL_C', name).success).toBe(false);
   });
 
-  it('lists a method whose header lacks the period but refuses to edit it', () => {
-    const source = twoClasses('  METHOD run');
+  it.each(['METHOD run', `METHOD run ${amdp}`])('lists "%s" without its period but refuses to edit it', (header) => {
+    const source = twoClasses('  METHOD run.').replace('METHOD run.\n    WRITE 1.', `${header}\n    x = 1;`);
     expect(listMethods(source, 'ZCL_C').methods.map((m) => m.containingClass)).toEqual(['lcl_a', 'lcl_b']);
-    expect(spliceMethod(source, 'ZCL_C', 'lcl_b~run', '    WRITE 9.').error).toContain('Cannot isolate');
+    expect(spliceMethod(source, 'ZCL_C', 'lcl_a~run', '    WRITE 9.').error).toContain('Cannot isolate');
   });
 
   it.each([
     ['missing ENDMETHOD', twoClasses('  METHOD other.\n  METHOD run.'), 7],
-    ['missing ENDMETHOD after SQL', twoClasses(`  METHOD run ${amdp}.\n    x = 1;\n  METHOD after.`), 7],
+    ['missing ENDMETHOD after SQL', twoClasses(`  METHOD run ${amdp}.\n    x = 1;\n  METHOD: after.`), 7],
+    ['second ENDMETHOD in SQL', twoClasses(`  METHOD run ${amdp}.\n    -- ENDMETHOD.\n    SELECT a FROM "t";`), 11],
     ['unclosed DEFINE', twoClasses('  METHOD run.\n  ENDMETHOD.\n  DEFINE m.\n  METHOD after.'), 12],
     ['lone "|" in EXEC SQL', twoClasses('  METHOD run.', undefined, '  EXEC SQL.\n    -- a | b\n  ENDEXEC.'), 9],
     ['missing last ENDMETHOD', 'CLASS lcl_a IMPLEMENTATION.\n  METHOD run.', 2],
     ['ENDCLASS before ENDMETHOD', 'CLASS lcl_a IMPLEMENTATION.\n  METHOD run.\nENDCLASS.\n  ENDMETHOD.', 2],
     ['ENDMETHOD without a METHOD', twoClasses('  my_macro run.'), 9],
     ['unreadable class header', twoClasses('  METHOD run.', 'CLASS lcl_b IMPLEMENTATON.'), 7],
-    [
-      'ENDMETHOD after SQL',
-      twoClasses(`  METHOD run ${amdp}.`, undefined, '    x = 1; ENDMETHOD\n    .\n  METHOD after.'),
-      8,
-    ],
     [
       'ENDMETHOD in an open template',
       twoClasses('  METHOD run.', undefined, '    x = |a.\n  ENDMETHOD.\n  METHOD after.\n    x = |.'),
@@ -991,19 +987,16 @@ ENDCLASS.`;
   });
 
   it.each([
-    ['a lone "|"', '    -- a | b'],
-    ['a full-line comment', '* old ENDMETHOD.\n    x = 1;'],
-  ])('is not misled by %s in the SQL of an AMDP', (_label, sql) => {
+    ['a lone "|"', '    -- a | b', '\n  ENDMETHOD.\n" ENDMETHOD.'],
+    ['a full-line comment', '* old ENDMETHOD.\n    x = 1;', '\n  ENDMETHOD.'],
+    ['a literal', "    x = 'ENDMETHOD.';", '\n  ENDMETHOD.'],
+    ['an ENDMETHOD on the same line', '    SELECT t.method FROM t;', ' ENDMETHOD\n  .'],
+  ])('is not misled by %s in the SQL of an AMDP', (_label, sql, end) => {
     // abaplint reads everything from the lone "|" to this template as one text.
-    const next = '  ENDMETHOD.\n  METHOD next.\n    x = |a{ b }|.';
-    const source = twoClasses(`  METHOD run ${amdp} " Reads t. Fast.\n    USING t.`, undefined, `${sql}\n${next}`);
+    const next = `${end}\n  METHOD next.\n    x = |a{ b }|.`;
+    const source = twoClasses(`  METHOD run ${amdp} " Reads t. Fast.\n    USING t.`, undefined, `${sql}${next}`);
     expect(listMethods(source, 'ZCL_C').methods.map((m) => m.name)).toEqual(['next', 'run', 'run']);
     const edited = spliceMethod(source, 'ZCL_C', 'lcl_b~run', '    y = 2;');
-    expect(edited.newSource, edited.error).toBe(source.replace(sql, () => '    y = 2;'));
-  });
-
-  it.each(['    -- ENDMETHOD.', "    x = 'ENDMETHOD.';"])('refuses SQL that contains ENDMETHOD: %s', (line) => {
-    const source = twoClasses(`  METHOD run ${amdp}.`, undefined, `${line}\n    SELECT a FROM "t";`);
-    expect(listMethods(source, 'ZCL_C').error).toContain('unmatched or unreadable METHOD/ENDMETHOD');
+    expect(edited.newSource, edited.error).toBe(source.replace(sql + end, () => `    y = 2;\n  ${end.trim()}`));
   });
 });

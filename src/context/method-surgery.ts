@@ -32,20 +32,25 @@ const DEFAULT_VERSION = Version.Cloud;
  */
 const isUnreadBoundary = (statement: Nodes.StatementNode) =>
   [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
-  /^METHOD\s+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokens());
+  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokens());
 
-// Up to the first line that starts with ENDMETHOD, or to the end so that the search stays linear.
+// Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
-  /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:".*|[^."])*\.?)([\s\S]*?)(?=^[ \t]*ENDMETHOD\b|$(?![\s\S]))/gim;
+  /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:".*|[^."])*\.?)([\s\S]*?)(?=^[ \t]*(?:END)?(?:METHOD|CLASS)\b|$(?![\s\S]))/gim;
 
 /**
- * Blanks lines that abaplint misreads but that hold no METHOD or ENDMETHOD; line numbers stay the same.
- * It reads the SQL of an AMDP as ABAP, where quotes or "||" can hide the ENDMETHOD.
+ * Blanks the SQL of an AMDP, because abaplint reads it as ABAP, where quotes or "|" can hide the ENDMETHOD.
+ * As in SAP, an ENDMETHOD counts everywhere but in a '...' literal, even in an SQL comment.
  */
-const boundariesOnly = (source: string) =>
+const withoutSql = (source: string) =>
   source
     .replace(/^\*.*$/gm, '*') // One that ends in "ENDMETHOD." inside an AMDP crashes abaplint.
-    .replace(AMDP_METHOD, (_all, header: string, sql: string) => header + sql.replace(/^(?!.*METHOD).+$/gim, ''));
+    .replace(
+      AMDP_METHOD,
+      (_all, header: string, sql: string) =>
+        header +
+        sql.replace(/'[^'\n]*'|(\bENDMETHOD\b\s*\.?)|./gi, (text, end?: string) => end ?? ' '.repeat(text.length)),
+    );
 
 /** `!` before a name or component is an escape, not part of the name (`!run`, `zif_x~!run`). */
 const unescapeName = (name: string) => name.replace(/(^|~)!/g, '$1');
@@ -152,7 +157,7 @@ export function listMethods(source: string, className: string, abaplintVersion?:
 
 /** Reads statements, not the class structure: abaplint builds none for local-class includes or incomplete classes. */
 function findMethods(source: string, version: Version): MethodInfo[] {
-  const file = new MemoryFile('source.clas.abap', boundariesOnly(source));
+  const file = new MemoryFile('source.clas.abap', withoutSql(source));
   const parsed = new Registry(getDefaultAbaplintConfig(version)).addFile(file).parse();
   const statements = (parsed.getFirstObject() as Objects.Class).getMainABAPFile()!.getStatements();
 
@@ -384,7 +389,7 @@ export function extractMethod(
 // ─── Splice Method ──────────────────────────────────────────────────
 
 function parseMethodFragment(source: string, version: Version) {
-  const parsed = parseProgramFragment(boundariesOnly(source), 'zmethod.prog.abap', version);
+  const parsed = parseProgramFragment(withoutSql(source), 'zmethod.prog.abap', version);
   if (!parsed.ok) return parsed;
   const statements = parsed.codeStatements;
   const boundaries = statements.filter(
