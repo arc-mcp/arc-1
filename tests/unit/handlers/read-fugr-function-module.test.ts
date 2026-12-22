@@ -116,7 +116,12 @@ describe('FUGR read given a function module name (A25)', () => {
       return mockResponse(
         200,
         bodies.length === 1
-          ? tree(folder('FUGR/FF', '000002') + folder('FUGR/PL', '000051') + folder('FUGR/I', '000143'))
+          ? tree(
+              folder('FUGR/FF', '000002') +
+                folder('FUGR/PL', '000051') +
+                folder('FUGR/I', '000143') +
+                folder('PROG/I', '000143'),
+            )
           : tree('', node('FUGR/FF', '/NS/FM') + node('FUGR/I', '/NS/LGROUPTOP') + node('PROG/I', 'OTHER')),
       );
     });

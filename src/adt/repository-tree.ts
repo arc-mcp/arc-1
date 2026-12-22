@@ -134,8 +134,8 @@ export async function readFunctionGroupTree(
   const folders = root.folders.filter(({ type }) => type === 'FUGR/FF' || type === 'FUGR/I');
   if (!folders.length || new Set(folders.map((f) => f.type)).size !== folders.length) throw invalid();
   const ids = folders.map(({ id }) => id);
-  // A reused key could also open a local class folder.
-  if (ids.some((id) => root.folders.filter((folder) => folder.id === id).length !== 1)) throw invalid();
+  // FUGR/I and PROG/I can share a key (758/816). Never open the classes folder.
+  if (root.folders.some((folder) => folder.type === 'FUGR/PL' && ids.includes(folder.id))) throw invalid();
   const { objects, loadErrors } = await read(ids);
   if (loadErrors || folders.some((folder) => !objects.some((o) => o.type === folder.type))) throw invalid();
   return {
