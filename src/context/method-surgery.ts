@@ -10,16 +10,40 @@
  * Uses @abaplint/core statements for implementations; signatures fall back to regex without a class structure.
  */
 
-import { MemoryFile, type Objects, Registry, Statements, Structures, Unknown, Version } from '@abaplint/core';
+import {
+  Comment as AbapComment,
+  MemoryFile,
+  type Objects,
+  Registry,
+  Statements,
+  Structures,
+  Unknown,
+  Version,
+} from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
 import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from './abap-fragment.js';
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
-const ENDMETHOD_LINE = /^\s*ENDMETHOD\s*\./i;
+// Blanks and comments. Each alternative starts differently, so matching stays linear.
+const GAP = String.raw`(?:\s|"[^\n]*\n|(?<=\n)\*[^\n]*\n)*`;
+// A real ENDMETHOD is followed by METHOD or ENDCLASS; a variable named `endmethod` or `method` is not.
+const ENDMETHOD_BOUNDARY = new RegExp(
+  String.raw`\bENDMETHOD${GAP}\.${GAP}(?:ENDCLASS\b|METHOD\b${GAP}(?::|##|!?(?:\w|/\w)))`,
+  'gi',
+);
 // Catch unterminated METHOD/ENDMETHOD lines that abaplint leaves as Unknown (e.g. missing trailing period)
 // without tripping on valid body statements using `method` or `endmethod` as identifiers (`method = 1.`).
-const UNKNOWN_METHOD_BOUNDARY = /^(?:METHOD\s+[a-z_/]|ENDMETHOD(?:\s|$))/i;
+const UNKNOWN_METHOD_BOUNDARY = /^(?:METHOD\s+!?[a-z_/]|ENDMETHOD(?:\s|$))/i;
+
+/** `!` only marks a name as an identifier; it is not part of it. */
+const unescapeName = (name: string) => name.replaceAll('!', '');
+
+/** Method name declared by a METHOD statement. */
+const implementedName = (statement: { concatTokens(): string }) => {
+  const name = statement.concatTokens().match(/^METHOD\s+([^\s.]+)/i)?.[1];
+  return name && unescapeName(name);
+};
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -105,21 +129,28 @@ type AstNode = {
  * List all methods in a class with their signatures, visibility, and line ranges.
  */
 export function listMethods(source: string, className: string, abaplintVersion?: Version): MethodListResult {
-  const normalized = source.replace(/\r\n/g, '\n');
+  // Full-line comments hold no boundaries, and one ending in "ENDMETHOD." inside an AMDP crashes abaplint.
+  const normalized = source.replace(/\r\n/g, '\n').replace(/^\*.*$/gm, '*');
   try {
     const reg = new Registry(getDefaultAbaplintConfig(abaplintVersion ?? DEFAULT_VERSION));
     reg.addFile(new MemoryFile(`${className.toLowerCase().replace(/\//g, '#')}.clas.abap`, normalized));
     reg.parse();
     const file = (reg.getFirstObject() as Objects.Class | undefined)?.getMainABAPFile();
-    if (!file) throw new Error(`Could not parse ${className} as an ABAP class.`);
+    if (!file) throw new Error('the source did not parse as an ABAP class');
 
-    const implementations = findImplementations(normalized, className, file.getStatements());
+    const implementations = findImplementations(normalized, file.getStatements());
     const structure = file.getStructure() as AstNode | undefined;
     const result = structure && listMethodsAST(structure, className, implementations);
     // Sources without one complete global class (e.g. CCIMP) have no structure
     return result?.methods.length ? result : listMethodsRegex(normalized, className, implementations);
   } catch (error) {
-    return { className, methods: [], success: false, error: error instanceof Error ? error.message : String(error) };
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      className,
+      methods: [],
+      success: false,
+      error: `Cannot identify every method implementation in ${className}: ${reason}. Read and update the full source instead.`,
+    };
   }
 }
 
@@ -132,26 +163,27 @@ type MethodImplementation = { name: string; startLine: number; endLine: number; 
  */
 function findImplementations(
   source: string,
-  className: string,
   statements: ReturnType<NonNullable<ReturnType<Objects.Class['getMainABAPFile']>>['getStatements']>,
 ): MethodImplementation[] {
-  const unidentified = (line: number) =>
-    new Error(
-      `Cannot identify every method implementation in ${className}: unmatched or unreadable METHOD/ENDMETHOD at line ${line}. ` +
-        'Read and update the full source instead.',
-    );
+  const unidentified = (line: number) => new Error(`unmatched or unreadable METHOD/ENDMETHOD at line ${line}`);
   const implementations: MethodImplementation[] = [];
-  const closingLines = new Set<number>();
+  const lines = source.split('\n');
+  const closings = new Set<string>();
   let containingClass = '';
   let open: Omit<MethodImplementation, 'endLine'> | undefined;
 
   for (const statement of statements) {
     const type = statement.get();
     const line = statement.getStart().getRow();
+    const column = statement.getStart().getCol();
+    if (type instanceof AbapComment) {
+      lines[line - 1] = lines[line - 1]!.slice(0, column - 1);
+      continue;
+    }
     if (type instanceof Statements.EndMethod) {
       if (!open) throw unidentified(line);
       implementations.push({ ...open, endLine: statement.getEnd().getRow() });
-      closingLines.add(line);
+      closings.add(`${line}:${column}`);
       open = undefined;
       continue;
     }
@@ -159,21 +191,27 @@ function findImplementations(
     const classHeader = text.match(/^CLASS\s+(\S+)\s+IMPLEMENTATION/i);
     if (classHeader || type instanceof Statements.EndClass) {
       if (open) throw unidentified(open.startLine);
-      containingClass = classHeader?.[1] ?? '';
+      containingClass = unescapeName(classHeader?.[1] ?? '');
     } else if (
       type instanceof Statements.MethodImplementation ||
       (type instanceof Unknown && UNKNOWN_METHOD_BOUNDARY.test(text))
     ) {
-      const name = text.match(/^METHOD\s+([^\s.]+)/i)?.[1];
+      const name = implementedName(statement);
       if (open || !name || !containingClass) throw unidentified(open?.startLine ?? line);
       open = { name, startLine: line, containingClass };
     }
   }
   if (open) throw unidentified(open.startLine);
 
-  // A lone "|" in an AMDP comment makes abaplint read ENDMETHOD and the next METHOD as SQL.
-  const swallowed = source.split('\n').findIndex((l, i) => ENDMETHOD_LINE.test(l) && !closingLines.has(i + 1));
-  if (swallowed >= 0) throw unidentified(swallowed + 1);
+  // abaplint can read ENDMETHOD and the next METHOD as SQL, e.g. after a lone "|" in an AMDP comment.
+  const code = lines.join('\n');
+  let line = 1;
+  let scanned = 0;
+  for (const { index } of code.matchAll(ENDMETHOD_BOUNDARY)) {
+    line += code.slice(scanned, index).split('\n').length - 1;
+    scanned = index;
+    if (!closings.has(`${line}:${index - code.lastIndexOf('\n', index)}`)) throw unidentified(line);
+  }
   return implementations;
 }
 
@@ -256,7 +294,7 @@ function listMethodsAST(
   // Add methods that are in definition but have no implementation (unusual but possible)
   for (const [upperName, sig] of signatures) {
     if (processed.has(upperName)) continue;
-    const originalName = sig.signature.match(/(?:CLASS-)?METHODS\s+(\S+)/i)?.[1] ?? upperName;
+    const originalName = unescapeName(sig.signature.match(/(?:CLASS-)?METHODS\s+(\S+)/i)?.[1] ?? upperName);
     methods.push({
       name: originalName,
       visibility: sig.visibility,
@@ -297,7 +335,7 @@ function extractMethodSignatures(
       const match = sigText.match(/(?:CLASS-)?METHODS\s+(\S+)/i);
       if (match) {
         // Strip trailing period (abaplint concatTokens includes it for single-word statements like "METHODS helper.")
-        const name = match[1]!.replace(/\.$/, '');
+        const name = unescapeName(match[1]!.replace(/\.$/, ''));
         const isRedefinition = /REDEFINITION/i.test(sigText);
         signatures.set(name.toUpperCase(), { signature: sigText, visibility, isRedefinition });
       }
@@ -351,7 +389,7 @@ function listMethodsRegex(
 
       const methodMatch = trimmed.match(/^(?:CLASS-)?METHODS\s+(\S+)/i);
       if (methodMatch) {
-        const name = methodMatch[1]!;
+        const name = unescapeName(methodMatch[1]!);
         // Collect full method statement (may span multiple lines)
         let fullSig = trimmed;
         if (!trimmed.endsWith('.')) {
@@ -443,7 +481,7 @@ export function extractMethod(
     };
   }
 
-  const upperName = methodName.toUpperCase();
+  const upperName = unescapeName(methodName).toUpperCase();
   const hasTilde = methodName.includes('~');
 
   // ── Step 1: cross-class ambiguity guard ──
@@ -484,9 +522,9 @@ export function extractMethod(
   // `zif_order~create` — those are stored with `~` in `m.name` and are
   // matched by step 2.
   if (!method && hasTilde) {
-    const tildeIdx = methodName.indexOf('~');
-    const lhsUpper = methodName.slice(0, tildeIdx).toUpperCase();
-    const rhsUpper = methodName.slice(tildeIdx + 1).toUpperCase();
+    const tildeIdx = upperName.indexOf('~');
+    const lhsUpper = upperName.slice(0, tildeIdx);
+    const rhsUpper = upperName.slice(tildeIdx + 1);
     const qualifiedMatches = listing.methods.filter(
       (m) => (m.containingClass ?? '').toUpperCase() === lhsUpper && m.name.toUpperCase() === rhsUpper,
     );
@@ -644,7 +682,7 @@ function classifyMethodReplacement(
     };
   }
 
-  const declaredName = first.concatTokens().match(/^METHOD\s+([^\s.]+)/i)?.[1];
+  const declaredName = implementedName(first);
   if (!declaredName) {
     return {
       kind: 'invalid',
@@ -723,10 +761,7 @@ function spliceFullBlockWithinRange(
   const matches = boundaries.filter(
     (s) =>
       s.get() instanceof Statements.MethodImplementation &&
-      s
-        .concatTokens()
-        .match(/^METHOD\s+([^\s.]+)/i)?.[1]
-        ?.toUpperCase() === expectedMethodName.toUpperCase(),
+      implementedName(s)?.toUpperCase() === expectedMethodName.toUpperCase(),
   );
   if (matches.length !== 1) return undefined;
   const openStmt = matches[0]!;

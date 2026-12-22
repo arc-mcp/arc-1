@@ -2,6 +2,7 @@
  * Unit tests for method-level surgery.
  */
 
+import { Version } from '@abaplint/core';
 import { describe, expect, it } from 'vitest';
 import { extractMethod, formatMethodListing, listMethods, spliceMethod } from '../../../src/context/method-surgery.js';
 
@@ -876,6 +877,8 @@ describe('method identification across header layouts', () => {
     { label: 'pragma before the name', source: twoClasses('  METHOD ##NEEDED\n    run.') },
     { label: 'pragma after the name', source: twoClasses('  METHOD run ##NEEDED.') },
     { label: 'period on the next line', source: twoClasses('  METHOD run\n  .') },
+    { label: 'escaped name', source: twoClasses('  METHOD !run.') },
+    { label: 'escaped class name', source: twoClasses('  METHOD run.', 'CLASS !lcl_b IMPLEMENTATION.') },
     { label: 'chained colon', source: twoClasses('  METHOD: run.') },
     { label: 'AMDP header on one line', source: twoClasses(`  METHOD run ${amdp}.`) },
     {
@@ -925,17 +928,39 @@ ENDCLASS.`;
     );
   });
 
-  it('refuses an interface method implemented by several local classes until it is qualified', () => {
-    const source = twoClasses('  METHOD zif_x~run.').replace('METHOD run.', 'METHOD zif_x~run.');
-    for (const result of [
-      extractMethod(source, 'ZCL_C', 'zif_x~run'),
-      spliceMethod(source, 'ZCL_C', 'zif_x~run', '    WRITE 9.'),
-    ]) {
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Use a qualified name like "lcl_a~zif_x~run"');
-    }
-    expect(spliceMethod(source, 'ZCL_C', 'lcl_b~zif_x~run', '    WRITE 9.').newSource).toBe(
-      source.replace('WRITE 2.', 'WRITE 9.'),
+  it.each(['zif_x~run', '!zif_x~run'])(
+    'refuses an interface method implemented by several local classes until it is qualified: %s',
+    (name) => {
+      const source = twoClasses(`  METHOD ${name}.`).replace('METHOD run.', 'METHOD zif_x~run.');
+      for (const result of [
+        extractMethod(source, 'ZCL_C', 'zif_x~run'),
+        spliceMethod(source, 'ZCL_C', 'zif_x~run', '    WRITE 9.'),
+      ]) {
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Use a qualified name like "lcl_a~zif_x~run"');
+      }
+      expect(spliceMethod(source, 'ZCL_C', 'lcl_b~zif_x~run', '    WRITE 9.').newSource).toBe(
+        source.replace('WRITE 2.', 'WRITE 9.'),
+      );
+    },
+  );
+
+  it('matches an escaped declaration, implementation and requested name', () => {
+    const source = `CLASS zcl_x DEFINITION PUBLIC.
+  PRIVATE SECTION.
+    METHODS !run.
+ENDCLASS.
+CLASS zcl_x IMPLEMENTATION.
+  METHOD run.
+    WRITE 2.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(listMethods(source, 'ZCL_X').methods).toEqual([
+      expect.objectContaining({ name: 'run', visibility: 'private', startLine: 6 }),
+    ]);
+    const block = '  METHOD !run.\n    WRITE 9.\n  ENDMETHOD.';
+    expect(spliceMethod(source, 'ZCL_X', '!run', block).newSource).toBe(
+      source.replace('  METHOD run.\n    WRITE 2.\n  ENDMETHOD.', block),
     );
   });
 
@@ -960,6 +985,29 @@ ENDCLASS.`;
       ),
       line: 9,
     },
+    {
+      label: 'inline ENDMETHOD hidden by an AMDP comment',
+      source: twoClasses(
+        `  METHOD run ${amdp}.`,
+        undefined,
+        '    -- a | b\n    x = 1; ENDMETHOD.\n  METHOD after.\n    x = |a{ b }|.',
+      ),
+      line: 9,
+    },
+    {
+      label: 'split ENDMETHOD hidden by an AMDP comment',
+      source: twoClasses(
+        `  METHOD run ${amdp}.`,
+        undefined,
+        '    -- a | b\n  ENDMETHOD " run\n    . " end\n* next\n  METHOD after.\n    x = |a{ b }|.',
+      ),
+      line: 9,
+    },
+    {
+      label: 'inline ENDMETHOD with its period on the next line',
+      source: twoClasses(`  METHOD run ${amdp}.`, undefined, '    x = 1; ENDMETHOD\n    .\n  METHOD after.'),
+      line: 8,
+    },
   ])('refuses to list, read or edit when a method cannot be identified: $label', ({ source, line }) => {
     for (const result of [
       listMethods(source, 'ZCL_C'),
@@ -969,5 +1017,33 @@ ENDCLASS.`;
       expect(result.success).toBe(false);
       expect(result.error).toContain(`METHOD/ENDMETHOD at line ${line}.`);
     }
+  });
+
+  it.each([
+    { label: 'variables named endmethod and method', body: '    CLEAR\n      endmethod.\n    method = 1.' },
+    { label: 'commented-out boundaries', body: '*  ENDMETHOD.\n*  METHOD old.\n"  ENDMETHOD.\n"  METHOD old.' },
+    { label: 'trailing comment', body: '    x = 1. " ENDMETHOD. METHOD old.' },
+    { label: 'generated source', body: "    APPEND 'ENDMETHOD.' TO lt.\n    APPEND 'METHOD old.' TO lt." },
+  ])('does not mistake method content for a boundary: $label', ({ body }) => {
+    const source = `CLASS lcl_a IMPLEMENTATION.
+"  METHOD old.
+"  ENDMETHOD.
+  METHOD run.
+${body}
+  ENDMETHOD. "ENDMETHOD.
+  METHOD after.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(listMethods(source, 'ZCL_C', Version.v758).methods.map((m) => m.name)).toEqual(['after', 'run']);
+    const edited = spliceMethod(source, 'ZCL_C', 'run', '    WRITE 9.', Version.v758);
+    expect(edited.newSource, edited.error).toBe(source.replace(body, () => '    WRITE 9.'));
+  });
+
+  it('lists methods next to an AMDP whose full-line comment ends with ENDMETHOD.', () => {
+    const source = twoClasses(`  METHOD run ${amdp}.`, undefined, '* old ENDMETHOD.\n    x = 1;');
+    expect(listMethods(source, 'ZCL_C').methods).toHaveLength(2);
+    expect(spliceMethod(source, 'ZCL_C', 'lcl_a~run', '    WRITE 9.').newSource).toBe(
+      source.replace('WRITE 1.', 'WRITE 9.'),
+    );
   });
 });
