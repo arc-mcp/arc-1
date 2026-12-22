@@ -610,6 +610,11 @@ ENDCLASS.`;
       expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
     },
     {
+      label: 'stray ENDMETHOD that abaplint cannot read after a lone "|"',
+      replacement: `    -- a | b\n  ENDMETHOD.`,
+      expectedError: 'either a method body or one complete METHOD get_id...ENDMETHOD. block',
+    },
+    {
       label: 'two concatenated method blocks',
       replacement: `  METHOD get_id.\n    rv_id = 'a'.\n  ENDMETHOD.\n  METHOD process.\n    rv_ok = abap_true.\n  ENDMETHOD.`,
       expectedError: 'exactly one complete METHOD get_id...ENDMETHOD. block',

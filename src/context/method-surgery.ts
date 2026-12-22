@@ -14,6 +14,7 @@ import {
   MacroContent,
   MemoryFile,
   NativeSQL,
+  type Nodes,
   type Objects,
   Registry,
   Statements,
@@ -25,9 +26,13 @@ import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
-// Catch unterminated METHOD/ENDMETHOD lines that abaplint leaves as Unknown (e.g. missing trailing period)
-// without tripping on valid body statements using `method` or `endmethod` as identifiers (`method = 1.`).
-const UNKNOWN_METHOD_BOUNDARY = /^(?:METHOD\s+!?[a-z_/]|ENDMETHOD(?:\s|$))/i;
+/**
+ * A METHOD or ENDMETHOD that abaplint could not read, e.g. without its full stop. An unclosed "|" even makes one
+ * statement of an ENDMETHOD and the next METHOD. Valid statements with a variable `method` do not match.
+ */
+const isUnreadBoundary = (statement: Nodes.StatementNode) =>
+  [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
+  /^METHOD\s+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokens());
 
 // Up to the first line that starts with ENDMETHOD, or to the end so that the search stays linear.
 const AMDP_METHOD =
@@ -173,9 +178,8 @@ function findMethods(source: string, version: Version): MethodInfo[] {
     const type = statement.get();
     const text = statement.concatTokens();
     const line = statement.getStart().getRow();
-    // An unclosed "|" makes one statement of the ENDMETHOD and the next METHOD.
-    const unparsed = [MacroContent, NativeSQL, Unknown].some((kind) => type instanceof kind);
-    if (unparsed && /\bENDMETHOD\b/i.test(text)) throw unidentified(line);
+    const unread = isUnreadBoundary(statement);
+    if (unread && /\bENDMETHOD\b/i.test(text)) throw unidentified(line);
     const header = text.match(/^CLASS\s+(\S+)\s+(?:(IMPLEMENTATION)|DEFINITION(?!\s+(?:DEFERRED|LOAD|LOCAL)\b))/i);
 
     if (header || type instanceof Statements.EndClass) {
@@ -190,7 +194,7 @@ function findMethods(source: string, version: Version): MethodInfo[] {
       declared.delete(key(name));
       methods.push({ ...method, name, startLine, endLine: statement.getEnd().getRow(), containingClass });
       open = undefined;
-    } else if (type instanceof Statements.MethodImplementation || (unparsed && UNKNOWN_METHOD_BOUNDARY.test(text))) {
+    } else if (type instanceof Statements.MethodImplementation || unread) {
       const name = implementedName(statement);
       if (open || !name || !implementing) throw unidentified(open?.startLine ?? line);
       open = { name, startLine: line };
@@ -442,9 +446,7 @@ function classifyMethodReplacement(
   }
 
   const { statements, boundaries } = fragment;
-  const hasMalformedBoundary = statements.some(
-    (s) => s.get() instanceof Unknown && UNKNOWN_METHOD_BOUNDARY.test(s.concatTokens()),
-  );
+  const hasMalformedBoundary = statements.some(isUnreadBoundary);
   if (!boundaries.length && !hasMalformedBoundary) return { kind: 'body' };
 
   const first = statements[0];
