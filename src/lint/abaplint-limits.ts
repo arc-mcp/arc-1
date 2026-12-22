@@ -80,7 +80,9 @@ export class Registry extends AbaplintRegistry {
       const result = withTimeLimit(MAX_ANALYSIS_MS, run, () => {
         throw new AnalysisLimitError('The source takes too long to analyze.');
       });
-      spend('steps', 0); // abaplint catches some errors of its syntax check, so ask again.
+      // abaplint catches some errors of its syntax check, so ask again.
+      spend('steps', 0);
+      spend('copies', 0);
       return result;
     } catch (err) {
       // Out of stack: how deep it gets depends on the caller, so this says nothing about the source either.

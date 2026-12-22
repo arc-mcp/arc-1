@@ -136,11 +136,14 @@ describe('abaplint limits', () => {
     expect(statements(`REPORT zlimits.\n* ${'a'.repeat(1_000_000)}\n`)).toHaveLength(2);
   });
 
-  it('reports a stop that abaplint catches itself', () => {
+  it.each([
+    ['steps', nestedSql(16)],
+    ['copies', `${'a '.repeat(5000)}: ${'a,'.repeat(100)}a.`],
+  ])('reports a stop that abaplint catches itself (%s)', (_kind, source) => {
     const registry = new Registry(getDefaultAbaplintConfig(Version.v758));
     vi.spyOn(AbaplintRegistry.prototype, 'parse').mockImplementationOnce(function (this: AbaplintRegistry) {
       try {
-        statements(`REPORT zlimits.\n${nestedSql(16)}`, new AbaplintRegistry(getDefaultAbaplintConfig(Version.v758)));
+        statements(`REPORT zlimits.\n${source}`, new AbaplintRegistry(getDefaultAbaplintConfig(Version.v758)));
       } catch {
         // like abaplint's syntax check
       }
