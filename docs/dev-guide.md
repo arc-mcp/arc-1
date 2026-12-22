@@ -827,7 +827,7 @@ Live-verified on A4H/758 and NPL/750.
 
 ### ATC exemption proposal (`SAPDiagnose action=atc_exemption_proposal`)
 
-`src/adt/atc-exemption-proposal.ts`, `src/handlers/atc-proposal-runs.ts` and the structured single-object ATC result. A bounded process-local index retains the completed run ID for the same caller and target. SAP checks the current authorization on every read. The GET chain confirms local configuration, terminal run status, exact canonical worklist link and unique finding marker before asking SAP to prepare the proposal. Set a diagnostic resource family on these reads so wire logs omit marker-bearing paths and response details. Positive native tests used 758 SP02 and 816 SP01. Scope and remaining workflows are in [#990](https://github.com/arc-mcp/arc-1/issues/990).
+`src/adt/atc-exemption-proposal.ts`, `src/handlers/atc-proposal-runs.ts` and the structured single-object ATC result. A bounded process-local index retains the completed run ID for the same caller and target. SAP checks the current authorization on every read. The GET chain confirms local configuration, terminal run status, exact canonical worklist link and unique finding marker before asking SAP to prepare the proposal. Set a diagnostic resource family on these reads so wire logs omit marker-bearing paths and response details. Positive native tests used 758 SP02 and 816 SP01. Contract and SAP code findings: [research note](research/issues/990-atc-exemption-request.md); sending the request is parked as [FEAT-110](../docs_page/roadmap.md#feat-110).
 
 ### ATC object batches (`SAPDiagnose atc objects[]`, #770)
 
