@@ -86,7 +86,8 @@ function parseTree(xml: string, root: boolean) {
 
 function repositoryTreeReader(http: AdtHttpClient, type: 'DEVC/K' | 'FUGR/F', name: string) {
   const request: AdtRequestOptions = {
-    deadline: Date.now() + 10_000,
+    // Function groups keep the normal per-request timeout: 7.50 systems can be slow.
+    deadline: type === 'DEVC/K' ? Date.now() + 10_000 : undefined,
     signal: getCurrentContext()?.signal,
     responseBudget: new DataResponseBudget(2 * 1024 * 1024, type === 'DEVC/K' ? 'package-browser' : 'function-group'),
     attemptBudget: new RequestAttemptBudget(8),

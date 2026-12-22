@@ -165,6 +165,19 @@ describe('FUGR read given a function module name (A25)', () => {
     expect(result.content[0]?.text).toContain('The program "SAPLZGROUP" has syntax errors');
   });
 
+  it('lists a group on a slow 7.50 system beyond the 10-second package limit', async () => {
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const slow = (body: string) => async () => {
+      now += 15_000;
+      return mockResponse(200, body);
+    };
+    legacyGroup();
+    mockFetch.mockImplementationOnce(slow(tree(folder('FUGR/I', '000143'))));
+    mockFetch.mockImplementationOnce(slow(tree('', node('FUGR/I', 'LZGROUPTOP'))));
+    await expect(createClient().getFunctionGroup('ZGROUP')).resolves.toMatchObject({ includes: ['LZGROUPTOP'] });
+  });
+
   it.each([
     ['invalid folder ID', tree(folder('FUGR/I', '12&amp;34')), undefined],
     ['duplicate module folders', tree(folder('FUGR/FF', '000002') + folder('FUGR/FF', '000003')), undefined],
