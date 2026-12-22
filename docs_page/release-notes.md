@@ -22,6 +22,20 @@ important `0.7.0` authorization migration retained below.
      release-please rebuilds that branch from main with `force: true`, so a commit added there is
      lost the next time a feat:/fix: merges. See .claude/commands/release-notes.md. -->
 
+## 1.13.1 — safer startup logins and more reliable lookups (2026-12-22)
+
+No new configuration is required. This patch stops repeated failed logins at startup and fixes several lookups.
+
+| Change | Impact | Action |
+|---|---|---|
+| Rejected startup password ([#1490](https://github.com/arc-mcp/arc-1/pull/1490)) | ARC-1 no longer repeats a rejected password in every startup probe request, which could lock the SAP user. This affected principal propagation with a startup user and a password next to `SAP_COOKIE_FILE`. A direct CLI call now ends at the rejected login, and `SAPManage(action="probe")` reports it. | If the log shows a 401 at startup, correct the startup password and restart. |
+| SAP outage at startup ([#1482](https://github.com/arc-mcp/arc-1/issues/1482), [#1483](https://github.com/arc-mcp/arc-1/pull/1483), [#1487](https://github.com/arc-mcp/arc-1/pull/1487)) | A single-target server now [repeats an incomplete startup probe](architecture.md) in the background, so lint no longer stays on the v702 rules after a short outage. Until a probe completes, `features` returns `probeComplete: false` with a hint. | With a BTP service key, run `SAPManage(action="probe")`; ARC-1 does not repeat that login. |
+| Definitions ([#1484](https://github.com/arc-mcp/arc-1/issues/1484), [#1488](https://github.com/arc-mcp/arc-1/pull/1488)) | `SAPNavigate(action="definition")` returns the `type` and `name` of the target. For symbols of a classic type group, such as `abap_true`, it also shows the declaration. | `none` |
+| Fiori launchpad catalogs ([#1471](https://github.com/arc-mcp/arc-1/pull/1471), [#1472](https://github.com/arc-mcp/arc-1/pull/1472)) | `flp_delete_catalog` accepts bare IDs and reports an error when no visible catalog matches. `SAPManage` rejects `transport` for actions that ignored it, including all FLP writes. | Remove `transport` from FLP calls. Catalog IDs are case-sensitive. |
+| BOR objects ([#1470](https://github.com/arc-mcp/arc-1/pull/1470)) | `SAPRead(type="SOBJ")` also works with table preview; freestyle SQL is no longer required. | To keep it blocked, add `SAPRead.SOBJ` to `SAP_DENY_ACTIONS`. |
+| Function modules ([#1473](https://github.com/arc-mcp/arc-1/pull/1473)) | Calls without `group` find a function module among the first 100 search results instead of 10. | Pass `group` if a module is still not found. |
+| Table queries ([#1474](https://github.com/arc-mcp/arc-1/pull/1474)) | The error for an unknown `TABLE_QUERY` operator lists the allowed ones. | Use `<>` for inequality; SAP rejects `!=`. |
+
 ## 1.13.0 — function module edits, message translations and transport attributes (2026-12-17)
 
 Refresh your MCP tool list after upgrading. Check the version with `SAPManage(action="features")`.
