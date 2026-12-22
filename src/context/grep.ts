@@ -8,9 +8,13 @@
  * local class / method via a `MethodRange[]` (mapped from `MethodInfo` by the
  * caller), so a hit can be followed up with a targeted `method=` read.
  *
+ * The pattern checks below cannot recognize every slow regex, so each search also has a hard time limit.
+ *
  * All functions are pure (no I/O) — they operate on source strings and return a
  * formatted string. Mirrors `src/context/method-surgery.ts`.
  */
+
+import { withTimeLimit } from './time-limit.js';
 
 /** 1-based, inclusive line range owning a method — a minimal slice of `MethodInfo`. */
 export interface MethodRange {
@@ -45,6 +49,9 @@ const DEFAULT_CONTEXT_LINES = 3;
 const DEFAULT_MAX_MATCHES = 100;
 export const MAX_GREP_PATTERN_LENGTH = 512;
 export const MAX_GREP_LINE_LENGTH = 1000;
+/** Ordinary searches take a few milliseconds, also in several MB of source. */
+const MAX_GREP_MS = 500;
+const SIMPLER_PATTERN = 'Use a shorter literal token or a simpler regex.';
 const REGEX_META = /[.*+?^${}()|[\]\\]/;
 const NESTED_QUANTIFIER_GROUP =
   /\((?:\?:)?(?:[^()[\]\\]|\\.|\[[^\]]*])*[*+{](?:[^()[\]\\]|\\.|\[[^\]]*])*\)\s*(?:[+*?]|\{\d)/;
@@ -145,7 +152,7 @@ function unsafePatternReason(pattern: string): string | null {
 /** The refusal `grepSource` returns for a pattern the server does not run, or undefined. */
 export function unsupportedPatternMessage(pattern: string): string | undefined {
   const reason = unsafePatternReason(pattern);
-  return reason ? `Unsupported grep pattern: ${reason}. Use a shorter literal token or a simpler regex.` : undefined;
+  return reason ? `Unsupported grep pattern: ${reason}. ${SIMPLER_PATTERN}` : undefined;
 }
 
 function trimSearchLine(line: string): string {
@@ -208,6 +215,13 @@ function methodLabel(m: MethodRange): string {
   return m.containingClass ? `${m.containingClass}=>${m.name}` : m.name;
 }
 
+const withinTimeLimit = (search: () => GrepResult) =>
+  withTimeLimit(MAX_GREP_MS, search, () => ({
+    matchCount: 0,
+    invalidPattern: true,
+    output: `Unsupported grep pattern: it takes too long on this source. ${SIMPLER_PATTERN}`,
+  }));
+
 /**
  * Search `source` for `pattern` and return matching lines + context.
  *
@@ -216,6 +230,10 @@ function methodLabel(m: MethodRange): string {
  * @param opts    Optional method ranges (annotation), context window, match cap.
  */
 export function grepSource(source: string, pattern: string, opts: GrepOptions = {}): GrepResult {
+  return withinTimeLimit(() => searchSource(source, pattern, opts));
+}
+
+function searchSource(source: string, pattern: string, opts: GrepOptions): GrepResult {
   const contextLines = opts.contextLines ?? DEFAULT_CONTEXT_LINES;
   const maxMatches = opts.maxMatches ?? DEFAULT_MAX_MATCHES;
   const lines = source.replace(/\r\n/g, '\n').split('\n');
@@ -300,8 +318,12 @@ export interface GrepBlock {
  * error only when no block matches. Report unreadable sources separately.
  */
 export function grepSourceBlocks(blocks: GrepBlock[], pattern: string, opts: GrepOptions = {}): GrepResult {
+  return withinTimeLimit(() => searchBlocks(blocks, pattern, opts));
+}
+
+function searchBlocks(blocks: GrepBlock[], pattern: string, opts: GrepOptions): GrepResult {
   const unsafeReason = unsafePatternReason(pattern);
-  if (unsafeReason) return grepSource('', pattern);
+  if (unsafeReason) return searchSource('', pattern, {});
 
   const maxMatches = opts.maxMatches ?? DEFAULT_MAX_MATCHES;
   const parts: string[] = [];
@@ -316,7 +338,7 @@ export function grepSourceBlocks(blocks: GrepBlock[], pattern: string, opts: Gre
       continue;
     }
     const remaining = Math.max(0, maxMatches - matchCount);
-    const g = grepSource(block.source, pattern, { ...opts, maxMatches: remaining });
+    const g = searchSource(block.source, pattern, { ...opts, maxMatches: remaining });
     if (g.invalidPattern) invalid = g;
     if (g.matchCount === 0) continue;
     matchCount += g.matchCount;

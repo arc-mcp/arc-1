@@ -957,6 +957,17 @@ Raw XML scanners such as `errors.ts` and KTD envelope surgery own their separate
 Per-call `SAPLint` `rules` are untrusted: `lintRuleOption` in `src/handlers/schemas.ts` checks every option value,
 whatever the option is called (R28). `SAP_ABAPLINT_CONFIG` belongs to the administrator and is not checked.
 
+### Limits on abaplint's work (R28)
+
+`src/lint/abaplint-limits.ts`, `src/lint/abaplint-internals.d.ts`, `src/context/time-limit.ts`
+
+ARC-1 wraps abaplint's parser because the library has no limits of its own. `abaplint-config-cache.ts` loads the
+wrapper, so every module that creates a `Registry` must take its configuration from there (a test checks this).
+`package.json` pins the exact abaplint version, because the wrapper imports internal files that a minor release may
+move. Before an upgrade, run `tests/unit/lint/abaplint-limits.test.ts`. A statement beyond a limit counts as `Unknown`
+and a macro call stays unexpanded; only a too large or too slow source throws. A worker thread is no replacement:
+running out of memory in one can abort the whole process, and it would not cover source read from SAP.
+
 ### abaplint beyond its grammar ceiling (8xx)
 
 `src/adt/features.ts` (`ABAPLINT_MAX_RELEASE`), `src/lint/config-builder.ts`
@@ -1855,7 +1866,7 @@ src/
 ├── cache/                      # cache.ts, memory.ts, sqlite.ts, caching-layer.ts (ETag), inactive-list-cache.ts
 ├── aff/                        # validator.ts (Ajv 2020-12) + bundled AFF schemas/
 ├── probe/                      # ADT type-availability probe (catalog, runner, fixtures)
-└── lint/                       # lint.ts (@abaplint/core), config-builder.ts, pre-write-hints.ts, presets/
+└── lint/                       # lint.ts (@abaplint/core), abaplint-limits.ts, config-builder.ts, pre-write-hints.ts, presets/
 
 scripts/ci/                     # check-file-sizes (ratchet), coverage/reliability reporting
 tests/                          # helpers/ unit/ integration/ e2e/ fixtures/ (tool-definitions = LLM-surface snapshots)

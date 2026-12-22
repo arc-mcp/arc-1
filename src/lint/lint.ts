@@ -14,6 +14,7 @@
  * - Pre-write validation (blocks writes on hard errors)
  */
 
+import { setImmediate } from 'node:timers/promises';
 import { type Config, Edits, MemoryFile, Registry, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from './abaplint-config-cache.js';
 import { buildPreWriteConfig, getLintSyntaxVersion, type LintConfigOptions } from './config-builder.js';
@@ -89,7 +90,7 @@ export function lintAbapSource(source: string, filename: string, config?: Config
  * Inspired by ABAP cleaner's "clean at a keystroke" approach, but using
  * abaplint's native fix system.
  */
-export function lintAndFix(source: string, filename: string, config?: Config): LintFixResult {
+export async function lintAndFix(source: string, filename: string, config?: Config): Promise<LintFixResult> {
   const cfg = config ?? DEFAULT_CONFIG;
   const reg = new Registry(cfg);
   reg.addFile(new MemoryFile(filename, source));
@@ -102,6 +103,7 @@ export function lintAndFix(source: string, filename: string, config?: Config): L
   // Limit iterations to prevent infinite loops from conflicting fixes
   const MAX_ITERATIONS = 50;
   for (let i = 0; i < MAX_ITERATIONS; i++) {
+    await setImmediate(); // Every fix parses the whole source again; answer other requests in between.
     const issues = reg.findIssues();
     let fixApplied = false;
 

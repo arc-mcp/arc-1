@@ -1,4 +1,5 @@
 import { Config, type Version } from '@abaplint/core';
+import './abaplint-limits.js'; // Every parse in ARC-1 takes its configuration from here.
 
 const defaultConfigCache = new Map<string, Config>();
 const defaultConfigJsonCache = new Map<string, string>();

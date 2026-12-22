@@ -230,6 +230,31 @@ describe('grepSource', () => {
   });
 });
 
+describe('grep time limit', () => {
+  // Passes every pattern check. Without the limit it ends after seconds with "No matches found".
+  const slow = '.*.*.*.*.*!';
+  const line = `* ${'a'.repeat(100)}`;
+
+  it('stops a slow pattern and keeps the next search working', () => {
+    const result = grepSource(line, slow);
+    expect(result).toMatchObject({ matchCount: 0, invalidPattern: true });
+    expect(result.output).toContain('it takes too long on this source');
+    expect(grepSource(line, 'a+').matchCount).toBe(1);
+  });
+
+  it('applies to all sources of an object together', () => {
+    const result = grepSourceBlocks(
+      [
+        { name: 'ZINC1', source: 'WRITE 1.' },
+        { name: 'ZINC2', source: line },
+      ],
+      slow,
+    );
+    expect(result).toMatchObject({ matchCount: 0, invalidPattern: true });
+    expect(result.output).toContain('it takes too long on this source');
+  });
+});
+
 describe('grepSourceBlocks', () => {
   it.each([
     { label: 'empty', blocks: [] },
