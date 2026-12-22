@@ -54,6 +54,18 @@ const healthy = (path: string) => {
   return mockResponse(404, 'not found');
 };
 
+/** SAP accepts the request but never answers it. */
+const hang = (signal?: AbortSignal) =>
+  new Promise<Response>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+function fakeClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms);
+    return controller.signal;
+  });
+}
+
 type Reply = (path: string, headers: Record<string, string>, signal?: AbortSignal) => Response | Promise<Response>;
 
 /** Start the real HTTP factory against `reply`, let the startup probe end, then count later requests. */
@@ -95,14 +107,14 @@ async function settled(paths: string[]) {
   );
 }
 
-async function call(name: string, args: Record<string, unknown>, authInfo?: AuthInfo) {
+async function call(name: string, args: Record<string, unknown>, authInfo?: AuthInfo, signal?: AbortSignal) {
   const server = runtime.factory!();
   const handlers = (server as unknown as { _requestHandlers: Map<string, (...args: unknown[]) => unknown> })
     ._requestHandlers;
   try {
     const result = (await handlers.get('tools/call')!(
       { method: 'tools/call', params: { name, arguments: args } },
-      { authInfo },
+      { authInfo, signal },
     )) as { content: Array<{ text: string }> };
     return result.content[0].text;
   } finally {
@@ -240,14 +252,8 @@ it('does not run a second probe in front of SAPManage probe', async () => {
 
 it('ends a login check that SAP leaves hanging after 10 seconds, so it holds up no later SAP call', async () => {
   const sap = await start(down);
-  sap.reply = (_path, _headers, signal) =>
-    new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms);
-    return controller.signal;
-  });
+  sap.reply = (_path, _headers, signal) => hang(signal);
+  fakeClock();
   try {
     let answered = false;
     const pending = lintVersion().finally(() => {
@@ -264,30 +270,57 @@ it('ends a login check that SAP leaves hanging after 10 seconds, so it holds up 
   }
 });
 
-it('holds a call for 10 seconds at most, and a late probe answer still counts', async () => {
+it('gives up a slow probe after 10 seconds, so the call does not queue behind its requests', async () => {
   const sap = await start(down);
-  let release!: () => void;
-  const hanging = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  sap.reply = async (path) => {
-    if (path !== LOGIN) await hanging;
-    return healthy(path);
+  sap.reply = (path, _headers, signal) => {
+    if (path === PROGRAM) return mockResponse(200, 'REPORT ztest.');
+    return path === LOGIN || path.startsWith('/sap/bc/adt/programs/') ? healthy(path) : hang(signal);
   };
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  fakeClock();
   try {
-    const pending = lintVersion();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(await pending).toBe('v702');
-    const sent = sap.paths.length;
-    expect(await lintVersion()).toBe('v702'); // Later calls do not wait for the same retry again.
-    expect(sap.paths).toHaveLength(sent);
+    let answered = false;
+    const pending = call('SAPRead', { type: 'PROG', name: 'ZTEST' }).finally(() => {
+      answered = true;
+    });
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(answered).toBe(false);
+    await vi.advanceTimersByTimeAsync(100); // The clock stops here, so a longer wait would never end.
+    expect(await pending).toContain('REPORT ztest.');
   } finally {
     vi.useRealTimers();
   }
-  release();
-  await vi.waitFor(() => expect(hasCompletedFeatureProbe()).toBe(true));
-  expect(await lintVersion()).toBe('v758');
+  expect(hasCompletedFeatureProbe()).toBe(false);
+});
+
+it('does not run a call that was cancelled while it waited for the retry', async () => {
+  const sap = await start(down);
+  const caller = new AbortController();
+  sap.reply = (path) => {
+    if (path === LOGIN) caller.abort();
+    return healthy(path);
+  };
+  await call('SAPRead', { type: 'PROG', name: 'ZTEST' }, undefined, caller.signal);
+  expect(sap.paths).toContain(COMPONENTS); // Other calls may be waiting for the shared retry.
+  expect(sap.paths).not.toContain(PROGRAM);
+});
+
+it('uses the content types that only the retry could read, also on a later connection', async () => {
+  const sap = await start(down);
+  let accept: string | undefined;
+  sap.reply = (path, headers) => {
+    if (path === PROGRAM) accept = headers.Accept;
+    if (path !== '/sap/bc/adt/discovery') return healthy(path);
+    return mockResponse(
+      200,
+      `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace><app:collection href="${PROGRAM}"><app:accept>application/vnd.sap.test+xml</app:accept></app:collection></app:workspace></app:service>`,
+    );
+  };
+  await call('SAPRead', { type: 'PROG', name: 'ZTEST' });
+  expect(accept).toBe('application/vnd.sap.test+xml');
+  accept = undefined;
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 24 * 3_600_000); // Replaces the shared connection.
+  await call('SAPRead', { type: 'PROG', name: 'ZTEST' });
+  expect(accept).toBe('application/vnd.sap.test+xml');
 });
 
 it('never retries a BTP service-key login, which can open a browser sign-in', async () => {
@@ -399,6 +432,16 @@ it("does not hold one user's rejected login against the shared credentials", asy
   const args = { type: 'PROG', name: 'ZTEST' };
   // The second call uses the shared credentials and only waits for the first user's attempt.
   await Promise.all([retry('SAPRead', args, true, probe), retry('SAPRead', args, false, probe)]);
+  expect(probe).toHaveBeenCalledTimes(1);
+});
+
+it('does not hold a rejected shared login against a user with their own login', async () => {
+  const retry = createFeatureProbeRetry(Promise.resolve(true), () => false);
+  await Promise.resolve();
+  const probe = vi.fn().mockRejectedValue(new AdtApiError('no', 401, LOGIN));
+  const args = { type: 'PROG', name: 'ZTEST' };
+  const waiting = [retry('SAPRead', args, false, probe), retry('SAPRead', args, true, probe)];
+  expect((await Promise.allSettled(waiting)).map((call) => call.status)).toEqual(['rejected', 'fulfilled']);
   expect(probe).toHaveBeenCalledTimes(1);
 });
 

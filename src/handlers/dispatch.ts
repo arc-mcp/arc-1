@@ -17,6 +17,7 @@ import {
   AdtSafetyError,
   classifySapDomainError,
 } from '../adt/errors.js';
+import { throwIfRequestCancelled } from '../adt/http-deadline.js';
 import { IAM_DEFINITIONS } from '../adt/iam-definition-type.js';
 import { AdtAnalysisDeadlineError, AdtRequestBudgetError } from '../adt/request-attempt-budget.js';
 /**
@@ -1253,7 +1254,11 @@ export async function handleToolCall(
             requestId: reqId,
             beforeInvoke,
           };
-          if (toolName !== 'SAP') await beforeInvoke?.(toolName, args);
+          if (toolName !== 'SAP' && beforeInvoke) {
+            await beforeInvoke(toolName, args);
+            // That can take seconds. A call cancelled meanwhile, above all a write, must not reach SAP.
+            throwIfRequestCancelled({ signal: getCurrentContext()?.signal });
+          }
           result = await entry.invoke(dispatchCtx);
         }
 

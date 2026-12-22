@@ -464,6 +464,7 @@ export async function probeClientFeatures(
   btpConfig?: BTPConfig,
   cacheAuthorizationLimitedEvidence = false,
   perUserIdentity = config.ppEnabled && !!btpConfig,
+  deadline?: number,
 ): Promise<void> {
   const { defaultFeatureConfig } = await import('../adt/config.js');
   const { probeFeatures } = await import('../adt/features.js');
@@ -476,7 +477,7 @@ export async function probeClientFeatures(
   fc.transport = config.featureTransport as 'auto' | 'on' | 'off';
   fc.ui5repo = config.featureUi5Repo as 'auto' | 'on' | 'off';
   fc.flp = config.featureFlp as 'auto' | 'on' | 'off';
-  const request = { retryUnavailable: !config.targetId };
+  const request = { retryUnavailable: !config.targetId, deadline };
   const features = await probeFeatures(client.http, fc, config.systemType, request);
   // Log authorization probe results
   if (features.authProbe) {
@@ -908,7 +909,8 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         await retryFeatureProbe?.(tool, toolArgs, loginCanRecover, async (deadline) => {
           // One login first: a full probe with a rejected password could lock the SAP user.
           await resolvedClient.http.fetchCsrfToken({ deadline });
-          await probeClientFeatures(config, resolvedClient, btpConfig, false, config.ppEnabled);
+          // Its requests share the caller's slots: without the deadline, slow ones would hold up the call itself.
+          await probeClientFeatures(config, resolvedClient, btpConfig, false, config.ppEnabled, deadline);
           if (config.transport === 'stdio') await server.sendToolListChanged();
         });
         resolvedClient.http.setDiscoveryMap(getCachedDiscovery(activeConfig.targetId ?? activeConfig.destinationName));

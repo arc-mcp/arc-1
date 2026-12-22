@@ -194,11 +194,12 @@ typed error. On HTTP each request builds its own server, so its first `tools/lis
 the cached probe.
 
 If the startup probe did not complete, for example because SAP was down, a single-target server tries it
-again before a later tool call that passed all of ARC-1's own checks, as the identity of that call. It checks
-the login first, tries at most once a minute and holds a call for at most 10 seconds. If SAP rejects the shared
-credentials, that call fails with this one login attempt (offline lint still answers) and the retries stop,
-unless the credentials come only from `SAP_COOKIE_FILE`. A BTP service-key login is never retried this way
-because it can open a browser sign-in.
+again before a later tool call, as the identity of that call. Calls refused by scope, `SAP_DENY_ACTIONS`, the
+rate limit or the tool's input schema do not trigger it. It checks the login first, tries at most once a minute
+and gives up after 10 seconds, so a call is not held longer than that. If SAP rejects the shared credentials,
+that call fails with this one login attempt (offline lint still answers) and the retries stop, unless the
+credentials come only from `SAP_COOKIE_FILE`. A BTP service-key login is never retried this way because it can
+open a browser sign-in.
 
 Tool schemas also adapt to backend and configuration:
 

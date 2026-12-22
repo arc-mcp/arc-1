@@ -1186,8 +1186,9 @@ Thread request options through every probe, including discovery).
 Single-target retry of an incomplete startup probe: `src/server/feature-probe-retry.ts`, run through the
 `beforeInvoke` hook of `handleToolCall`, behind scope, deny, rate-limit and input checks. Keep the one-request
 login check in front of it: a probe sends about 14 requests, enough to lock an SAP user whose password is
-rejected. A 401 on static shared credentials therefore also fails the waiting SAP calls. Keep its deadline: a
-hanging first login holds the session gate for every call on that transport. `needsFeatureProbe` keeps
+rejected. A 401 on static shared credentials therefore also fails the waiting SAP calls. Keep the deadline on the
+login and the probe: a hanging first login holds the session gate for every call on that transport, and the probe
+fills the server-wide request slots, so slow answers would block other calls. `needsFeatureProbe` keeps
 `features`/`cache_stats` SAP-free. A lost connection or gateway failure of either release request (components,
 syntax configurations) leaves the probe incomplete.
 
