@@ -116,7 +116,7 @@
   },
   "dependencies": {
     "@abaplint/core": "^2.120.148",
-    "@arc-mcp/xsuaa-auth": "^1.2.2",
+    "@arc-mcp/xsuaa-auth": "^1.2.4",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@sap-cloud-sdk/connectivity": "^4.10.0",
     "@sap-cloud-sdk/util": "^4.10.0",

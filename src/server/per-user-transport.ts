@@ -65,7 +65,7 @@ export class PerUserTransportPool {
   }
 }
 
-/** This is a reuse limit, not JWT validation; the HTTP edge and destination resolver authenticate. */
+/** This is a reuse limit, not JWT validation; the HTTP edge and Cloud Connector authenticate. */
 function credentialExpiry(credential: string | undefined): number {
   try {
     const token = /^Bearer (\S+)$/i.exec(credential ?? '')?.[1];
