@@ -2058,7 +2058,7 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
         expect(reads).toEqual([]);
       });
 
-      it.each(['SAPRead', 'SAPRead.*', 'SAPRead.TYPE'])(
+      it.each(['SAPRead', 'SAPRead.*', 'SAPRead.TYPE', 'SAP.read'])(
         'reads no pool when SAP_DENY_ACTIONS has %s',
         async (denied) => {
           const refuse = () => {

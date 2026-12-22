@@ -50,8 +50,9 @@ async function typeGroupDeclaration(
     // own draft when there is one, which "auto" also reads.
     const posted = identifyAdtUri(postedUri);
     const isPosted = posted?.type === type && posted.name === name;
-    // The extra read is a SAPRead of the pool, so it must not bypass a denial of that.
-    if (!isPosted && isActionDenied('SAPRead', 'TYPE', client.safety.denyActions ?? [])) return {};
+    // The extra read is a SAPRead of the pool (SAP.read when hyperfocused), so it must not bypass a denial of that.
+    const denied = client.safety.denyActions ?? [];
+    if (!isPosted && (isActionDenied('SAPRead', 'TYPE', denied) || isActionDenied('SAP', 'read', denied))) return {};
     const source = isPosted ? postedSource : await readTypeGroupSource(client.http, client.safety, name, 'auto');
     const { output, invalidRange } = readLineRange(source, Math.max(1, line - 3), line + 3, 2_500);
     if (!invalidRange && source.split('\n').length >= line) return { declaration: output };
