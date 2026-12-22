@@ -101,8 +101,9 @@ describe('pre-write lint uses the supplied object type', () => {
   describe('with a source that is too large to analyze', () => {
     const comment = `* ${'. '.repeat(5000)}\n`.repeat(61);
     const header = 'CLASS zcl_c DEFINITION PUBLIC.\nPUBLIC SECTION.\nMETHODS: a, b.\nENDCLASS.\n';
-    const update = (body: string) =>
+    const update = (body: string, options = {}) =>
       handleToolCall(createClient(), config, 'SAPWrite', {
+        ...options,
         action: 'update',
         type: 'CLAS',
         name: 'ZCL_C',
@@ -119,7 +120,7 @@ describe('pre-write lint uses the supplied object type', () => {
     });
 
     it('does not write a method layout it could not check', async () => {
-      const result = await update('METHOD a. ENDMETHOD. METHOD b. ENDMETHOD.');
+      const result = await update('METHOD a. ENDMETHOD. METHOD b. ENDMETHOD.', { lintBeforeWrite: false });
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toContain('too large to analyze');
       expect(sent()).toEqual([]);

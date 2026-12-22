@@ -682,7 +682,10 @@ async function handleSAPReadBase(
         const g = grepSource(clasSource, String(args.grep), listing.success ? { methods: listing.methods } : undefined);
         return g.invalidPattern
           ? errorResult(g.output)
-          : textResult(`[${name} section=${rawSection ?? 'main'}]\n${g.output}`);
+          : textResult(
+              `[${name} section=${rawSection ?? 'main'}]\n${g.output}` +
+                (listing.success ? '' : `\nMatches without method names: ${listing.error}`),
+            );
       }
       // Structured format: return JSON with metadata + decomposed source
       if (args.format === 'structured') {
@@ -741,7 +744,7 @@ async function handleSAPReadBase(
         }
         if (methodParam === '*') {
           const listing = listMethods(methodSource, name, abaplintVer);
-          return textResult(formatMethodListing(listing));
+          return (listing.success ? textResult : errorResult)(formatMethodListing(listing));
         }
         const extracted = extractMethod(methodSource, name, methodParam, abaplintVer);
         if (!extracted.success) {

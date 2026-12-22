@@ -237,6 +237,8 @@ describe('grep compile cost', () => {
     'a{0,3}'.repeat(25) + 'a'.repeat(25),
     '(?:a|)'.repeat(30) + 'a'.repeat(30),
     '[ab]??'.repeat(30) + 'a'.repeat(30),
+    // An optional literal brace is not a lazy "{2}?".
+    `${'x}?'.repeat(11)}end`,
   ])('refuses %s', (pattern) => {
     const result = grepSource('b', pattern);
     expect(result.invalidPattern).toBe(true);
@@ -245,6 +247,7 @@ describe('grep compile cost', () => {
 
   it.each([
     'SELECT|INSERT|UPDATE|MODIFY|DELETE|COMMIT|ROLLBACK|OPEN|FETCH|CLOSE|EXEC|CALL|WRITE',
+    `${'x{1,2}?'.repeat(10)}|write`,
     '^\\s*(class-)?methods?\\s+.*?importing.*?exporting.*?changing.*?returning.*?raising.*?for.*?write',
     'is this \\(really\\?\\) ok\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?|[?({][?({][?({][?({][?({][?({][?({][?({][?({][?({][?({]|write',
   ])('accepts %s', (pattern) => {

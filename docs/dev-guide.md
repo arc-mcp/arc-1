@@ -961,9 +961,10 @@ whatever the option is called (R28). `SAP_ABAPLINT_CONFIG` belongs to the admini
 
 `src/lint/abaplint-limits.ts`, `src/lint/abaplint-internals.d.ts`, `src/context/time-limit.ts`
 
-abaplint has no limits of its own. `abaplint-limits.ts` exports a `Registry` with limits; every module that parses
-must import that one instead of abaplint's (a test checks this). Its hooks change abaplint's classes but do nothing
-outside that `Registry`, because an application that embeds ARC-1 can use abaplint itself.
+abaplint limits the length of one statement, but not the work for a source. `abaplint-limits.ts` exports a `Registry`
+with limits; every module that parses must import that one instead of abaplint's (a test checks this). Its hooks change
+abaplint's classes but do nothing outside that `Registry`, because an application that embeds ARC-1 can use abaplint
+itself.
 
 Reaching a limit throws `AnalysisLimitError`. Never handle it like a source without findings: a partial parse can miss
 a method, a dependency or a syntax error, so write paths must refuse. `package.json` pins the exact abaplint version,

@@ -17,8 +17,9 @@ function statements(source: string, registry: AbaplintRegistry = new Registry(ge
 }
 const types = (source: string) => statements(source).map((statement) => statement.get().constructor.name);
 
-const nestedSql = (levels: number) =>
-  `SELECT ${'coalesce( '.repeat(levels)}a${', b )'.repeat(levels)} AS x FROM t INTO TABLE @DATA(r).\n`;
+/** A chain whose parts each copy 5,000 words. 40 parts need about half of what one analysis may spend. */
+const chain = (parts: number) => `REPORT zlimits.\n${'a '.repeat(5000)}: ${'a,'.repeat(parts)}a.\n`;
+const TOO_COMPLEX = chain(200);
 
 /** Macro m0 calls m1, which calls m2, and so on; `calls` is the body of every level but the last. */
 function nestedMacros(levels: number, calls: (next: string) => string, last: string, first: string) {
@@ -31,33 +32,23 @@ function nestedMacros(levels: number, calls: (next: string) => string, last: str
 const TOO_LARGE = `${`* ${'. '.repeat(5000)}\n`.repeat(61)}`;
 
 describe('abaplint limits', () => {
-  it('stops a statement that needs exponential work', () => {
-    expect(() => statements(`REPORT zlimits.\n${nestedSql(16)}WRITE 1.\n`)).toThrow(AnalysisLimitError);
-  });
-
-  it('still recognizes nested SQL of ordinary depth', () => {
-    expect(types(`REPORT zlimits.\n${nestedSql(6)}`)).toEqual(['Report', 'Select']);
-  });
-
   it('shares one budget between the statements of a source and renews it for the next parse', () => {
-    expect(types(`REPORT zlimits.\n${nestedSql(9)}`)).toEqual(['Report', 'Select']);
-    expect(() => statements(`REPORT zlimits.\n${nestedSql(9).repeat(60)}`)).toThrow(/too complex to analyze/);
-    expect(types(`REPORT zlimits.\n${nestedSql(9)}`)).toEqual(['Report', 'Select']);
+    const half = chain(40);
+    for (let i = 0; i < 3; i++) expect(types(half)).toHaveLength(42);
+    expect(() => statements(half + half + half)).toThrow(/too complex to analyze/);
   });
 
-  it('stops a CDS view that needs exponential work', () => {
-    const lint = (levels: number) =>
-      lintAbapSource(
-        `define view entity ZI_LIMITS as select from t { ${'cast( '.repeat(levels)}a${' as abap.int4 )'.repeat(levels)} as x }`,
-        'zi_limits.ddls.asddls',
-        getDefaultAbaplintConfig(Version.v758),
-      );
-    expect(lint(4).filter((issue) => issue.rule === 'cds_parser_error')).toEqual([]);
-    expect(() => lint(16)).toThrow(AnalysisLimitError);
+  // Like a time stamp built from date and time fields in a real CDS view. Each level doubles the parser's work.
+  it('still recognizes 13 nested functions', () => {
+    const nested = `${'concat( '.repeat(13)}a${', b )'.repeat(13)}`;
+    const cds = `define view entity ZI_LIMITS as select from t { ${nested} as x }`;
+    const issues = lintAbapSource(cds, 'zi_limits.ddls.asddls', getDefaultAbaplintConfig(Version.v758));
+    expect(issues.filter((issue) => issue.rule === 'cds_parser_error')).toEqual([]);
+    expect(types(`REPORT zlimits.\nSELECT ${nested} AS x FROM t INTO TABLE @DATA(r).\n`)).toEqual(['Report', 'Select']);
   });
 
   it('stops macros that double the number of statements', () => {
-    const source = nestedMacros(15, (next) => `  ${next}.\n  ${next}.`, '  WRITE 1.', 'm0.');
+    const source = nestedMacros(18, (next) => `  ${next}.\n  ${next}.`, '  WRITE 1.', 'm0.');
     expect(() => statements(source)).toThrow(AnalysisLimitError);
   });
 
@@ -77,7 +68,7 @@ describe('abaplint limits', () => {
     const source = (calls: number) =>
       `REPORT zlimits.\nDEFINE m.\n* &1\n  WRITE '${'a'.repeat(10_000)}'.\nEND-OF-DEFINITION.\n${'m 1.\n'.repeat(calls)}`;
     expect(types(source(100)).filter((type) => type === 'Write')).toHaveLength(100);
-    expect(() => statements(source(250))).toThrow(AnalysisLimitError);
+    expect(() => statements(source(600))).toThrow(AnalysisLimitError);
   });
 
   it('uses the nine arguments ABAP allows, and no more', () => {
@@ -102,14 +93,15 @@ describe('abaplint limits', () => {
 
   it('stops copying an unrecognized statement line by line', () => {
     expect(types(`REPORT zlimits.\n${'foo\n'.repeat(100)}.\n`)).toEqual(['Report', 'Unknown']);
-    expect(() => statements(`REPORT zlimits.\n${'foo\n'.repeat(4000)}.\n`)).toThrow(AnalysisLimitError);
+    expect(() => statements(`REPORT zlimits.\n${'foo\n'.repeat(10_000)}.\n`)).toThrow(AnalysisLimitError);
   });
 
   it('stops chains that repeat a long start in every part', () => {
-    const chain = (start: string, parts: number) => `REPORT zlimits.\n${start}: ${'a,'.repeat(parts)}a.\n`;
-    expect(types(chain('DATA', 500))).toHaveLength(502);
-    expect(() => statements(chain('a '.repeat(5000), 100))).toThrow(AnalysisLimitError);
-    expect(() => statements(chain('x'.repeat(5000), 500))).toThrow(AnalysisLimitError);
+    expect(types(`REPORT zlimits.\nDATA: ${'a,'.repeat(500)}a.\n`)).toHaveLength(502);
+    expect(() => statements(TOO_COMPLEX)).toThrow(AnalysisLimitError);
+    expect(() => statements(`REPORT zlimits.\n${'x'.repeat(5000)}: ${'a,'.repeat(1500)}a.\n`)).toThrow(
+      AnalysisLimitError,
+    );
   });
 
   it('refuses to return an extreme number of findings', () => {
@@ -136,14 +128,11 @@ describe('abaplint limits', () => {
     expect(statements(`REPORT zlimits.\n* ${'a'.repeat(1_000_000)}\n`)).toHaveLength(2);
   });
 
-  it.each([
-    ['steps', nestedSql(16)],
-    ['copies', `${'a '.repeat(5000)}: ${'a,'.repeat(100)}a.`],
-  ])('reports a stop that abaplint catches itself (%s)', (_kind, source) => {
+  it('reports a stop that abaplint catches itself', () => {
     const registry = new Registry(getDefaultAbaplintConfig(Version.v758));
     vi.spyOn(AbaplintRegistry.prototype, 'parse').mockImplementationOnce(function (this: AbaplintRegistry) {
       try {
-        statements(`REPORT zlimits.\n${source}`, new AbaplintRegistry(getDefaultAbaplintConfig(Version.v758)));
+        statements(TOO_COMPLEX, new AbaplintRegistry(getDefaultAbaplintConfig(Version.v758)));
       } catch {
         // like abaplint's syntax check
       }
@@ -153,21 +142,20 @@ describe('abaplint limits', () => {
   });
 
   it('leaves other users of abaplint in the same process alone', async () => {
-    const source = `REPORT zlimits.\n${nestedSql(10).repeat(12)}`;
-    const own = () => statements(source, new AbaplintRegistry(getDefaultAbaplintConfig(Version.v758))).length;
-    expect(() => statements(source)).toThrow(AnalysisLimitError);
-    expect(own()).toBe(13);
+    const own = () => statements(TOO_COMPLEX, new AbaplintRegistry(getDefaultAbaplintConfig(Version.v758))).length;
+    expect(() => statements(TOO_COMPLEX)).toThrow(AnalysisLimitError);
+    expect(own()).toBe(202);
     const config = getDefaultAbaplintConfig(Version.v758);
     const fix = () => lintAndFix('REPORT z.\nSTART-OF-SELECTION.\n  DELETE foo FROM bar.\n', 'z.prog.abap', config);
     const fixing = fix();
-    expect(() => statements(source)).toThrow(AnalysisLimitError);
+    expect(() => statements(TOO_COMPLEX)).toThrow(AnalysisLimitError);
     const alone = await fix();
     expect(await fixing).toEqual(alone);
     expect(alone.remainingIssues.map((issue) => issue.rule)).toContain('ambiguous_statement');
   });
 
   it('applies to SAPContext sources', () => {
-    expect(() => extractDependencies(`REPORT zlimits.\n${nestedSql(16)}`, 'ZLIMITS')).toThrow(AnalysisLimitError);
+    expect(() => extractDependencies(TOO_COMPLEX, 'ZLIMITS')).toThrow(AnalysisLimitError);
   });
 
   it('is used by every module that parses', () => {

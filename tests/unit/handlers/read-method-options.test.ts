@@ -98,6 +98,18 @@ describe.each(['standard', 'hyperfocused'] as const)('method read options via %s
     expect((await read({})).content[0]?.text).toBe(SOURCE);
   });
 
+  it('says so when the class is too large to find its methods', async () => {
+    const source = `${`* ${'. '.repeat(5000)}\n`.repeat(61)}${SOURCE}`;
+    mockFetch.mockResolvedValue(mockResponse(200, source, { 'x-csrf-token': 't' }));
+    const listing = await read({ method: '*' });
+    expect(listing.isError).toBe(true);
+    expect(listing.content[0]?.text).toContain('too large to analyze');
+    const matches = await read({ grep: 'NEW' });
+    expect(matches.isError).toBeUndefined();
+    expect(matches.content[0]?.text).toContain('match(es)');
+    expect(matches.content[0]?.text).toContain('Matches without method names: The source is too large to analyze');
+  });
+
   it('keeps grep with structured format on its existing focused branch', async () => {
     mockFetch.mockResolvedValue(mockResponse(200, SOURCE, { 'x-csrf-token': 't' }));
     const result = await read({ grep: 'NEW', format: 'structured' });

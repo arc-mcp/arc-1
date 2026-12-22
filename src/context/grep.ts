@@ -55,8 +55,8 @@ const MAX_GREP_MS = 500;
 /** 10 compile in milliseconds, 30 in more than a second. */
 const MAX_OPTIONAL_PARTS = 10;
 const ESCAPE_OR_CLASS = /\\.|\[(?:\\.|[^\]\\])*\]/g;
-/** A group, a counted repetition, or "?" as a quantifier ("*?" and "(?:" are something else). */
-const OPTIONAL_PART = /\(|\{\d|(?<![(*+?}])\?/g;
+/** A group, a counted repetition, or "?" as a quantifier ("*?", "{2}?" and "(?:" are something else). */
+const OPTIONAL_PART = /\(|\{\d+(?:,\d*)?\}\??|(?<![(*+?])\?/g;
 const SIMPLER_PATTERN = 'Use a shorter literal token or a simpler regex.';
 const REGEX_META = /[.*+?^${}()|[\]\\]/;
 const NESTED_QUANTIFIER_GROUP =

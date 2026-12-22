@@ -49,6 +49,23 @@ describe('withTimeLimit', () => {
     expect(vi.mocked(withTimeLimit).mock.calls.map(([milliseconds]) => milliseconds)).toEqual([500]);
   });
 
+  it.each([
+    ['z.prog.abap', `REPORT z.\nSELECT ${'coalesce( '.repeat(30)}a${', b )'.repeat(30)} AS x FROM t INTO TABLE @r.`],
+    [
+      'z.ddls.asddls',
+      `define view entity Z as select from t { ${'cast( '.repeat(30)}a${' as abap.int4 )'.repeat(30)} as x }`,
+    ],
+  ])('stops nested expressions that would take days (%s)', async (file, source) => {
+    const actual = await vi.importActual<typeof import('../../../src/context/time-limit.js')>(
+      '../../../src/context/time-limit.js',
+    );
+    vi.mocked(withTimeLimit).mockImplementationOnce((_ms, run, onTimeout) => actual.withTimeLimit(100, run, onTimeout));
+    const registry = new Registry(getDefaultAbaplintConfig('v758' as never));
+    registry.addFile(new MemoryFile(file, source));
+    expect(() => registry.parse()).toThrow('takes too long to analyze');
+    expect(vi.mocked(withTimeLimit).mock.lastCall?.[0]).toBe(5000);
+  });
+
   it('covers every abaplint parse and rule run', () => {
     const registry = new Registry(getDefaultAbaplintConfig('v758' as never));
     registry.addFile(new MemoryFile('zlimits.prog.abap', 'REPORT zlimits.\n'));

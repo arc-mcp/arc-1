@@ -105,32 +105,21 @@ export async function lintAndFix(source: string, filename: string, config?: Conf
 
   // Iterative fix loop — apply one fix at a time, re-parse, repeat
   // Limit iterations to prevent infinite loops from conflicting fixes
-  const MAX_ITERATIONS = 50;
+  const MAX_FIXES = 50;
   const deadline = Date.now() + MAX_FIX_MS;
-  for (let i = 0; i < MAX_ITERATIONS && Date.now() < deadline; i++) {
+  let issues = reg.findIssues();
+  while (appliedFixes < MAX_FIXES) {
     await setImmediate(); // Every fix parses the whole source again; answer other requests in between.
-    const issues = reg.findIssues();
-    let fixApplied = false;
-
-    for (const issue of issues) {
-      const fix = issue.getDefaultFix();
-      if (fix) {
-        Edits.applyEditSingle(reg, fix);
-        reg.parse();
-        appliedFixes++;
-        if (!fixedRules.includes(issue.getKey())) {
-          fixedRules.push(issue.getKey());
-        }
-        fixApplied = true;
-        break; // Re-parse and re-scan after each fix
-      }
-    }
-
-    if (!fixApplied) break;
+    const issue = issues.find((candidate) => candidate.getDefaultFix());
+    if (!issue || Date.now() >= deadline) break;
+    Edits.applyEditSingle(reg, issue.getDefaultFix()!);
+    reg.parse();
+    appliedFixes++;
+    if (!fixedRules.includes(issue.getKey())) fixedRules.push(issue.getKey());
+    issues = reg.findIssues();
   }
 
-  // Get remaining issues after all fixes
-  const remainingIssues = reg.findIssues().map((issue) => ({
+  const remainingIssues = issues.map((issue) => ({
     rule: issue.getKey(),
     message: issue.getMessage(),
     line: issue.getStart().getRow(),

@@ -102,13 +102,14 @@ ENDCLASS.`;
       expect(turns).toBeGreaterThanOrEqual(5);
     });
 
-    it('starts no further fix after ten seconds', async () => {
+    it('starts no fix after ten seconds', async () => {
       const source = `REPORT zfix.\n${'WRITE   sy-datum.\n'.repeat(5)}`;
       let now = 0;
-      const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 4000));
-      const result = await lintAndFix(source, 'zfix.prog.abap').finally(() => clock.mockRestore());
-      expect(result.appliedFixes).toBeGreaterThan(0);
-      expect(result.appliedFixes).toBeLessThan(5);
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const fixing = lintAndFix(source, 'zfix.prog.abap').finally(() => clock.mockRestore());
+      now = 10_000; // While the first scan's result waits for other requests.
+      const result = await fixing;
+      expect(result).toMatchObject({ appliedFixes: 0, fixedSource: source });
       expect(result.remainingIssues.length).toBeGreaterThan(0);
     });
 
