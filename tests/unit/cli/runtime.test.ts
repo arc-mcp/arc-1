@@ -480,7 +480,10 @@ describe('CLI runtime', () => {
     expect(dependencies.dispatchToolCall).not.toHaveBeenCalled();
   });
 
-  it('skips the probe fan-out after a rejected login that a refreshed cookie file could repair', async () => {
+  it.each([
+    ['SAPRead', '{"type":"SYSTEM"}'],
+    ['SAPManage', '{"action":"probe"}'],
+  ])('stops %s after a rejected login even with a cookie file, which one call cannot wait for', async (tool, args) => {
     const dependencies = directDependencies(resolved({ url: 'https://sap.example.test' }), {
       authPreflight: vi.fn(async () => ({
         ...successfulAuthPreflight(),
@@ -488,11 +491,12 @@ describe('CLI runtime', () => {
         statusCode: 401,
       })),
     });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await main(['call', 'SAPRead', '--json', '{"type":"SYSTEM"}'], dependencies);
+    expect(await main(['call', tool, '--json', args], dependencies)).toBe(1);
 
     expect(dependencies.probeFeatures).not.toHaveBeenCalled();
-    expect(dependencies.dispatchToolCall).toHaveBeenCalledOnce();
+    expect(dependencies.dispatchToolCall).not.toHaveBeenCalled();
   });
 
   it('persists one redacted start/end audit pair when direct auth preflight blocks', async () => {

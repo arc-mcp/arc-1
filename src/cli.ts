@@ -898,13 +898,13 @@ export async function executeCliToolCall(
   ) {
     const preflightStartedAt = Date.now();
     const preflight = await runtime.deps.authPreflight(config, direct.client);
-    if (preflight.blocking) {
+    // Unlike a server, one call cannot wait for a refreshed cookie file; repeats could lock the SAP user.
+    if (preflight.blocking || preflight.statusCode === 401) {
       auditBlockedDirectPreflight(config, toolName, args, preflightStartedAt);
       return { kind: 'tool', result: errorResult(formatStartupAuthPreflightToolError(preflight)) };
     }
 
-    // After a rejected login, the probe would repeat the password in every request and could lock the SAP user.
-    if (config.url && preflight.statusCode !== 401 && !shouldSkipFeatureProbe(toolName, args)) {
+    if (config.url && !shouldSkipFeatureProbe(toolName, args)) {
       try {
         await runtime.deps.probeFeatures(config, direct.client);
       } catch (err) {
