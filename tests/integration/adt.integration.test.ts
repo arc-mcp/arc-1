@@ -2533,7 +2533,7 @@ describe('ADT Integration Tests', () => {
     });
   });
 
-  // SUNI has a local class on 750. The generic repository/objectstructure can dump there (#1496).
+  // SUNI has a local class on 750. The generic objectstructure dumps for those on SP25, not on SP02 (#1496).
   it('getFunctionGroup lists both modules and includes for SUNI', async () => {
     const fg = await client.getFunctionGroup('SUNI');
     expect(fg.name).toBe('SUNI');
