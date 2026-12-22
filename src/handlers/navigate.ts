@@ -4,12 +4,16 @@
  */
 
 import type { AdtClient } from '../adt/client.js';
-import { findDefinition, getCompletion } from '../adt/codeintel.js';
+import { type DefinitionResult, findDefinition, getCompletion } from '../adt/codeintel.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { AdtApiError } from '../adt/errors.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
+import { identifyAdtUri } from '../adt/relation-objects.js';
 import { isOperationAllowed, OperationType } from '../adt/safety.js';
+import { readTypeGroupSource } from '../adt/type-group.js';
 import type { ClassHierarchy } from '../adt/types.js';
+import { readLineRange } from '../context/line-range.js';
+import { getCurrentContext } from '../server/context.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import { lookupLiveUsages, resolveWhereUsedUri } from './where-used.js';
 
@@ -29,6 +33,34 @@ function hasCursorAndSource(args: Record<string, unknown>, line: number, column:
     sourceLine !== undefined &&
     column <= sourceLine.length
   );
+}
+
+/** A type pool constant means nothing without its declaration, and the caller only knows its name. */
+async function typeGroupDeclaration(
+  client: AdtClient,
+  { type, name, line }: DefinitionResult,
+  postedUri: string,
+  postedSource: string,
+): Promise<{ declaration?: string; warning?: string }> {
+  if (type !== 'TYPE/DG' || line === undefined) return {};
+  let reason = 'the position is not in the source SAP returned';
+  try {
+    // SAP's position refers to the posted text when that is this pool, and otherwise to the caller's
+    // own draft when there is one, which "auto" also reads.
+    const posted = identifyAdtUri(postedUri);
+    const source =
+      posted?.type === type && posted.name === name
+        ? postedSource
+        : await readTypeGroupSource(client.http, client.safety, name, 'auto');
+    const { output, invalidRange } = readLineRange(source, Math.max(1, line - 3), line + 3, 2_500);
+    if (!invalidRange && source.split('\n').length >= line) return { declaration: output };
+  } catch (err) {
+    if (getCurrentContext()?.signal?.aborted) throw err;
+    reason = err instanceof AdtApiError ? `HTTP ${err.statusCode}` : 'the read failed';
+  }
+  return {
+    warning: `Could not show the declaration: ${reason}. Try SAPRead(type="TYPE", name="${name}", grep="<identifier>").`,
+  };
 }
 
 export async function handleSAPNavigate(
@@ -83,7 +115,7 @@ export async function handleSAPNavigate(
       if (!result) {
         return textResult('No definition found at this position.');
       }
-      return textResult(toolJson(result));
+      return textResult(toolJson({ ...result, ...(await typeGroupDeclaration(client, result, uri, source)) }));
     }
     case 'references': {
       if (!uri) {
