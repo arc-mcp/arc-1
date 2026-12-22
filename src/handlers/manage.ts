@@ -30,7 +30,12 @@ import type { CachingLayer } from '../cache/caching-layer.js';
 import { getCurrentContext } from '../server/context.js';
 import type { ServerConfig } from '../server/types.js';
 import { VERSION } from '../version.js';
-import { cacheProbedFeatures, getCachedFeatures, isPackagesEndpointAvailable } from './feature-cache.js';
+import {
+  cacheProbedFeatures,
+  getCachedFeatures,
+  hasCompletedFeatureProbe,
+  isPackagesEndpointAvailable,
+} from './feature-cache.js';
 import { functionModuleObjectUrl, inferObjectType, normalizeObjectType, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 import {
@@ -41,7 +46,10 @@ import {
 
 // ─── SAPManage Handler ────────────────────────────────────────────────
 
-function featureResult({ discoveryMap, ...features }: Partial<ResolvedFeatures>): ToolResult {
+function featureResult({
+  discoveryMap,
+  ...features
+}: Partial<ResolvedFeatures> & { probeComplete?: false; hint?: string }): ToolResult {
   return textResult(
     toolJson({ ...features, serverVersion: VERSION, discovery: discoveryMap && { endpointCount: discoveryMap.size } }),
   );
@@ -69,7 +77,13 @@ export async function handleSAPManage(
           }),
         );
       }
-      return featureResult(features);
+      if (hasCompletedFeatureProbe()) return featureResult(features);
+      // Partial facts, for example only authProbe after SAP did not answer at startup.
+      return featureResult({
+        ...features,
+        probeComplete: false,
+        hint: 'The last feature probe did not complete, so these facts are partial. Without a known SAP release, on-premise ABAP lint falls back to v702. Run SAPManage(action="probe") to probe again now.',
+      });
     }
 
     case 'set_api_state': {

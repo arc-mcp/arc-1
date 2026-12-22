@@ -1,7 +1,7 @@
 import { Version } from '@abaplint/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { FeatureConfig } from '../../../src/adt/config.js';
-import { AdtApiError } from '../../../src/adt/errors.js';
+import { AdtApiError, AdtNetworkError } from '../../../src/adt/errors.js';
 import {
   ABAPLINT_MAX_RELEASE,
   classifyAuthProbeError,
@@ -1182,6 +1182,29 @@ describe('Feature Detection', () => {
       expect(result.searchReason).toContain('Network error');
       expect(result.transportAccess).toBe(false);
       expect(result.transportReason).toContain('Network error');
+    });
+
+    // undici shape: `fetch failed` whose own cause carries the code; its text names the host.
+    const fetchFailed = (code: string) =>
+      Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(new Error('unable to verify the first certificate for sap.example'), { code }),
+      });
+
+    it.each([
+      [
+        'TLS code',
+        new AdtNetworkError('fetch failed', fetchFailed('UNABLE_TO_VERIFY_LEAF_SIGNATURE')),
+        'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      ],
+      ['timeout', new AdtNetworkError('timed out', Object.assign(new Error('t'), { name: 'TimeoutError' })), 'timeout'],
+    ])('names the cause of a network failure (%s) without host text', async (_label, err, expected) => {
+      const client = { get: vi.fn().mockRejectedValue(err) } as unknown as AdtHttpClient;
+      const result = await probeAuthorization(client);
+      for (const reason of [result.searchReason, result.transportReason]) {
+        expect(reason).toContain(`(${expected})`);
+        expect(reason).not.toContain('sap.example');
+      }
+      expect((await probeTextSearch(client)).reason).toContain(`(${expected})`);
     });
   });
 

@@ -77,6 +77,31 @@ describe('SAPManage / SAPContext handlers', () => {
       });
     });
 
+    it('flags a cached probe that never completed and says how to retry', async () => {
+      const { resetCachedFeatures, cacheFeatureEvidence, setCachedFeatures } = await import(
+        '../../../src/handlers/feature-cache.js'
+      );
+      const features = async () =>
+        JSON.parse(
+          (await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPManage', { action: 'features' })).content[0].text,
+        );
+      resetCachedFeatures();
+      try {
+        // Shape left by a failed startup probe: only authProbe survives caching.
+        const searchReason = 'Network error — x (ETIMEDOUT).';
+        cacheFeatureEvidence({ authProbe: { searchAccess: false, searchReason, transportAccess: false } }, false);
+        const partial = await features();
+        expect(partial).toMatchObject({ probeComplete: false, authProbe: { searchReason } });
+        expect(partial.hint).toContain('action="probe"');
+        setCachedFeatures({ abapRelease: '757' });
+        const complete = await features();
+        expect(complete).not.toHaveProperty('hint');
+        expect(complete).not.toHaveProperty('probeComplete');
+      } finally {
+        resetCachedFeatures();
+      }
+    });
+
     it('reports the discovery count from both a fresh and a cached probe', async () => {
       const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
       resetCachedFeatures();
