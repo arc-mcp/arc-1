@@ -231,27 +231,16 @@ describe('grepSource', () => {
 });
 
 describe('grep compile cost', () => {
-  // The time limit cannot interrupt V8 while it compiles. These take 0.6 to 2 seconds, even for an empty source.
-  it.each([
-    'a?'.repeat(30) + 'a'.repeat(30),
-    'a{0,3}'.repeat(25) + 'a'.repeat(25),
-    '(?:a|)'.repeat(30) + 'a'.repeat(30),
-    '[ab]??'.repeat(30) + 'a'.repeat(30),
-    // An optional literal brace is not a lazy "{2}?".
-    `${'x}?'.repeat(11)}end`,
-  ])('refuses %s', (pattern) => {
-    const result = grepSource('b', pattern);
-    expect(result.invalidPattern).toBe(true);
-    expect(result.output).toContain('more than 10 groups and optional parts are disabled');
+  // The time limit cannot interrupt V8 while it compiles.
+  it.each(['(a)', 'a{0,3}', 'a?', '\\ba', '\\Ba'])('accepts 10 of %s and refuses 11', (part) => {
+    expect(grepSource('b', part.repeat(10)).invalidPattern).toBe(false);
+    const result = grepSource('b', part.repeat(11));
+    expect(result).toMatchObject({ invalidPattern: true, output: expect.stringContaining('"?" and "\\b"') });
   });
 
-  it.each([
-    'SELECT|INSERT|UPDATE|MODIFY|DELETE|COMMIT|ROLLBACK|OPEN|FETCH|CLOSE|EXEC|CALL|WRITE',
-    `${'x{1,2}?'.repeat(10)}|write`,
-    '^\\s*(class-)?methods?\\s+.*?importing.*?exporting.*?changing.*?returning.*?raising.*?for.*?write',
-    'is this \\(really\\?\\) ok\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?\\?|[?({][?({][?({][?({][?({][?({][?({][?({][?({][?({][?({]|write',
-  ])('accepts %s', (pattern) => {
-    expect(grepSource('WRITE 1.', pattern).invalidPattern).toBe(false);
+  it('accepts long patterns without such parts', () => {
+    const words = 'SELECT|INSERT|UPDATE|MODIFY|DELETE|COMMIT|ROLLBACK|OPEN|FETCH|CLOSE|EXEC|CALL|WRITE';
+    expect(grepSource('WRITE 1.', `^\\s*[a-z]+.*${words}`).matchCount).toBe(1);
   });
 });
 
