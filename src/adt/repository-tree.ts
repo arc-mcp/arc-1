@@ -134,12 +134,8 @@ export async function readFunctionGroupTree(
   const read = repositoryTreeReader(http, 'FUGR/F', name);
   const root = await read();
   const folders = root.folders.filter(({ type }) => type === 'FUGR/FF' || type === 'FUGR/I');
-  if (!folders.some((f) => f.type === 'FUGR/I') || new Set(folders.map((f) => f.type)).size !== folders.length)
-    throw invalid();
-  const ids = folders.map(({ id }) => id);
-  // FUGR/I and PROG/I can share a key (758/816). Never open the classes folder.
-  if (root.folders.some((folder) => folder.type === 'FUGR/PL' && ids.includes(folder.id))) throw invalid();
-  const { objects, loadErrors } = await read(ids);
+  if (!folders.some(({ type }) => type === 'FUGR/I')) throw invalid();
+  const { objects, loadErrors } = await read(folders.map(({ id }) => id));
   if (loadErrors || folders.some((folder) => !objects.some((o) => o.type === folder.type))) throw invalid();
   return {
     name,

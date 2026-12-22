@@ -371,10 +371,9 @@ refuses when `SAPRead.INCL` is denied), tests.
 ### FUGR structure read
 
 `src/adt/client.ts` (`getFunctionGroup`), `src/adt/repository-tree.ts` (`readFunctionGroupTree`).
-After a 404 on the group structure, open only the `FUGR/FF` and `FUGR/I` folders advertised by
-`nodestructure`. The generic `repository/objectstructure` can dump on local classes on 7.50 (#1496,
-reported on SP25; SP02 returns 200, so our 7.50 test system cannot reproduce it).
-An empty root response means the group was not found on 750. A group without modules still lists includes.
+7.50/7.51 answer 404 to the group structure. Then open only the `FUGR/FF` and `FUGR/I` folders of `nodestructure`, as
+Eclipse does: the generic `repository/objectstructure` dumps on local classes on 7.50 SP25 (#1496, not on SP02).
+An empty root means the group does not exist.
 
 ### FUGR expanded read (`expand_includes`)
 
