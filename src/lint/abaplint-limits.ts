@@ -15,12 +15,10 @@ import { withTimeLimit } from '../context/time-limit.js';
 
 /** About 1.5 MB of ordinary ABAP. Dense source needs up to 0.5 KB of memory per character. */
 const MAX_SOURCE_TOKENS = 300_000;
-/** What one parse may copy for macros, chains and missing full stops. SAP's largest use found needs a tenth. */
-const MAX_COPIES = 50_000_000;
-/** A copied word costs 1; new text costs more, because it also takes memory. */
-const COPIED_CHAR = 10;
-const COPIED_TOKEN = 100;
-const MACRO_CALL = 500;
+/** Characters one parse may copy for macros and chains; words and calls count extra. SAP's largest use: a tenth. */
+const MAX_COPIES = 5_000_000;
+const COPIED_TOKEN = 10;
+const MACRO_CALL = 50;
 /** Text of all findings, with their positions. Real sources need up to 800,000. */
 const MAX_FINDINGS_CHARS = 10_000_000;
 const FINDING_CHARS = 150;
@@ -39,9 +37,7 @@ function spend(cost: number): void {
   if (budget === undefined) return;
   budget -= cost;
   if (budget < 0) {
-    throw new AnalysisLimitError(
-      'The source is too complex to analyze. Reduce macros and chained statements, and check for a missing full stop.',
-    );
+    throw new AnalysisLimitError('The source is too complex to analyze. Reduce macros and chained statements.');
   }
 }
 
@@ -71,7 +67,9 @@ export class Registry extends AbaplintRegistry {
     budget = MAX_COPIES;
     try {
       const result = withTimeLimit(MAX_ANALYSIS_MS, run, () => {
-        throw new AnalysisLimitError('The source takes too long to analyze. Reduce nested expressions and types.');
+        throw new AnalysisLimitError(
+          'The source takes too long to analyze. Reduce nested expressions and types, and check for a missing full stop.',
+        );
       });
       spend(0); // abaplint catches some errors of its syntax check, so ask again.
       return result;
@@ -103,7 +101,8 @@ function countTokens(source: string): number {
   return tokens;
 }
 
-// abaplint looks for a second statement after a missing full stop. It builds all these copies at once.
+// abaplint looks for a second statement after a missing full stop. It builds all copies for this at once, which can
+// exhaust the memory. One at a time, the time limit is enough.
 const buildSplits = StatementParser.prototype.buildSplits;
 StatementParser.prototype.buildSplits = function (tokens) {
   return budget === undefined ? buildSplits.call(this, tokens) : splitLazily(tokens);
@@ -111,7 +110,6 @@ StatementParser.prototype.buildSplits = function (tokens) {
 function* splitLazily<T extends { getRow(): number }>(tokens: readonly T[]) {
   for (let i = 1; i < tokens.length; i++) {
     if (tokens[i]!.getRow() === tokens[i - 1]!.getRow()) continue;
-    spend(tokens.length);
     yield { first: tokens.slice(0, i), second: tokens.slice(i) };
   }
 }
@@ -122,7 +120,7 @@ Nodes.StatementNode.prototype.setChildren = function (children) {
   if (budget !== undefined && this.getColon()) {
     let chars = 0;
     for (const child of children) chars += child.getFirstToken().getStr().length;
-    spend(chars * COPIED_CHAR + children.length * COPIED_TOKEN);
+    spend(chars + children.length * COPIED_TOKEN);
   }
   return setChildren.call(this, children);
 };
@@ -142,10 +140,10 @@ ExpandMacros.prototype.expandContents = function (name, call) {
     for (const [index, value] of this.buildInput(call).entries()) {
       const parts = text.split(`&${index + 1}`);
       const length = text.length + (parts.length - 1) * value.length;
-      if (length * COPIED_CHAR > budget) spend(length * COPIED_CHAR);
+      if (length > budget) spend(length);
       text = parts.join(value);
     }
-    spend(MACRO_CALL + text.length * COPIED_CHAR + countTokens(text) * COPIED_TOKEN);
+    spend(MACRO_CALL + text.length + countTokens(text) * COPIED_TOKEN);
   }
   return expandContents.call(this, name, call);
 };

@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Registry as AbaplintRegistry, MemoryFile, type Objects, Version } from '@abaplint/core';
+import { StatementParser } from '@abaplint/core/build/src/abap/2_statements/statement_parser.js';
 import { describe, expect, it, vi } from 'vitest';
 import { extractDependencies } from '../../../src/context/deps.js';
 import { sharedMethodStartLine } from '../../../src/context/method-signature.js';
@@ -91,9 +92,18 @@ describe('abaplint limits', () => {
     ]);
   });
 
-  it('stops copying an unrecognized statement line by line', () => {
+  it('copies an unrecognized statement one line at a time', () => {
     expect(types(`REPORT zlimits.\n${'foo\n'.repeat(100)}.\n`)).toEqual(['Report', 'Unknown']);
-    expect(() => statements(`REPORT zlimits.\n${'foo\n'.repeat(10_000)}.\n`)).toThrow(AnalysisLimitError);
+    const tokens = [1, 2, 3].map((row) => ({ getRow: () => row }));
+    const splits = () => StatementParser.prototype.buildSplits(tokens as never) as Iterable<unknown>;
+    let limited: Iterable<unknown> = [];
+    vi.spyOn(AbaplintRegistry.prototype, 'parse').mockImplementationOnce(function (this: AbaplintRegistry) {
+      limited = splits();
+      return this;
+    });
+    new Registry(getDefaultAbaplintConfig(Version.v758)).parse();
+    expect(Array.isArray(limited)).toBe(false); // All copies at once can exhaust the memory.
+    expect([...limited]).toEqual(splits());
   });
 
   it('stops chains that repeat a long start in every part', () => {

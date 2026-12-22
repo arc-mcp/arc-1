@@ -55,7 +55,8 @@ describe('withTimeLimit', () => {
       'z.ddls.asddls',
       `define view entity Z as select from t { ${'cast( '.repeat(30)}a${' as abap.int4 )'.repeat(30)} as x }`,
     ],
-  ])('stops nested expressions that would take days (%s)', async (file, source) => {
+    ['zstop.prog.abap', `REPORT zstop.\n${'foo\n'.repeat(19_000)}.`],
+  ])('stops nested expressions and missing full stops (%s)', async (file, source) => {
     const actual = await vi.importActual<typeof import('../../../src/context/time-limit.js')>(
       '../../../src/context/time-limit.js',
     );
