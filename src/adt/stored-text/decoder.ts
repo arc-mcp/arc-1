@@ -47,6 +47,8 @@ const MAX_COMPRESSED_TRAILING_BYTES = 6;
 const MARKER = {
   segment: 3,
   containerEnd: 4,
+  includeStart: 0xa0,
+  includeEnd: 0xa1,
   characterField: 0xaa,
   structureStart: 0xad,
   structureEnd: 0xae,
@@ -262,6 +264,13 @@ function parseTlinePayload(payload: Buffer, codePage: string, limits: DecodeLimi
           fail('misplaced structure end');
         if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected structure length');
         structureEnded = true;
+        p += 7;
+        break;
+      // SAPscript forms wrap the fields in A0/A1, probably INCLUDE STRUCTURE tline (#1497). The fields alone set the row layout.
+      case MARKER.includeStart:
+      case MARKER.includeEnd:
+        if (!structureStarted || structureEnded) fail('misplaced include descriptor');
+        if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected include length');
         p += 7;
         break;
       case MARKER.characterField: {

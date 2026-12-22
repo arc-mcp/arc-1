@@ -173,6 +173,25 @@ describe('STXL spike: independent SAP kernel fixtures', () => {
     await expect(decodeStxl(plain.subarray(0, -3))).rejects.toThrow('missing');
   });
 
+  it('skips the include descriptors that SAPscript forms put around the fields', async () => {
+    // Bytes from a form (STXH object FORM) saved on 750. Its segment declares no length (#1497).
+    const start = Buffer.from('a00e000000010c', 'hex');
+    const end = Buffer.from('a10e000000010c', 'hex');
+    const insert = (source: Buffer, offset: number, bytes: Buffer) =>
+      Buffer.concat([source.subarray(0, offset), bytes, source.subarray(offset)]);
+    const form = (source: Buffer, last = end) => {
+      const result = insert(insert(source, 79, last), 65, start);
+      result.writeUInt32BE(0, 23);
+      return result;
+    };
+    for (const sample of fixtures.flatMap(({ cases }) => cases.filter(({ plain }) => plain))) {
+      const { lines } = await decodeStxl(form(Buffer.from(sample.plain!, 'base64')));
+      expect(hash(lines)).toBe(sample.sha256);
+    }
+    await expect(decodeStxl(insert(plain, 58, start))).rejects.toThrow('misplaced include descriptor');
+    await expect(decodeStxl(form(plain, Buffer.from('a10e0000000108', 'hex')))).rejects.toThrow('include length');
+  });
+
   it('rejects appended stale chunks instead of silently ignoring them', async () => {
     for (const length of [7, 7902]) {
       await expect(decodeStxl(Buffer.concat([small, Buffer.alloc(length)]))).rejects.toThrow('trailer');
