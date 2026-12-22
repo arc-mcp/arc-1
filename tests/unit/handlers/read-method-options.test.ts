@@ -115,7 +115,7 @@ describe.each(['standard', 'hyperfocused'] as const)('method read options via %s
   });
 
   it('says so when the class is too large to find its methods', async () => {
-    const source = `${`* ${'. '.repeat(5000)}\n`.repeat(61)}${SOURCE}`;
+    const source = `" ${'. '.repeat(400_000)}\n${SOURCE}`;
     mockFetch.mockResolvedValue(mockResponse(200, source, { 'x-csrf-token': 't' }));
     const listing = await read({ method: '*' });
     expect(listing.isError).toBe(true);

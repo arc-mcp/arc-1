@@ -99,7 +99,7 @@ describe('pre-write lint uses the supplied object type', () => {
   );
 
   describe('with a source that is too large to analyze', () => {
-    const comment = `* ${'. '.repeat(5000)}\n`.repeat(61);
+    const comment = `" ${'. '.repeat(400_000)}\n`;
     const header = 'CLASS zcl_c DEFINITION PUBLIC.\nPUBLIC SECTION.\nMETHODS: a, b.\nENDCLASS.\n';
     const update = (body: string, options = {}) =>
       handleToolCall(createClient(), config, 'SAPWrite', {
