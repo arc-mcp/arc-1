@@ -2886,7 +2886,7 @@ accepted. `format` and formatter-settings actions contact or modify SAP and rema
 | `name` | string | No | Object name (used for filename detection) |
 | `indentation` | boolean | No | PrettyPrinter indentation toggle (for `set_formatter_settings`) |
 | `style` | string | No | PrettyPrinter keyword style: `keywordUpper`, `keywordLower`, `keywordAuto`, or `none` (for `set_formatter_settings`) |
-| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure. Options take a boolean, a number up to 1000, an empty list, or text of up to 128 characters without digits, `(`, `*`, `+`, `?` or `{` |
+| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure. Options take a JSON boolean, an integer from 0 to 1000, an empty list, or text of up to 128 characters without digits, `(`, `*`, `+`, `?` or `{` |
 
 **Actions:**
 
@@ -2950,10 +2950,11 @@ Use `--abaplint-config /path/to/abaplint.jsonc` to load custom rules. The file u
 }
 ```
 
-For standalone `SAPLint`, the file overrides the detected preset. Per-call `rules` take precedence over the file.
+For standalone `SAPLint`, the file overrides the detected preset. A per-call options object replaces that rule's file settings for this call.
+Omit the rule to keep its file settings. Use JSON booleans such as `false` for option values.
+ARC-1 converts digit-only strings such as `"80"` to numbers. Other strings stay text.
 
-Lists with entries and other regular expressions, such as `ignoreNames`, `exclude` or `"^LV_.+$"`, work only in
-this file; per-call `rules` with them are refused. Patterns for variable names need not cover the whole name, so a
+Set nonempty lists such as `ignoreNames` and `exclude` or patterns such as `"^LV_.+$"` in the administrator's file. Patterns for variable names need not cover the whole name, so a
 call can send `"^LV_."` instead. ARC-1 runs the patterns in this file against source that callers send, so avoid
 nested or adjacent quantifiers such as `(a+)+` or `.*.*`.
 

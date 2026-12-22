@@ -1672,7 +1672,7 @@ describe('SAPLintSchema', () => {
   it.each([
     [{ line_length: { severity: 'Warning', length: 80, exclude: [] }, abapdoc: false, contains_tab: true }],
     [{ keyword_case: { style: 'lower', ignoreExceptions: true }, local_variable_names: { expectedData: '^L[VS]_' } }],
-    [{ class_attribute_names: { constants: '' }, method_length: { statements: 1000 } }],
+    [{ class_attribute_names: { constants: '' }, method_length: { statements: 1000 }, line_length: { length: 0 } }],
   ])('accepts rule options of bounded cost: %j', (rules) => {
     expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual(rules);
   });
@@ -1693,6 +1693,8 @@ describe('SAPLintSchema', () => {
     '.0e8',
     '0x7fffffff',
     '1001',
+    -1,
+    1.5,
     1001,
     'a'.repeat(129),
     ['TODO'],

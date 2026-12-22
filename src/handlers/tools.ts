@@ -1102,7 +1102,7 @@ export function getToolDefinitions(
           rules: {
             type: 'object',
             description:
-              'Rule overrides: { "rule_name": false } to disable, { "rule_name": { "severity": "Warning" } } to configure. Overrides system defaults.',
+              'Set each rule to true, false or an object. Options allow booleans, integers 0-1000, [], or up to 128 chars excluding digits and ( * + ? {',
           },
         },
         required: ['action'],

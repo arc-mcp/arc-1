@@ -1087,10 +1087,10 @@ const lintRuleOption = z.preprocess(
     .refine(
       (value) =>
         typeof value === 'boolean' ||
-        (typeof value === 'number' && value <= 1000) ||
+        (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000) ||
         (typeof value === 'string' && /^[^(*+?{\d]{0,128}$/.test(value)) ||
         (Array.isArray(value) && value.length === 0),
-      'expected a boolean, a number up to 1000, an empty list, or text of up to 128 characters without digits or ' +
+      'expected a boolean, an integer from 0 to 1000, an empty list, or text of up to 128 characters without digits or ' +
         '( * + ? {. Omit other lists and patterns; only the administrator can set them in SAP_ABAPLINT_CONFIG',
     ),
 );
