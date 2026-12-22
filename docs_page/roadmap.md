@@ -69,7 +69,8 @@ sequence.
 | [ARCH-02](#arch-02) | Server-driven source-state version verification | P3 | S | Ready | Architecture |
 | [FEAT-59](#feat-59) | Stable API for isolated tenants in embedded hosts | P3 | L | Revisit on trigger | Architecture |
 | [FEAT-93](#feat-93) | Broader pinned PP mutation capabilities | P2 | L | Implementing (ADR-0011) | Architecture |
-| [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P1 | XL | Parked proposal | Auth / Compatibility |
+| [SEC-16](#sec-16) | Client ID Metadata Documents (CIMD / SEP-991) | P2 | L | Revisit on trigger | Auth / Compatibility |
+| [COMPAT-29](#compat-29) | Microsoft Entra's MCP sign-in address in OIDC mode | P2 | S | Needs research | Auth / Compatibility |
 | [SEC-15](#sec-15) | Durable DCR signing-key lifecycle | P2 | L | Needs research | Auth / Operations |
 | [COMPAT-06](#compat-06) | Outbound proxy policy beyond the direct SAP client | P2 | M | Needs research | Compatibility |
 | [COMPAT-07](#compat-07) | CDS view-entity replacement lineage | P2 | S | Needs research | Compatibility |
@@ -247,35 +248,76 @@ remain design history; revalidate older gap statements against the current scope
 <a id="sec-16"></a>
 ### SEC-16 — Client ID Metadata Documents (CIMD / SEP-991)
 
-- **Priority / effort / status:** P1 / XL / Parked proposal
+- **Priority / effort / status:** P2 / L / Revisit on trigger
 - **Category:** Auth / Compatibility
 
-**Idea.** Let OAuth clients identify themselves with a trusted HTTPS metadata-document URL, while
-retaining Dynamic Client Registration (DCR) for clients that still need it. Keep the feature
-default-off until its outbound-fetch and deployment contract is approved.
+**Idea.** In XSUAA mode, let OAuth clients identify themselves with an HTTPS metadata-document URL
+next to Dynamic Client Registration (DCR). Default-off, with one setting: the client hosts ARC-1 may
+fetch documents from. In OIDC mode the identity provider does this work; see
+[COMPAT-29](#compat-29) for Entra.
 
-**Why it is parked.** A cross-repository implementation and threat model exist, and the MCP
-2026-07-28 authorization specification recommends CIMD while retaining DCR for backward
-compatibility. The work was not merged and needs a fresh maintainer decision, security review,
-dependency release, rebase, and live acceptance rather than piecemeal copying.
+**Why it can wait.** MCP 2026-07-28 deprecated DCR, but only a revision released on or after
+2027-07-28 may remove it. On the current release cycle that is September 2027. Claude, VS Code,
+ChatGPT, and Codex support CIMD and still support DCR. Copilot Studio, Cursor, and SAP Integration
+Suite document only DCR or a preconfigured client, so DCR stays in any case. CIMD itself is still an
+IETF draft: MCP 2026-07-28 refers to version 00, the draft of the next MCP release (planned for
+2027-03-30) to version 03.
 
-**Resume with.**
+**Resume when.** A supported client drops DCR, a deployment needs CIMD, or the March 2027 MCP release
+is published. Finish before the first MCP revision that removes DCR.
 
-1. Resolve the architecture and trust-policy questions captured in the research PR.
-2. Review the SSRF-resistant resolver and cache in `@arc-mcp/xsuaa-auth` before changing ARC-1.
-3. Release the dependency first, then rebase ARC-1's default-off wiring.
-4. Test root and path-prefixed deployments, proxy behavior, real CIMD clients, DCR coexistence,
-   bounded caching, and audit logs that reveal no fetched secrets.
+**Remaining work.**
 
-**Prior work.**
+1. Move ARC-1 to `@arc-mcp/xsuaa-auth` 2.0, on which the CIMD draft is built. 2.0 adds `iss` to
+   sign-in responses. Behind a path prefix, ARC-1 publishes its issuer with a trailing slash and 2.0
+   sends `iss` without one, so a client that follows the MCP specification refuses the sign-in.
+   ARC-1's unit tests do not catch this.
+2. Bring xsuaa-auth PR #124 to version 03. On 2026-12-22 it accepted the published documents of
+   Claude, Claude Code, VS Code, and Codex. It refused ChatGPT, because it ignores
+   `token_endpoint_auth_methods_supported`, and GitHub Copilot desktop, because one custom-scheme
+   redirect URI rejects the whole document. It also caches failures, which the standard forbids.
+3. Review the outbound fetch, which an unauthenticated caller can trigger through `/authorize`.
+4. Add ARC-1's setting and metadata flag, then sign in with real CIMD and DCR clients, at the root
+   and behind a path prefix.
 
+**Evidence.**
+
+- [xsuaa-auth PR #124 — current implementation](https://github.com/arc-mcp/xsuaa-auth/pull/124),
+  which replaces [xsuaa-auth PR #57](https://github.com/arc-mcp/xsuaa-auth/pull/57)
 - [arc-1 PR #711 — threat model and architecture research](https://github.com/arc-mcp/arc-1/pull/711)
-- [arc-1 PR #712 — ARC-1 configuration and metadata wiring](https://github.com/arc-mcp/arc-1/pull/712)
-- [xsuaa-auth PR #57 — CIMD resolver, fetch policy, and cache](https://github.com/arc-mcp/xsuaa-auth/pull/57)
-- [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+- [arc-1 PR #712 — earlier ARC-1 wiring](https://github.com/arc-mcp/arc-1/pull/712); rebuild it on
+  the then-current `main` instead of rebasing
+- [MCP deprecated features](https://modelcontextprotocol.io/specification/2026-07-28/deprecated),
+  [MCP roadmap](https://modelcontextprotocol.io/development/roadmap), and
+  [IETF CIMD draft 03](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)
 
-Closing those pull requests does not close this idea; the links are retained as design and
-implementation evidence.
+Closing those pull requests does not close this idea.
+
+<a id="compat-29"></a>
+### COMPAT-29 — Microsoft Entra's MCP sign-in address in OIDC mode
+
+- **Priority / effort / status:** P2 / S / Needs research
+- **Category:** Auth / Compatibility
+
+**Idea.** Let an OIDC deployment send clients to a sign-in address that differs from the token
+issuer. Microsoft recommends its `…/oauth21/2026-08` endpoints for MCP clients and servers. They also
+offer CIMD as a preview, so clients such as Claude and Codex need no app registration of their own.
+
+**Gap.** ARC-1 uses `SAP_OIDC_ISSUER` both to check tokens and to tell clients where to sign in, but
+Entra access tokens keep the `…/v2.0` issuer. With `…/v2.0`, clients reach the endpoints behind the
+documented [`AADSTS9010010` failure](oauth-jwt-setup.md#microsoft-entra-id-caveat-aadsts9010010). With
+`…/oauth21/2026-08`, ARC-1 answers valid tokens with `401`. Checked on 2026-12-22 with a local
+stand-in, not with a real tenant.
+
+**Next step.** Sign in with Claude through a real tenant. Entra's guide sets the app identifier to
+ARC-1's public `/mcp` URL, and Entra allows such identifiers only on a domain verified in the tenant,
+so a default BTP address may not qualify. If the sign-in works, add one optional setting for the
+advertised address that defaults to `SAP_OIDC_ISSUER`.
+
+**Evidence.** [Entra guide for MCP servers](https://learn.microsoft.com/en-us/entra/agent-id/secure-mcp-server-with-entra-id),
+[Entra protocol versions](https://learn.microsoft.com/en-us/entra/identity-platform/oauth-oidc-protocol-versions),
+[app identifier rules](https://learn.microsoft.com/en-us/entra/identity-platform/identifier-uri-restrictions),
+and [#630](https://github.com/arc-mcp/arc-1/issues/630).
 
 <a id="sec-15"></a>
 ### SEC-15 — Durable DCR signing-key lifecycle
