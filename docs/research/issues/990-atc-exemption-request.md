@@ -86,8 +86,8 @@ Active source on 758 SP02. The first three points and the per-check decision are
   `PROG`, or `S_Q_GOVERN` activity 01 for exemptions.
 - **Marker wins over the body:** SAP takes check, object and package from `markerId`. The body only
   supplies approver, reason, justification, notification, validity and scope.
-- **Scope trap:** unless `thisFinding` is both enabled and selected, SAP falls back to a wider scope
-  than the finding. An implementation must always set both.
+- **Scope.** SAP applies the exemption to one finding only when `thisFinding` is both enabled and
+  selected. Otherwise SAP falls back to a wider scope.
 - **Central checks use the same URL:** SAP decides per check whether it is a remote one and then
   forwards state, policy and the request to the reference check system by RFC.
 - **Requester in the central system:** taken from the calling user of the checked system, not from the
@@ -109,8 +109,11 @@ Active source on 758 SP02. The first three points and the per-check decision are
 
 - Parse `atcexmpt:status`; report success only for `type="S"`, and confirm it by re-reading the
   worklist (`exemptionApproval="U"`, marker gone).
-- Build the body from the proposal SAP returned for that marker in the same call, forcing
-  `thisFinding` (enabled and selected); do not accept a caller-supplied body.
+- Fetch a fresh proposal for the marker in the same call. Even with `available=true`, SAP can
+  disable `thisFinding`. If it is missing or disabled, stop before the POST. Never override SAP's
+  `enabled` flag or fall back to `rangeOfFindings`.
+- When SAP enables `thisFinding`, select it and build the request body from that proposal.
+  Reject caller-supplied bodies.
 - Offer approvers from `/atc/approvers?name=*&maxItemCount=<n>`. A system without a second approver
   cannot accept any request.
 - SAP already refuses duplicates and self-approval on 758, so those need no ARC-1 state.
@@ -124,11 +127,14 @@ A request is a mutation: it creates a record, notifies approvers and, once appro
 for every developer. If it is built, it uses the existing `write` scope and `SAP_ALLOW_WRITES`, like
 `trace_start`. SAP asks for change authorization too, so it is not a read action there either.
 
-An own flag and scope were rejected: they need a new operation class and an `xs-security.json` change
-for every BTP deployment. An instance that should only allow exemption requests can enable writes and
-block the other write actions with `SAP_DENY_ACTIONS`. Checked on 1.13.1 without an SAP system:
-`SAPWrite`, `SAPActivate` and `SAPDiagnose.apply_quickfix` were refused by the deny list. Individually
-listed actions need a review after an upgrade that adds write actions.
+A separate flag and scope would require a new operation class and an `xs-security.json` change for
+every BTP deployment. To limit writes to exemption requests, an administrator would need to block
+every other write action with [`SAP_DENY_ACTIONS`](../../../docs_page/authorization.md#advanced-deny-actions)
+and review the list after upgrades or plugin changes.
+
+The three rules tested locally on 1.13.1 are **examples only**. They blocked `SAPWrite`,
+`SAPActivate` and `SAPDiagnose.apply_quickfix`. Other writes such as `SAPDiagnose.trace_start`
+and `SAPLint.set_formatter_settings` remained permitted by the deny list.
 
 An extension cannot provide the request: extension POSTs to `/sap/bc/adt/` are always refused.
 

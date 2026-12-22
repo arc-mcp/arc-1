@@ -1380,8 +1380,9 @@ reasons are not listed. [#990](https://github.com/arc-mcp/arc-1/issues/990) was 
 from the reporter's landscape (BTP central check system).
 
 **Design.** Existing `write` scope and `SAP_ALLOW_WRITES`, no new flag or scope. Request only, one finding
-per call, no shared SAP user over HTTP, package allowlist against the object's real package. Extensions
-cannot provide it because they may not POST to ADT paths.
+per call, no shared SAP user over HTTP, package allowlist against the object's real package. Submit only
+if SAP enables `thisFinding` in a fresh proposal. Never widen the scope. Extensions cannot provide it
+because they may not POST to ADT paths.
 
 **Resume when.** A user needs to send requests through ARC-1 and can test it on their system; for a central
 check system, a working proposal call there comes first.
