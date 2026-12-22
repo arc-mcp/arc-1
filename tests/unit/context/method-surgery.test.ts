@@ -964,6 +964,18 @@ ENDCLASS.`;
     );
   });
 
+  it('lists METHOD zif_x~!run. as zif_x~run but refuses to edit it', () => {
+    const source = twoClasses('  METHOD zif_x~!run.');
+    expect(listMethods(source, 'ZCL_C').methods.map((m) => m.name)).toEqual(['run', 'zif_x~run']);
+    expect(spliceMethod(source, 'ZCL_C', 'zif_x~run', '    WRITE 9.').error).toContain('Cannot isolate');
+  });
+
+  it.each(['ru!n', 'run!', '!!run'])('does not accept %s as a spelling of run', (name) => {
+    const source = twoClasses('  METHOD other.');
+    expect(extractMethod(source, 'ZCL_C', name).success).toBe(false);
+    expect(spliceMethod(source, 'ZCL_C', name, '    WRITE 9.')).toMatchObject({ success: false, newSource: '' });
+  });
+
   it('lists a method whose header lacks the period but refuses to edit it', () => {
     const source = twoClasses('  METHOD run');
     expect(listMethods(source, 'ZCL_C').methods.map((m) => m.containingClass)).toEqual(['lcl_a', 'lcl_b']);
@@ -975,39 +987,29 @@ ENDCLASS.`;
     { label: 'missing ENDMETHOD', source: twoClasses('  METHOD other.\n  METHOD run.'), line: 7 },
     { label: 'ENDMETHOD without a METHOD', source: twoClasses('  my_macro run.'), line: 9 },
     { label: 'unreadable class header', source: twoClasses('  METHOD run.', 'CLASS lcl_b IMPLEMENTATON.'), line: 7 },
-    {
-      // abaplint reads "| ... |" as one template, including the ENDMETHOD and METHOD in between
-      label: 'ENDMETHOD hidden by an AMDP comment',
-      source: twoClasses(
-        `  METHOD run ${amdp}.`,
-        undefined,
-        '    -- a | b\n  ENDMETHOD.\n  METHOD after.\n    x = |a{ b }|.',
-      ),
-      line: 9,
-    },
-    {
-      label: 'inline ENDMETHOD hidden by an AMDP comment',
-      source: twoClasses(
-        `  METHOD run ${amdp}.`,
-        undefined,
-        '    -- a | b\n    x = 1; ENDMETHOD.\n  METHOD after.\n    x = |a{ b }|.',
-      ),
-      line: 9,
-    },
-    {
-      label: 'split ENDMETHOD hidden by an AMDP comment',
-      source: twoClasses(
-        `  METHOD run ${amdp}.`,
-        undefined,
-        '    -- a | b\n  ENDMETHOD " run\n    . " end\n* next\n  METHOD after.\n    x = |a{ b }|.',
-      ),
-      line: 9,
-    },
-    {
-      label: 'inline ENDMETHOD with its period on the next line',
-      source: twoClasses(`  METHOD run ${amdp}.`, undefined, '    x = 1; ENDMETHOD\n    .\n  METHOD after.'),
-      line: 8,
-    },
+    // abaplint lexes SQL as ABAP: a lone "|" starts a template that hides the ENDMETHOD up to the next "|".
+    ...[
+      { label: 'ENDMETHOD on its own line', body: '-- a | b\n  ENDMETHOD.' },
+      { label: 'inline ENDMETHOD', body: '-- a | b\n    x = 1; ENDMETHOD.' },
+      { label: 'split ENDMETHOD', body: '-- a | b\n  ENDMETHOD " run\n    . " end\n* next' },
+      { label: 'pragma before METHOD', body: '-- a | b\n  ENDMETHOD.\n  ##NEEDED' },
+      { label: 'empty statement before METHOD', body: '-- a | b\n  ENDMETHOD.\n  .' },
+      { label: 'macro call before METHOD', body: '-- a | b\n  ENDMETHOD.\n  my_macro.' },
+      { label: 'inline ENDMETHOD, period on the next line', body: 'x = 1; ENDMETHOD\n    .' },
+      { label: 'text literal across lines', body: "x = 'a\n    b'; ENDMETHOD." },
+    ].map(({ label, body }) => ({
+      label: `AMDP, ${label}`,
+      source: twoClasses(`  METHOD run ${amdp}.`, undefined, `${body}\n  METHOD after.\n    x = |a{ b }|.`),
+      line: 7,
+    })),
+    ...[
+      { label: 'lone pipe', body: 'EXEC SQL.\n  select 1 from y -- a | b\nENDEXEC.' },
+      { label: 'ENDEXEC hidden by a quoted column', body: 'EXEC SQL.\n  select "A" from y; ENDEXEC.' },
+    ].map(({ label, body }) => ({
+      label: `EXEC SQL, ${label}`,
+      source: twoClasses('  METHOD run.', undefined, `${body}\n  ENDMETHOD.\n  METHOD after.\n    x = |a{ b }|.`),
+      line: 7,
+    })),
   ])('refuses to list, read or edit when a method cannot be identified: $label', ({ source, line }) => {
     for (const result of [
       listMethods(source, 'ZCL_C'),
@@ -1024,6 +1026,9 @@ ENDCLASS.`;
     { label: 'commented-out boundaries', body: '*  ENDMETHOD.\n*  METHOD old.\n"  ENDMETHOD.\n"  METHOD old.' },
     { label: 'trailing comment', body: '    x = 1. " ENDMETHOD. METHOD old.' },
     { label: 'generated source', body: "    APPEND 'ENDMETHOD.' TO lt.\n    APPEND 'METHOD old.' TO lt." },
+    { label: 'text literal', body: "    x = 'ENDMETHOD. METHOD old.'." },
+    { label: 'string template', body: '    x = |ENDMETHOD. METHOD old. { y } ENDMETHOD.|.' },
+    { label: 'native SQL', body: '    EXEC SQL.\n      select 1 from y\n    ENDEXEC.' },
   ])('does not mistake method content for a boundary: $label', ({ body }) => {
     const source = `CLASS lcl_a IMPLEMENTATION.
 "  METHOD old.

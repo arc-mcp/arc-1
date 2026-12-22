@@ -10,34 +10,26 @@
  * Uses @abaplint/core statements for implementations; signatures fall back to regex without a class structure.
  */
 
-import {
-  Comment as AbapComment,
-  MemoryFile,
-  type Objects,
-  Registry,
-  Statements,
-  Structures,
-  Unknown,
-  Version,
-} from '@abaplint/core';
+import { MemoryFile, type Objects, Registry, Statements, Structures, Tokens, Unknown, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
 import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from './abap-fragment.js';
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
-// Blanks and comments. Each alternative starts differently, so matching stays linear.
-const GAP = String.raw`(?:\s|"[^\n]*\n|(?<=\n)\*[^\n]*\n)*`;
-// A real ENDMETHOD is followed by METHOD or ENDCLASS; a variable named `endmethod` or `method` is not.
-const ENDMETHOD_BOUNDARY = new RegExp(
-  String.raw`\bENDMETHOD${GAP}\.${GAP}(?:ENDCLASS\b|METHOD\b${GAP}(?::|##|!?(?:\w|/\w)))`,
-  'gi',
-);
+// abaplint lexes SQL (AMDP, EXEC SQL) as ABAP and can miss the ENDMETHOD after it. Its period may be on a later line.
+const SQL_ENDMETHOD = /\bENDMETHOD\s*(?:[.:"*#]|$)/i;
+/** An unclosed literal makes abaplint read code as text: up to the line end after a quote, up to the next "|" otherwise. */
+const isMisread = (token: { getStr(): string }) => {
+  const text = token.getStr();
+  if (token instanceof Tokens.StringToken) return text.length < 2 || text.at(-1) !== text[0];
+  return token instanceof Tokens.Identifier && /[\s.|}]/.test(text);
+};
 // Catch unterminated METHOD/ENDMETHOD lines that abaplint leaves as Unknown (e.g. missing trailing period)
 // without tripping on valid body statements using `method` or `endmethod` as identifiers (`method = 1.`).
 const UNKNOWN_METHOD_BOUNDARY = /^(?:METHOD\s+!?[a-z_/]|ENDMETHOD(?:\s|$))/i;
 
-/** `!` only marks a name as an identifier; it is not part of it. */
-const unescapeName = (name: string) => name.replaceAll('!', '');
+/** `!` before a name or component is an escape, not part of the name (`!run`, `zif_x~!run`). */
+const unescapeName = (name: string) => name.replace(/(^|~)!/g, '$1');
 
 /** Method name declared by a METHOD statement. */
 const implementedName = (statement: { concatTokens(): string }) => {
@@ -138,7 +130,7 @@ export function listMethods(source: string, className: string, abaplintVersion?:
     const file = (reg.getFirstObject() as Objects.Class | undefined)?.getMainABAPFile();
     if (!file) throw new Error('the source did not parse as an ABAP class');
 
-    const implementations = findImplementations(normalized, file.getStatements());
+    const implementations = findImplementations(file.getStatements());
     const structure = file.getStructure() as AstNode | undefined;
     const result = structure && listMethodsAST(structure, className, implementations);
     // Sources without one complete global class (e.g. CCIMP) have no structure
@@ -162,32 +154,25 @@ type MethodImplementation = { name: string; startLine: number; endLine: number; 
  * or hides inside the line range of its neighbor.
  */
 function findImplementations(
-  source: string,
   statements: ReturnType<NonNullable<ReturnType<Objects.Class['getMainABAPFile']>>['getStatements']>,
 ): MethodImplementation[] {
   const unidentified = (line: number) => new Error(`unmatched or unreadable METHOD/ENDMETHOD at line ${line}`);
   const implementations: MethodImplementation[] = [];
-  const lines = source.split('\n');
-  const closings = new Set<string>();
   let containingClass = '';
   let open: Omit<MethodImplementation, 'endLine'> | undefined;
+  let isSql = false;
 
   for (const statement of statements) {
     const type = statement.get();
     const line = statement.getStart().getRow();
-    const column = statement.getStart().getCol();
-    if (type instanceof AbapComment) {
-      lines[line - 1] = lines[line - 1]!.slice(0, column - 1);
-      continue;
-    }
-    if (type instanceof Statements.EndMethod) {
-      if (!open) throw unidentified(line);
-      implementations.push({ ...open, endLine: statement.getEnd().getRow() });
-      closings.add(`${line}:${column}`);
-      open = undefined;
-      continue;
-    }
     const text = statement.concatTokens();
+    if (type instanceof Statements.EndMethod) {
+      if (!open || !/^ENDMETHOD\s*\.$/i.test(text)) throw unidentified(open?.startLine ?? line);
+      implementations.push({ ...open, endLine: statement.getEnd().getRow() });
+      open = undefined;
+      isSql = false;
+      continue;
+    }
     const classHeader = text.match(/^CLASS\s+(\S+)\s+IMPLEMENTATION/i);
     if (classHeader || type instanceof Statements.EndClass) {
       if (open) throw unidentified(open.startLine);
@@ -199,19 +184,17 @@ function findImplementations(
       const name = implementedName(statement);
       if (open || !name || !containingClass) throw unidentified(open?.startLine ?? line);
       open = { name, startLine: line, containingClass };
+      isSql = /\bBY\s+DATABASE\b/i.test(text);
     }
+    if (/^EXEC\s+SQL\b/i.test(text)) isSql = true;
+    const hidesEnd = isSql
+      ? SQL_ENDMETHOD.test(text)
+      : /\bENDMETHOD\b/i.test(text) && statement.getTokens().some(isMisread);
+    if (hidesEnd) throw unidentified(open?.startLine ?? line);
+    // As its own token: inside a quoted column or literal it does not end the SQL for abaplint.
+    if (/^ENDEXEC$/i.test(statement.getTokens().at(-2)?.getStr() ?? '')) isSql = false;
   }
   if (open) throw unidentified(open.startLine);
-
-  // abaplint can read ENDMETHOD and the next METHOD as SQL, e.g. after a lone "|" in an AMDP comment.
-  const code = lines.join('\n');
-  let line = 1;
-  let scanned = 0;
-  for (const { index } of code.matchAll(ENDMETHOD_BOUNDARY)) {
-    line += code.slice(scanned, index).split('\n').length - 1;
-    scanned = index;
-    if (!closings.has(`${line}:${index - code.lastIndexOf('\n', index)}`)) throw unidentified(line);
-  }
   return implementations;
 }
 
