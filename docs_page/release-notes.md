@@ -22,6 +22,15 @@ important `0.7.0` authorization migration retained below.
      release-please rebuilds that branch from main with `force: true`, so a commit added there is
      lost the next time a feat:/fix: merges. See .claude/commands/release-notes.md. -->
 
+## 1.13.2 — faster principal propagation and sign-in from another local port (2026-12-22)
+
+No new configuration is required.
+
+| Change | Impact | Action |
+|---|---|---|
+| Principal propagation ([#1493](https://github.com/arc-mcp/arc-1/pull/1493)) | On-premise calls are about 0.2 to 0.3 seconds faster, because ARC-1 no longer asks XSUAA to check the user's token before each call. The Cloud Connector validates it. If automatic shadow users are switched off, the token of a deleted BTP user now works until it expires. | To block a user immediately, also lock the SAP user. |
+| Sign-in from another local port ([#1494](https://github.com/arc-mcp/arc-1/pull/1494)) | With XSUAA sign-in, clients that register with one local port and sign in from another, such as VS Code, no longer get "Unregistered redirect_uri". | `none` |
+
 ## 1.13.1 — safer startup logins and more reliable lookups (2026-12-22)
 
 No new configuration is required. This patch stops repeated failed logins at startup and fixes several lookups.
