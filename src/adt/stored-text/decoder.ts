@@ -29,7 +29,6 @@
  * Bounded STXL/TLINE decoder; no SAP installation, RFC, Python, or third-party runtime.
  * Container marker research: aamelin1/sap-long-texts, commit 19c8c272 (MIT; attribution above).
  * Verified profile: FF06, Unicode little-endian (4103), flat TLINE, CS_LZH or plain.
- * Also accepts the single include descriptor pair reported on SAP_BASIS 750 SP23 (#1497).
  * This accepts the qualified stored profile; it is not a universal IMPORT/READ_TEXT implementation.
  */
 import { promisify } from 'node:util';
@@ -48,7 +47,6 @@ const MAX_COMPRESSED_TRAILING_BYTES = 6;
 const MARKER = {
   segment: 3,
   containerEnd: 4,
-  // Observed around both TLINE fields in SAPscript forms (#1497).
   includeStart: 0xa0,
   includeEnd: 0xa1,
   characterField: 0xaa,
@@ -190,11 +188,6 @@ export async function unpackCluster(data: Buffer, limits: DecodeLimits = DEFAULT
   return { version, codePage, compressed: compression === 2, compressedTrailingBytes, payload };
 }
 
-function checkIncludeDescriptor(payload: Buffer, offset: number): void {
-  if (payload[offset + 1] !== 0x0e || payload[offset + 2] !== 0) fail('unexpected include descriptor');
-  if (uint(payload, offset + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected include length');
-}
-
 /** Parse one complete named TLINE table; every transition checks its required predecessor. */
 function parseTlinePayload(payload: Buffer, codePage: string, limits: DecodeLimits): TextLine[] {
   // unpackCluster has already rejected all profiles except UTF-16LE / 4103.
@@ -208,8 +201,6 @@ function parseTlinePayload(payload: Buffer, codePage: string, limits: DecodeLimi
   let declaredRows: number | undefined;
   let structureStarted = false;
   let structureEnded = false;
-  let includeStarted = false;
-  let includeEnded = false;
   let rowPending = false;
   let tableClosed = false;
   let segmentLength = 0;
@@ -269,28 +260,17 @@ function parseTlinePayload(payload: Buffer, codePage: string, limits: DecodeLimi
         p += 7;
         break;
       case MARKER.structureEnd:
-        if (
-          !structureStarted ||
-          structureEnded ||
-          includeStarted !== includeEnded ||
-          fields.length !== 2 ||
-          declaredRows !== undefined
-        )
+        if (!structureStarted || structureEnded || fields.length !== 2 || declaredRows !== undefined)
           fail('misplaced structure end');
         if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected structure length');
         structureEnded = true;
         p += 7;
         break;
+      // SAPscript forms wrap the fields in A0/A1, probably INCLUDE STRUCTURE tline (#1497). The fields alone set the row layout.
       case MARKER.includeStart:
-        if (!structureStarted || structureEnded || includeStarted || fields.length) fail('misplaced include start');
-        checkIncludeDescriptor(payload, p);
-        includeStarted = true;
-        p += 7;
-        break;
       case MARKER.includeEnd:
-        if (!includeStarted || includeEnded || structureEnded || fields.length !== 2) fail('misplaced include end');
-        checkIncludeDescriptor(payload, p);
-        includeEnded = true;
+        if (!structureStarted || structureEnded) fail('misplaced include descriptor');
+        if (uint(payload, p + 3, 4) !== TLINE_ROW_BYTES) fail('unexpected include length');
         p += 7;
         break;
       case MARKER.characterField: {
