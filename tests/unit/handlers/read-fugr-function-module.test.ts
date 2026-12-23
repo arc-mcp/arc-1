@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdtApiError } from '../../../src/adt/errors.js';
+import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
@@ -84,44 +85,160 @@ describe('FUGR read given a function module name (A25)', () => {
     expect(text).toContain('SAPRead(type="FUNC", group="ZGROUP", name="Z_MY_FUNC")');
   });
 
-  // NW 7.50: no per-group objectstructure (404), the generic fallback answers 200 with an empty
-  // tree for a name that is no group, and quick search is case-sensitive. Live-verified on npl.
-  const EMPTY_TREE =
-    '<projectexplorer:objectstructure xmlns:projectexplorer="http://www.sap.com/adt/projectexplorer"/>';
+  // SAP_BASIS 750 returns folder IDs at the root. Only open the module and include folders.
+  const tree = (folders: string, nodes = '') =>
+    `<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><TREE_CONTENT>${nodes}</TREE_CONTENT>` +
+    `<OBJECT_TYPES>${folders}</OBJECT_TYPES></DATA></asx:values></asx:abap>`;
+  const folder = (type: string, id: string) =>
+    `<SEU_ADT_OBJECT_TYPE_INFO><OBJECT_TYPE>${type}</OBJECT_TYPE><NODE_ID>${id}</NODE_ID></SEU_ADT_OBJECT_TYPE_INFO>`;
+  const node = (type: string, name: string) =>
+    `<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>${type}</OBJECT_TYPE><OBJECT_NAME>${name}</OBJECT_NAME>` +
+    '<OBJECT_URI/></SEU_ADT_REPOSITORY_OBJ_NODE>';
+  function legacyGroup() {
+    mockFetch.mockResolvedValueOnce(mockResponse(404, 'No suitable resource found'));
+    mockFetch.mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'test-token' }));
+  }
+
+  it('lists a 750 group without mapping local classes through generic objectstructure (#1496)', async () => {
+    const requests: string[] = [];
+    const bodies: string[] = [];
+    mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+      const { pathname, searchParams } = new URL(url);
+      requests.push(`${init.method} ${pathname}`);
+      if (pathname === '/sap/bc/adt/repository/objectstructure')
+        return mockResponse(500, "Access using a 'ZERO' object reference is not possible.");
+      if (pathname === '/sap/bc/adt/core/discovery') return mockResponse(200, '', { 'x-csrf-token': 'token' });
+      if (pathname !== '/sap/bc/adt/repository/nodestructure') return mockResponse(404, 'No suitable resource found');
+      expect(searchParams.get('parent_type')).toBe('FUGR/F');
+      expect(searchParams.get('parent_name')).toBe('/NS/GROUP');
+      expect(searchParams.get('parent_tech_name')).toBe('/NS/GROUP');
+      bodies.push(String(init.body));
+      return mockResponse(
+        200,
+        bodies.length === 1
+          ? tree(
+              folder('FUGR/FF', '000002') +
+                folder('FUGR/PL', '000051') +
+                folder('FUGR/I', '000143') +
+                folder('PROG/I', '000143'),
+            )
+          : tree('', node('FUGR/FF', '/NS/FM') + node('FUGR/I', '/NS/LGROUPTOP') + node('PROG/I', 'OTHER')),
+      );
+    });
+    const result = await handleToolCall(createClient().withSafety(defaultSafetyConfig()), DEFAULT_CONFIG, 'SAPRead', {
+      type: 'FUGR',
+      name: '/NS/GROUP',
+    });
+    expect(result.content[0]?.text).not.toContain('ZERO');
+    expect(JSON.parse(result.content[0]!.text)).toEqual({
+      name: '/NS/GROUP',
+      functions: ['/NS/FM'],
+      includes: ['/NS/LGROUPTOP'],
+    });
+    expect(requests.filter((r) => r.includes('structure') || r.includes('discovery'))).toEqual([
+      'GET /sap/bc/adt/functions/groups/%2FNS%2FGROUP/objectstructure',
+      'HEAD /sap/bc/adt/core/discovery',
+      'POST /sap/bc/adt/repository/nodestructure',
+      'POST /sap/bc/adt/repository/nodestructure',
+    ]);
+    expect(bodies[0]).toContain('<DATA><TV_NODEKEY>000000</TV_NODEKEY></DATA>');
+    expect(bodies[1]).toContain('<DATA><TV_NODEKEY>000002</TV_NODEKEY><TV_NODEKEY>000143</TV_NODEKEY></DATA>');
+  });
+
+  it.each(['objectstructure', 'nodestructure'])(
+    'offers source expansion instead of a retry on %s 500',
+    async (endpoint) => {
+      if (endpoint === 'nodestructure') legacyGroup();
+      mockFetch.mockResolvedValueOnce(mockResponse(500, "Access using a 'ZERO' object reference is not possible."));
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('500');
+      expect(result.content[0]?.text).toContain('expand_includes=true');
+      expect(result.content[0]?.text).not.toMatch(/retry|transient/i);
+      expect(mockFetch).toHaveBeenCalledTimes(endpoint === 'nodestructure' ? 3 : 1);
+    },
+  );
+
+  it('does not offer source expansion on BTP, which refuses it', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse(500, 'Internal error'));
+    const config = { ...DEFAULT_CONFIG, systemType: 'btp' as const };
+    const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+    expect(result.content[0]?.text).toContain('500');
+    expect(result.content[0]?.text).not.toContain('expand_includes');
+  });
+
+  it('does not suggest table options when the tree of a group is too large', async () => {
+    legacyGroup();
+    mockFetch.mockResolvedValueOnce(mockResponse(200, 'x'.repeat(2 * 1024 * 1024 + 1)));
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+    expect(result.content[0]?.text).toContain('Inspect the function group in SAP ADT');
+    expect(result.content[0]?.text).not.toContain('maxRows');
+  });
+
+  it('keeps the syntax-error hint for a structure 500', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse(500, 'Syntax error in program SAPLZGROUP'));
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+    expect(result.content[0]?.text).toContain('The program "SAPLZGROUP" has syntax errors');
+  });
+
+  it('lists a group on a slow 7.50 system beyond the 10-second package limit', async () => {
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const slow = (body: string) => async () => {
+      now += 15_000;
+      return mockResponse(200, body);
+    };
+    legacyGroup();
+    mockFetch.mockImplementationOnce(slow(tree(folder('FUGR/I', '000143'))));
+    mockFetch.mockImplementationOnce(slow(tree('', node('FUGR/I', 'LZGROUPTOP'))));
+    await expect(createClient().getFunctionGroup('ZGROUP')).resolves.toMatchObject({ includes: ['LZGROUPTOP'] });
+  });
 
   it.each([
+    ['no include folder', tree(folder('FUGR/FF', '000002')), undefined],
+    ['failed folder', tree(folder('FUGR/I', '000143')), tree('', node('', 'Error loading node'))],
     [
-      'names the group for a lowercase function module name',
-      '<objectReferences><objectReference type="FUGR/FF" name="Z_MY_FUNC" uri="/sap/bc/adt/functions/groups/zgroup/fmodules/z_my_func"/></objectReferences>',
-      '"z_my_func" is a function module in function group ZGROUP',
+      'missing modules',
+      tree(folder('FUGR/FF', '000002') + folder('FUGR/I', '000143')),
+      tree('', node('FUGR/I', 'LZGROUPTOP')),
     ],
+  ])('does not present an invalid 750 tree as a missing or partial group: %s', async (_label, root, expansion) => {
+    legacyGroup();
+    mockFetch.mockResolvedValueOnce(mockResponse(200, root));
+    if (expansion) mockFetch.mockResolvedValueOnce(mockResponse(200, expansion));
+    await expect(createClient().getFunctionGroup('ZGROUP')).rejects.toThrow('Invalid native repository tree');
+    expect(mockFetch).toHaveBeenCalledTimes(expansion ? 4 : 3);
+  });
+
+  // 750 returned an empty body. An empty, well-formed tree also has no group evidence.
+  const moduleSearch =
+    '<objectReferences><objectReference type="FUGR/FF" name="Z_MY_FUNC" uri="/sap/bc/adt/functions/groups/zgroup/fmodules/z_my_func"/></objectReferences>';
+  const moduleHint = '"z_my_func" is a function module in function group ZGROUP';
+  it.each([
+    ['names the group for a lowercase function module name', '', moduleSearch, moduleHint],
+    ['keeps the module hint for an empty tree', tree(''), moduleSearch, moduleHint],
     [
       'reports a missing group instead of an empty one',
+      '',
       '<objectReferences/>',
       'Hint: Object "z_my_func" (type FUGR) was not found.',
     ],
-  ])('7.50 plain read: %s', async (_label, searchXml, expected) => {
-    mockFetch.mockReset();
-    mockFetch.mockResolvedValueOnce(mockResponse(404, 'No suitable resource found'));
-    mockFetch.mockResolvedValueOnce(mockResponse(200, EMPTY_TREE));
+  ])('7.50 plain read: %s', async (_label, root, searchXml, expected) => {
+    legacyGroup();
+    mockFetch.mockResolvedValueOnce(mockResponse(200, root));
     mockFetch.mockResolvedValueOnce(mockResponse(200, searchXml));
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'z_my_func' });
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain(expected);
     expect(result.content[0]?.text).not.toContain('SICF');
-    expect(String(mockFetch.mock.calls[2]?.[0])).toContain('query=Z_MY_FUNC');
+    expect(String(mockFetch.mock.calls[3]?.[0])).toContain('query=Z_MY_FUNC');
   });
 
   it('reads an empty 7.50 group from its generated includes', async () => {
-    mockFetch.mockResolvedValueOnce(mockResponse(404, 'No suitable resource found'));
+    legacyGroup();
+    mockFetch.mockResolvedValueOnce(mockResponse(200, tree(folder('FUGR/I', '000006'))));
     mockFetch.mockResolvedValueOnce(
-      mockResponse(
-        200,
-        '<projectexplorer:objectstructure xmlns:projectexplorer="http://www.sap.com/adt/projectexplorer">' +
-          '<projectexplorer:node isfolder="false" objecttype="FUGR/I" objectname="LZGROUPTOP"/>' +
-          '<projectexplorer:node isfolder="false" objecttype="FUGR/I" objectname="LZGROUPUXX"/>' +
-          '</projectexplorer:objectstructure>',
-      ),
+      mockResponse(200, tree('', node('FUGR/I', 'LZGROUPTOP') + node('FUGR/I', 'LZGROUPUXX'))),
     );
     expect(await createClient().getFunctionGroup('ZGROUP')).toEqual({
       name: 'ZGROUP',

@@ -237,6 +237,9 @@ function buildBaseErrorMessage(
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'type-group') {
     return `${message} Inspect the type group in SAP ADT.`;
   }
+  if (err instanceof AdtResponseLimitError && err.endpointFamily === 'function-group') {
+    return `${message} No listing was returned. Inspect the function group in SAP ADT.`;
+  }
   if (err instanceof AdtResponseLimitError && err.endpointFamily === 'pcfn-read') {
     return `${message} Inspect the predefined field enabling in SAP ADT.`;
   }
@@ -438,6 +441,9 @@ function buildBaseErrorMessage(
         return `${enriched}\nCheck the assignment's referenced API object in SAP.`;
       const syntaxHint = withDependentSyntaxHint(err, enriched);
       if (syntaxHint !== enriched || err.creationOutcome === 'confirmed') return syntaxHint;
+      const structureDump = err.statusCode === 500 && /\/(object|node)structure/.test(err.path);
+      if (tool === 'SAPRead' && argType === 'FUGR' && structureDump && systemType !== 'btp')
+        return `${enriched}\n\nHint: To read the function group source, use SAPRead with expand_includes=true. This skips the structure request.`;
       return `${enriched}\n\nHint: SAP application server error (${err.statusCode}). This is often transient — wait 10-30 seconds and retry. If the error persists, check SAPDiagnose(action="dumps") for short dumps, or verify the SAP system is responding via SAPRead(type="SYSTEM").`;
     }
     return enriched;

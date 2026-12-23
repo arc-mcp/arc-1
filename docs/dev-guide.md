@@ -368,6 +368,13 @@ each block names where it is included
 `readProgramExpanded` — one deadline + the request's cancel signal for the program and include reads (the inactive-object lookup before it is outside)), `src/handlers/expanded-read.ts` (`=== name ===` blocks + `[include expansion]` note, customer code first;
 refuses when `SAPRead.INCL` is denied), tests.
 
+### FUGR structure read
+
+`src/adt/client.ts` (`getFunctionGroup`), `src/adt/package-browser.ts` (`readFunctionGroupTree`).
+7.50/7.51 answer 404 to the group structure. Then open only the `FUGR/FF` and `FUGR/I` folders of `nodestructure`, as
+Eclipse does: the generic `repository/objectstructure` dumps on local classes on 7.50 SP25 (#1496, not on SP02).
+An empty root means the group does not exist.
+
 ### FUGR expanded read (`expand_includes`)
 
 `src/adt/include-expansion.ts` (`readFunctionGroupExpanded`), `src/handlers/expanded-read.ts`
