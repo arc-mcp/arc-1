@@ -70,7 +70,7 @@ it.each([
   ],
 ])('rejects ambiguous partial listings with %s', async (_label, xml) => {
   responses(tree('', folder() + folder('PROG/P', '000124') + folder('VIEW/DV', '000125')), xml);
-  await expect(read()).rejects.toThrow('Invalid native package-tree response');
+  await expect(read()).rejects.toThrow('Invalid native repository tree response');
   expect(post).toHaveBeenCalledTimes(2);
 });
 
@@ -79,7 +79,7 @@ it('refuses to assign a load error to one of two distinct folders with the same 
     tree('', folder() + folder('VIEW/DV', '000124') + folder('VIEW/DV', '000125')),
     tree(node() + loadError, folder()),
   );
-  await expect(read()).rejects.toThrow('Invalid native package-tree response');
+  await expect(read()).rejects.toThrow('Invalid native repository tree response');
 });
 
 it('keeps an aliased object when two other folders fail and ignores duplicate root rows', async () => {
@@ -97,7 +97,7 @@ it.each([
   tree(loadError.replace('<OBJECT_URI/>', ''), folder('OTHER')),
 ])('refuses load errors that no unloaded folder explains', async (xml) => {
   responses(tree('', folder()), xml);
-  await expect(read()).rejects.toThrow('Invalid native package-tree response');
+  await expect(read()).rejects.toThrow('Invalid native repository tree response');
 });
 
 it('encodes an exact namespace parent and never follows subpackages or response URIs', async () => {
@@ -172,7 +172,7 @@ it.each(['', tree(), tree('', folder())])(
   'refuses empty advertised expansions without returning root subpackages',
   async (xml) => {
     responses(tree(node('ZCHILD', 'DEVC/K'), folder()), xml);
-    await expect(read()).rejects.toThrow('Invalid native package-tree response');
+    await expect(read()).rejects.toThrow('Invalid native repository tree response');
     expect(post).toHaveBeenCalledTimes(2);
   },
 );

@@ -1,8 +1,8 @@
-/** Direct native package contents; never used as write-authorization evidence. */
+/** Native package and function group trees; never used as write-authorization evidence. */
 import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { DataResponseBudget } from './data-result-context.js';
-import { AdtError } from './errors.js';
+import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient, AdtRequestOptions } from './http.js';
 import { throwIfRequestCancelled } from './http-deadline.js';
 import { DIRECT_PACKAGE_NAME, DIRECT_PACKAGE_TYPE } from './package-contents.js';
@@ -10,9 +10,10 @@ import { canonicalHostRelativeAdtPath } from './path-safety.js';
 import { RequestAttemptBudget } from './request-attempt-budget.js';
 import { clampUrlLimit } from './result-limits.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import type { FunctionGroupStructure } from './types.js';
 import { parseXml } from './xml-parser.js';
 
-export interface PackageObject {
+export interface TreeObject {
   type: string;
   name: string;
   uri: string;
@@ -21,7 +22,7 @@ interface Folder {
   type: string;
   id: string;
 }
-const invalid = () => new AdtError('Invalid native package-tree response; no listing was returned.');
+const invalid = () => new AdtError('Invalid native repository tree response; no listing was returned.');
 const ambiguous = () =>
   new AdtError(
     'SAP returned no package-tree evidence. The package may be empty, missing or inaccessible. ' +
@@ -43,12 +44,11 @@ function scalar(value: unknown, allowEmpty = false): string {
   return value;
 }
 function parseTree(xml: string, root: boolean) {
-  if (!xml.trim()) throw root ? ambiguous() : invalid();
   if (XMLValidator.validate(xml) !== true || /<!DOCTYPE/i.test(xml)) throw invalid();
   const values = record(record(parseXml(xml).abap).values).DATA;
   if (!Array.isArray(values) || values.length !== 1) throw invalid();
   const data = record(values[0]);
-  const objects: PackageObject[] = [];
+  const objects: TreeObject[] = [];
   let loadErrors = 0;
   for (const node of rows(data.TREE_CONTENT, 'SEU_ADT_REPOSITORY_OBJ_NODE')) {
     const name = scalar(node.OBJECT_NAME);
@@ -72,7 +72,6 @@ function parseTree(xml: string, root: boolean) {
         return { type, id };
       })
     : [];
-  if (root && !objects.length && !folders.length) throw ambiguous();
   // An expansion echoes the type of every folder it loaded; this attributes the load errors.
   const loadedTypes = new Set<string>();
   if (loadErrors) {
@@ -83,6 +82,66 @@ function parseTree(xml: string, root: boolean) {
     }
   }
   return { objects, folders, loadErrors, loadedTypes };
+}
+
+function repositoryTreeReader(http: AdtHttpClient, type: 'DEVC/K' | 'FUGR/F', name: string) {
+  const request: AdtRequestOptions = {
+    // Function groups keep the normal per-request timeout: 7.50 systems can be slow.
+    deadline: type === 'DEVC/K' ? Date.now() + 10_000 : undefined,
+    signal: getCurrentContext()?.signal,
+    responseBudget: new DataResponseBudget(2 * 1024 * 1024, type === 'DEVC/K' ? 'package-browser' : 'function-group'),
+    attemptBudget: new RequestAttemptBudget(8),
+    retryTransientErrors: false,
+  };
+  const encoded = encodeURIComponent(name.toUpperCase());
+  const path =
+    '/sap/bc/adt/repository/nodestructure' +
+    `?parent_type=${encodeURIComponent(type)}&parent_name=${encoded}&parent_tech_name=${encoded}&withShortDescriptions=false`;
+  return async (ids?: string[]) => {
+    throwIfRequestCancelled(request);
+    const body =
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
+      (ids ?? ['000000']).map((id) => `<TV_NODEKEY>${id}</TV_NODEKEY>`).join('') +
+      '</DATA></asx:values></asx:abap>';
+    const response = await http.post(
+      path,
+      body,
+      'application/vnd.sap.as+xml; charset=UTF-8; dataname=null',
+      { Accept: 'application/vnd.sap.as+xml' },
+      request,
+    );
+    throwIfRequestCancelled(request);
+    const root = ids === undefined;
+    const tree = root && !response.body.trim() ? undefined : parseTree(response.body, root);
+    throwIfRequestCancelled(request);
+    if (!tree || (root && !tree.objects.length && !tree.folders.length)) {
+      // A real group lists at least its includes. An empty package cannot be distinguished from a missing one.
+      if (type === 'FUGR/F') throw new AdtApiError(`Function group ${name} not found`, 404, path);
+      throw ambiguous();
+    }
+    return tree;
+  };
+}
+
+/** Expand only the module and include folders. An unfiltered tree also maps local classes (#1496). */
+export async function readFunctionGroupTree(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  name: string,
+): Promise<FunctionGroupStructure> {
+  checkOperation(safety, OperationType.Read, 'GetFunctionGroup');
+  const read = repositoryTreeReader(http, 'FUGR/F', name);
+  const root = await read();
+  const folders = root.folders.filter(({ type }) => type === 'FUGR/FF' || type === 'FUGR/I');
+  if (!folders.some(({ type }) => type === 'FUGR/I')) throw invalid();
+  const { objects, loadErrors } = await read(folders.map(({ id }) => id));
+  if (loadErrors || folders.some((folder) => !objects.some((o) => o.type === folder.type))) throw invalid();
+  return {
+    name,
+    functions: objects.filter((o) => o.type === 'FUGR/FF').map((o) => o.name),
+    includes: objects.filter((o) => o.type === 'FUGR/I').map((o) => o.name),
+  };
 }
 
 export async function getDirectPackageContents(
@@ -97,35 +156,8 @@ export async function getDirectPackageContents(
     throw new AdtError('Direct package browsing requires an exact package name (1–30 characters).');
   if (objectType !== undefined && !DIRECT_PACKAGE_TYPE.test(objectType))
     throw new AdtError('Use an exact advertised package folder type, for example CLAS/OC.');
-  const request: AdtRequestOptions = {
-    deadline: Date.now() + 10_000,
-    signal: getCurrentContext()?.signal,
-    responseBudget: new DataResponseBudget(2 * 1024 * 1024, 'package-browser'),
-    attemptBudget: new RequestAttemptBudget(8),
-    retryTransientErrors: false,
-  };
-  const encoded = encodeURIComponent(packageName.toUpperCase());
-  const path =
-    '/sap/bc/adt/repository/nodestructure' +
-    `?parent_type=DEVC%2FK&parent_name=${encoded}&parent_tech_name=${encoded}&withShortDescriptions=false`;
-  const read = async (ids: string[], root: boolean) => {
-    throwIfRequestCancelled(request);
-    const body =
-      '<?xml version="1.0" encoding="UTF-8"?>' +
-      '<asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
-      ids.map((id) => `<TV_NODEKEY>${id}</TV_NODEKEY>`).join('') +
-      '</DATA></asx:values></asx:abap>';
-    const response = await http.post(
-      path,
-      body,
-      'application/vnd.sap.as+xml; charset=UTF-8; dataname=null',
-      { Accept: 'application/vnd.sap.as+xml' },
-      request,
-    );
-    throwIfRequestCancelled(request);
-    return parseTree(response.body, root);
-  };
-  const root = await read(['000000'], true);
+  const read = repositoryTreeReader(http, 'DEVC/K', packageName);
+  const root = await read();
   if (objectType && !root.folders.some((folder) => folder.type === objectType)) {
     throw new AdtError(
       `Package folder ${objectType} is not advertised. Available types: ${[...new Set(root.folders.map((folder) => folder.type))].join(', ') || 'none'}.`,
@@ -143,7 +175,7 @@ export async function getDirectPackageContents(
         .map((folder) => folder.type),
     ),
   ];
-  const expansion = ids.length ? await read(ids, false) : undefined;
+  const expansion = ids.length ? await read(ids) : undefined;
   const expanded = expansion?.objects ?? [];
   let failedTypes: string[] = [];
   if (expansion?.loadErrors) {
@@ -163,13 +195,12 @@ export async function getDirectPackageContents(
         'Other advertised folders can still be selected with objectType.',
     );
   }
-  const unique = new Map<string, PackageObject>();
+  const unique = new Map<string, TreeObject>();
   for (const object of [...(!objectType || objectType === 'DEVC/K' ? root.objects : []), ...expanded]) {
     unique.set(JSON.stringify([object.type, object.name, object.uri]), object);
   }
   const effectiveLimit = clampUrlLimit(maxResults, 200);
   const objects = [...unique.values()].slice(0, effectiveLimit);
-  throwIfRequestCancelled(request);
   const limitReached = objects.length >= effectiveLimit;
   return {
     objects,

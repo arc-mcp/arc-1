@@ -1014,15 +1014,8 @@ describe('AdtClient', () => {
   });
 
   describe('getFunctionGroup pre-7.52 fallback', () => {
-    const PRIMARY = '/objectstructure';
     const OK_TREE =
       '<objectStructureElement name="ZGRP" type="FUGR/F"><objectStructureElement name="Z_FM" type="FUGR/FF"/></objectStructureElement>';
-    const FALLBACK_NODES =
-      '<projectexplorer:objectstructure xmlns:projectexplorer="http://www.sap.com/adt/projectexplorer">' +
-      '<projectexplorer:node nodeid="1" isfolder="false" objecttype="FUGR/FF" objectname="Z_FM750"/>' +
-      '<projectexplorer:node nodeid="2" isfolder="false" objecttype="FUGR/I" objectname="LZGRPTOP"/>' +
-      '</projectexplorer:objectstructure>';
-
     it('uses the per-group objectstructure and issues no fallback request when it succeeds', async () => {
       mockFetch.mockReset();
       mockFetch.mockResolvedValue(mockResponse(200, OK_TREE));
@@ -1033,24 +1026,6 @@ describe('AdtClient', () => {
       expect(String(mockFetch.mock.calls[0]?.[0])).toContain('/functions/groups/ZGRP/objectstructure');
     });
 
-    it('falls back to the generic repository resource with LOWERCASE params on 404', async () => {
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string) =>
-        Promise.resolve(
-          String(url).includes(`/functions/groups/ZGRP${PRIMARY}`)
-            ? mockResponse(404, '<exc:exception><message>does not exist</message></exc:exception>')
-            : mockResponse(200, FALLBACK_NODES),
-        ),
-      );
-      const client = createClient();
-      const fg = await client.getFunctionGroup('ZGRP');
-      expect(fg).toEqual({ name: 'ZGRP', functions: ['Z_FM750'], includes: ['LZGRPTOP'] });
-      const fallbackUrl = String((mockFetch.mock.calls as [string][])[1]?.[0]);
-      expect(fallbackUrl).toContain('/sap/bc/adt/repository/objectstructure');
-      expect(fallbackUrl).toContain('objectname=ZGRP');
-      expect(fallbackUrl).toContain(`objecttype=${encodeURIComponent('FUGR/F')}`);
-    });
-
     it('propagates a non-404 error without attempting the fallback', async () => {
       mockFetch.mockReset();
       mockFetch.mockResolvedValue(mockResponse(403, '<exc:exception><message>forbidden</message></exc:exception>'));
@@ -1059,14 +1034,13 @@ describe('AdtClient', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
-    it('surfaces the error when both paths 404', async () => {
+    it('preserves a 404 from the node tree without a third lookup', async () => {
       mockFetch.mockReset();
-      mockFetch.mockResolvedValue(
-        mockResponse(404, '<exc:exception><message>does not exist</message></exc:exception>'),
-      );
-      const client = createClient();
-      await expect(client.getFunctionGroup('ZGRP')).rejects.toBeInstanceOf(AdtApiError);
-      expect(mockFetch).toHaveBeenCalledTimes(2);
+      mockFetch.mockResolvedValueOnce(mockResponse(404, 'No suitable resource found'));
+      mockFetch.mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'test-token' }));
+      mockFetch.mockResolvedValueOnce(mockResponse(404, 'not found'));
+      await expect(createClient().getFunctionGroup('ZGRP')).rejects.toMatchObject({ statusCode: 404 });
+      expect(mockFetch).toHaveBeenCalledTimes(3);
     });
   });
 
