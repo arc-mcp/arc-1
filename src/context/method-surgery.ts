@@ -17,12 +17,12 @@ import {
   NativeSQL,
   type Nodes,
   type Objects,
-  Registry,
   Statements,
   Unknown,
   Version,
 } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { Registry } from '../lint/abaplint-limits.js';
 import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from './abap-fragment.js';
 import { methodNotFoundMessage } from './method-suggestions.js';
 

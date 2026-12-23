@@ -741,7 +741,7 @@ async function handleSAPReadBase(
         }
         if (methodParam === '*') {
           const listing = listMethods(methodSource, name, abaplintVer);
-          return textResult(formatMethodListing(listing));
+          return (listing.success ? textResult : errorResult)(formatMethodListing(listing));
         }
         const extracted = extractMethod(methodSource, name, methodParam, abaplintVer);
         if (!extracted.success) {

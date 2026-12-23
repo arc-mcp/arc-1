@@ -1669,6 +1669,64 @@ describe('SAPLintSchema', () => {
     }
   });
 
+  it('accepts booleans, small integers, plain text and empty lists as rule options', () => {
+    const rules = {
+      abapdoc: false,
+      line_length: { severity: 'Warning', length: 1000, exclude: [] },
+      local_variable_names: {
+        ignoreExceptions: true,
+        expectedData: '^L[VS]_.',
+        expectedFS: '^<L',
+        expectedConstant: '',
+      },
+      downport: { tableExpressionNotFound: 'RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.' },
+    };
+    expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual(rules);
+    const text = { line_length: { length: '80' } };
+    expect(SAPLintSchema.safeParse({ action: 'lint', rules: text }).data?.rules).toEqual({
+      line_length: { length: 80 },
+    });
+  });
+
+  // GHSA-hrhw-6v33-2268: abaplint compiles text into regexes and appends it to numbers it repeats spaces by.
+  it.each([
+    '.+',
+    '.*',
+    'a?a',
+    'a{,}',
+    '(a',
+    'e8',
+    '01',
+    '1001',
+    'a'.repeat(129),
+    -1,
+    1.5,
+    1001,
+    ['TODO'],
+    { PROG: 'Z' },
+    null,
+  ])('rejects the rule option %j', (option) => {
+    const result = SAPLintSchema.safeParse({ action: 'lint', rules: { some_rule: { option } } });
+    expect(result.error?.issues).toMatchObject([
+      { path: ['rules', 'some_rule', 'option'], message: expect.stringContaining('SAP_ABAPLINT_CONFIG') },
+    ]);
+  });
+
+  it.each([null, 'false', ['a']])('rejects the rule value %j', (value) => {
+    const issue = SAPLintSchema.safeParse({ action: 'lint', rules: { abapdoc: value } }).error?.issues[0];
+    expect(issue?.path).toEqual(['rules', 'abapdoc']);
+  });
+
+  it('drops a __proto__ option instead of passing it on unchecked', () => {
+    const rules = JSON.parse('{"generic_regex":{"__proto__":{"regexes":["(a+)+$"]}}}');
+    expect(SAPLintSchema.safeParse({ action: 'lint', rules }).data?.rules).toEqual({ generic_regex: {} });
+  });
+
+  it('bounds the object name', () => {
+    expect(SAPLintSchema.safeParse({ action: 'lint', name: 'a'.repeat(4096) }).success).toBe(true);
+    expect(SAPLintSchema.safeParse({ action: 'lint', name: 'a'.repeat(4097) }).success).toBe(false);
+  });
+
   it('rejects invalid action', () => {
     const result = SAPLintSchema.safeParse({ action: 'invalid' });
     expect(result.success).toBe(false);

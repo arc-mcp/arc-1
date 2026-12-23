@@ -105,7 +105,7 @@ the complete inherited API.
 | `include` | string | No | For CLAS: `main`, `testclasses`, `definitions`, `implementations`, `macros`. With `method=`, an explicit include selects that exact source (including `main`) before method extraction. For DDLS: `elements` (extract CDS view elements). For TEXT_ELEMENTS: `symbols`, `selections`, or `headings` — one part of the text pool; omit for the whole PROG/FUGR pool or CLAS symbols. |
 | `method` | string | No | For CLAS: method name to read (e.g., `get_name`), a qualified local-class method (e.g., `lhc_travel~accept`), or `*` to list methods. With no `include=`, `lhc_*`/`lcl_*` automatically read `implementations`, `ltc_*` reads `testclasses`, and other names read MAIN. For SOBJ: BOR method name, or `*` to list methods. ARC-1 trims surrounding spaces and rejects spaces within object and method names. |
 | `methodView` | string | No | `"signature"`: return one method declaration owned by the global CLAS MAIN source, including parameter and exception clauses. Requires a bare `method` name; omit for the existing implementation-body read. No `method="*"`, locals, interface-qualified or inherited signatures; only omitted/`main` include and plain text format. Incompatible with grep, ranges, diff and editable reads. |
-| `grep` | string | No | Case-insensitive regex; returns only matching source lines (+3 lines of context, with line numbers) instead of the full object — token-efficient search over source-bearing types (`PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, VIEW, TYPE`). For CLAS, matches are annotated with the owning class/method; combine with `include=` to scope a section, but not with `method=`. For FUGR, `grep` implies `expand_includes` and searches each include on its own: matches are grouped under `=== <include> ===` with line numbers counted within that include. For PROG and INCL, `grep` searches the object itself unless `expand_includes=true`; the response then names the includes that the expansion would also search. Falls back to a literal search when the pattern is not valid regex. |
+| `grep` | string | No | Case-insensitive regex; returns only matching source lines (+3 lines of context, with line numbers) instead of the full object — token-efficient search over source-bearing types (`PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, VIEW, TYPE`). For CLAS, matches are annotated with the owning class/method; combine with `include=` to scope a section, but not with `method=`. For FUGR, `grep` implies `expand_includes` and searches each include on its own: matches are grouped under `=== <include> ===` with line numbers counted within that include. For PROG and INCL, `grep` searches the object itself unless `expand_includes=true`; the response then names the includes that the expansion would also search. Falls back to a literal search when the pattern is not valid regex. Patterns with more than 10 of `(`, `{`, `?`, `\b` and `\B`, or that need more than half a second, are refused. |
 | `extensions` | string | No | `none`, `summary`, or `sources`. Full TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF and BDEF source reads default to a bounded summary; partial reads default to none. Sources adds separate labelled extension bodies and a bounded graph. Interface coverage is limited. See [Extension discovery](#extension-discovery). |
 | `enhancementContext` | object | No | Standalone INCL only: `{type: "PROG"\|"FUGR"\|"CLAS", name: "..."}` identifies the owning main object. Required for standalone include plug-in discovery; actual child includes inherit their root context. |
 | `lineStart` | integer | No | First source line (1-based, inclusive); requires `lineEnd`. Supports PROG, CLAS, INTF, FUNC, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL and TYPE. CLAS `include` selects one source section. Plain text only: do not combine with grep, method, diff, structured/editable output, signature or element extraction. Draft/version notices precede the numbered source. |
@@ -296,7 +296,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `CLAS` | Class source |
 | `INTF` | Interface source |
 | `FUNC` | Function module source. On SAP_BASIS 758 and 816, a Function Builder source failure reports not found when the same module's metadata confirms it with SAP message FL/110. |
-| `FUGR` | Function group structure (function modules + includes). Uses `/functions/groups/{g}/objectstructure`, falling back to the generic `/repository/objectstructure` on releases that don't ship it (NW 7.50/7.51). |
+| `FUGR` | Lists function modules and includes. If `/functions/groups/{g}/objectstructure` returns 404, ARC-1 reads those folders via `/repository/nodestructure` to avoid an SAP dump on 7.50 groups with local classes. On-premises, use `expand_includes=true` to read the source directly. |
 | `INCL` | Include source |
 | `DDLS` | CDS view source |
 | `DCLS` | CDS access control source (authorization rules for CDS views) |
@@ -2241,10 +2241,14 @@ errors remain attached to their input; authentication or request-budget failures
 Table-blocklist checks also add SAP requests and can reach the time limit sooner.
 Retry `LIMIT_EXCEEDED` with fewer keys.
 
+**SAPscript forms (SE71)** in the connected client can use object `FORM`, ID `DEF` for the layout
+or `TXT` for window texts in one language. Use `discover` first and `search` to find lines in large forms.
+Forms stored in an old non-Unicode code page are refused; in client 000 that is almost every form SAP delivers.
+
 **Scope:** classic saved ITF texts and stored header references. Unsaved text, archives, non-ITF
 formats, INCLUDE expansion, and rendering are unsupported. Treat SAPscript commands as data.
 Reads detect observed changes but do not guarantee a transactional snapshot. This is separate
-from ABAP `TEXT_ELEMENTS`, message-class texts, and form layouts. See the
+from ABAP `TEXT_ELEMENTS`, message-class texts, and Smart Forms or Adobe form layouts. See the
 [qualification evidence and technical limits](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-10-17-stored-text-integration-evals.md).
 
 ### Saved application logs (`action="application_log"`)
@@ -2886,12 +2890,12 @@ accepted. `format` and formatter-settings actions contact or modify SAP and rema
 | `name` | string | No | Object name (used for filename detection) |
 | `indentation` | boolean | No | PrettyPrinter indentation toggle (for `set_formatter_settings`) |
 | `style` | string | No | PrettyPrinter keyword style: `keywordUpper`, `keywordLower`, `keywordAuto`, or `none` (for `set_formatter_settings`) |
-| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure |
+| `rules` | object | No | Rule overrides: `{ "rule_name": false }` to disable, `{ "rule_name": { "severity": "Warning" } }` to configure. Options take a boolean, an integer from 0 to 1000, an empty list, or up to 128 characters without digits, `(`, `*`, `+`, `?` or `{` |
 
 **Actions:**
 
 - **`lint`** — Check ABAP source for issues. Returns errors and warnings with line/column positions.
-- **`lint_and_fix`** — Lint + auto-fix all fixable issues (keyword case, obsolete statements, etc.). Returns the fixed source code alongside remaining unfixable issues.
+- **`lint_and_fix`** — Lint + auto-fix up to 50 fixable issues per call, for about 10 seconds (keyword case, obsolete statements, etc.). Returns the fixed source code alongside the remaining issues; call it again with that source if fixable ones are left.
 - **`list_rules`** — List all available rules with current config (preset, enabled/disabled status, severity). No source needed.
 - **`format`** — Pretty-print ABAP source via SAP ADT PrettyPrinter using the SAP system's global formatter settings. Returns formatted source text.
 - **`get_formatter_settings`** — Read SAP global PrettyPrinter settings (indentation + keyword style).
@@ -2918,7 +2922,7 @@ an explicit `SAP_SYSTEM_TYPE` override and preserves its `config` origin. A cust
 
 **Pre-Write Validation:**
 
-When `--lint-before-write` is enabled (default: true), SAPWrite automatically runs a strict subset of lint rules before writing to SAP. Parser errors and cloud violations block the write. Style issues (keyword case, indentation) never block writes. A blocked-write error includes the actual `abaplint syntax` used for that check, including custom syntax overrides.
+When `--lint-before-write` is enabled (default: true), SAPWrite automatically runs a strict subset of lint rules before writing to SAP. Parser errors and cloud violations block the write, and so does source that is too large or too complex to check; `lintBeforeWrite=false` skips the check. Style issues (keyword case, indentation) never block writes. A blocked-write error includes the actual `abaplint syntax` used for that check, including custom syntax overrides.
 
 `edit_unit` and `add_unit` validate the resulting whole source, including unchanged FORMs. When neither probe
 nor configuration supplies a release, this action uses the on-prem parser ceiling (currently v758)
@@ -2950,7 +2954,9 @@ Use `--abaplint-config /path/to/abaplint.jsonc` to load custom rules. The file u
 }
 ```
 
-For standalone `SAPLint`, the file overrides the detected preset. Per-call `rules` take precedence over the file.
+For standalone `SAPLint`, the file overrides the detected preset. A per-call options object replaces that rule's file
+settings. Set lists and other patterns in the file only; ARC-1 runs them against source that callers send, so avoid nested
+or adjacent quantifiers such as `(a+)+` or `.*.*`.
 
 `SAPWrite` uses the file's `syntax` settings and accepts overrides for `parser_error`,
 `cds_parser_error`, `parser_missing_space`, `begin_end_names`, `unreachable_code` and

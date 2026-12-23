@@ -14,8 +14,10 @@
  * - Pre-write validation (blocks writes on hard errors)
  */
 
-import { type Config, Edits, MemoryFile, Registry, Version } from '@abaplint/core';
+import { setImmediate } from 'node:timers/promises';
+import { type Config, Edits, type Issue, MemoryFile, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from './abaplint-config-cache.js';
+import { Registry } from './abaplint-limits.js';
 import { buildPreWriteConfig, getLintSyntaxVersion, type LintConfigOptions } from './config-builder.js';
 import { inspectTablSource } from './pre-write-hints.js';
 
@@ -57,6 +59,9 @@ export interface PreWriteResult {
 /** Default abaplint configuration for ARC-1 (legacy, used as fallback) */
 const DEFAULT_CONFIG = getDefaultAbaplintConfig(Version.v702);
 
+/** Start no further fix after this time. The result lists what is left, so the caller can continue. */
+const MAX_FIX_MS = 10_000;
+
 /**
  * Lint ABAP source code using @abaplint/core.
  *
@@ -69,7 +74,11 @@ export function lintAbapSource(source: string, filename: string, config?: Config
   reg.addFile(new MemoryFile(filename, source));
   reg.parse();
 
-  return reg.findIssues().map((issue) => ({
+  return reg.findIssues().map(toLintResult);
+}
+
+function toLintResult(issue: Issue): LintResult {
+  return {
     rule: issue.getKey(),
     message: issue.getMessage(),
     line: issue.getStart().getRow(),
@@ -77,7 +86,7 @@ export function lintAbapSource(source: string, filename: string, config?: Config
     endLine: issue.getEnd().getRow(),
     endColumn: issue.getEnd().getCol(),
     severity: mapSeverity(issue.getSeverity()),
-  }));
+  };
 }
 
 /**
@@ -89,7 +98,8 @@ export function lintAbapSource(source: string, filename: string, config?: Config
  * Inspired by ABAP cleaner's "clean at a keystroke" approach, but using
  * abaplint's native fix system.
  */
-export function lintAndFix(source: string, filename: string, config?: Config): LintFixResult {
+export async function lintAndFix(source: string, filename: string, config?: Config): Promise<LintFixResult> {
+  const deadline = Date.now() + MAX_FIX_MS;
   const cfg = config ?? DEFAULT_CONFIG;
   const reg = new Registry(cfg);
   reg.addFile(new MemoryFile(filename, source));
@@ -100,43 +110,23 @@ export function lintAndFix(source: string, filename: string, config?: Config): L
 
   // Iterative fix loop — apply one fix at a time, re-parse, repeat
   // Limit iterations to prevent infinite loops from conflicting fixes
-  const MAX_ITERATIONS = 50;
-  for (let i = 0; i < MAX_ITERATIONS; i++) {
-    const issues = reg.findIssues();
-    let fixApplied = false;
-
-    for (const issue of issues) {
-      const fix = issue.getDefaultFix();
-      if (fix) {
-        Edits.applyEditSingle(reg, fix);
-        reg.parse();
-        appliedFixes++;
-        if (!fixedRules.includes(issue.getKey())) {
-          fixedRules.push(issue.getKey());
-        }
-        fixApplied = true;
-        break; // Re-parse and re-scan after each fix
-      }
-    }
-
-    if (!fixApplied) break;
+  const MAX_FIXES = 50;
+  let issues = reg.findIssues();
+  while (appliedFixes < MAX_FIXES) {
+    await setImmediate(); // Every fix parses the whole source again; answer other requests in between.
+    const issue = issues.find((candidate) => candidate.getDefaultFix());
+    if (!issue || Date.now() >= deadline) break;
+    Edits.applyEditSingle(reg, issue.getDefaultFix()!);
+    reg.parse();
+    appliedFixes++;
+    if (!fixedRules.includes(issue.getKey())) fixedRules.push(issue.getKey());
+    issues = reg.findIssues();
   }
-
-  // Get remaining issues after all fixes
-  const remainingIssues = reg.findIssues().map((issue) => ({
-    rule: issue.getKey(),
-    message: issue.getMessage(),
-    line: issue.getStart().getRow(),
-    column: issue.getStart().getCol(),
-    endLine: issue.getEnd().getRow(),
-    endColumn: issue.getEnd().getCol(),
-    severity: mapSeverity(issue.getSeverity()),
-  }));
 
   const file = reg.getFileByName(filename);
   const fixedSource = file ? file.getRaw() : source;
 
-  return { fixedSource, appliedFixes, fixedRules, remainingIssues };
+  return { fixedSource, appliedFixes, fixedRules, remainingIssues: issues.map(toLintResult) };
 }
 
 /**
@@ -190,7 +180,8 @@ export function detectFilename(source: string, objectName: string): string {
   const withoutCdsComments = source.replace(LEADING_CDS_COMMENTS, '');
   const stripped = withoutCdsComments.replace(/^(\s*(["*!].*)?[\r\n]*)*/m, '');
   const upper = stripped.toUpperCase().trimStart();
-  const name = objectName.toLowerCase();
+  // abaplint compiles a function group's name into a regex (security-model R28). It decodes %3f to "?".
+  const name = objectName.toLowerCase().replace(/[*+?{|]|%3f/g, '_');
 
   // ABAP types — check first keyword
   if (upper.startsWith('CLASS')) return `${name}.clas.abap`;

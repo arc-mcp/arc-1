@@ -172,6 +172,18 @@ describe('SAPLint configuration diagnostics', () => {
     });
   });
 
+  it('keeps patterns and lists from the administrator config file', async () => {
+    const abaplintConfig = join(directory, 'patterns.json');
+    writeFileSync(abaplintConfig, JSON.stringify({ rules: { generic_regex: { regexes: ['TO(DO)+'] } } }));
+    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, abaplintConfig }, 'SAPLint', {
+      action: 'lint',
+      source: 'REPORT zfoo.\n* TODO\n',
+    });
+    expect(JSON.parse(result.content[0]!.text)).toContainEqual(
+      expect.objectContaining({ rule: 'generic_regex', line: 2 }),
+    );
+  });
+
   it('lets an administrator make parser_error advisory through a config file', () => {
     const abaplintConfig = join(directory, 'parser-warning.json');
     writeFileSync(abaplintConfig, JSON.stringify({ rules: { parser_error: { severity: 'Warning' } } }));

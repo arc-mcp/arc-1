@@ -9,8 +9,9 @@
  * This achieves 7-30x token compression vs full source code.
  */
 
-import { MemoryFile, Registry, Statements, Structures, Version } from '@abaplint/core';
+import { MemoryFile, Statements, Structures, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { Registry } from '../lint/abaplint-limits.js';
 import type { Contract } from './types.js';
 
 // Cast helpers for abaplint AST nodes

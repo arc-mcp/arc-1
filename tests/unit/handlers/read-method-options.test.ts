@@ -98,6 +98,33 @@ describe.each(['standard', 'hyperfocused'] as const)('method read options via %s
     expect((await read({})).content[0]?.text).toBe(SOURCE);
   });
 
+  it.each([
+    ['macros', 'DEFINE set_initial.\n  CLEAR &1.\nEND-OF-DEFINITION.', 'CLEAR'],
+    ['definitions', 'TYPES ty_local TYPE string.', 'TYPES'],
+  ])('reads a %s include that has no methods', async (include, source, grep) => {
+    mockFetch.mockResolvedValue(mockResponse(200, source, { 'x-csrf-token': 't' }));
+    const matches = await read({ include, grep });
+    expect(matches.isError).toBeUndefined();
+    expect(matches.content[0]?.text).toContain('1 match(es)');
+    const listing = await read({ include, method: '*' });
+    expect(listing.isError).toBeUndefined();
+    expect(listing.content[0]?.text).toContain('No method implementations found');
+    const method = await read({ include, method: 'run' });
+    expect(method.isError).toBe(true);
+    expect(method.content[0]?.text).toContain('Method "run" not found');
+  });
+
+  it('says so when the class is too large to find its methods', async () => {
+    const source = `" ${'. '.repeat(400_000)}\n${SOURCE}`;
+    mockFetch.mockResolvedValue(mockResponse(200, source, { 'x-csrf-token': 't' }));
+    const listing = await read({ method: '*' });
+    expect(listing.isError).toBe(true);
+    expect(listing.content[0]?.text).toContain('too large to analyze');
+    const signature = await read({ method: 'create', methodView: 'signature' });
+    expect(signature.content[0]?.text).toContain('too large to analyze');
+    expect((await read({ grep: 'NEW' })).content[0]?.text).toContain('match(es)');
+  });
+
   it('keeps grep with structured format on its existing focused branch', async () => {
     mockFetch.mockResolvedValue(mockResponse(200, SOURCE, { 'x-csrf-token': 't' }));
     const result = await read({ grep: 'NEW', format: 'structured' });

@@ -17,8 +17,9 @@
  * that is not shown in full is reported, customer code first.
  */
 
-import { Expressions, MemoryFile, Registry, Statements } from '@abaplint/core';
+import { Expressions, MemoryFile, Statements } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { Registry } from '../lint/abaplint-limits.js';
 import { getCurrentContext } from '../server/context.js';
 import type { AdtClient, SourceReadOptions } from './client.js';
 import { AdtApiError, AdtNetworkError, AdtSafetyError, isNotFoundError } from './errors.js';

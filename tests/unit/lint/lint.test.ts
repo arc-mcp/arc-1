@@ -48,6 +48,11 @@ ENDCLASS.`;
   });
 
   describe('detectFilename', () => {
+    // GHSA-hrhw-6v33-2268: abaplint compiles a function group's name into a regex.
+    it.each(['*', '+', '?', '{', '|', '%3f', '%3F'])('replaces %s in the name', (text) => {
+      expect(detectFilename('FUNCTION z.', `/abc/z${text}a`)).toBe('/abc/z_a.fugr.abap');
+    });
+
     it('detects REPORT as .prog.abap', () => {
       expect(detectFilename('REPORT ztest.', 'ZTEST')).toBe('ztest.prog.abap');
     });

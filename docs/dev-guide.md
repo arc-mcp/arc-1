@@ -368,6 +368,13 @@ each block names where it is included
 `readProgramExpanded` — one deadline + the request's cancel signal for the program and include reads (the inactive-object lookup before it is outside)), `src/handlers/expanded-read.ts` (`=== name ===` blocks + `[include expansion]` note, customer code first;
 refuses when `SAPRead.INCL` is denied), tests.
 
+### FUGR structure read
+
+`src/adt/client.ts` (`getFunctionGroup`), `src/adt/package-browser.ts` (`readFunctionGroupTree`).
+7.50/7.51 answer 404 to the group structure. Then open only the `FUGR/FF` and `FUGR/I` folders of `nodestructure`, as
+Eclipse does: the generic `repository/objectstructure` dumps on local classes on 7.50 SP25 (#1496, not on SP02).
+An empty root means the group does not exist.
+
 ### FUGR expanded read (`expand_includes`)
 
 `src/adt/include-expansion.ts` (`readFunctionGroupExpanded`), `src/handlers/expanded-read.ts`
@@ -958,6 +965,15 @@ Raw XML scanners such as `errors.ts` and KTD envelope surgery own their separate
 
 `src/lint/lint.ts`, `src/lint/config-builder.ts`, `src/lint/presets/`
 
+### Limits on abaplint's work (R28)
+
+`src/lint/abaplint-limits.ts`, `src/context/time-limit.ts`
+
+Every module that parses must import `Registry` from `abaplint-limits.ts`; a test checks this. Reaching a limit throws
+`AnalysisLimitError`. Never handle it like a source without findings: a partial parse can miss a method, a dependency or
+a syntax error, so write paths must refuse. The limits patch internal abaplint files, so `package.json` pins the exact
+version; run `tests/unit/lint/abaplint-limits.test.ts` before an upgrade.
+
 ### abaplint beyond its grammar ceiling (8xx)
 
 `src/adt/features.ts` (`ABAPLINT_MAX_RELEASE`), `src/lint/config-builder.ts`
@@ -1323,6 +1339,7 @@ ATC/Unit are workload-producing reads. Basic is default-off/shared/one-instance 
 
 `src/adt/stored-text/`, `src/handlers/{query-input,query-tool,long-text,long-text-input}.ts`, `tests/evals/scenarios/stored-text.ts`
 exact-key classic ITF only; data scope/preview, no RFC/helper/free-SQL fallback.
+SE71 forms (object `FORM`) wrap the TLINE fields in one `A0`/`A1` pair (#1497, seen on 750 SP23).
 See `docs/research/2026-10-17-stored-text-integration-evals.md`.
 
 ### Service binding OData info (`SAPRead type=SRVB include=service_info`)
@@ -1856,7 +1873,7 @@ src/
 ├── cache/                      # cache.ts, memory.ts, sqlite.ts, caching-layer.ts (ETag), inactive-list-cache.ts
 ├── aff/                        # validator.ts (Ajv 2020-12) + bundled AFF schemas/
 ├── probe/                      # ADT type-availability probe (catalog, runner, fixtures)
-└── lint/                       # lint.ts (@abaplint/core), config-builder.ts, pre-write-hints.ts, presets/
+└── lint/                       # lint.ts (@abaplint/core), abaplint-limits.ts, config-builder.ts, pre-write-hints.ts, presets/
 
 scripts/ci/                     # check-file-sizes (ratchet), coverage/reliability reporting
 tests/                          # helpers/ unit/ integration/ e2e/ fixtures/ (tool-definitions = LLM-surface snapshots)

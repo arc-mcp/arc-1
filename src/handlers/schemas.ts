@@ -1078,6 +1078,23 @@ export const SAPNavigateSchema = z
 
 // ─── SAPLint ────────────────────────────────────────────────────────
 
+// abaplint compiles text options into regexes, which are slow only with groups or repetition, and repeats spaces by
+// numeric ones. It may append text to a number (3 + "e8"), so text has no digits (security-model R28).
+const lintRuleOption = z.preprocess(
+  (value) => (typeof value === 'string' && /^(?:0|[1-9]\d*)$/.test(value) ? Number(value) : value),
+  z
+    .unknown()
+    .refine(
+      (value) =>
+        typeof value === 'boolean' ||
+        (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000) ||
+        (typeof value === 'string' && /^[^(*+?{\d]{0,128}$/.test(value)) ||
+        (Array.isArray(value) && value.length === 0),
+      'expected a boolean, an integer from 0 to 1000, an empty list, or up to 128 characters without digits or ( * + ? {. ' +
+        'Only the administrator can set other values, in SAP_ABAPLINT_CONFIG',
+    ),
+);
+
 export const SAPLintSchema = z
   .object({
     action: z.enum([
@@ -1089,10 +1106,15 @@ export const SAPLintSchema = z
       'set_formatter_settings',
     ]),
     source: z.string().optional(),
-    name: z.string().optional(),
+    name: z.string().max(4096).optional(), // The CLI passes a file path.
     indentation: looseOptionalBoolean,
     style: z.enum(['keywordUpper', 'keywordLower', 'keywordAuto', 'none']).optional(),
-    rules: z.record(z.string(), z.any()).optional(),
+    rules: z
+      .record(
+        z.string(),
+        z.union([z.boolean(), z.record(z.string(), lintRuleOption)], 'expected true, false or an object of options'),
+      )
+      .optional(),
   })
   .strict();
 
