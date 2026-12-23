@@ -1328,6 +1328,7 @@ ATC/Unit are workload-producing reads. Basic is default-off/shared/one-instance 
 
 `src/adt/stored-text/`, `src/handlers/{query-input,query-tool,long-text,long-text-input}.ts`, `tests/evals/scenarios/stored-text.ts`
 exact-key classic ITF only; data scope/preview, no RFC/helper/free-SQL fallback.
+SE71 forms (object `FORM`) wrap the TLINE fields in one `A0`/`A1` pair (#1497, seen on 750 SP23).
 See `docs/research/2026-10-17-stored-text-integration-evals.md`.
 
 ### Service binding OData info (`SAPRead type=SRVB include=service_info`)
