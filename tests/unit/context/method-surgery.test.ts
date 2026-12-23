@@ -974,6 +974,12 @@ ENDCLASS.`;
     ],
     ['METHOD in a BREAK without its period', twoClasses('  METHOD run.', undefined, '    BREAK a\n  METHOD after.'), 8],
     [
+      'METHOD in a SYSTEM-CALL',
+      twoClasses('  METHOD run.', undefined, '    SYSTEM-CALL a\n  METHOD /ns/if_x~after.'),
+      8,
+    ],
+    ['METHOD in the header of an AMDP', twoClasses(`  METHOD run ${amdp} USING t\n  METHOD !after.`), 7],
+    [
       'open template in the call of a known macro',
       `DEFINE m.\n  WRITE &1.\nEND-OF-DEFINITION.\n${twoClasses('  METHOD run ##NEEDED.\n    x = |a|.').replace('WRITE 1', 'm |a { b }')}`,
       6,
@@ -1005,11 +1011,14 @@ ENDCLASS.`;
   });
 
   it.each([
-    ['variables', '    CLEAR\n      endmethod.\n    method = 1.\n    SORT lt BY class\n      method\n      line.'],
+    [
+      'variables',
+      '    DATA: BEGIN OF ls,\n        method TYPE i,\n      END OF ls.\n    CLEAR\n      endmethod.\n    method = 1.',
+    ],
     ['comments', '*  ENDMETHOD.\n*  METHOD old.\n"  ENDMETHOD.\n    x = 1. " ENDMETHOD. METHOD old.'],
     [
       'generated source',
-      "    APPEND 'ENDMETHOD. METHOD old.' TO lt.\n    x = |METHOD old. { y } ENDMETHOD.|.\n    my_macro 'ENDMETHOD.'.",
+      "    APPEND 'ENDMETHOD. METHOD old.' TO lt.\n    x = |METHOD old. { y } ENDMETHOD.|.\n    my_macro 'ENDMETHOD.' lv_endmethod endmethods.",
     ],
     ['native SQL', '    EXEC SQL.\n      select a,\n        method\n      from t\n    ENDEXEC.'],
     // Times out if every part of the statement searches all of its lines.
@@ -1025,11 +1034,13 @@ ENDCLASS.`;
     ['a lone "|"', '    -- a | b', '\n  ENDMETHOD.\n" ENDMETHOD.'],
     ['a full-line comment', '* old ENDMETHOD.\n    x = 1;', '\n  ENDMETHOD.'],
     ['a literal', "    x = 'ENDMETHOD.';", '\n  ENDMETHOD.'],
-    ['an ENDMETHOD on the same line', '    SELECT t.method FROM t;', ' ENDMETHOD\n  .'],
+    ['an ENDMETHOD on the same line', "    SELECT t.method, 'a' FROM t;", ' ENDMETHOD.'],
+    ['an ENDMETHOD without its period', '    SELECT t.method FROM t;', ' ENDMETHOD\n  .'],
   ])('is not misled by %s in the SQL of an AMDP', (_label, sql, end) => {
     // abaplint reads everything from the lone "|" to this template as one text.
     const next = `${end}\n  METHOD next.\n    x = |a{ b }|.`;
-    const source = twoClasses(`  METHOD run ${amdp} " Reads t. Fast.\n    USING t.`, undefined, `${sql}${next}`);
+    const header = `  METHOD run ${amdp} " Reads t. Fast.\n* Reads t. Fast.\n    USING t.`;
+    const source = twoClasses(header, undefined, `${sql}${next}`);
     expect(listMethods(source, 'ZCL_C').methods.map((m) => m.name)).toEqual(['next', 'run', 'run']);
     const edited = spliceMethod(source, 'ZCL_C', 'lcl_b~run', '    y = 2;');
     expect(edited.newSource, edited.error).toBe(source.replace(sql + end, () => `    y = 2;\n  ${end.trim()}`));

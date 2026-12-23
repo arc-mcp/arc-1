@@ -33,17 +33,18 @@ const takesAnyWords = (statement: Nodes.StatementNode) =>
     (kind) => statement.get() instanceof kind,
   );
 
-/** A METHOD or ENDMETHOD that abaplint could not read. Variables named `method` and literals do not match. */
-const isUnreadBoundary = (statement: Nodes.StatementNode) =>
-  takesAnyWords(statement) &&
-  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokensWithoutStringsAndComments());
+/** METHOD and a name, unlike `method = 1.` with a variable. */
+const METHOD_LINE = /^\s*METHOD[\s:]+!?[a-z_/]/i;
 
-/** A line such as "METHOD run." or "METHOD run BY DATABASE", but not "method TYPE string,". */
-const HEADER_LINE = /^\s*METHOD[\s:]+!?[a-z_/][^\s.]*\s*(?:[."#]|BY\s|$)/i;
+/** A METHOD or ENDMETHOD that abaplint could not read. Literals do not match. */
+const isUnreadBoundary = (statement: Nodes.StatementNode) => {
+  const text = statement.concatTokensWithoutStringsAndComments();
+  return takesAnyWords(statement) && (METHOD_LINE.test(text) || /\bENDMETHOD\b/i.test(text));
+};
 
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
-  /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:".*$|[^."])*\.?)([\s\S]*?)(?=^[ \t]*(?:END)?(?:METHOD|CLASS)\b|$(?![\s\S]))/gim;
+  /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:^\*.*$|".*$|[^."])*\.?)([\s\S]*?)(?=^[ \t]*(?:END)?(?:METHOD|CLASS)\b|$(?![\s\S]))/gim;
 
 /**
  * Blanks the SQL of an AMDP, because abaplint reads it as ABAP, where quotes or "|" can hide the ENDMETHOD.
@@ -56,9 +57,7 @@ const blankSql = (sql: string) =>
   );
 
 const withoutSql = (source: string) =>
-  source
-    .replace(/^\*.*$/gm, '*') // One that ends in "ENDMETHOD." inside an AMDP crashes abaplint.
-    .replace(AMDP_METHOD, (_all, header: string, sql: string) => header + blankSql(sql));
+  source.replace(AMDP_METHOD, (_all, header: string, sql: string) => header + blankSql(sql));
 
 /** `!` before a name or component is an escape, not part of the name (`!run`, `zif_x~!run`). */
 const unescapeName = (name: string) => name.replace(/(^|~)!/g, '$1');
@@ -166,8 +165,8 @@ export function listMethods(source: string, className: string, abaplintVersion?:
 /** Reads statements, not the class structure: abaplint builds none for local-class includes or incomplete classes. */
 function findMethods(source: string, version: Version): MethodInfo[] {
   const code = withoutSql(source);
-  let headers = 0;
-  const headersUpTo = [0, ...code.split('\n').map((line) => (HEADER_LINE.test(line) ? ++headers : headers))];
+  let count = 0;
+  const methodLinesUpTo = [0, ...code.split('\n').map((line) => (METHOD_LINE.test(line) ? ++count : count))];
   const file = new MemoryFile('source.clas.abap', code);
   const parsed = new Registry(getDefaultAbaplintConfig(version)).addFile(file).parse();
   const statements = (parsed.getFirstObject() as Objects.Class).getMainABAPFile()!.getStatements();
@@ -196,9 +195,7 @@ function findMethods(source: string, version: Version): MethodInfo[] {
     const line = statement.getStart().getRow();
     const opens = type instanceof Statements.MethodImplementation || isUnreadBoundary(statement);
     const hidesMethod =
-      implementing &&
-      (opens || takesAnyWords(statement)) &&
-      headersUpTo[statement.getEnd().getRow()] > headersUpTo[line];
+      (opens || takesAnyWords(statement)) && methodLinesUpTo[statement.getEnd().getRow()] > methodLinesUpTo[line];
     if (hidesMethod || (opens && /\bENDMETHOD\b/i.test(text))) throw unidentified(line);
     const header = text.match(/^CLASS\s+(\S+)\s+(?:(IMPLEMENTATION)|DEFINITION(?!\s+(?:DEFERRED|LOAD|LOCAL)\b))/i);
 
