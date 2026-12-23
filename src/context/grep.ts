@@ -50,7 +50,7 @@ const DEFAULT_CONTEXT_LINES = 3;
 const DEFAULT_MAX_MATCHES = 100;
 export const MAX_GREP_PATTERN_LENGTH = 512;
 export const MAX_GREP_LINE_LENGTH = 1000;
-/** Ordinary searches take a few milliseconds, also in several MB of source. */
+/** Ordinary searches take a few milliseconds, also in several MB of source; a leading ".*" takes about 100 per MB. */
 const MAX_GREP_MS = 500;
 /** Each can multiply the work of compiling: 10 take milliseconds, 17 seconds. */
 const MAX_COSTLY_PARTS = 10;
