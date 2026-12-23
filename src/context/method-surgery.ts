@@ -34,23 +34,24 @@ const isUnreadBoundary = (statement: Nodes.StatementNode) =>
   [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
   /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokens());
 
+/** A line such as "METHOD", "METHOD run." or "METHOD run BY DATABASE", but not "method TYPE string,". */
+const HEADER_LINE = /^\s*METHOD(?:\s*(?:"|$)|[\s:]+!?[a-z_/][^\s.]*\s*(?:\.|"|BY\s|$))/i;
+
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
   /^([ \t]*METHOD\s+\S+\s+BY\s+DATABASE\b(?:".*$|[^."])*\.?)([\s\S]*?)(?=^[ \t]*(?:END)?(?:METHOD|CLASS)\b|$(?![\s\S]))/gim;
 
 /**
  * Blanks the SQL of an AMDP, because abaplint reads it as ABAP, where quotes or "|" can hide the ENDMETHOD.
- * As in SAP, an ENDMETHOD counts everywhere but in a '...' literal, even in an SQL comment.
+ * As in SAP, an ENDMETHOD counts everywhere but in a '...' literal, even in an SQL comment. ABAP can follow it.
  */
+const blankSql = (sql: string) =>
+  sql.replace(/'[^'\n]*'|(\bENDMETHOD\b(?:\s*\.)?.*)|./gi, (text, end?: string) => end ?? ' '.repeat(text.length));
+
 const withoutSql = (source: string) =>
   source
     .replace(/^\*.*$/gm, '*') // One that ends in "ENDMETHOD." inside an AMDP crashes abaplint.
-    .replace(
-      AMDP_METHOD,
-      (_all, header: string, sql: string) =>
-        header +
-        sql.replace(/'[^'\n]*'|(\bENDMETHOD\b\s*\.?)|./gi, (text, end?: string) => end ?? ' '.repeat(text.length)),
-    );
+    .replace(AMDP_METHOD, (_all, header: string, sql: string) => header + blankSql(sql));
 
 /** `!` before a name or component is an escape, not part of the name (`!run`, `zif_x~!run`). */
 const unescapeName = (name: string) => name.replace(/(^|~)!/g, '$1');
@@ -157,11 +158,13 @@ export function listMethods(source: string, className: string, abaplintVersion?:
 
 /** Reads statements, not the class structure: abaplint builds none for local-class includes or incomplete classes. */
 function findMethods(source: string, version: Version): MethodInfo[] {
-  const file = new MemoryFile('source.clas.abap', withoutSql(source));
+  const code = withoutSql(source);
+  const lines = code.split('\n');
+  const file = new MemoryFile('source.clas.abap', code);
   const parsed = new Registry(getDefaultAbaplintConfig(version)).addFile(file).parse();
   const statements = (parsed.getFirstObject() as Objects.Class).getMainABAPFile()!.getStatements();
 
-  const unidentified = (line: number) => new Error(`unmatched or unreadable METHOD/ENDMETHOD at line ${line}`);
+  const unidentified = (line: number) => new Error(`unmatched or unreadable CLASS/METHOD/ENDMETHOD at line ${line}`);
   const methods: MethodInfo[] = [];
   const declared = new Map<string, MethodInfo>();
   let containingClass = '';
@@ -183,12 +186,15 @@ function findMethods(source: string, version: Version): MethodInfo[] {
     const type = statement.get();
     const text = statement.concatTokens();
     const line = statement.getStart().getRow();
-    const unread = isUnreadBoundary(statement);
-    if (unread && /\bENDMETHOD\b/i.test(text)) throw unidentified(line);
+    const opens = type instanceof Statements.MethodImplementation || isUnreadBoundary(statement);
+    // A missing full stop or an unclosed "|" can hide the next METHOD in any kind of statement.
+    const hidesMethod = implementing && lines.slice(line, statement.getEnd().getRow()).some((l) => HEADER_LINE.test(l));
+    if (hidesMethod || (opens && /\bENDMETHOD\b/i.test(text))) throw unidentified(line);
     const header = text.match(/^CLASS\s+(\S+)\s+(?:(IMPLEMENTATION)|DEFINITION(?!\s+(?:DEFERRED|LOAD|LOCAL)\b))/i);
 
     if (header || type instanceof Statements.EndClass) {
-      if (open) throw unidentified(open.startLine);
+      // A CLASS inside a class can be the text of a macro.
+      if (open || (header && containingClass)) throw unidentified(open?.startLine ?? line);
       containingClass = unescapeName(header?.[1] ?? '');
       implementing = Boolean(header?.[2]);
       visibility = 'public';
@@ -199,7 +205,7 @@ function findMethods(source: string, version: Version): MethodInfo[] {
       declared.delete(key(name));
       methods.push({ ...method, name, startLine, endLine: statement.getEnd().getRow(), containingClass });
       open = undefined;
-    } else if (type instanceof Statements.MethodImplementation || unread) {
+    } else if (opens) {
       const name = implementedName(statement);
       if (open || !name || !implementing) throw unidentified(open?.startLine ?? line);
       open = { name, startLine: line };
@@ -274,29 +280,24 @@ export function extractMethod(
   // Detect the multi-class match early and ask the caller to qualify.
   const exactCandidates = implemented.filter((m) => m.name.toUpperCase() === upperName);
   if (exactCandidates.length > 1) {
-    const distinctClasses = Array.from(
-      new Set(exactCandidates.map((c) => (c.containingClass ?? '').trim()).filter((c) => c.length > 0)),
-    );
-    if (distinctClasses.length > 1) {
-      const qualified = distinctClasses.map((cls) => `${cls}~${methodName}`).join(', ');
-      return {
-        className,
-        methodName,
-        methodSource: '',
-        bodySource: '',
-        startLine: 0,
-        endLine: 0,
-        success: false,
-        error:
-          `Ambiguous method name "${methodName}" in ${className}. ` +
-          `Multiple local classes define it: ${distinctClasses.join(', ')}. ` +
-          `Use a qualified name like "${qualified.split(', ')[0]}".`,
-      };
-    }
+    const owners = exactCandidates.map((m) => m.containingClass);
+    return {
+      className,
+      methodName,
+      methodSource: '',
+      bodySource: '',
+      startLine: 0,
+      endLine: 0,
+      success: false,
+      error:
+        `Ambiguous method name "${methodName}" in ${className}. ` +
+        `Multiple local classes define it: ${owners.join(', ')}. ` +
+        `Use a qualified name like "${owners[0]}~${methodName}".`,
+    };
   }
 
   // ── Step 2: exact match ──
-  let method = implemented.find((m) => m.name.toUpperCase() === upperName);
+  let method = exactCandidates[0];
 
   // ── Step 3: qualified-class match (lhc_project~approve_project) ──
   // Only fires when caller passed a tilde AND the exact lookup above didn't
@@ -329,8 +330,9 @@ export function extractMethod(
     }
   }
 
-  // ── Step 4: existing fuzzy interface match — unchanged ──
-  if (!method) {
+  // ── Step 4: fuzzy interface match, unless the class declares the name itself ──
+  const declared = listing.methods.find((m) => m.name.toUpperCase() === upperName);
+  if (!method && !declared) {
     // Fuzzy: user said "process", we try to match "*~process"
     const candidates = implemented.filter((m) => {
       const parts = m.name.toUpperCase().split('~');
@@ -354,7 +356,6 @@ export function extractMethod(
   }
 
   if (!method) {
-    const declared = listing.methods.find((m) => m.name.toUpperCase() === upperName);
     return {
       className,
       methodName,
@@ -602,7 +603,13 @@ export function spliceMethod(
 
   const version = abaplintVersion ?? DEFAULT_VERSION;
   const normalizedBody = newBody.replace(/\r\n/g, '\n');
-  const classification = classifyMethodReplacement(normalizedBody, extracted.methodName, version);
+  // Only the header of the selected method tells that a body is SQL.
+  const isSql = extracted.methodSource.search(AMDP_METHOD) >= 0 && !/^\s*METHOD\b/i.test(normalizedBody);
+  const classification = classifyMethodReplacement(
+    isSql ? blankSql(normalizedBody) : normalizedBody,
+    extracted.methodName,
+    version,
+  );
   if (classification.kind === 'invalid') {
     return {
       newSource: '',

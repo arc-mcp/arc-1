@@ -905,6 +905,15 @@ describe('method identification across header layouts', () => {
     );
   });
 
+  it('refuses a name that is implemented twice or only declared', () => {
+    const twice = 'CLASS lcl_a IMPLEMENTATION.\n  METHOD run.\n  ENDMETHOD.\n  METHOD run.\n  ENDMETHOD.\nENDCLASS.';
+    expect(spliceMethod(twice, 'ZCL_C', 'run', '    WRITE 9.').error).toContain('Ambiguous method name "run"');
+    const declared = `CLASS lcl_a DEFINITION.\n  PUBLIC SECTION.\n    METHODS run.\nENDCLASS.\n${twice.replaceAll('METHOD run', 'METHOD zif_x~run')}`;
+    expect(spliceMethod(declared, 'ZCL_C', 'run', '    WRITE 9.').error).toContain(
+      'declared without an implementation',
+    );
+  });
+
   it('takes signature and visibility from the declaration in the same class', () => {
     const source = `CLASS lcl_a DEFINITION DEFERRED.
 INTERFACE lif.
@@ -963,6 +972,26 @@ ENDCLASS.`;
       twoClasses('  METHOD run.', undefined, '    x = |a.\n  ENDMETHOD.\n  METHOD after.\n    x = |.'),
       8,
     ],
+    [
+      'METHOD in a BREAK without its period',
+      twoClasses('  METHOD run.', undefined, '    BREAK a\n  METHOD\n    after.'),
+      8,
+    ],
+    [
+      'ENDMETHOD in the header of an AMDP',
+      twoClasses(`  METHOD run ${amdp} USING t`, undefined, '    call "p"( );\n  ENDMETHOD.\n    x = 1;'),
+      7,
+    ],
+    [
+      'METHOD in an unfinished statement',
+      twoClasses('  METHOD run.', undefined, '    CALL METHOD me->a\n  METHOD after.'),
+      8,
+    ],
+    [
+      'class header in a macro',
+      `CLASS lcl_a IMPLEMENTATION.\n  DEFINE m.\n    CLASS lcl_b IMPLEMENTATION.\n  END-OF-DEFINITION.\n  METHOD run.\n  ENDMETHOD.`,
+      3,
+    ],
   ])('refuses to list, read or edit when a method cannot be identified: %s', (_label, source, line) => {
     for (const result of [
       listMethods(source, 'ZCL_C', Version.v758),
@@ -998,5 +1027,18 @@ ENDCLASS.`;
     expect(listMethods(source, 'ZCL_C').methods.map((m) => m.name)).toEqual(['next', 'run', 'run']);
     const edited = spliceMethod(source, 'ZCL_C', 'lcl_b~run', '    y = 2;');
     expect(edited.newSource, edited.error).toBe(source.replace(sql + end, () => `    y = 2;\n  ${end.trim()}`));
+  });
+
+  it('reads the ABAP after the ENDMETHOD of an AMDP on the same line', () => {
+    const sql = '    x = 1; ENDMETHOD. ENDCLASS. CLASS lcl_b IMPLEMENTATION.';
+    const source = `CLASS lcl_a IMPLEMENTATION.\n  METHOD run ${amdp}.\n${sql}\n  METHOD after.\n  ENDMETHOD.\nENDCLASS.`;
+    const { methods } = listMethods(source, 'ZCL_C');
+    expect(methods.map((m) => `${m.containingClass}~${m.name}`)).toEqual(['lcl_b~after', 'lcl_a~run']);
+  });
+
+  it('checks the new body of an AMDP as SQL', () => {
+    const edit = (sql: string) => spliceMethod(twoClasses(`  METHOD run ${amdp}.`), 'ZCL_C', 'lcl_b~run', sql);
+    expect(edit('    x = SELECT t.method FROM t;').success).toBe(true);
+    expect(edit('    x = SELECT "A" FROM t; ENDMETHOD. METHOD extra.').error).toContain('must be either a method body');
   });
 });
