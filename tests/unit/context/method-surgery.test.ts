@@ -974,8 +974,12 @@ ENDCLASS.`;
       twoClasses('  METHOD run.', undefined, '    x = |a.\n  ENDMETHOD.\n  METHOD after.\n    x = |.'),
       8,
     ],
-    ['METHOD in a SORT', twoClasses('  METHOD run.', undefined, '    SORT lt BY a\n  METHOD /ns/if_x~after.'), 8],
-    ['AMDP in a BREAK', twoClasses('  METHOD run.', undefined, `    BREAK a\n  METHOD: after ${amdp}.`), 8],
+    ['METHOD in a SORT', twoClasses('  METHOD run.', undefined, '    SORT lt BY a\n  METHOD /ns/if_x~!after.'), 8],
+    [
+      'AMDP in a BREAK',
+      twoClasses('  METHOD run.', undefined, `    BREAK a\n  METHOD: after "b. c\n* d\n  ${amdp}.`),
+      8,
+    ],
     [
       'ENDMETHOD and METHOD on one line in an open template',
       twoClasses('  METHOD run.', undefined, '    BREAK |a.\n  ENDMETHOD. METHOD after.\n    x = |.'),
@@ -1011,7 +1015,7 @@ ENDCLASS.`;
   it.each([
     [
       'variables',
-      '    CLEAR\n      endmethod.\n    SORT lt BY class\n      a method b.\n    CALL\n      METHOD lo->run.',
+      '    CLEAR\n      endmethod.\n    SORT lt BY class\n      a method b.\n    SORT lt BY\n      method\n      line.\n    CALL\n      METHOD lo->run.',
     ],
     [
       'macros and structures',

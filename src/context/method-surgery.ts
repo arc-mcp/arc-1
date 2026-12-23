@@ -31,8 +31,8 @@ const isUnreadBoundary = (statement: Nodes.StatementNode) =>
   [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
   /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokensWithoutStringsAndComments());
 
-/** A line that starts a method, unlike "method TYPE string," or "METHOD lo->run.". */
-const HEADER_LINE = /^\s*(?:ENDMETHOD\s*\.\s*)?METHOD[\s:]+!?[a-z_/][\w/~]*\s*(?:[.#]|BY\s)/i;
+/** The start of a method, unlike "method TYPE string," or "METHOD lo->run.". Comments can follow the name. */
+const METHOD_HEADER = /^[ \t]*(?:ENDMETHOD\s*\.\s*)?METHOD[ \t:]+!?[a-z_/][\w/~!]*(?:[\s*]|".*$)*(?:[.#]|BY\s)/gim;
 
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
@@ -160,7 +160,8 @@ export function listMethods(source: string, className: string, abaplintVersion?:
 function findMethods(source: string, version: Version): MethodInfo[] {
   const code = withoutSql(source);
   let count = 0;
-  const headersUpTo = [0, ...code.split('\n').map((line) => (HEADER_LINE.test(line) ? ++count : count))];
+  const marked = code.replace(METHOD_HEADER, '\0$&').split('\n');
+  const headersUpTo = [0, ...marked.map((line) => (line.startsWith('\0') ? ++count : count))];
   const file = new MemoryFile('source.clas.abap', code);
   const parsed = new Registry(getDefaultAbaplintConfig(version)).addFile(file).parse();
   const statements = (parsed.getFirstObject() as Objects.Class).getMainABAPFile()!.getStatements();
