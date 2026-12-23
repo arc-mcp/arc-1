@@ -925,7 +925,8 @@ CLASS lcl_a DEFINITION.
 ENDCLASS.
 CLASS lcl_b DEFINITION.
   PROTECTED SECTION.
-    METHODS run REDEFINITION.
+    METHODS: run REDEFINITION,
+      method ABSTRACT.
 ENDCLASS.
 ${twoClasses('  METHOD run.')}
 CLASS lcl_c IMPLEMENTATION.
@@ -934,8 +935,9 @@ CLASS lcl_c IMPLEMENTATION.
 ENDCLASS.`;
     expect(listMethods(source, 'ZCL_C').methods).toMatchObject([
       { name: 'zif_x~go', containingClass: 'lcl_c', visibility: 'public', isInterfaceMethod: true },
-      { name: 'run', containingClass: 'lcl_b', visibility: 'protected', isRedefinition: true, startLine: 19 },
-      { name: 'run', containingClass: 'lcl_a', visibility: 'private', isRedefinition: false, startLine: 14 },
+      { name: 'method', visibility: 'protected', startLine: 0 },
+      { name: 'run', containingClass: 'lcl_b', visibility: 'protected', isRedefinition: true, startLine: 20 },
+      { name: 'run', containingClass: 'lcl_a', visibility: 'private', isRedefinition: false, startLine: 15 },
       { name: 'stop', visibility: 'private', startLine: 0 }, // Declared, but not implemented here.
     ]);
     expect(extractMethod(source, 'ZCL_C', 'stop').error).toContain(
@@ -972,10 +974,11 @@ ENDCLASS.`;
       twoClasses('  METHOD run.', undefined, '    x = |a.\n  ENDMETHOD.\n  METHOD after.\n    x = |.'),
       8,
     ],
-    ['METHOD in a BREAK without its period', twoClasses('  METHOD run.', undefined, '    BREAK a\n  METHOD after.'), 8],
+    ['METHOD in a SORT', twoClasses('  METHOD run.', undefined, '    SORT lt BY a\n  METHOD /ns/if_x~after.'), 8],
+    ['AMDP in a BREAK', twoClasses('  METHOD run.', undefined, `    BREAK a\n  METHOD: after ${amdp}.`), 8],
     [
-      'METHOD in a SYSTEM-CALL',
-      twoClasses('  METHOD run.', undefined, '    SYSTEM-CALL a\n  METHOD /ns/if_x~after.'),
+      'ENDMETHOD and METHOD on one line in an open template',
+      twoClasses('  METHOD run.', undefined, '    BREAK |a.\n  ENDMETHOD. METHOD after.\n    x = |.'),
       8,
     ],
     ['METHOD in the header of an AMDP', twoClasses(`  METHOD run ${amdp} USING t\n  METHOD !after.`), 7],
@@ -988,11 +991,6 @@ ENDCLASS.`;
       'ENDMETHOD in the header of an AMDP',
       twoClasses(`  METHOD run ${amdp} USING t`, undefined, '    call "p"( );\n  ENDMETHOD.\n    x = 1;'),
       7,
-    ],
-    [
-      'METHOD in an unfinished statement',
-      twoClasses('  METHOD run.', undefined, '    CALL METHOD me->a\n  METHOD after.'),
-      8,
     ],
     [
       'class header in a macro',
@@ -1013,14 +1011,18 @@ ENDCLASS.`;
   it.each([
     [
       'variables',
-      '    DATA: BEGIN OF ls,\n        method TYPE i,\n      END OF ls.\n    CLEAR\n      endmethod.\n    method = 1.',
+      '    CLEAR\n      endmethod.\n    SORT lt BY class\n      a method b.\n    CALL\n      METHOD lo->run.',
+    ],
+    [
+      'macros and structures',
+      '    DEFINE m.\n      method = &1.\n    END-OF-DEFINITION.\n    DATA: BEGIN OF ls,\n        method TYPE i,\n      END OF ls.',
     ],
     ['comments', '*  ENDMETHOD.\n*  METHOD old.\n"  ENDMETHOD.\n    x = 1. " ENDMETHOD. METHOD old.'],
     [
       'generated source',
       "    APPEND 'ENDMETHOD. METHOD old.' TO lt.\n    x = |METHOD old. { y } ENDMETHOD.|.\n    my_macro 'ENDMETHOD.' lv_endmethod endmethods.",
     ],
-    ['native SQL', '    EXEC SQL.\n      select a,\n        method\n      from t\n    ENDEXEC.'],
+    ['native SQL', '    EXEC SQL.\n      select a,\n        method into :b, :c from t\n    ENDEXEC.'],
     // Times out if every part of the statement searches all of its lines.
     ['a long chained statement', `    WRITE: a,${'\n'.repeat(400_000)}a${',a'.repeat(5_000)}.`],
   ])('does not mistake %s for a boundary', (_label, body) => {
