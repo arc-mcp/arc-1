@@ -214,7 +214,7 @@ describe('grep compile cost', () => {
   it.each(['(a)', 'a{0,3}', 'a?', '\\ba', '\\Ba'])('accepts 10 of %s and refuses 11', (part) => {
     expect(grepSource('b', part.repeat(10)).invalidPattern).toBe(false);
     const result = grepSource('b', part.repeat(11));
-    expect(result).toMatchObject({ invalidPattern: true, output: expect.stringContaining('"?" and "\\b"') });
+    expect(result).toMatchObject({ invalidPattern: true, output: expect.stringContaining('"\\b" and "\\B"') });
   });
 
   it('accepts long patterns without such parts', () => {

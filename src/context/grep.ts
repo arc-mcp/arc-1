@@ -84,7 +84,7 @@ function unsafePatternReason(pattern: string): string | null {
     return 'backreferences are disabled for server-side grep';
   }
   if ((pattern.match(COSTLY_PART)?.length ?? 0) > MAX_COSTLY_PARTS) {
-    return `more than ${MAX_COSTLY_PARTS} of "(", "{", "?" and "\\b" are disabled for server-side grep`;
+    return `more than ${MAX_COSTLY_PARTS} of "(", "{", "?", "\\b" and "\\B" are disabled for server-side grep`;
   }
   return null;
 }

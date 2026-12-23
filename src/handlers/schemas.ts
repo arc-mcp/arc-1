@@ -1081,7 +1081,7 @@ export const SAPNavigateSchema = z
 // abaplint compiles text options into regexes, which are slow only with groups or repetition, and repeats spaces by
 // numeric ones. It may append text to a number (3 + "e8"), so text has no digits (security-model R28).
 const lintRuleOption = z.preprocess(
-  (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value),
+  (value) => (typeof value === 'string' && /^(?:0|[1-9]\d*)$/.test(value) ? Number(value) : value),
   z
     .unknown()
     .refine(

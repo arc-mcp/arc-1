@@ -120,6 +120,8 @@ describe.each(['standard', 'hyperfocused'] as const)('method read options via %s
     const listing = await read({ method: '*' });
     expect(listing.isError).toBe(true);
     expect(listing.content[0]?.text).toContain('too large to analyze');
+    const signature = await read({ method: 'create', methodView: 'signature' });
+    expect(signature.content[0]?.text).toContain('too large to analyze');
     expect((await read({ grep: 'NEW' })).content[0]?.text).toContain('match(es)');
   });
 

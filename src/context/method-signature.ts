@@ -142,7 +142,7 @@ export function extractOwnMethodSignature(
       startLine: first.getRow(),
       endLine: last.getRow(),
     };
-  } catch {
-    return unavailable('Cannot parse the global class declaration.');
+  } catch (err) {
+    return unavailable(err instanceof AnalysisLimitError ? err.message : 'Cannot parse the global class declaration.');
   }
 }

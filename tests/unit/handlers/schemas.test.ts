@@ -1696,6 +1696,7 @@ describe('SAPLintSchema', () => {
     'a{,}',
     '(a',
     'e8',
+    '01',
     '1001',
     'a'.repeat(129),
     -1,
