@@ -11,6 +11,7 @@
  */
 
 import {
+  MacroCall,
   MacroContent,
   MemoryFile,
   NativeSQL,
@@ -26,22 +27,19 @@ import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
-/**
- * A METHOD or ENDMETHOD that abaplint could not read, e.g. without its full stop. An unclosed "|" even makes one
- * statement of an ENDMETHOD and the next METHOD. Variables named `method` and '...' literals do not match.
- */
-const isUnreadBoundary = (statement: Nodes.StatementNode) =>
-  [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
-  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(
-    statement
-      .getTokens()
-      .map((token) => token.getStr())
-      .filter((token) => !/^['`]/.test(token))
-      .join(' '),
+/** Only these take any words, so a missing full stop or an unclosed "|" can hide an ENDMETHOD or METHOD in them. */
+const takesAnyWords = (statement: Nodes.StatementNode) =>
+  [MacroCall, MacroContent, NativeSQL, Statements.Break, Statements.SystemCall, Unknown].some(
+    (kind) => statement.get() instanceof kind,
   );
 
-/** A line such as "METHOD", "METHOD run." or "METHOD run BY DATABASE", but not "method TYPE string,". */
-const HEADER_LINE = /^\s*(?:ENDMETHOD\s*\.\s*)?METHOD(?:\s*(?:"|$)|[\s:]+!?[a-z_/][^\s.]*\s*(?:\.|"|BY\s|$))/i;
+/** A METHOD or ENDMETHOD that abaplint could not read. Variables named `method` and literals do not match. */
+const isUnreadBoundary = (statement: Nodes.StatementNode) =>
+  takesAnyWords(statement) &&
+  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokensWithoutStringsAndComments());
+
+/** A line such as "METHOD run." or "METHOD run BY DATABASE", but not "method TYPE string,". */
+const HEADER_LINE = /^\s*METHOD[\s:]+!?[a-z_/][^\s.]*\s*(?:[."#]|BY\s|$)/i;
 
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
@@ -49,10 +47,13 @@ const AMDP_METHOD =
 
 /**
  * Blanks the SQL of an AMDP, because abaplint reads it as ABAP, where quotes or "|" can hide the ENDMETHOD.
- * As in SAP, an ENDMETHOD counts everywhere but in a '...' literal, even in an SQL comment. ABAP can follow it.
+ * As in SAP, an ENDMETHOD counts even in an SQL comment, but not in a '...' literal or a "*" line. ABAP can follow it.
  */
 const blankSql = (sql: string) =>
-  sql.replace(/'[^'\n]*'|(\bENDMETHOD\b(?:\s*\.)?.*)|./gi, (text, end?: string) => end ?? ' '.repeat(text.length));
+  sql.replace(
+    /^\*.*|'[^'\n]*'|(\bENDMETHOD\b(?:\s*\.)?.*)|./gim,
+    (text, end?: string) => end ?? ' '.repeat(text.length),
+  );
 
 const withoutSql = (source: string) =>
   source
@@ -165,7 +166,8 @@ export function listMethods(source: string, className: string, abaplintVersion?:
 /** Reads statements, not the class structure: abaplint builds none for local-class includes or incomplete classes. */
 function findMethods(source: string, version: Version): MethodInfo[] {
   const code = withoutSql(source);
-  const lines = code.split('\n');
+  let headers = 0;
+  const headersUpTo = [0, ...code.split('\n').map((line) => (HEADER_LINE.test(line) ? ++headers : headers))];
   const file = new MemoryFile('source.clas.abap', code);
   const parsed = new Registry(getDefaultAbaplintConfig(version)).addFile(file).parse();
   const statements = (parsed.getFirstObject() as Objects.Class).getMainABAPFile()!.getStatements();
@@ -193,8 +195,10 @@ function findMethods(source: string, version: Version): MethodInfo[] {
     const text = statement.concatTokens();
     const line = statement.getStart().getRow();
     const opens = type instanceof Statements.MethodImplementation || isUnreadBoundary(statement);
-    // A missing full stop or an unclosed "|" can hide the next METHOD in any kind of statement.
-    const hidesMethod = implementing && lines.slice(line, statement.getEnd().getRow()).some((l) => HEADER_LINE.test(l));
+    const hidesMethod =
+      implementing &&
+      (opens || takesAnyWords(statement)) &&
+      headersUpTo[statement.getEnd().getRow()] > headersUpTo[line];
     if (hidesMethod || (opens && /\bENDMETHOD\b/i.test(text))) throw unidentified(line);
     const header = text.match(/^CLASS\s+(\S+)\s+(?:(IMPLEMENTATION)|DEFINITION(?!\s+(?:DEFERRED|LOAD|LOCAL)\b))/i);
 

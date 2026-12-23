@@ -972,15 +972,11 @@ ENDCLASS.`;
       twoClasses('  METHOD run.', undefined, '    x = |a.\n  ENDMETHOD.\n  METHOD after.\n    x = |.'),
       8,
     ],
+    ['METHOD in a BREAK without its period', twoClasses('  METHOD run.', undefined, '    BREAK a\n  METHOD after.'), 8],
     [
-      'METHOD in a BREAK without its period',
-      twoClasses('  METHOD run.', undefined, '    BREAK a\n  METHOD\n    after.'),
-      8,
-    ],
-    [
-      'ENDMETHOD and METHOD on one line in an open template',
-      twoClasses('  METHOD run.', undefined, '    BREAK |a.\n  ENDMETHOD. METHOD after.\n    x = |.'),
-      8,
+      'open template in the call of a known macro',
+      `DEFINE m.\n  WRITE &1.\nEND-OF-DEFINITION.\n${twoClasses('  METHOD run ##NEEDED.\n    x = |a|.').replace('WRITE 1', 'm |a { b }')}`,
+      6,
     ],
     [
       'ENDMETHOD in the header of an AMDP',
@@ -1009,13 +1005,15 @@ ENDCLASS.`;
   });
 
   it.each([
-    ['variables', '    CLEAR\n      endmethod.\n    method = 1.'],
+    ['variables', '    CLEAR\n      endmethod.\n    method = 1.\n    SORT lt BY class\n      method\n      line.'],
     ['comments', '*  ENDMETHOD.\n*  METHOD old.\n"  ENDMETHOD.\n    x = 1. " ENDMETHOD. METHOD old.'],
     [
       'generated source',
       "    APPEND 'ENDMETHOD. METHOD old.' TO lt.\n    x = |METHOD old. { y } ENDMETHOD.|.\n    my_macro 'ENDMETHOD.'.",
     ],
-    ['native SQL', '    EXEC SQL.\n      select a from t\n    ENDEXEC.'],
+    ['native SQL', '    EXEC SQL.\n      select a,\n        method\n      from t\n    ENDEXEC.'],
+    // Times out if every part of the statement searches all of its lines.
+    ['a long chained statement', `    WRITE: a,${'\n'.repeat(400_000)}a${',a'.repeat(5_000)}.`],
   ])('does not mistake %s for a boundary', (_label, body) => {
     const source = `CLASS lcl_a IMPLEMENTATION.\n  METHOD run.\n${body}\n  ENDMETHOD.\n  METHOD after.\n  ENDMETHOD.\nENDCLASS.`;
     expect(listMethods(source, 'ZCL_C', Version.v758).methods.map((m) => m.name)).toEqual(['after', 'run']);
@@ -1046,7 +1044,7 @@ ENDCLASS.`;
 
   it('checks the new body of an AMDP as SQL', () => {
     const edit = (sql: string) => spliceMethod(twoClasses(`  METHOD run ${amdp}.`), 'ZCL_C', 'lcl_b~run', sql);
-    expect(edit('    x = SELECT t.method FROM t;').success).toBe(true);
+    expect(edit('* old ENDMETHOD.\n    x = SELECT t.method FROM t;').success).toBe(true);
     expect(edit('    x = SELECT "A" FROM t; ENDMETHOD. METHOD extra.').error).toContain('must be either a method body');
   });
 });
