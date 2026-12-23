@@ -974,17 +974,18 @@ ENDCLASS.`;
       twoClasses('  METHOD run.', undefined, '    x = |a.\n  ENDMETHOD.\n  METHOD after.\n    x = |.'),
       8,
     ],
-    ['METHOD in a SORT', twoClasses('  METHOD run.', undefined, '    SORT lt BY a\n  METHOD /ns/if_x~!after.'), 8],
+    ['METHOD in a SORT', twoClasses('  METHOD run.', undefined, '    SORT lt BY a\n  METHOD /ns/if_x~!after ##X.'), 8],
     [
       'AMDP in a BREAK',
       twoClasses('  METHOD run.', undefined, `    BREAK a\n  METHOD: after "b. c\n* d\n  ${amdp}.`),
       8,
     ],
-    [
-      'ENDMETHOD and METHOD on one line in an open template',
-      twoClasses('  METHOD run.', undefined, '    BREAK |a.\n  ENDMETHOD. METHOD after.\n    x = |.'),
-      8,
-    ],
+    ...['BREAK', 'SYSTEM-CALL', 'my_macro'].map((start): [string, string, number] => [
+      `boundaries in an open template after ${start}`,
+      `DEFINE my_macro.\n  x = &1.\nEND-OF-DEFINITION.
+${twoClasses('  METHOD run.', undefined, `    ${start} |{ a }. ENDMETHOD. METHOD after.\n    x = |{ b }|.`)}`,
+      11,
+    ]),
     ['METHOD in the header of an AMDP', twoClasses(`  METHOD run ${amdp} USING t\n  METHOD !after.`), 7],
     [
       'open template in the call of a known macro',

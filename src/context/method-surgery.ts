@@ -11,6 +11,7 @@
  */
 
 import {
+  MacroCall,
   MacroContent,
   MemoryFile,
   NativeSQL,
@@ -26,13 +27,14 @@ import { HORIZONTAL_BLANK, parseProgramFragment, SAME_LINE_INLINE_COMMENT } from
 import { methodNotFoundMessage } from './method-suggestions.js';
 
 const DEFAULT_VERSION = Version.Cloud;
-/** A METHOD or ENDMETHOD that abaplint could not read. Variables named `method` and literals do not match. */
+/** A METHOD or ENDMETHOD in a statement that takes any words. Variables named `method` and literals do not match. */
 const isUnreadBoundary = (statement: Nodes.StatementNode) =>
-  [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
-  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokensWithoutStringsAndComments());
+  [MacroCall, MacroContent, NativeSQL, Statements.Break, Statements.SystemCall, Unknown].some(
+    (kind) => statement.get() instanceof kind,
+  ) && /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokensWithoutStringsAndComments());
 
 /** The start of a method, unlike "method TYPE string," or "METHOD lo->run.". Comments can follow the name. */
-const METHOD_HEADER = /^[ \t]*(?:ENDMETHOD\s*\.\s*)?METHOD[ \t:]+!?[a-z_/][\w/~!]*(?:[\s*]|".*$)*(?:[.#]|BY\s)/gim;
+const METHOD_HEADER = /^[ \t]*METHOD[ \t:]+!?[a-z_/][\w/~!]*(?:[\s*]|".*$)*(?:[.#]|BY\s)/gim;
 
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
