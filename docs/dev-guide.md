@@ -961,6 +961,15 @@ Raw XML scanners such as `errors.ts` and KTD envelope surgery own their separate
 
 `src/lint/lint.ts`, `src/lint/config-builder.ts`, `src/lint/presets/`
 
+### Limits on abaplint's work (R28)
+
+`src/lint/abaplint-limits.ts`, `src/context/time-limit.ts`
+
+Every module that parses must import `Registry` from `abaplint-limits.ts`; a test checks this. Reaching a limit throws
+`AnalysisLimitError`. Never handle it like a source without findings: a partial parse can miss a method, a dependency or
+a syntax error, so write paths must refuse. The limits patch internal abaplint files, so `package.json` pins the exact
+version; run `tests/unit/lint/abaplint-limits.test.ts` before an upgrade.
+
 ### abaplint beyond its grammar ceiling (8xx)
 
 `src/adt/features.ts` (`ABAPLINT_MAX_RELEASE`), `src/lint/config-builder.ts`
@@ -1860,7 +1869,7 @@ src/
 ├── cache/                      # cache.ts, memory.ts, sqlite.ts, caching-layer.ts (ETag), inactive-list-cache.ts
 ├── aff/                        # validator.ts (Ajv 2020-12) + bundled AFF schemas/
 ├── probe/                      # ADT type-availability probe (catalog, runner, fixtures)
-└── lint/                       # lint.ts (@abaplint/core), config-builder.ts, pre-write-hints.ts, presets/
+└── lint/                       # lint.ts (@abaplint/core), abaplint-limits.ts, config-builder.ts, pre-write-hints.ts, presets/
 
 scripts/ci/                     # check-file-sizes (ratchet), coverage/reliability reporting
 tests/                          # helpers/ unit/ integration/ e2e/ fixtures/ (tool-definitions = LLM-surface snapshots)

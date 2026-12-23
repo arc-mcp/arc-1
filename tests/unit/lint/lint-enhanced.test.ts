@@ -1,5 +1,5 @@
 import { Config } from '@abaplint/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildLintConfig } from '../../../src/lint/config-builder.js';
 import { lintAbapSource, lintAndFix, validateBeforeWrite } from '../../../src/lint/lint.js';
 
@@ -27,7 +27,7 @@ describe('Enhanced ABAP Lint', () => {
   });
 
   describe('lintAndFix', () => {
-    it('fixes keyword case issues', () => {
+    it('fixes keyword case issues', async () => {
       const source = `CLASS zcl_test DEFINITION PUBLIC.
   PUBLIC SECTION.
     METHODS test.
@@ -39,7 +39,7 @@ CLASS zcl_test IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.`;
       const config = buildLintConfig({ systemType: 'onprem' });
-      const result = lintAndFix(source, 'zcl_test.clas.abap', config);
+      const result = await lintAndFix(source, 'zcl_test.clas.abap', config);
 
       // Should have applied at least one fix (keyword case)
       expect(result.appliedFixes).toBeGreaterThan(0);
@@ -49,7 +49,7 @@ ENDCLASS.`;
       expect(result.fixedSource).toContain('TYPE');
     });
 
-    it('returns remaining issues after fixes', () => {
+    it('returns remaining issues after fixes', async () => {
       const source = `CLASS zcl_test DEFINITION PUBLIC.
   PUBLIC SECTION.
     METHODS test.
@@ -60,7 +60,7 @@ CLASS zcl_test IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.`;
       const config = buildLintConfig({ systemType: 'onprem' });
-      const result = lintAndFix(source, 'zcl_test.clas.abap', config);
+      const result = await lintAndFix(source, 'zcl_test.clas.abap', config);
 
       expect(Array.isArray(result.remainingIssues)).toBe(true);
       // Each remaining issue should have proper shape
@@ -71,7 +71,7 @@ ENDCLASS.`;
       }
     });
 
-    it('handles code with no fixable issues', () => {
+    it('handles code with no fixable issues', async () => {
       const source = `CLASS zcl_test DEFINITION PUBLIC.
   PUBLIC SECTION.
     METHODS test.
@@ -83,14 +83,47 @@ CLASS zcl_test IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.`;
       const config = buildLintConfig({ systemType: 'onprem' });
-      const result = lintAndFix(source, 'zcl_test.clas.abap', config);
+      const result = await lintAndFix(source, 'zcl_test.clas.abap', config);
 
       // Source should be unchanged or only have minor fixes
       expect(result.fixedSource).toBeDefined();
     });
 
-    it('returns original source when empty', () => {
-      const result = lintAndFix('', 'empty.prog.abap');
+    it('answers other requests between fixes', async () => {
+      let turns = 0;
+      const count = () => {
+        turns++;
+        next = setImmediate(count);
+      };
+      let next = setImmediate(count);
+      const source = `REPORT zfix.\n${'WRITE   sy-datum.\n'.repeat(5)}`;
+      const result = await lintAndFix(source, 'zfix.prog.abap').finally(() => clearImmediate(next));
+      expect(result.appliedFixes).toBeGreaterThanOrEqual(5);
+      expect(turns).toBeGreaterThanOrEqual(5);
+    });
+
+    it('applies at most 50 fixes and reports what is left in the returned source', async () => {
+      const config = buildLintConfig({ abapRelease: '758' });
+      const source = `REPORT zfix.\nDATA a TYPE i.\n${'WRITE  a.\n'.repeat(51)}`;
+      const result = await lintAndFix(source, 'zfix.prog.abap', config);
+      expect(result.appliedFixes).toBe(50);
+      expect(result.remainingIssues.filter((issue) => issue.rule === 'double_space')).toHaveLength(1);
+      expect(result.remainingIssues).toEqual(lintAbapSource(result.fixedSource, 'zfix.prog.abap', config));
+    });
+
+    it('starts no fix after ten seconds', async () => {
+      const source = `REPORT zfix.\n${'WRITE   sy-datum.\n'.repeat(5)}`;
+      let now = 0;
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const fixing = lintAndFix(source, 'zfix.prog.abap').finally(() => clock.mockRestore());
+      now = 10_000; // While the first scan's result waits for other requests.
+      const result = await fixing;
+      expect(result).toMatchObject({ appliedFixes: 0, fixedSource: source });
+      expect(result.remainingIssues.length).toBeGreaterThan(0);
+    });
+
+    it('returns original source when empty', async () => {
+      const result = await lintAndFix('', 'empty.prog.abap');
       expect(result.fixedSource).toBe('');
       expect(result.appliedFixes).toBe(0);
     });

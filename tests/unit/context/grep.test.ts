@@ -111,33 +111,12 @@ describe('grepSource', () => {
     expect(r.output).toContain('pattern is too long');
   });
 
-  it('rejects nested quantified groups that can cause catastrophic backtracking', () => {
-    const repeatedChar = String.fromCharCode(97);
-    const source = `${repeatedChar.repeat(30)}!`;
-    const unsafePattern = `(${repeatedChar}+)+$`;
-    const started = Date.now();
-    const r = grepSource(source, unsafePattern);
-    expect(Date.now() - started).toBeLessThan(50);
-    expect(r.invalidPattern).toBe(true);
-    expect(r.output).toContain('nested quantified groups');
-  });
-
-  it('rejects quantified alternation groups that can cause catastrophic backtracking', () => {
-    const repeatedChar = String.fromCharCode(97);
-    const source = `${repeatedChar.repeat(40)}!`;
-    const unsafePattern = `^(${repeatedChar}|${repeatedChar}${repeatedChar})+$`;
-    const started = Date.now();
-    const r = grepSource(source, unsafePattern);
-    expect(Date.now() - started).toBeLessThan(50);
-    expect(r.invalidPattern).toBe(true);
-    expect(r.output).toContain('quantified alternation groups');
-  });
-
-  it('still allows simple non-quantified alternation searches', () => {
-    const r = grepSource(SOURCE, '\\b(?:SELECT|WRITE)\\b');
-    expect(r.invalidPattern).toBe(false);
-    expect(r.matchCount).toBe(4);
-  });
+  it.each(['\\b(?:SELECT|WRITE)\\b', '\\b(?:SELECT|WRITE)+\\b', '\\b(?:SELECT|(?:WRITE)+)+\\b'])(
+    'accepts the groups in %s',
+    (pattern) => {
+      expect(grepSource(SOURCE, pattern)).toMatchObject({ invalidPattern: false, matchCount: 4 });
+    },
+  );
 
   it('searches only the bounded line prefix while rendering the original source line', () => {
     const longLine = `${'x'.repeat(MAX_GREP_LINE_LENGTH)}TAIL`;
@@ -227,6 +206,45 @@ describe('grepSource', () => {
     // the trailing context line must be detached from the method block by a separator,
     // not rendered directly under [lcl=>a] (which would mis-attribute it to method a)
     expect(lines[constIdx - 1]).toBe('--');
+  });
+});
+
+describe('grep compile cost', () => {
+  // The time limit cannot interrupt V8 while it compiles.
+  it.each(['(a)', 'a{0,3}', 'a?', '\\ba', '\\Ba'])('accepts 10 of %s and refuses 11', (part) => {
+    expect(grepSource('b', part.repeat(10)).invalidPattern).toBe(false);
+    const result = grepSource('b', part.repeat(11));
+    expect(result).toMatchObject({ invalidPattern: true, output: expect.stringContaining('"\\b" and "\\B"') });
+  });
+
+  it('accepts long patterns without such parts', () => {
+    const words = 'SELECT|INSERT|UPDATE|MODIFY|DELETE|COMMIT|ROLLBACK|OPEN|FETCH|CLOSE|EXEC|CALL|WRITE';
+    expect(grepSource('WRITE 1.', `^\\s*[a-z]+.*${words}`).matchCount).toBe(1);
+  });
+});
+
+describe('grep time limit', () => {
+  // Passes every pattern check. Without the limit it ends after seconds with "No matches found".
+  const slow = '.*.*.*.*.*!';
+  const line = `* ${'a'.repeat(100)}`;
+
+  it('stops a slow pattern and keeps the next search working', () => {
+    const result = grepSource(line, slow);
+    expect(result).toMatchObject({ matchCount: 0, invalidPattern: true });
+    expect(result.output).toContain('it takes too long on this source');
+    expect(grepSource(line, 'a+').matchCount).toBe(1);
+  });
+
+  it('applies to all sources of an object together', () => {
+    const result = grepSourceBlocks(
+      [
+        { name: 'ZINC1', source: 'WRITE 1.' },
+        { name: 'ZINC2', source: line },
+      ],
+      slow,
+    );
+    expect(result).toMatchObject({ matchCount: 0, invalidPattern: true });
+    expect(result.output).toContain('it takes too long on this source');
   });
 });
 

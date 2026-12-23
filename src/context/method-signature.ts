@@ -1,5 +1,6 @@
-import { Expressions, MemoryFile, Objects, Registry, Statements, Unknown, Version } from '@abaplint/core';
+import { Expressions, MemoryFile, Objects, Statements, Unknown, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { AnalysisLimitError, Registry } from '../lint/abaplint-limits.js';
 
 type SignatureResult =
   | { success: false; error: string }
@@ -32,7 +33,8 @@ export function sharedMethodStartLine(source: string, className: string): number
       if (line === previous) return line;
       previous = line;
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof AnalysisLimitError) throw err;
     // A parser failure cannot establish this layout. Leave syntax checking to the usual checks.
   }
   return undefined;
@@ -140,7 +142,7 @@ export function extractOwnMethodSignature(
       startLine: first.getRow(),
       endLine: last.getRow(),
     };
-  } catch {
-    return unavailable('Cannot parse the global class declaration.');
+  } catch (err) {
+    return unavailable(err instanceof AnalysisLimitError ? err.message : 'Cannot parse the global class declaration.');
   }
 }

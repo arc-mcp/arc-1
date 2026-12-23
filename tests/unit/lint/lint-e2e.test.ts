@@ -92,7 +92,7 @@ ENDINTERFACE.`;
 
 describe('E2E: Lint Pipeline', () => {
   describe('Cloud (BTP) full pipeline: lint → fix → validate', () => {
-    it('valid cloud class passes all stages', () => {
+    it('valid cloud class passes all stages', async () => {
       const filename = detectFilename(VALID_CLOUD_CLASS, 'ZCL_CALCULATOR');
       expect(filename).toBe('zcl_calculator.clas.abap');
 
@@ -103,7 +103,7 @@ describe('E2E: Lint Pipeline', () => {
       expect(errors).toHaveLength(0);
 
       // Stage 2: Fix — should have nothing critical to fix
-      const fixResult = lintAndFix(VALID_CLOUD_CLASS, filename, config);
+      const fixResult = await lintAndFix(VALID_CLOUD_CLASS, filename, config);
       // Source should be essentially unchanged (or only minor whitespace fixes)
       expect(fixResult.fixedSource).toBeTruthy();
 
@@ -113,7 +113,7 @@ describe('E2E: Lint Pipeline', () => {
       expect(preWrite.errors).toHaveLength(0);
     });
 
-    it('fixes a missing final newline without blocking a cloud write', () => {
+    it('fixes a missing final newline without blocking a cloud write', async () => {
       const source = VALID_CLOUD_CLASS.trimEnd();
       const filename = detectFilename(source, 'ZCL_CALCULATOR');
       const config = buildLintConfig({ systemType: 'btp' });
@@ -121,13 +121,13 @@ describe('E2E: Lint Pipeline', () => {
       expect(lintAbapSource(source, filename, config).map((issue) => issue.rule)).toContain('final_newline');
       expect(validateBeforeWrite(source, filename, { systemType: 'btp' }).pass).toBe(true);
 
-      const result = lintAndFix(source, filename, config);
+      const result = await lintAndFix(source, filename, config);
       expect(result.fixedRules).toContain('final_newline');
       expect(result.fixedSource).toBe(VALID_CLOUD_CLASS);
       expect(result.remainingIssues.some((issue) => issue.rule === 'final_newline')).toBe(false);
     });
 
-    it('class with obsolete ADD is caught and fixable on cloud', () => {
+    it('class with obsolete ADD is caught and fixable on cloud', async () => {
       const filename = detectFilename(CLOUD_VIOLATIONS_CLASS, 'ZCL_OLD_STYLE');
 
       // Stage 1: Lint detects obsolete ADD
@@ -139,7 +139,7 @@ describe('E2E: Lint Pipeline', () => {
       expect(obsoleteIssues[0].severity).toBe('error');
 
       // Stage 2: Fix should transform ADD → arithmetic
-      const fixResult = lintAndFix(CLOUD_VIOLATIONS_CLASS, filename, config);
+      const fixResult = await lintAndFix(CLOUD_VIOLATIONS_CLASS, filename, config);
       expect(fixResult.fixedRules).toContain('obsolete_statement');
       expect(fixResult.appliedFixes).toBeGreaterThan(0);
       // The fixed source should not contain ADD
@@ -226,12 +226,12 @@ describe('E2E: Lint Pipeline', () => {
 // ─── Auto-Fix Quality Tests ─────────────────────────────────────────
 
 describe('E2E: Auto-Fix Quality', () => {
-  it('keyword_case fix produces valid ABAP that passes re-lint', () => {
+  it('keyword_case fix produces valid ABAP that passes re-lint', async () => {
     const filename = detectFilename(LOWERCASE_KEYWORDS_CLASS, 'ZCL_LOWER');
     const config = buildLintConfig({ systemType: 'onprem' });
 
     // Fix the lowercase keywords
-    const fixResult = lintAndFix(LOWERCASE_KEYWORDS_CLASS, filename, config);
+    const fixResult = await lintAndFix(LOWERCASE_KEYWORDS_CLASS, filename, config);
     expect(fixResult.fixedRules).toContain('keyword_case');
 
     // Re-lint the fixed source — should have no keyword_case issues
@@ -243,11 +243,11 @@ describe('E2E: Auto-Fix Quality', () => {
     expect(reIssues.find((i) => i.rule === 'parser_error')).toBeUndefined();
   });
 
-  it('obsolete_statement fix produces valid ABAP', () => {
+  it('obsolete_statement fix produces valid ABAP', async () => {
     const filename = detectFilename(CLOUD_VIOLATIONS_CLASS, 'ZCL_OLD_STYLE');
     const config = buildLintConfig({ systemType: 'btp' });
 
-    const fixResult = lintAndFix(CLOUD_VIOLATIONS_CLASS, filename, config);
+    const fixResult = await lintAndFix(CLOUD_VIOLATIONS_CLASS, filename, config);
 
     // Re-lint the fixed source — obsolete statements should be gone
     const reIssues = lintAbapSource(fixResult.fixedSource, filename, config);
@@ -258,7 +258,7 @@ describe('E2E: Auto-Fix Quality', () => {
     expect(reIssues.find((i) => i.rule === 'parser_error')).toBeUndefined();
   });
 
-  it('multiple fixes compound correctly without corrupting source', () => {
+  it('multiple fixes compound correctly without corrupting source', async () => {
     // Source with multiple fixable issues: lowercase keywords + obsolete statements
     const source = `CLASS zcl_multi DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
@@ -277,7 +277,7 @@ ENDCLASS.`;
 
     const filename = detectFilename(source, 'ZCL_MULTI');
     const config = buildLintConfig({ systemType: 'btp' });
-    const fixResult = lintAndFix(source, filename, config);
+    const fixResult = await lintAndFix(source, filename, config);
 
     // Multiple rules should have been fixed
     expect(fixResult.appliedFixes).toBeGreaterThanOrEqual(2);

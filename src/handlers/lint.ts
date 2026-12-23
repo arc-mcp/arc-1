@@ -47,7 +47,7 @@ export async function handleSAPLint(
       const name = String(args.name ?? 'UNKNOWN');
       const filename = detectFilename(source, name);
       const lintConfig = buildLintConfig(configOptions);
-      const result = lintAndFix(source, filename, lintConfig);
+      const result = await lintAndFix(source, filename, lintConfig);
       return textResult(toolJson(result));
     }
     case 'list_rules': {

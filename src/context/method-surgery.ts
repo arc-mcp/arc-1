@@ -10,8 +10,9 @@
  * Uses @abaplint/core AST for accurate parsing with regex fallback for unparseable source.
  */
 
-import { MemoryFile, Registry, Statements, Structures, Unknown, Version } from '@abaplint/core';
+import { MemoryFile, Statements, Structures, Unknown, Version } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { AnalysisLimitError, Registry } from '../lint/abaplint-limits.js';
 import {
   closingTerminatorPattern,
   HORIZONTAL_BLANK,
@@ -119,7 +120,11 @@ export function listMethods(source: string, className: string, abaplintVersion?:
     // Fallback to regex if AST found nothing
     const regexResult = listMethodsRegex(normalized, className);
     return regexResult;
-  } catch (_err: unknown) {
+  } catch (err: unknown) {
+    // The regex finds fewer methods. It must not decide which method an unfinished analysis would have found.
+    if (err instanceof AnalysisLimitError) {
+      return { className, methods: [], success: false, error: err.message };
+    }
     // AST parsing failed — use regex fallback
     const regexResult = listMethodsRegex(normalized, className);
     return regexResult;
@@ -422,9 +427,8 @@ function listMethodsRegex(source: string, className: string): MethodListResult {
     return a.name.toUpperCase().localeCompare(b.name.toUpperCase());
   });
 
-  // Success if we found methods OR if the source contains a class (even with no methods)
-  const hasClass = /CLASS\s+\S+\s+IMPLEMENTATION/i.test(source);
-  return { className, methods, success: methods.length > 0 || hasClass || source.trim().length === 0 };
+  // No methods is a valid answer: macros and type includes have none.
+  return { className, methods, success: true };
 }
 
 // ─── Extract Method ─────────────────────────────────────────────────
@@ -888,7 +892,7 @@ export function formatMethodListing(listing: MethodListResult): string {
   }
 
   if (listing.methods.length === 0) {
-    return `=== ${listing.className} (0 methods) ===\nNo methods found.`;
+    return `=== ${listing.className} (0 methods) ===\nNo method implementations found.`;
   }
 
   const lines: string[] = [];

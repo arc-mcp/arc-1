@@ -98,6 +98,35 @@ describe('pre-write lint uses the supplied object type', () => {
     },
   );
 
+  describe('with a source that is too large to analyze', () => {
+    const comment = `" ${'. '.repeat(400_000)}\n`;
+    const header = 'CLASS zcl_c DEFINITION PUBLIC.\nPUBLIC SECTION.\nMETHODS: a, b.\nENDCLASS.\n';
+    const update = (body: string, options = {}) =>
+      handleToolCall(createClient(), config, 'SAPWrite', {
+        ...options,
+        action: 'update',
+        type: 'CLAS',
+        name: 'ZCL_C',
+        source: `${comment}${header}CLASS zcl_c IMPLEMENTATION.\n${body}\nENDCLASS.`,
+      });
+    const sent = () => mockFetch.mock.calls.filter(([, options]) => options?.method === 'PUT');
+
+    it('does not write what lint could not check', async () => {
+      const result = await update('METHOD a.\nWRONG 1.\nENDMETHOD.\nMETHOD b.\nENDMETHOD.');
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('Pre-write lint check could not finish for CLAS ZCL_C');
+      expect(result.content[0]?.text).toContain('lintBeforeWrite=false');
+      expect(sent()).toEqual([]);
+    });
+
+    it('does not write a method layout it could not check', async () => {
+      const result = await update('METHOD a. ENDMETHOD. METHOD b. ENDMETHOD.', { lintBeforeWrite: false });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('too large to analyze');
+      expect(sent()).toEqual([]);
+    });
+  });
+
   it('preserves the explicit lint override', () => {
     expect(runPreWriteLint(invalidCds, 'DDLS', 'Z_TEST', config, false)).toEqual({ blocked: false });
     expect(runPreWriteLint(invalidCds, 'DDLS', 'Z_TEST', { ...config, lintBeforeWrite: false }, true).blocked).toBe(

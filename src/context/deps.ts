@@ -21,11 +21,11 @@ import {
   Expressions,
   MemoryFile,
   Objects,
-  Registry,
   Statements,
   Version,
 } from '@abaplint/core';
 import { getDefaultAbaplintConfig } from '../lint/abaplint-config-cache.js';
+import { Registry } from '../lint/abaplint-limits.js';
 import { detectFilename } from '../lint/lint.js';
 import type { Dependency, DependencyKind } from './types.js';
 
