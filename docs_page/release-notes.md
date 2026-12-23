@@ -22,14 +22,20 @@ important `0.7.0` authorization migration retained below.
      release-please rebuilds that branch from main with `force: true`, so a commit added there is
      lost the next time a feat:/fix: merges. See .claude/commands/release-notes.md. -->
 
-## 1.13.2 — faster principal propagation and sign-in from another local port (2026-12-22)
+## 1.13.2 — security fix, safer method edits and faster principal propagation (2026-12-23)
 
-No new configuration is required.
+Upgrade for the security fix. No new configuration is required.
 
 | Change | Impact | Action |
 |---|---|---|
-| Principal propagation ([#1493](https://github.com/arc-mcp/arc-1/pull/1493)) | On-premise calls are about 0.2 to 0.3 seconds faster, because ARC-1 no longer asks XSUAA to check the user's token before each call. The Cloud Connector validates it. If automatic shadow users are switched off, the token of a deleted BTP user now works until it expires. | To block a user immediately, also lock the SAP user. |
+| Security fix ([#1499](https://github.com/arc-mcp/arc-1/pull/1499), GHSA-hrhw-6v33-2268) | With read access, a single `SAPLint`, `SAPContext` or `grep` call could block or crash the server for every user. The work of one call is now limited. | Upgrade. |
+| Lint and `grep` limits ([#1499](https://github.com/arc-mcp/arc-1/pull/1499)) | Per-call [`rules`](tools.md#saplint) refuse lists with entries and text with digits, `(`, `*`, `+`, `?` or `{`. `SAPWrite` refuses source that is too large or too complex to check, and `grep` refuses very complex patterns. | Set such rule options in `SAP_ABAPLINT_CONFIG`. If refused source is correct, write it with `lintBeforeWrite=false`. |
+| Method edits ([#1501](https://github.com/arc-mcp/arc-1/pull/1501)) | In local classes, AMDP methods and unfinished code, `edit_method` could change the wrong method or delete the next one without an error. It now refuses when it cannot identify every method. | After a refusal, qualify the name (`lcl_a~run`) or repair the source with `action="update"`. |
+| Principal propagation ([#1493](https://github.com/arc-mcp/arc-1/pull/1493)) | On-premise calls are about 0.2 to 0.3 seconds faster, because ARC-1 no longer asks XSUAA to check the user's token before each call. The Cloud Connector validates it. If automatic shadow users are switched off, the token of a deleted BTP user now works until it expires. | To block a user immediately, also [lock the SAP user and end their sessions](security-guide.md#shared-sap-login-lifetime-and-credential-rotation). |
 | Sign-in from another local port ([#1494](https://github.com/arc-mcp/arc-1/pull/1494)) | With XSUAA sign-in, clients that register with one local port and sign in from another, such as VS Code, no longer get "Unregistered redirect_uri". | `none` |
+| Function groups on 7.50 ([#1496](https://github.com/arc-mcp/arc-1/issues/1496), [#1500](https://github.com/arc-mcp/arc-1/pull/1500)) | `SAPRead(type="FUGR")` no longer sends the request that could cause an SAP short dump in groups with local classes. | If SAP or the Cloud Connector allows only single ADT paths, add `/sap/bc/adt/repository/nodestructure`. |
+| SAPscript forms ([#1497](https://github.com/arc-mcp/arc-1/issues/1497), [#1498](https://github.com/arc-mcp/arc-1/pull/1498)) | `SAPQuery(action="long_text")` reads SE71 forms saved on 7.50, which failed with `CORRUPT_CLUSTER`. | Use object `FORM`. See [long texts](tools.md#stored-sapscript-long-texts-actionlong_text). |
+| BTP AppRouter ([#1502](https://github.com/arc-mcp/arc-1/pull/1502)) | The optional AppRouter module pins a patched `axios` (GHSA-6746-99mh-37fc). | Reinstall the AppRouter module if you deploy it. |
 
 ## 1.13.1 — safer startup logins and more reliable lookups (2026-12-22)
 
