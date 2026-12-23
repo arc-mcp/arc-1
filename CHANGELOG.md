@@ -5,6 +5,19 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
+## [1.13.2](https://github.com/arc-mcp/arc-1/compare/v1.13.1...v1.13.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* avoid SAP dumps when reading function groups with local classes on 7.50 ([#1500](https://github.com/arc-mcp/arc-1/issues/1500)) ([7e51c2d](https://github.com/arc-mcp/arc-1/commit/7e51c2d0dbe7c6224eb436afe6b0f56ffb2fec68))
+* **btp:** remove the extra token request from principal propagation ([#1493](https://github.com/arc-mcp/arc-1/issues/1493)) ([851bf1f](https://github.com/arc-mcp/arc-1/commit/851bf1fc6a084410684a09feac4e6695290b5f81))
+* **deps:** patch axios in the optional BTP AppRouter ([#1502](https://github.com/arc-mcp/arc-1/issues/1502)) ([a7918d2](https://github.com/arc-mcp/arc-1/commit/a7918d22e0789c922720934a76279e96fac17e21))
+* **deps:** update xsuaa-auth to 1.2.3 for sign-in on another local port ([#1494](https://github.com/arc-mcp/arc-1/issues/1494)) ([8f8eac4](https://github.com/arc-mcp/arc-1/commit/8f8eac4056eda23703115690aeb37782cfcf2a4d))
+* **edit_method:** never edit the wrong class when a method cannot be identified ([#1501](https://github.com/arc-mcp/arc-1/issues/1501)) ([2077504](https://github.com/arc-mcp/arc-1/commit/2077504c7732498c12fb83943566b56aeb3a7b5c))
+* **lint:** keep lint and grep calls from blocking the server (GHSA-hrhw-6v33-2268) ([#1499](https://github.com/arc-mcp/arc-1/issues/1499)) ([54a5910](https://github.com/arc-mcp/arc-1/commit/54a5910e4e343615a3d24faf71d666d6a07aef42))
+* **long_text:** read stored texts whose row type includes TLINE ([#1498](https://github.com/arc-mcp/arc-1/issues/1498)) ([fdb91fe](https://github.com/arc-mcp/arc-1/commit/fdb91fec1f1d5f415ad1bfeeaf065c6cb968dbe0)), refs [#1497](https://github.com/arc-mcp/arc-1/issues/1497)
+
 ## [1.13.1](https://github.com/arc-mcp/arc-1/compare/v1.13.0...v1.13.1) (2026-12-22)
 
 
