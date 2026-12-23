@@ -162,12 +162,12 @@ and set the variable again if you open a new one.
 
 <!-- x-release-please-start-version -->
 ```bash
-VERSION=1.13.1
+VERSION=1.13.2
 git clone --branch "v$VERSION" --depth 1 https://github.com/arc-mcp/arc-1.git
 cd arc-1
 ```
 
-In PowerShell, replace the first line with `$VERSION = '1.13.1'`.
+In PowerShell, replace the first line with `$VERSION = '1.13.2'`.
 <!-- x-release-please-end -->
 
 For a local build of another revision, set `VERSION` to the `version` in that revision's `mta.yaml`.
