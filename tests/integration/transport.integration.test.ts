@@ -37,6 +37,7 @@ import {
   listTransportTargets,
   reassignTransport,
 } from '../../src/adt/transport.js';
+import { includeTransportObjects, listCopyTargets, readTransportObjectSource } from '../../src/adt/transport-copies.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { expectSapFailureClass } from '../helpers/expected-error.js';
@@ -388,6 +389,54 @@ describe('Transport Integration Tests', () => {
         expect(t.name.length).toBeGreaterThan(0);
         expect(typeof t.description).toBe('string');
       }
+    });
+  });
+
+  // ─── Transport of Copies ───────────────────────────────────────
+
+  describe('Transport of Copies', () => {
+    it('lists the copy targets with groups before systems', async (ctx) => {
+      let targets: Awaited<ReturnType<typeof listCopyTargets>>;
+      try {
+        targets = await listCopyTargets(client.http, client.safety);
+      } catch (err) {
+        if (err instanceof AdtApiError && err.isNotFound) {
+          requireOrSkip(ctx, undefined, SkipReason.BACKEND_UNSUPPORTED);
+          return;
+        }
+        throw err;
+      }
+      const kinds = targets.map((t) => t.kind);
+      expect(kinds).toEqual([...kinds].sort());
+      for (const t of targets) expect(t.name.length).toBeGreaterThan(0);
+    });
+
+    it('creates a Transport of Copies, includes the source objects and deletes it', async (ctx) => {
+      // Opt-in write: a request or task with objects, and a copy target from targets requestType=T.
+      // The source is only read; the Transport of Copies is deleted and never released.
+      const source = process.env.TEST_TRANSPORT_COPY_SOURCE;
+      const target = process.env.TEST_TRANSPORT_COPY_TARGET;
+      requireOrSkip(ctx, source && target ? source : undefined, SkipReason.NO_TRANSPORT_COPY_SOURCE);
+      const before = await readTransportObjectSource(client.http, client.safety, source as string);
+      expect(before?.objects.length).toBeGreaterThan(0);
+
+      const desc = `ARC-1 IT copies ${Date.now()}`;
+      const id = trackTransport(
+        await createTransportWithTarget(client.http, client.safety, desc, target as string, undefined, 'T'),
+      );
+      const created = await getTransport(client.http, client.safety, id);
+      expect(created).toMatchObject({ type: 'T', status: 'D', target, tasks: [] });
+
+      const result = await includeTransportObjects(client.http, client.safety, id, source as string);
+      expect(result.missing).toEqual([]);
+      expect(result.added + result.alreadyPresent).toBe(result.sourceObjects);
+      const objects = before!.objects.filter((o) => o.pgmid !== 'CORR');
+      expect(result.sourceObjects).toBe(new Set(objects.map((o) => `${o.pgmid} ${o.type} ${o.name}`)).size);
+
+      const after = await readTransportObjectSource(client.http, client.safety, source as string);
+      expect(after?.status).toBe(before?.status);
+      expect(after?.objects.length).toBe(before?.objects.length);
+      await deleteTrackedTransport(id);
     });
   });
 

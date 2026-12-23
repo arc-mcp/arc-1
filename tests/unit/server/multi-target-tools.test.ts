@@ -111,6 +111,7 @@ describe('multi-target tool surface', () => {
     expect(transport.inputSchema.properties).not.toHaveProperty('target');
     expect(transport.inputSchema.properties).not.toHaveProperty('transportLayer');
     expect(transport.inputSchema.properties).not.toHaveProperty('requestType');
+    expect(transport.inputSchema.properties).not.toHaveProperty('source');
     expect(transport.inputSchema.properties).not.toHaveProperty('resultFormat');
     expect(transport.inputSchema.properties).toHaveProperty('offset');
     expect(transport.inputSchema.properties).toHaveProperty('limit');

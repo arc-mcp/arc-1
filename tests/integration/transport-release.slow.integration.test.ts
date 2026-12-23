@@ -11,7 +11,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
 import { AdtApiError } from '../../src/adt/errors.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
-import { createTransport, deleteTransport, getTransport, releaseTransportRecursive } from '../../src/adt/transport.js';
+import {
+  createTransport,
+  createTransportWithTarget,
+  deleteTransport,
+  getTransport,
+  releaseTransportRecursive,
+} from '../../src/adt/transport.js';
+import { includeTransportObjects } from '../../src/adt/transport-copies.js';
+import { handleToolCall } from '../../src/handlers/dispatch.js';
+import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { requireOrSkip, SkipReason, skipTest } from '../helpers/skip-policy.js';
 import { requireSapCredentials } from './helpers.js';
 
@@ -165,4 +174,30 @@ describe('Transport Release Slow Integration Tests', () => {
       }
     }
   }, 60_000);
+
+  it('releases a Transport of Copies whose objects stay locked in their source', async (ctx) => {
+    requireOrSkip(ctx, transportReleaseTestsEnabled ? true : undefined, SkipReason.TRANSPORT_RELEASE_DISABLED);
+    const source = process.env.TEST_TRANSPORT_COPY_SOURCE;
+    const target = process.env.TEST_TRANSPORT_COPY_TARGET;
+    requireOrSkip(ctx, source && target ? source : undefined, SkipReason.NO_TRANSPORT_COPY_SOURCE);
+
+    const desc = `ARC-1 IT copies release ${Date.now()}`;
+    const id = trackTransport(
+      await createTransportWithTarget(client.http, client.safety, desc, target as string, undefined, 'T'),
+    );
+    const included = await includeTransportObjects(client.http, client.safety, id, source as string);
+    expect(included.missing).toEqual([]);
+
+    // Through the tool: SAP asks whether to release objects locked in the source, and ARC-1 answers yes.
+    const config = { ...DEFAULT_CONFIG, allowWrites: true, allowTransportWrites: true };
+    const result = await handleToolCall(client, config, 'SAPTransport', {
+      action: 'release',
+      id,
+      resultFormat: 'structured',
+    });
+    const payload = JSON.parse(result.content[0].text);
+    if (payload.verified) createdTransportIds.delete(id);
+    expect(payload.outcome, result.content[0].text).toBe('released');
+    expect((await getTransport(client.http, client.safety, id))?.status).toMatch(/^[RN]$/);
+  });
 });
