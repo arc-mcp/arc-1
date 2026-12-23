@@ -28,14 +28,20 @@ import { methodNotFoundMessage } from './method-suggestions.js';
 const DEFAULT_VERSION = Version.Cloud;
 /**
  * A METHOD or ENDMETHOD that abaplint could not read, e.g. without its full stop. An unclosed "|" even makes one
- * statement of an ENDMETHOD and the next METHOD. Valid statements with a variable `method` do not match.
+ * statement of an ENDMETHOD and the next METHOD. Variables named `method` and '...' literals do not match.
  */
 const isUnreadBoundary = (statement: Nodes.StatementNode) =>
   [MacroContent, NativeSQL, Unknown].some((kind) => statement.get() instanceof kind) &&
-  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(statement.concatTokens());
+  /^METHOD[\s:]+!?[a-z_/]|\bENDMETHOD\b/i.test(
+    statement
+      .getTokens()
+      .map((token) => token.getStr())
+      .filter((token) => !/^['`]/.test(token))
+      .join(' '),
+  );
 
 /** A line such as "METHOD", "METHOD run." or "METHOD run BY DATABASE", but not "method TYPE string,". */
-const HEADER_LINE = /^\s*METHOD(?:\s*(?:"|$)|[\s:]+!?[a-z_/][^\s.]*\s*(?:\.|"|BY\s|$))/i;
+const HEADER_LINE = /^\s*(?:ENDMETHOD\s*\.\s*)?METHOD(?:\s*(?:"|$)|[\s:]+!?[a-z_/][^\s.]*\s*(?:\.|"|BY\s|$))/i;
 
 // Up to the next (END)METHOD or (END)CLASS line, or to the end of the source so that the search stays linear.
 const AMDP_METHOD =
@@ -146,7 +152,7 @@ export function listMethods(source: string, className: string, abaplintVersion?:
     );
     return { className, methods, success: true };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = (error instanceof Error ? error.message : String(error)).replace(/\.$/, '');
     return {
       className,
       methods: [],
@@ -341,7 +347,7 @@ export function extractMethod(
     if (candidates.length === 1) {
       method = candidates[0];
     } else if (candidates.length > 1) {
-      const names = candidates.map((c) => c.name).join(', ');
+      const names = candidates.map((c) => `${c.containingClass}~${c.name}`).join(', ');
       return {
         className,
         methodName,
@@ -464,13 +470,7 @@ function classifyMethodReplacement(
     };
   }
 
-  const declaredName = implementedName(first);
-  if (!declaredName) {
-    return {
-      kind: 'invalid',
-      error: `Could not determine the declared method name for METHOD ${expectedMethodName}.`,
-    };
-  }
+  const declaredName = implementedName(first)!;
   if (declaredName.toUpperCase() !== expectedMethodName.toUpperCase()) {
     return {
       kind: 'invalid',
@@ -642,7 +642,7 @@ export function spliceMethod(
       error:
         classification.kind === 'full'
           ? 'Cannot safely isolate the selected method. Put METHOD and ENDMETHOD on separate lines, or update the class source directly.'
-          : 'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block.',
+          : 'Cannot isolate the method boundaries for a body-only edit. Put METHOD and ENDMETHOD on separate lines, then retry with a complete METHOD...ENDMETHOD block, or update the class source directly.',
     };
   }
 

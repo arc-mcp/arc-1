@@ -448,8 +448,7 @@ ENDCLASS.`;
     expect(duplicated.error).toContain('exactly one complete METHOD /ns/zif_order~create...ENDMETHOD. block');
   });
 
-  it('recognizes ENDMETHOD with trailing inline comment in regex fallback listing', () => {
-    // Unclosed IF forces abaplint structure parsing to fail and fall back to listMethodsRegex.
+  it('recognizes ENDMETHOD with trailing inline comment despite an unclosed IF', () => {
     const unparseable = `CLASS zcl_fallback IMPLEMENTATION.
   METHOD broken.
     IF abap_true = abap_true.
@@ -900,6 +899,7 @@ describe('method identification across header layouts', () => {
       spliceMethod(source, 'ZCL_C', 'zif_x~run', '    WRITE 9.'),
     ])
       expect(result.error).toContain('Use a qualified name like "lcl_a~zif_x~run"');
+    expect(extractMethod(source, 'ZCL_C', 'run').error).toContain('lcl_a~zif_x~run, lcl_b~zif_x~run');
     expect(spliceMethod(source, 'ZCL_C', 'lcl_b~zif_x~run', '    WRITE 9.').newSource).toBe(
       source.replace('WRITE 2.', 'WRITE 9.'),
     );
@@ -978,6 +978,11 @@ ENDCLASS.`;
       8,
     ],
     [
+      'ENDMETHOD and METHOD on one line in an open template',
+      twoClasses('  METHOD run.', undefined, '    BREAK |a.\n  ENDMETHOD. METHOD after.\n    x = |.'),
+      8,
+    ],
+    [
       'ENDMETHOD in the header of an AMDP',
       twoClasses(`  METHOD run ${amdp} USING t`, undefined, '    call "p"( );\n  ENDMETHOD.\n    x = 1;'),
       7,
@@ -1006,7 +1011,10 @@ ENDCLASS.`;
   it.each([
     ['variables', '    CLEAR\n      endmethod.\n    method = 1.'],
     ['comments', '*  ENDMETHOD.\n*  METHOD old.\n"  ENDMETHOD.\n    x = 1. " ENDMETHOD. METHOD old.'],
-    ['generated source', "    APPEND 'ENDMETHOD. METHOD old.' TO lt.\n    x = |METHOD old. { y } ENDMETHOD.|."],
+    [
+      'generated source',
+      "    APPEND 'ENDMETHOD. METHOD old.' TO lt.\n    x = |METHOD old. { y } ENDMETHOD.|.\n    my_macro 'ENDMETHOD.'.",
+    ],
     ['native SQL', '    EXEC SQL.\n      select a from t\n    ENDEXEC.'],
   ])('does not mistake %s for a boundary', (_label, body) => {
     const source = `CLASS lcl_a IMPLEMENTATION.\n  METHOD run.\n${body}\n  ENDMETHOD.\n  METHOD after.\n  ENDMETHOD.\nENDCLASS.`;
