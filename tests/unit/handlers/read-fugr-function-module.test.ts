@@ -159,6 +159,22 @@ describe('FUGR read given a function module name (A25)', () => {
     },
   );
 
+  it('does not offer source expansion on BTP, which refuses it', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse(500, 'Internal error'));
+    const config = { ...DEFAULT_CONFIG, systemType: 'btp' as const };
+    const result = await handleToolCall(createClient(), config, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+    expect(result.content[0]?.text).toContain('500');
+    expect(result.content[0]?.text).not.toContain('expand_includes');
+  });
+
+  it('does not suggest table options when the tree of a group is too large', async () => {
+    legacyGroup();
+    mockFetch.mockResolvedValueOnce(mockResponse(200, 'x'.repeat(2 * 1024 * 1024 + 1)));
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
+    expect(result.content[0]?.text).toContain('Inspect the function group in SAP ADT');
+    expect(result.content[0]?.text).not.toContain('maxRows');
+  });
+
   it('keeps the syntax-error hint for a structure 500', async () => {
     mockFetch.mockResolvedValueOnce(mockResponse(500, 'Syntax error in program SAPLZGROUP'));
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'FUGR', name: 'ZGROUP' });
