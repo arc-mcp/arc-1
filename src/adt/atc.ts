@@ -17,6 +17,9 @@ export interface AtcFinding {
   object?: AtcObjectIdentity;
   quickfixInfo?: string;
   hasQuickfix?: boolean;
+  /** Identifiers as SAP sends them; absent when SAP omits them. Only structured results show them. */
+  checkId?: string;
+  messageId?: string;
 }
 
 /**
@@ -629,6 +632,8 @@ function parseAtcFinding(finding: Record<string, unknown>): AtcFinding {
     if (!Number.isNaN(firstNum)) line = firstNum;
   }
 
+  const checkId = nodeText(finding['@_checkId']);
+  const messageId = nodeText(finding['@_messageId']);
   const quickfixInfoRaw = finding['@_quickfixInfo'];
   const quickfixNode = nodeRecord(finding.quickfixes);
   const quickfixKinds = ['manual', 'automatic', 'pseudo'];
@@ -638,6 +643,8 @@ function parseAtcFinding(finding: Record<string, unknown>): AtcFinding {
     messageTitle: String(finding['@_messageTitle'] ?? ''),
     uri: rawUri,
     line,
+    ...(checkId ? { checkId } : {}),
+    ...(messageId ? { messageId } : {}),
     ...(quickfixInfoRaw == null ? {} : { quickfixInfo: String(quickfixInfoRaw) }),
     hasQuickfix: quickfixKinds.some((kind) => String(quickfixNode?.[`@_${kind}`] ?? 'false').toLowerCase() === 'true'),
   };

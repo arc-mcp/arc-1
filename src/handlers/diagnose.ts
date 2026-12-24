@@ -26,6 +26,7 @@ import {
 import type { AdtClient, SourceReadOptions, SourceReadResult } from '../adt/client.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import {
+  type AtcFinding,
   applyFixProposal,
   getAtcSystemDefaultVariant,
   getCdsTestCases,
@@ -91,6 +92,12 @@ const AUNIT_PACKAGE_SOURCE_CONCURRENCY = 8;
 const AUNIT_SOURCE_REQUEST_LIMIT = 500;
 const TRACE_HITLIST_LIMIT = 100;
 const TRACE_HITLIST_MAX = 5000;
+
+/** The default ATC output keeps its known finding fields; SAP's identifiers belong to structured results. */
+function withoutAtcIdentifiers<T extends Pick<AtcFinding, 'checkId' | 'messageId'>>(finding: T) {
+  const { checkId: _checkId, messageId: _messageId, ...rest } = finding;
+  return rest;
+}
 
 interface AunitEvidenceBudget {
   deadline: number;
@@ -888,9 +895,9 @@ export async function handleSAPDiagnose(
           signal: getCurrentContext()?.signal,
           ...(args.timeoutSeconds === undefined ? {} : { timeoutMs: Number(args.timeoutSeconds) * 1000 }),
         });
-        return !result.complete && args.resultFormat !== 'structured'
-          ? errorResult(toolJson(result))
-          : textResult(toolJson(result));
+        if (args.resultFormat === 'structured') return textResult(toolJson(result));
+        const output = toolJson({ ...result, findings: result.findings.map(withoutAtcIdentifiers) });
+        return result.complete ? textResult(output) : errorResult(output);
       }
       // Without type+name the URL degrades to a bare collection path (e.g. /programs/programs/) that SAP
       // only rejects AFTER a worklist and run were already created, leaving an orphan worklist.
@@ -914,14 +921,13 @@ export async function handleSAPDiagnose(
             }
           : result;
       if (args.resultFormat === 'structured') return textResult(toolJson(response));
+      const findings = result.findings.map(withoutAtcIdentifiers);
       // Keep the successful legacy `{findings}` shape, but never discard completeness failures:
       // a generic tool/CLI call must not turn malformed or missing worklist evidence into a clean run.
-      if (!result.complete) return errorResult(toolJson(response));
+      if (!result.complete) return errorResult(toolJson({ ...response, findings }));
       // The variant rides the default payload too — findings are meaningless without knowing which
       // check set produced them. Additive: `.findings` consumers are unaffected.
-      return textResult(
-        toolJson({ findings: result.findings, variant: result.variant, variantSource: result.variantSource }),
-      );
+      return textResult(toolJson({ findings, variant: result.variant, variantSource: result.variantSource }));
     }
     case ATC_PROPOSAL_ACTION: {
       const binding = options.atcProposalBinding;
