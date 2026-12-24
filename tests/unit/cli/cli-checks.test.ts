@@ -323,6 +323,14 @@ describe('ATC, lint, and diff CI policy', () => {
     expect(unverified).toContain('variant=SOME_VARIANT (unverified)');
   });
 
+  it('says in the ATC report why the line of a finding is unknown', () => {
+    const lineNote = 'Line 3 of method RUN in class ZCL_A; its source could not be read (HTTP 403).';
+    const finding = { priority: 2, checkTitle: 'Check', messageTitle: 'Message', uri: '/class', line: 0, lineNote };
+    const unknownLine = atc({ findings: [finding], findingCount: 1 });
+    expect(formatAtcText(unknownLine)).toContain(`/class:0 [P2] Check: Message (${lineNote})`);
+    expect(evaluateAtc(unknownLine, 1)).toBe(0);
+  });
+
   it('maps lint thresholds and diff check semantics deterministically', () => {
     expect(evaluateLint(lintIssues, 'error')).toBe(1);
     expect(
