@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
@@ -17,7 +18,7 @@ const objects = [
   { type: 'CLAS', name: 'ZCL_B' },
 ];
 const row = (name: string) => `<object uri="/sap/bc/adt/atc/objects/R3TR/CLAS/${name}" type="CLAS" name="${name}"/>`;
-function mockRun(missing = false) {
+function mockRun(missing = false, rows = `${row('ZCL_A')}${missing ? '' : row('ZCL_B')}`, status = 'Completed') {
   let run = 0;
   mockFetch.mockImplementation(async (url: string | URL, options?: { method?: string }) => {
     const path = new URL(String(url)).pathname;
@@ -28,10 +29,10 @@ function mockRun(missing = false) {
     if (method === 'POST' && path.endsWith('/worklists')) return mockResponse(200, `WL${++run}`);
     if (method === 'POST' && path.endsWith('/runs'))
       return mockResponse(201, '', { location: `/sap/bc/adt/atc/runs/R${run}` });
-    if (path.includes('/runs/')) return mockResponse(200, '<run status="Completed"/>');
+    if (path.includes('/runs/')) return mockResponse(200, `<run status="${status}"/>`);
     return mockResponse(
       200,
-      `<worklist id="WL${run}" objectSetIsComplete="true"><objects>${row('ZCL_A')}${missing ? '' : row('ZCL_B')}</objects></worklist>`,
+      `<worklist id="WL${run}" objectSetIsComplete="true"><objects>${rows}</objects></worklist>`,
     );
   });
 }
@@ -224,5 +225,83 @@ describe('SAPDiagnose ATC batch contract', () => {
       maxItems: 20,
       items: { additionalProperties: false, required: ['type', 'name'] },
     });
+  });
+});
+
+describe('SAPDiagnose ATC finding identifiers', () => {
+  const captured = readFileSync(new URL('../../fixtures/xml/atc-worklist-findings.xml', import.meta.url), 'utf8').match(
+    /<atcobject:object .*<\/atcobject:object>/s,
+  )![0];
+  const capturedIdentifiers = { checkId: 'E4A999A97DDFC0085A26CE3930BCDB77', messageId: 'INSERT' };
+  const program = { type: 'PROG', name: 'Z_CREATE_BOOKING_SAMPLES' };
+  const runs = [
+    ['single', program],
+    ['package', { type: 'DEVC', name: 'Z_PACKAGE' }],
+    ['batch', { objects: [program] }],
+  ] as const;
+
+  async function diagnose(args: Record<string, unknown>) {
+    const result = await handleToolCall(client(), DEFAULT_CONFIG, 'SAPDiagnose', { action: 'atc', ...args });
+    const text = result.content[0]!.text as string;
+    return { isError: result.isError === true, text, data: JSON.parse(text) };
+  }
+  /** One structured finding of a namespaced class with the given attributes. */
+  async function findingOf(attributes: string) {
+    mockRun(
+      false,
+      `<object uri="/sap/bc/adt/atc/objects/R3TR/CLAS/%2fARC%2fCL_A" type="CLAS" name="/ARC/CL_A"><findings><finding priority="2" checkTitle="C" messageTitle="M" location="/sap/bc/adt/oo/classes/%2farc%2fcl_a/source/main#start=4,1" ${attributes}/></findings></object>`,
+    );
+    const { data } = await diagnose({ type: 'CLAS', name: '/ARC/CL_A', resultFormat: 'structured' });
+    expect(data).toMatchObject({ complete: true, findingCount: 1 });
+    return data.findings[0];
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each(runs)('returns the captured SAP identifiers in a structured %s run', async (_run, args) => {
+    mockRun(false, captured);
+    const { isError, data } = await diagnose({ ...args, resultFormat: 'structured' });
+    expect(isError).toBe(false);
+    expect(data.findings).toHaveLength(1);
+    expect(data.findings[0]).toMatchObject({ messageTitle: 'DB Operation INSERT for /DMO/BOOKING found.', line: 86 });
+    expect(data.findings[0]).toMatchObject(capturedIdentifiers);
+  });
+
+  it.each(
+    runs.flatMap(([run, args]) => (['Completed', 'Cancelled'] as const).map((status) => [run, status, args] as const)),
+  )('keeps the default output of a %s run with status %s unchanged', async (_run, status, args) => {
+    mockRun(false, captured, status);
+    const { isError, text, data } = await diagnose(args);
+    expect(isError).toBe(status === 'Cancelled');
+    expect(data.findings).toHaveLength(1);
+    // Exact text: same fields in the same order as before the identifiers were parsed.
+    expect(text).toContain(
+      '{"priority":2,"checkTitle":"Search DB Operations","messageTitle":"DB Operation INSERT for /DMO/BOOKING found.",' +
+        '"uri":"/sap/bc/adt/programs/programs/z_create_booking_samples/source/main#start=86,0","line":86,' +
+        '"quickfixInfo":"atc:1E814DFAAE5E1FE197E611B83F6718A2,382","hasQuickfix":false',
+    );
+    for (const field of Object.keys(capturedIdentifiers)) expect(data.findings[0]).not.toHaveProperty(field);
+  });
+
+  it('keeps the identifiers of findings recovered from a failed structured run', async () => {
+    mockRun(false, captured, 'Cancelled');
+    const { data } = await diagnose({ ...program, resultFormat: 'structured' });
+    expect(data).toMatchObject({ complete: false, findings: [capturedIdentifiers] });
+  });
+
+  it.each([
+    ['missing', ''],
+    ['empty', 'checkId="" messageId="  "'],
+  ])('omits identifiers SAP does not send: %s', async (_case, attributes) => {
+    const finding = await findingOf(attributes);
+    expect(finding).toMatchObject({ checkTitle: 'C', messageTitle: 'M', line: 4 });
+    for (const field of Object.keys(capturedIdentifiers)) expect(finding).not.toHaveProperty(field);
+  });
+
+  it('keeps identifiers as text', async () => {
+    const finding = await findingOf('checkId="/ARC/CL_CHECK" messageId="0001"');
+    expect(finding).toMatchObject({ checkId: '/ARC/CL_CHECK', messageId: '0001' });
   });
 });

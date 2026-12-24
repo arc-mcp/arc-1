@@ -833,6 +833,7 @@ Complete results require terminal evidence plus matching worklist id, `objectSet
 on modern empty HTTP 201 responses the statistics/alias are null and raw infos are empty.
 `truncated` is a compatibility field fixed at false until SAP exposes an independent reliable signal.
 Equality with worklist findings is deliberately not required.
+`checkId` and `messageId` are parsed for every run, but only structured results show them: `handlers/diagnose.ts` removes them from every default output (single, package, batch, incomplete).
 Evidence: [variant dossier](research/2026-08-19-atc-default-check-variant.md), [settlement dossier](research/2026-08-20-atc-completeness-polling.md), [issue #728 dossier](research/issues/728-atc-finding-stats-completeness.md).
 Live-verified on A4H/758 and NPL/750.
 
