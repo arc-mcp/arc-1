@@ -93,6 +93,7 @@ const TRACE_HITLIST_LIMIT = 100;
 const TRACE_HITLIST_MAX = 5000;
 
 interface AunitEvidenceBudget {
+  timeoutMs: number;
   deadline: number;
   remainingSourceRequests: number;
   signal?: AbortSignal;
@@ -565,7 +566,8 @@ async function runLegacyAunitForSelection(
   try {
     return await runUnitTests(client.http, client.safety, objectUrls, {
       coverage,
-      requestOptions: { deadline: budget.deadline, signal: budget.signal },
+      // SAP answers this run synchronously, so one request may need the whole budget.
+      requestOptions: { deadline: budget.deadline, fetchTimeoutMs: budget.timeoutMs, signal: budget.signal },
     });
   } catch (error) {
     if (isAunitDeadlineFailure(error)) {
@@ -678,6 +680,7 @@ export async function handleSAPDiagnose(
       const timeoutMs =
         args.timeoutSeconds === undefined ? DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS : Number(args.timeoutSeconds) * 1000;
       const evidenceBudget: AunitEvidenceBudget = {
+        timeoutMs,
         deadline: Math.min(Date.now() + timeoutMs, options.deadline ?? Infinity),
         signal: options.signal ?? getCurrentContext()?.signal,
         remainingSourceRequests: AUNIT_SOURCE_REQUEST_LIMIT,
