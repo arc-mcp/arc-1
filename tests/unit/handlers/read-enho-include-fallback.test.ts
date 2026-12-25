@@ -291,6 +291,21 @@ describe('SAPRead INCL on an enhancement include', () => {
     expect(result.content[0]?.text).toContain('the direct include read failed.');
   });
 
+  it('says once that the draft is unknown when the inactive list fails too', async () => {
+    setup();
+    for (const grep of [undefined, 'INDTYP']) {
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+        type: 'INCL',
+        name: include,
+        version: 'auto',
+        grep,
+      });
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      expect(result.content[0]?.text.split('not known whether an inactive draft exists')).toHaveLength(2);
+      expect(result.content[0]?.text).toContain('Source read from active revision 00000');
+    }
+  });
+
   it('leaves ordinary includes and inactive reads on the direct route', async () => {
     const ordinary = setup({ name: 'LZCO_COMPTOP' });
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {

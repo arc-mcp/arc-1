@@ -1250,6 +1250,7 @@ See [source preconditions](../docs_page/tools.md#source-preconditions).
 ### Modify inactive-draft source awareness
 
 `src/cache/inactive-list-cache.ts`, `src/handlers/read.ts`, `src/adt/client.ts`, `src/adt/xml-parser.ts`, `src/adt/types.ts`
+a list that cannot be read is not an empty one: `inactive`/`auto` reads then carry a note (`draftUnknown`), `active` reads do not
 
 ### Change source caching
 
