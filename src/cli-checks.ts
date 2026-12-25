@@ -443,7 +443,7 @@ export function formatAtcText(result: AtcRunResult): string {
   ];
   for (const finding of result.findings) {
     lines.push(
-      `${finding.uri || '(no source)'}:${finding.line} [P${finding.priority}] ${finding.checkTitle}: ${finding.messageTitle}`,
+      `${finding.uri || '(no source)'}:${finding.line} [P${finding.priority}] ${finding.checkTitle}: ${finding.messageTitle}${finding.lineNote ? ` (${finding.lineNote})` : ''}`,
     );
   }
   lines.push(...result.incompleteReasons.map((reason) => `Incomplete: ${reason}`));
