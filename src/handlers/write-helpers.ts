@@ -996,6 +996,13 @@ export async function handleServerDrivenObjectWrite(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
 ): Promise<ToolResult> {
+  const normalizedInclude = typeof args.include === 'string' ? args.include.trim().toLowerCase() : '';
+  const isSfpfLayout = type === 'SFPF' && action === 'update' && normalizedInclude === 'layout';
+  if (normalizedInclude && !isSfpfLayout) {
+    return errorResult(
+      'SAPWrite include is only supported for type="CLAS", or include="layout" with type="SFPF" and action="update".',
+    );
+  }
   const support = await ensureServerDrivenSupport(client.http, client.safety, type);
   if (!support) return errorResult(serverDrivenUnavailableMessage('SAPWrite', type));
 
@@ -1109,7 +1116,7 @@ export async function handleServerDrivenObjectWrite(
     }
     case 'update': {
       // SFPF include=layout uploads the XDP through a server-driven action, not the AFF source.
-      if (type === 'SFPF' && String(args.include ?? '').toLowerCase() === 'layout') {
+      if (isSfpfLayout) {
         await enforceAllowedPackageForObjectUrl(client, objUrl, `Operations on SFPF '${name}'`, metadataContentType);
         return writeSfpfLayout(client, name, args, invalidate);
       }

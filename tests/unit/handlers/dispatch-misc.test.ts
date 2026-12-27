@@ -2046,27 +2046,51 @@ describe('normalizeTypeArgsForValidation include-drop + strip wiring (issue #360
     expect(out.include).toBe('definitions');
   });
 
-  it('keeps include=layout on an SFPF update (XDP upload) and drops other SFPF includes', () => {
+  it('preserves include on SFPF actions so validation rejects unsupported action/include pairs', () => {
     const base = { type: 'SFPF', name: 'ZFORM_X', source: '<xdp/>' };
     expect(normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'update', include: 'layout' }).include).toBe(
       'layout',
     );
+    expect(normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'create', include: 'layout' }).include).toBe(
+      'layout',
+    );
+    expect(normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'delete', include: 'layout' }).include).toBe(
+      'layout',
+    );
     expect(
-      'include' in normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'create', include: 'layout' }),
-    ).toBe(false);
-    expect(
-      'include' in normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'update', include: 'definitions' }),
-    ).toBe(false);
+      normalizeTypeArgsForValidation('SAPWrite', { ...base, action: 'update', include: 'definitions' }).include,
+    ).toBe('definitions');
   });
 
-  it('drops include on delete and on batch_create (never include-aware)', () => {
-    const del = normalizeTypeArgsForValidation('SAPWrite', {
+  it('drops schema-enum include placeholders on non-CLAS/non-SFPF, but preserves non-enum values and all CLAS/SFPF includes', () => {
+    const delProg = normalizeTypeArgsForValidation('SAPWrite', {
+      action: 'delete',
+      type: 'PROG',
+      name: 'ZPROG_X',
+      include: 'definitions',
+    });
+    expect('include' in delProg).toBe(false);
+    const delTablIndexes = normalizeTypeArgsForValidation('SAPWrite', {
+      action: 'delete',
+      type: 'TABL',
+      name: 'ZTAB_X',
+      include: 'indexes',
+    });
+    expect(delTablIndexes.include).toBe('indexes');
+    const delProgTextSymbols = normalizeTypeArgsForValidation('SAPWrite', {
+      action: 'delete',
+      type: 'PROG',
+      name: 'ZPROG_X',
+      include: 'text_symbols',
+    });
+    expect(delProgTextSymbols.include).toBe('text_symbols');
+    const delClas = normalizeTypeArgsForValidation('SAPWrite', {
       action: 'delete',
       type: 'CLAS',
       name: 'ZCL_X',
-      include: 'definitions',
+      include: 'testclasses',
     });
-    expect('include' in del).toBe(false);
+    expect(delClas.include).toBe('testclasses');
     const batch = normalizeTypeArgsForValidation('SAPWrite', {
       action: 'batch_create',
       include: 'definitions',
@@ -2075,15 +2099,17 @@ describe('normalizeTypeArgsForValidation include-drop + strip wiring (issue #360
     expect('include' in batch).toBe(false);
   });
 
-  it('drops include on a MAIN-only CLAS surgery action (add_method)', () => {
-    const out = normalizeTypeArgsForValidation('SAPWrite', {
-      action: 'add_method',
-      type: 'CLAS',
-      name: 'ZCL_X',
-      method: 'METHODS foo.',
-      include: 'implementations',
-    });
-    expect('include' in out).toBe(false);
+  it('preserves include on MAIN-only CLAS surgery actions so schema validation rejects them', () => {
+    for (const action of ['add_method', 'delete_method', 'edit_method_signature', 'change_method_visibility']) {
+      const out = normalizeTypeArgsForValidation('SAPWrite', {
+        action,
+        type: 'CLAS',
+        name: 'ZCL_X',
+        method: 'foo',
+        include: 'implementations',
+      });
+      expect(out.include, `${action} must preserve include`).toBe('implementations');
+    }
   });
 
   it('strips null/empty pollution for every tool (not just SAPWrite)', () => {

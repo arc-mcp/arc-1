@@ -480,10 +480,11 @@ const ktdShortTextSchema = z.object({
  * Actions that may target a CLAS local include (CCDEF/CCIMP/macros/testclasses).
  *
  * `update` + `edit_method` operate on a single include body/method. `edit_class_definition`
- * accepts include= to whole-replace a local include. The other three class-section
- * surgery actions (`add_method`, `edit_method_signature`, `delete_method`, issue #303)
- * are MAIN-only — they rely on the global-class `/objectstructure` line ranges, which
- * don't apply to a split CCDEF/CCIMP local class — so include= is rejected for them.
+ * accepts include= to whole-replace a local include. The four MAIN-only class-section
+ * surgery actions (`add_method`, `edit_method_signature`, `delete_method`,
+ * `change_method_visibility`, issue #303) and `delete` operate on `/source/main` or the
+ * whole class — so include= is rejected for them. `SFPF` (`update` + `include="layout"`)
+ * is validated separately in `sapWriteIncludeError`.
  */
 const SAPWRITE_INCLUDE_AWARE_ACTIONS = new Set(['update', 'edit_method', 'edit_class_definition']);
 
@@ -531,19 +532,14 @@ function validateSapWriteInput(
   // Treat empty/whitespace include as "not provided" — some MCP clients serialize
   // an omitted optional string as "" and shouldn't trip the include validation.
   if (input.include && input.include.trim() !== '') {
-    if (!SAPWRITE_INCLUDE_AWARE_ACTIONS.has(input.action)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['include'],
-        message:
-          'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}. add_method/edit_method_signature/delete_method operate on the global class /source/main only.',
-      });
-    }
-
-    const includeError = sapWriteIncludeError(input.type, input.action, input.include);
-    if (includeError) {
-      ctx.addIssue({ code: 'custom', path: ['include'], message: includeError });
-    }
+    const includeError =
+      sapWriteIncludeError(input.type, input.action, input.include) ??
+      (input.action === 'delete'
+        ? 'SAPWrite delete operates on the entire class and does not support include=. Omit include= to delete the class, or use action="update" with include= to edit a local include.'
+        : !SAPWRITE_INCLUDE_AWARE_ACTIONS.has(input.action)
+          ? 'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}. add_method/edit_method_signature/delete_method/change_method_visibility operate on the global class /source/main only.'
+          : undefined);
+    if (includeError) ctx.addIssue({ code: 'custom', path: ['include'], message: includeError });
   }
 
   if (input.shortTexts !== undefined && input.shortTexts.length > 0) {

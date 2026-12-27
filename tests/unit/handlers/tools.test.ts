@@ -434,8 +434,8 @@ describe('Tool Definitions', () => {
     expect(onPremTypeDescription).toContain('KTD aliases SKTD');
     expect(onPremDescription).toContain('DCLS');
     expect(onPremTypeDescription).toContain('change_method_visibility');
-    // include is CLAS-ONLY and is dropped (not rejected) for the surgery actions, which
-    // operate on /source/main — see the normalizer drop in object-types.ts (issue #360).
+    // include is CLAS-ONLY (plus SFPF layout) and is rejected for MAIN-only surgery actions,
+    // which operate on /source/main (issue #360).
     expect(onPremSchema.properties.include.description).toContain('CLAS-ONLY');
     expect(onPremSchema.properties.include.description).toContain('change_method_visibility');
     expect(onPremSchema.properties.source.description).toContain('change_method_visibility');

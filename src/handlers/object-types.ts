@@ -332,18 +332,25 @@ export function normalizeTypeArgsForValidation(
       }
       // SAPWrite preserves TABL/DT and TABL/DS so the create path can route by subtype.
       const normType = cleaned.type === undefined ? undefined : normalizeWriteObjectType(String(cleaned.type ?? ''));
-      // Drop an inapplicable `include`: it is only meaningful for a CLAS local-include
-      // write (update/edit_method/edit_class_definition). GPT/OpenAI callers frequently
-      // attach include="definitions" to unrelated writes (DDLS/PROG/DTEL/delete/batch_create),
-      // which validateSapWriteInput would otherwise hard-reject even though the requested
-      // intent is valid. A garbage include VALUE on a real CLAS include path is still
-      // rejected by the z.enum check downstream (issue #360).
-      // SFPF include=layout (XDP upload) is the one non-CLAS include.
-      const includeApplies =
-        (normType === 'CLAS' &&
-          (action === 'update' || action === 'edit_method' || action === 'edit_class_definition')) ||
-        (normType === 'SFPF' && action === 'update' && String(cleaned.include ?? '').toLowerCase() === 'layout');
-      if (!includeApplies) delete cleaned.include;
+      // Drop an inapplicable `include` ONLY when (a) the type has no writable include
+      // sub-resources (not CLAS/SFPF) AND (b) the value is one of the schema's advertised
+      // SAPWRITE_INCLUDES enum values (which strict-mode GPT/OpenAI callers sometimes
+      // fabricate as a placeholder on DDLS/PROG/DTEL/batch_create, issue #360).
+      // Non-enum values (e.g. `indexes` on TABL, `text_symbols` on PROG) are never
+      // fabricated by strict-mode enum fillers and indicate caller sub-resource intent,
+      // so keep them for Zod to reject instead of retargeting to the whole object.
+      // For CLAS and SFPF, `include` always selects a distinct sub-resource (CCDEF/CCIMP/
+      // macros/testclasses or XDP layout): preserve any non-empty value so
+      // validateSapWriteInput rejects unsupported combinations (delete, MAIN-only surgery,
+      // create, wrong include) upfront before any SAP call (null/"" are already stripped).
+      if (
+        normType !== 'CLAS' &&
+        normType !== 'SFPF' &&
+        typeof cleaned.include === 'string' &&
+        (SAPWRITE_INCLUDES as readonly string[]).includes(cleaned.include)
+      ) {
+        delete cleaned.include;
+      }
       dropInapplicableFunctionProcessing(cleaned, normType === 'FUNC' && action === 'create');
       return {
         ...cleaned,
