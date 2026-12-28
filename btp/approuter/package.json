@@ -10,7 +10,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@sap/approuter": "23.5.0"
+    "@sap/approuter": "24.0.0"
   },
   "overrides": {
     "@sap/approuter@23.5.0": {
