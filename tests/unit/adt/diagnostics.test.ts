@@ -143,7 +143,11 @@ describe('authorization trace diagnostics', () => {
       .fn()
       .mockResolvedValueOnce({ columns: Object.keys(authTestRow), rows: [authTestRow] })
       .mockResolvedValueOnce({ columns: ['OBJCT', 'FIEL1'], rows: [{ OBJCT: 'S_TCODE', FIEL1: 'TCD' }] });
-    const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
+    const client = {
+      safety: unrestrictedSafetyConfig(),
+      preflightInternalDataOperation: vi.fn(),
+      runTableQuery,
+    } as unknown as AdtClient;
 
     const result = await getAuthorizationTrace(client, {
       user: 'AUTH_TEST',
@@ -186,7 +190,11 @@ describe('authorization trace diagnostics', () => {
 
   it('skips the TOBJ query and returns an actionable note when no rows match', async () => {
     const runTableQuery = vi.fn().mockResolvedValue({ columns: [], rows: [] });
-    const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
+    const client = {
+      safety: unrestrictedSafetyConfig(),
+      preflightInternalDataOperation: vi.fn(),
+      runTableQuery,
+    } as unknown as AdtClient;
 
     const result = await getAuthorizationTrace(client);
 

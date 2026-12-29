@@ -6,6 +6,7 @@
  */
 
 import { type AdtClient, clampPreviewRows } from './client.js';
+import { checkOperation, OperationType } from './safety.js';
 import { assertFreestyleSqlLength } from './sql-batch-limits.js';
 import { buildTableQuerySql, fitFreestyleSqlLines } from './table-query.js';
 import type { AuthorizationTraceResult, AuthorizationTraceState, AuthTraceEntry } from './types.js';
@@ -186,6 +187,7 @@ export async function getAuthorizationTrace(
   client: AdtClient,
   opts: GetAuthorizationTraceOptions = {},
 ): Promise<AuthorizationTraceResult> {
+  checkOperation(client.safety, OperationType.Query, 'GetAuthorizationTrace');
   const maxResults = clampPreviewRows(opts.maxResults);
   const where: Array<{ field: string; op: string; value: string }> = [];
   if (opts.user) where.push({ field: 'USERNAME', op: '=', value: opts.user });

@@ -261,11 +261,14 @@ describe('authorization_trace through real table queries and data-source lineage
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('checks data-preview permission before preflight metadata', async () => {
-    const { client } = setup();
-    const restricted = client.withSafety({ ...client.safety, allowDataPreview: false });
-    const result = await handleToolCall(restricted, config, 'SAPDiagnose', args, auth);
-    expect(result.content[0]!.text).toContain('allowDataPreview=false');
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
+  it.each([{}, { user: 'X'.repeat(100_000) }, { authObject: 'X'.repeat(256) }])(
+    'checks data-preview permission before validating SQL or requesting metadata (%#)',
+    async (filters) => {
+      const { client } = setup();
+      const restricted = client.withSafety({ ...client.safety, allowDataPreview: false });
+      const result = await handleToolCall(restricted, config, 'SAPDiagnose', { ...args, ...filters }, auth);
+      expect(result.content[0]!.text).toContain('allowDataPreview=false');
+      expect(mockFetch).not.toHaveBeenCalled();
+    },
+  );
 });
