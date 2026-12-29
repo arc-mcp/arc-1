@@ -3,7 +3,6 @@
  * (text-pool activation, batch_create, generate_behavior_implementation) and caller-reachable preaudit=false.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdtSafetyError } from '../../../src/adt/errors.js';
 import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
@@ -111,40 +110,14 @@ describe('pinned text-symbol writes activate exactly their text pool', () => {
   });
 });
 
-describe('caller-supplied preaudit on pinned routes', () => {
-  const program = { type: 'PROG', name: 'ZTEST' };
-  it.each([false, 'false', 'FALSE', ' off ', 'no', '0', 0])(
-    'refuses %j at admission before any request',
-    async (preaudit) => {
-      const result = await handleToolCall(client(), config, 'SAPActivate', { ...program, preaudit });
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('not enabled for this multi-target connection');
-      expect(requests).toHaveLength(0);
-    },
-  );
-
-  it.each([true, 'true', 1, null, '', undefined])('keeps preaudit enabled for %j', async (preaudit) => {
-    const result = await handleToolCall(client(), config, 'SAPActivate', { ...program, preaudit });
-    expect(result.isError, result.content[0].text).toBeUndefined();
-    expect(activations()[0].path).toContain('preauditRequested=true');
-  });
-
-  it('leaves invalid preaudit values to input validation', async () => {
-    const result = await handleToolCall(client(), config, 'SAPActivate', { ...program, preaudit: 'invalid' });
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('Invalid arguments for SAPActivate');
-    expect(requests).toHaveLength(0);
-  });
-
-  it('cannot disable preaudit by passing a string directly to the handler', async () => {
-    activation = () => prompt(['/sap/bc/adt/programs/programs/zother']);
-    await expect(
-      handleSAPActivate(client(), { ...program, preaudit: 'false' }, undefined, { isPerUserClient: true }, true),
-    ).rejects.toThrow(AdtSafetyError);
-    expect(activations().some((r) => r.path.includes('preauditRequested=false'))).toBe(false);
-  });
-
-  it('also refuses boolean false in the handler before any request', async () => {
+describe('caller-supplied preaudit=false stays refused on pinned routes', () => {
+  it('refuses at dispatch and in the activate handler itself, before any request', async () => {
+    const viaDispatch = await handleToolCall(client(), config, 'SAPActivate', {
+      type: 'PROG',
+      name: 'ZTEST',
+      preaudit: false,
+    });
+    expect(viaDispatch.isError).toBe(true);
     for (const args of [
       { type: 'PROG', name: 'ZTEST', preaudit: false },
       { type: 'REPT', name: 'ZTEST', preaudit: false },

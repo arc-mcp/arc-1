@@ -216,12 +216,15 @@ describe('pinned PROG writes through the single-target handler', () => {
   it('refuses preaudit=false, unlisted tools and a request off the allowlist at admission', async () => {
     for (const [tool, args] of [
       ['SAPActivate', { type: 'PROG', name: 'ZTEST', preaudit: false }],
+      ['SAPActivate', { type: 'PROG', name: 'ZTEST', preaudit: 'false' }],
+      ['SAPActivate', { type: 'PROG', name: 'ZTEST', preaudit: 0 }],
       ['SAPActivate', { action: 'publish_srvb', name: 'ZTEST' }],
       ['SAPWrite', update({ transport: 'A4HK999999' })],
       ['SAPWrite', { action: 'batch_create', objects: [{ type: 'PROG', name: 'ZA', transport: 'A4HK999999' }] }],
     ] as const)
       expect(pinnedMutationAllowed(tool, args, config), JSON.stringify(args)).toBe(false);
     expect(pinnedMutationAllowed('SAPWrite', update({ action: 'edit_unit' }), config)).toBe(true);
+    expect(pinnedMutationAllowed('SAPActivate', { type: 'PROG', name: 'ZTEST', preaudit: 'true' }, config)).toBe(true);
   });
 
   it.each(['SOD1', 'sod2'])('refuses %s deletion with a body transport before contacting SAP', async (type) => {

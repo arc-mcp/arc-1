@@ -75,10 +75,6 @@ export function pinnedMutationAllowed(tool: string, args: Record<string, unknown
     return false;
   const keys = singleTargetKeys(tool, config);
   if (Object.entries(args).some(([key, value]) => value !== undefined && !keys.has(key))) return false;
-  if (tool === 'SAPActivate' && args.preaudit !== undefined) {
-    // Match dispatch's boolean aliases here. Invalid values still go through normal input validation.
-    const preaudit = SAPActivateSchema.shape.preaudit.safeParse(args.preaudit);
-    if (preaudit.success && preaudit.data === false) return false;
-  }
-  return transportsAllowed(args, config);
+  // Same parser as the tool schema, so "false" and 0 count as false here too.
+  return SAPActivateSchema.shape.preaudit.safeParse(args.preaudit).data !== false && transportsAllowed(args, config);
 }
