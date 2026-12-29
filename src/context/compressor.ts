@@ -229,9 +229,7 @@ async function fetchSource(
     case 'INTF':
       return cachedGet('INTF', name, (ifNoneMatch) => client.getInterface(name, { ifNoneMatch }));
     case 'FUNC': {
-      const group = cachingLayer
-        ? await cachingLayer.resolveFuncGroup(client, name)
-        : await client.resolveFunctionGroup(name);
+      const group = await client.resolveFunctionGroup(name);
       if (!group) throw new Error(`Cannot determine function group for ${name}`);
       return cachedGet('FUNC', name, (ifNoneMatch) => client.getFunction(group, name, { ifNoneMatch }));
     }

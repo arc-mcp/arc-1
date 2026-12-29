@@ -215,7 +215,7 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     fs.unlinkSync(dbPath);
   });
 
-  it('retires repository graph tables while preserving normal cache data', () => {
+  it('retires repository graph and function-group tables while preserving normal cache data', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arc1-retire-graph-'));
     const dbPath = path.join(dir, 'cache.db');
     const source = 'CLASS zcl_keep DEFINITION. ENDCLASS.';
@@ -226,6 +226,7 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
       CREATE TABLE edges (from_id TEXT, to_id TEXT, edge_type TEXT, discovered_at TEXT, valid INTEGER, PRIMARY KEY (from_id, to_id, edge_type));
       CREATE TABLE sources (cache_key TEXT PRIMARY KEY, object_type TEXT NOT NULL, object_name TEXT NOT NULL, version TEXT NOT NULL, source TEXT NOT NULL, hash TEXT NOT NULL, etag TEXT, cached_at TEXT NOT NULL);
       CREATE TABLE dep_graphs (source_hash TEXT PRIMARY KEY, object_name TEXT NOT NULL, object_type TEXT NOT NULL, contracts TEXT NOT NULL, cached_at TEXT NOT NULL);
+      CREATE TABLE func_groups (func_name TEXT PRIMARY KEY, group_name TEXT NOT NULL);
     `);
     rawDb
       .prepare('INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?)')
@@ -254,6 +255,7 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
         .map((row) => (row as { name: string }).name);
       expect(tables).not.toContain('nodes');
       expect(tables).not.toContain('edges');
+      expect(tables).not.toContain('func_groups');
       migrated.close();
       migrated = undefined;
 
@@ -278,20 +280,6 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     expect(cache.stats().contractCount).toBe(1);
   });
 
-  it('stores and retrieves function group mapping', () => {
-    cache.putFuncGroup('Z_MY_FUNC', 'Z_MY_GROUP');
-    expect(cache.getFuncGroup('Z_MY_FUNC')).toBe('Z_MY_GROUP');
-  });
-
-  it('returns null for missing function group', () => {
-    expect(cache.getFuncGroup('MISSING_FUNC')).toBeNull();
-  });
-
-  it('resolves function groups case-insensitively', () => {
-    cache.putFuncGroup('z_my_func', 'z_my_group');
-    expect(cache.getFuncGroup('Z_MY_FUNC')).toBe('Z_MY_GROUP');
-  });
-
   it('returns correct stats including sourceCount and contractCount', () => {
     cache.putSource('CLAS', 'ZCL_A', 'source a');
     cache.putSource('PROG', 'ZTEST', 'source b');
@@ -303,19 +291,17 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     expect(stats.contractCount).toBe(1);
   });
 
-  it('clears all data including sources, dep graphs, and func groups', () => {
+  it('clears all data including sources and dep graphs', () => {
     cache.putApi({ name: 'X', type: 'CLAS', releaseState: 'released' });
     cache.putSource('CLAS', 'ZCL_A', 'source');
     legacyDb(cache)
       .prepare('INSERT INTO dep_graphs VALUES (?, ?, ?, ?, ?)')
       .run('h1', 'ZCL_A', 'CLAS', '[]', '2026-01-01');
-    cache.putFuncGroup('Z_FUNC', 'Z_GROUP');
     cache.clear();
 
     expect(cache.stats().apiCount).toBe(0);
     expect(cache.stats().sourceCount).toBe(0);
     expect(cache.stats().contractCount).toBe(0);
     expect(cache.getSource('CLAS', 'ZCL_A')).toBeNull();
-    expect(cache.getFuncGroup('Z_FUNC')).toBeNull();
   });
 });

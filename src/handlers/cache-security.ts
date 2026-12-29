@@ -2,7 +2,7 @@
  * Cache-security context for per-user (principal-propagation) clients — upstream fix #393.
  *
  * Under PP and embed, each user has their own SAP identity. Shared caches must be keyed
- * per user (inactive list) or bypassed (source, function groups, dependencies) so one user's view
+ * per user (inactive list) or bypassed (source, dependencies) so one user's view
  * never leaks into another's. handleToolCall builds the context once per call and threads it into
  * the read/write/activate/context handlers and the server-driven write engine.
  *
@@ -81,14 +81,4 @@ export function sharedReadCache(
   cacheSecurity: CacheSecurityContext,
 ): CachingLayer | undefined {
   return cacheSecurity.isPerUserClient ? undefined : cachingLayer;
-}
-
-export function resolveFunctionGroup(
-  client: AdtClient,
-  name: string,
-  cachingLayer: CachingLayer | undefined,
-  cacheSecurity: CacheSecurityContext,
-): Promise<string | null> {
-  const cache = sharedReadCache(cachingLayer, cacheSecurity);
-  return cache ? cache.resolveFuncGroup(client, name) : client.resolveFunctionGroup(name);
 }

@@ -1243,8 +1243,9 @@ See [source preconditions](../docs_page/tools.md#source-preconditions).
 
 ### Change source caching
 
-`src/cache/caching-layer.ts`, `src/cache/{cache,memory,sqlite}.ts`;
-preserve ETag revalidation
+`src/cache/caching-layer.ts`, `src/cache/{cache,memory,sqlite}.ts`, `src/handlers/cache-security.ts`;
+preserve ETag revalidation for shared-identity clients. Handlers read through `sharedReadCache`, so
+per-user clients neither send a shared ETag nor receive a shared body
 
 ### Add integration test
 

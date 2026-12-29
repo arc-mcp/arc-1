@@ -17,7 +17,7 @@ import type {
   CacheListSourcesResult,
   CacheStats,
 } from './cache.js';
-import { FUNC_GROUP_TTL_MS, hashSource, sourceKey } from './cache.js';
+import { hashSource, sourceKey } from './cache.js';
 import { openSqliteDatabase, type SqliteDb, type SqliteDriverName } from './sqlite-driver.js';
 
 export class SqliteCache implements Cache {
@@ -30,18 +30,13 @@ export class SqliteCache implements Cache {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = NORMAL');
     this.dropOldSourcesTableIfNeeded();
-    this.migrateLegacyTables();
+    this.dropRetiredTables();
     this.createTables();
   }
 
-  private migrateLegacyTables(): void {
+  private dropRetiredTables(): void {
     this.db.transaction(() => {
-      this.db.exec('DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS nodes;');
-      // Previously cached mappings have no trustworthy age. Treat them as expired on first use.
-      const columns = this.db.prepare("PRAGMA table_info('func_groups')").all() as Array<{ name: string }>;
-      if (columns.length && !columns.some((column) => column.name === 'expires_at')) {
-        this.db.exec('ALTER TABLE func_groups ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0');
-      }
+      this.db.exec('DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS nodes; DROP TABLE IF EXISTS func_groups;');
     })();
   }
 
@@ -85,12 +80,6 @@ export class SqliteCache implements Cache {
         object_type TEXT NOT NULL,
         contracts TEXT NOT NULL,
         cached_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS func_groups (
-        func_name TEXT PRIMARY KEY,
-        group_name TEXT NOT NULL,
-        expires_at INTEGER NOT NULL DEFAULT 0
       );
 
       CREATE INDEX IF NOT EXISTS idx_sources_hash ON sources(hash);
@@ -223,26 +212,10 @@ export class SqliteCache implements Cache {
     this.db.prepare('DELETE FROM sources WHERE cache_key = ?').run(key);
   }
 
-  // ─── Function Group Resolution ────────────────────────────────────
-
-  putFuncGroup(funcName: string, groupName: string): void {
-    this.db
-      .prepare('INSERT OR REPLACE INTO func_groups (func_name, group_name, expires_at) VALUES (?, ?, ?)')
-      .run(funcName.toUpperCase(), groupName.toUpperCase(), Date.now() + FUNC_GROUP_TTL_MS);
-  }
-
-  getFuncGroup(funcName: string): string | null {
-    const row = this.db
-      .prepare('SELECT group_name FROM func_groups WHERE func_name = ? AND expires_at > ?')
-      .get(funcName.toUpperCase(), Date.now()) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return String(row.group_name);
-  }
-
   // ─── Management ───────────────────────────────────────────────────
 
   clear(): void {
-    this.db.exec('DELETE FROM apis; DELETE FROM sources; DELETE FROM dep_graphs; DELETE FROM func_groups;');
+    this.db.exec('DELETE FROM apis; DELETE FROM sources; DELETE FROM dep_graphs;');
   }
 
   stats(): CacheStats {

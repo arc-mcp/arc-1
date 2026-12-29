@@ -113,14 +113,14 @@ single-target writes. See [the implementation contract](plans/2026-10-22-multi-t
 
 ### I2 — Per-user isolation of anything cached or keyed
 Wherever SAP authorization differs per user, a cache or in-memory map must **either** key on a
-*verified, unique* user identity **or** still force a per-user SAP round-trip on every hit. Never
-serve user A's SAP-gated content to user B without B's own authorization check.
+*verified, unique* user identity **or** be bypassed for per-user clients. A `304` for user B does not
+establish that a body fetched by user A is B's view. Never serve user A's SAP-gated content to user B.
 
 Where: [`src/cache/`](../src/cache/) (source, dep-graph, inactive-list),
 per-user client minting in [`src/server/server.ts`](../src/server/server.ts).
 Fails when: a cache key omits identity for authorization-sensitive data (R1), keys on a
-non-unique/defaultable field (R3), or a hit path skips the per-user revalidation that protects
-the miss path. *Only material under principal propagation / per-user identity (see §4).*
+non-unique/defaultable field (R3), or a per-user hit path returns a body another identity
+fetched. *Only material under principal propagation / per-user identity (see §4).*
 
 ### I3 — Fail closed, never fail to a broader identity or scope
 Auth verification, package resolution, and PP session minting must **deny** on error — never
@@ -399,7 +399,7 @@ Run the invariant(s) for whatever the change touches. This is the operational co
 | If your change touches… | Verify |
 |--------------------------|--------|
 | **A new/changed mutating ADT op** (`http.post/put/delete`) | **I1**: a `checkOperation`/`checkGit`/`checkTransport` immediately precedes the call; the action is mapped to a write-family scope in `ACTION_POLICY`; the handler calls `enforceAllowedPackageForObjectUrl` on the **resolved real** package, fail-closed. Add a test that an out-of-allowlist target is refused. |
-| **A cache** (new cache, new key, new read/write) | **I2**: does the cached value depend on per-user SAP authorization? If yes, the key includes a *verified, unique* identity, **or** every hit still does a per-user SAP round-trip. No defaultable identity (`''`, `undefined`). Re-check both the miss *and* hit paths. |
+| **A cache** (new cache, new key, new read/write) | **I2**: does the cached value depend on per-user SAP authorization? If yes, the key includes a *verified, unique* identity, **or** per-user clients bypass it (`sharedReadCache`); a `304` is not enough. No defaultable identity (`''`, `undefined`). Re-check both the miss *and* hit paths. |
 | **Auth, PP, or scope resolution** | **I3**: every error path denies; no fall-through to success, to the shared client, or to a broader scope. Distinguish "token isn't mine" from "validator threw". |
 | **Logging, audit, a new event field, or a new sink** | **I4**: the field is redacted in *all* sinks (prefer centralizing in `Logger.emitAudit`); secret-bearing values never logged; redaction recurses into nested objects. |
 | **Any loop/regex/list built from tool args** | **I5**: bounded length + count + (for regex) time/complexity. Never compile a raw LLM regex without a length cap and timeout/RE2. |
@@ -499,7 +499,7 @@ control that answers it — the invariants in §3 remain the normative statement
 | MCP07 | Insufficient authentication & authorization | XSUAA → OIDC → API key at the edge; `ACTION_POLICY` scope check on every call; **I3** fail-closed (JWT PP failure never falls back to the shared identity); SAP-native `S_DEVELOP`/`S_ADT_RES` underneath | [`http.ts`](../src/server/http.ts), [`policy.ts`](../src/authz/policy.ts), [`dispatch.ts`](../src/handlers/dispatch.ts) |
 | MCP08 | Lack of audit and telemetry | Typed audit events for every tool call, HTTP call, auth decision and safety block, with `user`, `clientId`, `clientAgent`, `requestId` and forwarded `traceparent`; stderr / file (`0600`) / BTP Audit Log sinks | [`audit.ts`](../src/server/audit.ts), [`sinks/`](../src/server/sinks/), [`trace-context.ts`](../src/server/trace-context.ts) |
 | MCP09 | Shadow MCP servers | Deployment concern, not a code control. ARC-1's contribution: `ARC1_SERVER_NAME` makes each direct-connect instance identifiable in the handshake, and one-instance-per-SAP-system is the documented topology | [`docs_page/deployment-best-practices.md`](../docs_page/deployment-best-practices.md) |
-| MCP10 | Context injection & over-sharing | **I2** — anything cached is keyed by a verified unique identity or revalidated per user (regression classes R1, R3, R12); **I5** bounds result size so a tool call can't siphon a package wholesale | [`cache-security.ts`](../src/handlers/cache-security.ts), [`caching-layer.ts`](../src/cache/caching-layer.ts) |
+| MCP10 | Context injection & over-sharing | **I2** — anything cached is keyed by a verified unique identity or bypassed for per-user clients (regression classes R1, R3, R12); **I5** bounds result size so a tool call can't siphon a package wholesale | [`cache-security.ts`](../src/handlers/cache-security.ts), [`caching-layer.ts`](../src/cache/caching-layer.ts) |
 
 SAP's own guidance for third-party MCP servers is evaluated point-by-point in
 [`docs/research/2026-07-30-sap-architecture-center-mcp-alignment.md`](research/2026-07-30-sap-architecture-center-mcp-alignment.md).

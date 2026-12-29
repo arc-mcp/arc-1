@@ -68,7 +68,6 @@ import {
   type CacheSecurityContext,
   inactiveListUserKey,
   invalidateInactiveList,
-  resolveFunctionGroup,
   sharedReadCache,
 } from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
@@ -795,7 +794,7 @@ async function handleSAPReadBase(
     case 'FUNC': {
       let group = String(args.group ?? '');
       if (!group) {
-        const resolved = await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity);
+        const resolved = await client.resolveFunctionGroup(name);
         if (!resolved) {
           return errorResult(
             `Cannot resolve function group for "${name}". Provide the group parameter explicitly, or use SAPSearch("${name}") to find the function group.`,
@@ -1066,7 +1065,7 @@ async function handleSAPReadBase(
       const objectType = normalizeObjectType(String(args.objectType ?? '')) || inferObjectType(name) || 'PROG';
 
       if (objectType === 'FUNC' && !group) {
-        const resolved = await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity);
+        const resolved = await client.resolveFunctionGroup(name);
         if (!resolved) {
           return errorResult(
             `Cannot resolve function group for "${name}". Provide the group parameter explicitly, or use SAPSearch("${name}") to find the function group.`,
@@ -1140,8 +1139,7 @@ async function handleSAPReadBase(
       // Object-name segments stay encoded when the whole URI becomes an API-release path segment.
       let objectUri: string;
       if (inferredType === 'FUNC') {
-        const group =
-          String(args.group ?? '').trim() || (await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity));
+        const group = String(args.group ?? '').trim() || (await client.resolveFunctionGroup(name));
         if (!group) {
           return errorResult(
             `Cannot resolve function group for "${name}". Provide the group parameter explicitly, or use SAPSearch("${name}") to find the function group.`,
