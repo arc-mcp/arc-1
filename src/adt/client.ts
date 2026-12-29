@@ -1235,10 +1235,11 @@ export class AdtClient {
 
   /** A fresh guard per logical request; instrumentation never leaks between decisions. */
   private dataSourceBlocklistGuard(budget: DataResponseBudget, signal?: AbortSignal): DataSourceBlocklistGuard {
-    // DDLS reads get their own per-request budget so policy metadata never shrinks the caller's result budget.
-    const ddlBudget = new DataResponseBudget(this.maxDataPreviewResponseBytes, 'data-source-policy');
+    // Policy GETs share one budget per decision. Catalog queries still count against the caller's data budget.
+    const responseBudget = new DataResponseBudget(this.maxDataPreviewResponseBytes, 'data-source-policy');
+    const policyRequest = { responseBudget, signal };
     return new DataSourceBlocklistGuard(this.safety.blockedDataSources, {
-      searchObject: (name, maxResults) => this.searchObject(name, maxResults),
+      searchObject: (name, maxResults) => this.searchObject(name, maxResults, undefined, policyRequest),
       readTableReplacement: async (name) => {
         const table = canonicalDataSourceName(name);
         const sql = `SELECT d~TABNAME, d~TABCLASS, d~VIEWREF, d~VIEWREF_ERR, d~SQLTAB, l~DDLNAME
@@ -1251,14 +1252,13 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
       readActiveDdlMetadata: async (name) => {
         checkOperation(this.safety, OperationType.Read, 'GetDdlSourceMetadata');
         const path = `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name)}?version=active`;
-        return (await this.http.get(path, undefined, { responseBudget: ddlBudget, signal })).body;
+        return (await this.http.get(path, undefined, policyRequest)).body;
       },
-      readActiveDdlSource: (name) =>
-        this.getDdls(name, { version: 'active', accept: 'text/plain', responseBudget: ddlBudget, signal }),
+      readActiveDdlSource: (name) => this.getDdls(name, { version: 'active', accept: 'text/plain', ...policyRequest }),
       dependencyGraphAccept: () => this.http.discoveryAcceptFor(CDS_DEPENDENCY_GRAPH_PATH),
       readDependencyGraph: async (path, accept) => {
         checkOperation(this.safety, OperationType.Read, 'GetCdsDependencyGraph');
-        return (await this.http.get(path, { Accept: accept })).body;
+        return (await this.http.get(path, { Accept: accept }, policyRequest)).body;
       },
     });
   }

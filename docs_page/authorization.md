@@ -158,10 +158,13 @@ unnamed `FROM`/`INNER_JOIN` leaves additionally require fresh active DDLS metada
 proving the exact table-entity name and kind. Entity/DDLS aliases, unavailable
 metadata and other untyped graph shapes remain refused. This proof is bounded to
 64 additional identities per graph and is never cached. Active DDLS inspection is limited to
-64 distinct sources per request and 1,000,000 characters per source. Its metadata and source reads
-share a separate per-request budget of `ARC1_MAX_DATAPREVIEW_RESPONSE_BYTES`, so they do not reduce
-the query's result budget. It does not bypass native
-SAP authorization or permit CDS association paths.
+64 distinct sources per request and 1,000,000 characters per source. These checks do not bypass
+native SAP authorization or permit CDS association paths.
+
+Repository searches, CDS dependency graphs and active DDLS metadata and source reads share one
+separate allowance of `ARC1_MAX_DATAPREVIEW_RESPONSE_BYTES` per policy decision. These reads honor
+caller cancellation. Exceeding the allowance returns `DATA_LINEAGE_UNRESOLVED` before the requested
+query runs. Replacement catalog queries still count toward the tool call's data-result allowance.
 
 CDS view-entity **replacement objects** remain a separate, unsupported catalog-mapping case.
 

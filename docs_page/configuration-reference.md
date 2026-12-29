@@ -346,6 +346,9 @@ Both data-result values must be positive base-10 safe integers. An explicitly em
 fractional, signed, zero, negative, exponent-form, or unsafe value fails startup; `0` is not a
 disable switch. Their product is logged as the raw-body admission envelope (4 MiB by default), but
 that product is not a heap guarantee because XML parsing and JSON serialization amplify memory.
+With the [data-source blocklist](authorization.md#experimental-data-source-blocklist) active,
+repository searches, CDS dependency graphs and active DDLS reads share a separate allowance of
+`ARC1_MAX_DATAPREVIEW_RESPONSE_BYTES` per policy decision. Catalog queries count toward the data-result allowance.
 For BTP Cloud Foundry, use the
 [data-preview RAM sizing model and parameter table](btp-administration.md#data-preview-ram-sizing)
 before increasing either value.
