@@ -401,6 +401,11 @@ Follow the [UI route and callback instructions](xsuaa-setup.md#upgrading-an-exis
 and inspect both modules. Use a separate checkout per variant. Both use the same filename,
 and the UI deploy command always reads `mta_archives/arc1-mcp_<version>.mtar` in that checkout.
 
+When upgrading the optional UI to AppRouter 24, use HTTPS for the UI route. If a custom
+proxy terminates TLS, configure it to set `X-Forwarded-Proto: https` for HTTPS requests.
+AppRouter now uses `__Host-JSESSIONID` by default. Update any custom session affinity
+rules that rely on the old `JSESSIONID` cookie and expect users to sign in again.
+
 ### Verify and inspect
 
 From the project root, select **one exact file**. Use the block for your shell and keep that

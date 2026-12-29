@@ -21,29 +21,25 @@ describe('BTP UI AppRouter config', () => {
       packages: Record<string, { name?: string; version?: string; resolved?: string }>;
     };
 
-    // Preserve the existing supported Node floor when removing the decoder bridge.
+    // AppRouter 24 supplies patched axios and ws versions without overrides.
     expect(packageJson.engines.node).toBe('^22.12.0 || ^24.0.0');
-    expect(packageJson.dependencies['@sap/approuter']).toBe('23.5.0');
-    expect(packageJson.overrides).toMatchObject({
-      '@sap/approuter@23.5.0': { ws: '8.23.0' },
+    expect(packageJson.dependencies['@sap/approuter']).toBe('24.0.0');
+    expect(packageJson.overrides).toEqual({
       '@sap/logging': '9.2.3',
-      axios: '1.21.0',
       'body-parser': '2.4.0',
     });
     // Include nested copies: checking only the hoisted package can hide a vulnerable duplicate.
-    for (const [name, version] of Object.entries({ axios: '1.21.0', '@sap/logging': '9.2.3', moment: '2.31.0' })) {
+    for (const [name, version] of Object.entries({
+      '@sap/approuter': packageJson.dependencies['@sap/approuter'],
+      axios: '1.22.0',
+      ws: '8.23.2',
+      '@sap/logging': '9.2.3',
+      'body-parser': '2.4.0',
+      moment: '2.31.0',
+    })) {
       const entries = Object.entries(packageLock.packages).filter(([path]) => path.endsWith(`node_modules/${name}`));
       expect(entries.length).toBeGreaterThan(0);
       for (const [, entry] of entries) expect(entry.version).toBe(version);
-    }
-    expect(packageLock.packages['node_modules/body-parser']?.version).toBe('2.4.0');
-    // Keep the ws override scoped to the AppRouter release that requires it.
-    // Asserted by version rather than tree position, which npm is free to hoist.
-    expect(packageJson.overrides.ws).toBeUndefined();
-    const wsEntries = Object.entries(packageLock.packages).filter(([path]) => path.endsWith('node_modules/ws'));
-    expect(wsEntries.length).toBeGreaterThan(0);
-    for (const [, entry] of wsEntries) {
-      expect(entry.version).toBe('8.23.0');
     }
 
     // 23.2+ uses native X509Certificate and raw query handling. Check every tree
