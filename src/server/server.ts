@@ -36,7 +36,7 @@ import type { ToolResult } from '../handlers/shared.js';
 import { getToolDefinitions, type ToolDefinition, type ToolDefinitionOptions } from '../handlers/tools.js';
 import { VERSION } from '../version.js';
 import { logAuthSummary } from './auth-summary.js';
-import { API_KEY_PROFILES, type ApiKeyProfile, normalizeSystemLabel } from './config.js';
+import { API_KEY_PROFILES, normalizeSystemLabel } from './config.js';
 import { generateRequestId } from './context.js';
 import { isActionDenied, validatePluginDenyActions } from './deny-actions.js';
 import { canonicalDestinationUrl, opaqueDestinationValue } from './destination-discovery.js';
@@ -117,14 +117,11 @@ function createConfiguredApiKeyVerifier(config: ServerConfig): Verifier | undefi
   return entries.length > 0 ? createApiKeyVerifier(entries) : undefined;
 }
 
-async function configuredApiKeyProfile(
-  verifier: Verifier | undefined,
-  token: unknown,
-): Promise<ApiKeyProfile | undefined> {
+async function configuredApiKeyProfile(verifier: Verifier | undefined, token: unknown): Promise<string | undefined> {
   if (!verifier || typeof token !== 'string') return undefined;
   try {
-    const { clientId } = await verifier(token);
-    return clientId?.startsWith('api-key:') ? API_KEY_PROFILES[clientId.slice('api-key:'.length)] : undefined;
+    const authInfo = await verifier(token);
+    return authInfo.clientId?.startsWith('api-key:') ? authInfo.clientId.slice('api-key:'.length) : undefined;
   } catch {
     return undefined;
   }
@@ -782,14 +779,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         resolvedNullableOptionals: false,
       });
     }
-    // Apply the same deny rules as tools/call without changing the shared server config.
-    const profile = await configuredApiKeyProfile(apiKeyProvenanceVerifier, extra.authInfo?.token);
-    let listConfig = config;
-    if (profile) {
-      const { denyActions, blockedDataSources } = deriveUserSafetyFromProfile(config, profile.safety);
-      listConfig = { ...config, denyActions, blockedDataSources };
-    }
-    let tools = getConfiguredToolDefinitions(listConfig, features?.textSearch?.available, features, clientVersion);
+    let tools = getConfiguredToolDefinitions(config, features?.textSearch?.available, features, clientVersion);
 
     if (multiTarget) {
       tools =
@@ -797,7 +787,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         (enforced && !projection?.read) ||
         (multiTarget.mode === 'aggregate' && visibleTargets.length === 0)
           ? []
-          : multiTargetToolDefinitions(tools, listConfig);
+          : multiTargetToolDefinitions(tools, config);
       if (multiTarget.mode === 'aggregate') {
         if (tools.length > 0) tools = tools.map((tool) => injectTargetSchema(tool, visibleTargets));
         const isAdmin = enforced
@@ -810,12 +800,19 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     }
 
     // When authenticated, only show tools the user has scopes for
-    if (enforced || extra.authInfo) {
+    if (enforced) {
       tools = filterToolsByAuthScope(
         tools,
-        enforced ? [...(projection?.scopes ?? [])] : (extra.authInfo?.scopes ?? []),
-        listConfig.denyActions,
-        createQueryDefinition(listConfig, features),
+        [...(projection?.scopes ?? [])],
+        config.denyActions,
+        createQueryDefinition(config, features),
+      );
+    } else if (extra.authInfo) {
+      tools = filterToolsByAuthScope(
+        tools,
+        extra.authInfo.scopes,
+        config.denyActions,
+        createQueryDefinition(config, features),
       );
     }
 
@@ -826,7 +823,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       const systemType = features?.systemType;
       for (const entry of getToolRegistry().list()) {
         if (entry.source !== 'plugin' || !entry.listing) continue;
-        if (isActionDenied(entry.name, undefined, listConfig.denyActions)) continue;
+        if (isActionDenied(entry.name, undefined, config.denyActions)) continue;
         if (extra.authInfo && !hasRequiredScope(extra.authInfo.scopes, entry.policy.scope)) continue;
         // Only filter when the system type is KNOWN and the tool declares a non-matching target.
         if (entry.availableOn && entry.availableOn !== 'all' && systemType && entry.availableOn !== systemType) {
@@ -926,8 +923,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
 
       let effectiveClient = resolvedClient;
       if (apiKeyProfile) {
-        const effectiveSafety = deriveUserSafetyFromProfile(resolvedClient.safety, apiKeyProfile.safety);
-        effectiveClient = resolvedClient.withSafety(effectiveSafety);
+        const profile = API_KEY_PROFILES[apiKeyProfile];
+        if (profile) {
+          const effectiveSafety = deriveUserSafetyFromProfile(resolvedClient.safety, profile.safety);
+          effectiveClient = resolvedClient.withSafety(effectiveSafety);
+        }
       } else if (extra.authInfo?.scopes) {
         effectiveClient = resolvedClient.withSafety(userSafetyFromToken(resolvedClient.safety, extra.authInfo, config));
       }

@@ -8,7 +8,9 @@ import {
   hasRequiredScope,
   invocationPolicyKey,
 } from '../../../src/authz/policy.js';
+import { getToolDefinitions } from '../../../src/handlers/tools.js';
 import { validateDenyActions } from '../../../src/server/deny-actions.js';
+import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 
 describe('ACTION_POLICY matrix', () => {
   it('derives one canonical policy key for dispatch and multi-target preflight', () => {
@@ -20,15 +22,19 @@ describe('ACTION_POLICY matrix', () => {
     expect(invocationPolicyKey('SAPQuery', { action: 'long_text' })).toBe('long_text');
   });
 
-  it.each([
-    ['SAPActivate', 'activate', 'publish_srvb'],
-    ['SAPContext', 'deps', 'usages'],
-  ])('matches %s implicit actions to the corresponding explicit policy', (tool, defaultAction, other) => {
-    for (const action of [undefined, null, '', defaultAction]) {
-      expect(invocationPolicyKey(tool, { action })).toBe(defaultAction);
+  it('gives every tool with an optional action the key of its default', () => {
+    const config = { ...DEFAULT_CONFIG, allowWrites: true, allowDataPreview: true, allowFreeSQL: true };
+    const optional = getToolDefinitions(config).filter(({ inputSchema }) => {
+      const { properties, required } = inputSchema as { properties: object; required?: string[] };
+      return 'action' in properties && !required?.includes('action');
+    });
+    for (const action of [undefined, null, '']) {
+      expect(Object.fromEntries(optional.map(({ name }) => [name, invocationPolicyKey(name, { action })]))).toEqual({
+        SAPActivate: 'activate',
+        SAPContext: 'deps',
+        SAPQuery: 'sql',
+      });
     }
-    expect(invocationPolicyKey(tool, { action: other })).toBe(other);
-    expect(getActionPolicy(tool, defaultAction)).toEqual(getActionPolicy(tool));
   });
 
   it('includes tool-level defaults for every top-level tool', () => {

@@ -11,7 +11,7 @@ import {
   ListToolsRequestSchema,
   ToolListChangedNotificationSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AdtClient } from '../../../src/adt/client.js';
 import { AdtApiError } from '../../../src/adt/errors.js';
@@ -24,7 +24,7 @@ import { resetCachedFeatures, setCachedFeatures } from '../../../src/handlers/fe
 import { createQueryDefinition } from '../../../src/handlers/query-tool.js';
 import { getToolDefinitions } from '../../../src/handlers/tools.js';
 import { defineTool } from '../../../src/public/index.js';
-import { API_KEY_PROFILES, SYSTEM_LABEL_MAX_LENGTH } from '../../../src/server/config.js';
+import { SYSTEM_LABEL_MAX_LENGTH } from '../../../src/server/config.js';
 import { opaqueDestinationValue } from '../../../src/server/destination-discovery.js';
 import { DestinationRegistry, targetConnectionFingerprint } from '../../../src/server/destination-registry.js';
 import { logger } from '../../../src/server/logger.js';
@@ -953,95 +953,6 @@ describe('createServer request handlers', () => {
     expect(markSpy).toHaveBeenCalledTimes(1);
     expect(markSpy.mock.contexts[0]).toBe(defaultHttp);
   });
-});
-
-describe('createServer API-key profile restrictions', () => {
-  const key = { ...readAuth(), token: 'test.key.value', clientId: 'api-key:restricted' };
-  const jwt = { ...key, token: 'header.payload.signature' };
-  const config = {
-    ...DEFAULT_CONFIG,
-    apiKeys: [{ key: key.token, profile: 'restricted' }],
-    allowDataPreview: true,
-    denyActions: ['SAPLint.list_rules', 'SAPQuery.long_text'],
-  };
-  beforeAll(() => {
-    // The shipped profiles have no extra deny rules.
-    API_KEY_PROFILES.restricted = {
-      scopes: key.scopes,
-      safety: {
-        denyActions: ['SAPLint.lint', 'Custom_ProfileOnly', 'SAPNavigate', 'SAPDiagnose.*'],
-        blockedDataSources: ['SCARR'],
-      },
-    };
-    registerPluginTool(
-      getToolRegistry(),
-      'demo',
-      defineTool({
-        name: 'Custom_ProfileOnly',
-        description: 'Read',
-        schema: z.object({}),
-        policy: { scope: 'read', opType: 'R' },
-        handler: async () => ({ content: [{ type: 'text', text: 'ok' }] }),
-      }),
-    );
-    return () => {
-      delete API_KEY_PROFILES.restricted;
-    };
-  });
-
-  it.each([
-    { name: 'SAPLint', arguments: { action: 'lint', source: 'REPORT ztest.' } },
-    { name: 'SAP', arguments: { action: 'lint', params: { action: 'lint', source: 'REPORT ztest.' } } },
-    { name: 'Custom_ProfileOnly', arguments: {} },
-  ])('denies $name for the configured key but allows a JWT with the same clientId', async (params) => {
-    const server = createServer(config);
-    const call = requestHandler(server, CallToolRequestSchema.shape.method.value);
-    const request = { method: 'tools/call', params };
-    expect((await call(request, { authInfo: jwt })).isError).not.toBe(true);
-    const denied = await call(request, { authInfo: key });
-    expect(denied.isError).toBe(true);
-    expect(denied.content[0].text).toContain('denied by server policy');
-    await server.close();
-  });
-
-  it('keeps server denials and enforces both source lists for an API key', async () => {
-    const server = createServer({ ...config, blockedDataSources: ['SFLIGHT'] });
-    const call = requestHandler(server, CallToolRequestSchema.shape.method.value);
-    const run = (name: string, args: Record<string, unknown>) =>
-      call({ method: 'tools/call', params: { name, arguments: args } }, { authInfo: key });
-    expect((await run('SAPLint', { action: 'list_rules' })).content[0].text).toContain('denied by server policy');
-    for (const name of ['SFLIGHT', 'SCARR']) {
-      expect((await run('SAPRead', { type: 'TABLE_CONTENTS', name })).content[0].text).toContain('DATA_SOURCE_BLOCKED');
-    }
-    await server.close();
-  });
-
-  it.each(['standard', 'hyperfocused'] as const)(
-    'uses the verified profile for %s tool visibility',
-    async (toolMode) => {
-      const server = createServer({ ...config, toolMode });
-      const list = requestHandler(server, ListToolsRequestSchema.shape.method.value);
-      for (const authInfo of [jwt, key, jwt]) {
-        const { tools } = await list({ method: 'tools/list', params: {} }, { authInfo });
-        const tool = (name: string) => tools.find((entry: { name: string }) => entry.name === name);
-        // Only application_log remains after server denials. The profile blocklist rules it out.
-        if (toolMode === 'hyperfocused') {
-          const actions = tool('SAP').inputSchema.properties.action.enum;
-          expect(actions).toContain('lint');
-          for (const action of ['query', 'navigate', 'diagnose']) {
-            expect.soft(actions.includes(action)).toBe(authInfo === jwt);
-          }
-        } else {
-          const actions = tool('SAPLint').inputSchema.properties.action.enum;
-          expect(actions).not.toContain('list_rules');
-          expect.soft(actions.includes('lint')).toBe(authInfo === jwt);
-          expect.soft(Boolean(tool('Custom_ProfileOnly'))).toBe(authInfo === jwt);
-          expect.soft(Boolean(tool('SAPQuery'))).toBe(authInfo === jwt);
-        }
-      }
-      await server.close();
-    },
-  );
 });
 
 describe('createServer tools/list — plugin tools (FEAT-61)', () => {

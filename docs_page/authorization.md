@@ -488,9 +488,6 @@ ARC1_API_KEYS="viewer-key:viewer,dev-key:developer,admin-key:admin"
 
 Each profile grants scopes and, for developer profiles, an additional safety cap. The final result is still intersected with the server ceiling.
 
-When listing and calling tools, ARC-1 combines the server's denied actions and blocked data sources
-with any additional restrictions in the verified API-key profile. The shipped profiles add no such denials.
-
 Profiles are fixed names built into ARC-1. `ARC1_API_KEYS` only selects one of the profiles below; it does **not** let you attach custom scopes or custom package allowlists to one key.
 
 | Profile | Scopes | Extra profile safety |

@@ -14,7 +14,7 @@ vi.mock('undici', async (importOriginal) => {
 });
 
 const { AdtClient } = await import('../../../src/adt/client.js');
-const { deriveUserSafetyFromProfile, unrestrictedSafetyConfig } = await import('../../../src/adt/safety.js');
+const { unrestrictedSafetyConfig } = await import('../../../src/adt/safety.js');
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 const { getToolDefinitions } = await import('../../../src/handlers/tools.js');
@@ -293,15 +293,18 @@ describe('ACTION_POLICY runtime integration — SAP_DENY_ACTIONS enforcement', (
   it.each([
     ['SAPActivate', 'activate', 'activate'],
     ['SAPContext', 'deps', 'context'],
-  ])('enforces server and profile denials for omitted %s actions before SAP access', async (tool, action, wrapper) => {
-    const client = createClient();
-    const config = { ...DEFAULT_CONFIG, allowWrites: true };
-    const denyActions = [`${tool}.${action}`];
-    const restricted = client.withSafety(deriveUserSafetyFromProfile(client.safety, { denyActions }));
+  ])('denies an omitted %s action like an explicit %s, also through SAP', async (tool, action, delegate) => {
+    const config = { ...DEFAULT_CONFIG, allowWrites: true, denyActions: [`${tool}.${action}`] };
     const args = { type: 'PROG', name: 'ZTEST' };
     mockFetch.mockClear();
-    const direct = await handleToolCall(client, { ...config, denyActions }, tool, args, writeAuth());
-    const delegated = await handleToolCall(restricted, config, 'SAP', { action: wrapper, params: args }, writeAuth());
+    const direct = await handleToolCall(createClient(), config, tool, args, writeAuth());
+    const delegated = await handleToolCall(
+      createClient(),
+      config,
+      'SAP',
+      { action: delegate, params: args },
+      writeAuth(),
+    );
     for (const result of [direct, delegated]) {
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toContain(`Action '${tool}.${action}' is denied by server policy`);
