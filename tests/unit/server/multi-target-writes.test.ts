@@ -278,9 +278,16 @@ describe('pinned write policy composition', () => {
       multiTargetToolDefinitions(getToolDefinitions(aggregate), aggregate).some((t) => t.name === 'SAPWrite'),
     ).toBe(false);
   });
-  it.each([{ target: 'A4H/001' }, { type: 'PROG', unknownField: 'x' }, { type: 'PROG', transport: 'A4HK999999' }])(
-    'rejects hidden write inputs before destination preparation: %j',
-    async (extra) => {
+  const edit = { action: 'edit_method', type: 'CLAS', name: 'ZCL_TEST', source: 'body' };
+  it.each([
+    ['SAPWrite', { ...edit, target: 'A4H/001' }],
+    ['SAPWrite', { ...edit, type: 'PROG', unknownField: 'x' }],
+    ['SAPWrite', { ...edit, type: 'PROG', transport: 'A4HK999999' }],
+    ['SAPActivate', { type: 'PROG', name: 'ZTEST', preaudit: 'false' }],
+    ['SAPActivate', { type: 'PROG', name: 'ZTEST', preaudit: 0 }],
+  ] as const)(
+    'rejects hidden %s inputs on a pinned write route before destination preparation: %j',
+    async (toolName, rawArgs) => {
       const r = registry();
       const identity = auth();
       const result = await prepareMultiTargetCall({
@@ -291,8 +298,8 @@ describe('pinned write policy composition', () => {
           instanceConfig: base,
           authorization: projectMultiTargetRequest(r, identity),
         },
-        toolName: 'SAPWrite',
-        rawArgs: { action: 'edit_method', type: 'CLAS', name: 'ZCL_TEST', source: 'body', ...extra },
+        toolName,
+        rawArgs,
         requestId: 'test',
         authInfo: identity,
       });
@@ -321,7 +328,7 @@ describe('pinned write policy composition', () => {
         authorization: projectMultiTargetRequest(r, identity),
       },
       toolName: 'SAPWrite',
-      rawArgs: { action: 'edit_method', type: 'CLAS', name: 'ZCL_TEST', source: 'body', ...extra },
+      rawArgs: { ...edit, ...extra },
       requestId: 'test',
       authInfo: identity,
     });
