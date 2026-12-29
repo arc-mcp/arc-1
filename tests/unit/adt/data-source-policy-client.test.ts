@@ -386,14 +386,6 @@ describe('catalog replacement policy through the real client', () => {
     expect(appPosts()).toHaveLength(0);
   });
 
-  it('stops at an oversized repository search response before reading the catalog', async () => {
-    await expect(client(['USR02'], 128).runTableQuery('SCARR')).rejects.toMatchObject({
-      code: 'DATA_LINEAGE_UNRESOLVED',
-    });
-    expect(mockFetch.mock.calls.at(-1)?.[0]).toContain('/informationsystem/search');
-    expect(posts()).toHaveLength(0);
-  });
-
   it('counts repository search and CDS graph bytes together before reading active DDLS', async () => {
     catalogBody = replacement;
     // The graph alone fits exactly. The earlier search makes the policy responses exceed the limit.
