@@ -61,6 +61,10 @@ function client(body: string, allowedPackages: string[] = []): { client: AdtClie
   return { client: fake, http };
 }
 
+function mockStaging(http: AdtHttpClient) {
+  vi.mocked(http.get).mockReset().mockResolvedValueOnce(response(REPOS)).mockResolvedValueOnce(response(STAGING));
+}
+
 describe('SAPGit hardening', () => {
   afterEach(() => resetCachedFeatures());
 
@@ -156,6 +160,7 @@ describe('SAPGit hardening', () => {
     const actions = [
       { action: 'clone', backend: 'abapgit', package: '$TMP', url: 'https://example.com/repo.git' },
       { action: 'pull', backend: 'abapgit', repoId: '000000000001' },
+      { action: 'stage', backend: 'abapgit', repoId: '000000000001' },
       { action: 'push', backend: 'abapgit', repoId: '000000000001', message: 'test' },
       { action: 'switch_branch', backend: 'abapgit', repoId: '000000000001', branch: 'main' },
       { action: 'create_branch', backend: 'abapgit', repoId: '000000000001', branch: 'feature' },
@@ -164,12 +169,44 @@ describe('SAPGit hardening', () => {
 
     for (const args of actions) {
       const fixture = client(SUCCESS_OBJECTS, ['$TMP']);
+      if (args.action === 'stage' || args.action === 'push') mockStaging(fixture.http);
       await expect(handleSAPGit(fixture.client, args)).rejects.toThrow(/subtree grant|subpackages/);
       expect(fixture.http.post).not.toHaveBeenCalled();
       expect(fixture.http.put).not.toHaveBeenCalled();
       expect(fixture.http.delete).not.toHaveBeenCalled();
       expect(fixture.http.get).toHaveBeenCalledTimes(args.action === 'clone' ? 0 : 1);
     }
+  });
+
+  it.each(['stage', 'push'])('%s checks the user grant on the bound package before staging', async (action) => {
+    setCachedFeatures(featuresOff({ abapGit: true }));
+    const fixture = client('', ['*']);
+    fixture.client.safety.userAllowedPackages = ['ZTEAM/**'];
+    const isDescendantOrSelf = vi.fn().mockResolvedValue(false);
+    fixture.client.getPackageHierarchyResolver = () => ({ isDescendantOrSelf, invalidate: vi.fn() });
+    mockStaging(fixture.http);
+    await expect(
+      handleSAPGit(fixture.client, {
+        action,
+        backend: 'abapgit',
+        repoId: '000000000001',
+        package: 'ZTEAM',
+        message: 'test',
+      }),
+    ).rejects.toThrow(/arc1_packages/);
+    expect(isDescendantOrSelf).toHaveBeenCalledWith('ZTEAM', '$TMP');
+    expect(fixture.http.get).toHaveBeenCalledTimes(1);
+    expect(fixture.http.post).not.toHaveBeenCalled();
+  });
+
+  it('stages an authorized repository under a subtree grant', async () => {
+    setCachedFeatures(featuresOff({ abapGit: true }));
+    const fixture = client('', ['$TMP/**']);
+    mockStaging(fixture.http);
+    const result = await handleSAPGit(fixture.client, { action: 'stage', backend: 'abapgit', repoId: '000000000001' });
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text).result.objects[0].name).toBe('ZCL_TEST');
+    expect(fixture.http.get).toHaveBeenCalledTimes(2);
   });
 
   it('redacts gCTS config key/value secrets in legacy read payloads', async () => {
@@ -191,10 +228,7 @@ describe('SAPGit hardening', () => {
   it('returns push acceptance as incomplete/error when remote completion cannot be verified', async () => {
     setCachedFeatures(featuresOff({ abapGit: true }));
     const fixture = client('', ['$TMP/**']);
-    (fixture.http.get as ReturnType<typeof vi.fn>)
-      .mockReset()
-      .mockResolvedValueOnce(response(REPOS))
-      .mockResolvedValueOnce(response(STAGING));
+    mockStaging(fixture.http);
     const result = await handleSAPGit(fixture.client, {
       action: 'push',
       backend: 'abapgit',

@@ -8,7 +8,6 @@ import {
   checkRepo as abapGitCheckRepo,
   createBranch as abapGitCreateBranch,
   createRepo as abapGitCreateRepo,
-  enforceRepoPackageAllowed as abapGitEnforceRepoPackage,
   getExternalInfo as abapGitGetExternalInfo,
   listRepos as abapGitListRepos,
   pullRepo as abapGitPullRepo,
@@ -235,7 +234,14 @@ export async function handleSAPGit(
     case 'stage': {
       if (!repoId) return errorResult('SAPGit(action="stage") requires repoId.');
       const repo = await loadAbapGitRepo(client, repoId);
-      result = await abapGitStageRepo(client.http, client.safety, repo, abapGitUser, abapGitPassword);
+      result = await abapGitStageRepo(
+        client.http,
+        client.safety,
+        repo,
+        abapGitUser,
+        abapGitPassword,
+        client.getPackageHierarchyResolver(),
+      );
       break;
     }
     case 'clone': {
@@ -295,16 +301,10 @@ export async function handleSAPGit(
         return errorResult('SAPGit(action="push", backend="abapgit") requires message (the commit message).');
       }
       const repo = await loadAbapGitRepo(client, repoId);
-      // Staging is Update-scoped and runs before pushRepo's sink-local gate, so gate the bound package first.
-      await abapGitEnforceRepoPackage(
-        client.safety,
-        repo.package,
-        client.getPackageHierarchyResolver(),
-        'SAPGit(action="push")',
-      );
+      const resolver = client.getPackageHierarchyResolver();
       // The bridge only pushes what the client stages, and it pre-fills author/committer on the stage
       // response — so always stage first, then send back the selected objects with the commit comment.
-      const staging = await abapGitStageRepo(client.http, client.safety, repo, abapGitUser, abapGitPassword);
+      const staging = await abapGitStageRepo(client.http, client.safety, repo, abapGitUser, abapGitPassword, resolver);
       const selected = selectStagingObjects(staging.objects, args.objects);
       if (selected.length === 0) {
         result = { ok: true, pushed: [], message: 'Nothing to push — no matching local changes.' };
@@ -317,7 +317,7 @@ export async function handleSAPGit(
         { ...staging, objects: selected, comment: { ...staging.comment, comment: message } },
         abapGitUser,
         abapGitPassword,
-        client.getPackageHierarchyResolver(),
+        resolver,
       );
       incomplete = true;
       result = {
