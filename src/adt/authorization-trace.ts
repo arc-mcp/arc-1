@@ -6,9 +6,6 @@
  */
 
 import { type AdtClient, clampPreviewRows } from './client.js';
-import { checkOperation, OperationType } from './safety.js';
-import { assertFreestyleSqlLength } from './sql-batch-limits.js';
-import { buildTableQuerySql, fitFreestyleSqlLines } from './table-query.js';
 import type { AuthorizationTraceResult, AuthorizationTraceState, AuthTraceEntry } from './types.js';
 
 const AUTH_TRACE_COLUMNS = [
@@ -187,20 +184,19 @@ export async function getAuthorizationTrace(
   client: AdtClient,
   opts: GetAuthorizationTraceOptions = {},
 ): Promise<AuthorizationTraceResult> {
-  checkOperation(client.safety, OperationType.Query, 'GetAuthorizationTrace');
+  // Without TOBJ the rows cannot be decoded, so do not read them first.
+  await client.preflightInternalDataOperation('authorization_trace');
   const maxResults = clampPreviewRows(opts.maxResults);
   const where: Array<{ field: string; op: string; value: string }> = [];
   if (opts.user) where.push({ field: 'USERNAME', op: '=', value: opts.user });
   if (opts.authObject) where.push({ field: 'OBJECT', op: '=', value: opts.authObject });
   if (opts.onlyFailures) where.push({ field: 'RC', op: '<>', value: '0' });
 
-  // Reject oversized or unwrappable filters before preflight can request SAP metadata.
-  const columns = [...AUTH_TRACE_COLUMNS];
-  const sql = buildTableQuerySql('SUAUTHVALTRC', columns, where);
-  assertFreestyleSqlLength(sql);
-  fitFreestyleSqlLines(sql);
-  await client.preflightInternalDataOperation('authorization_trace');
-  const traceResult = await client.runTableQuery('SUAUTHVALTRC', { columns, where, maxRows: maxResults });
+  const traceResult = await client.runTableQuery('SUAUTHVALTRC', {
+    columns: [...AUTH_TRACE_COLUMNS],
+    where,
+    maxRows: maxResults,
+  });
 
   const objects = Array.from(new Set(traceResult.rows.map((row) => row.OBJECT).filter(Boolean)));
   const fieldNames: Record<string, string[]> = {};

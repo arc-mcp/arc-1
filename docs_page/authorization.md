@@ -218,19 +218,9 @@ the feature that needs it:
 | `SEOMETAREL` | Interface-implementer where-used augmentation | Returns native results **with an explicit incompleteness warning** |
 | `TSTC` | `SAPRead(type="TRAN")` program name | Returns metadata **with a warning**, without the program name |
 | `SWOTLV` | `SAPRead(type="SOBJ")` | Denied; no alternative in ARC-1 |
-| `STXH`, `STXL`, `TTXOB`, `TTXID`, or `T002` | `SAPQuery(action="long_text")` | Read and search require all five sources. Discovery needs only `STXH` |
+| `STXH`, `STXL`, `TTXOB`, `TTXID`, or `T002` | `SAPQuery(action="long_text")` | Read and search are denied before the first query. Discovery needs only `STXH` |
 | Any configured blocklist | `SAPQuery(action="application_log")` | Hidden and refused: native service exits prevent proving complete table lineage |
-| `SUAUTHVALTRC` + `TOBJ` | `SAPDiagnose(authorization_trace)` | Both sources are required, even if the trace would be empty |
-
-With the blocklist active, ARC-1 checks all required sources together for stored-text reads,
-stored-text searches and authorization traces. This preflight adds one audited policy decision
-before the first data query. A direct block requires no SAP calls. Checking replacement objects,
-physical containers and CDS dependencies can require SAP metadata reads. A denial at this stage
-stops every data query for the action.
-
-Each subsequent query still checks and audits its own sources. Separate requests never share
-decisions. If metadata changes or becomes unavailable during the action, `executed=false`
-refers to the denied query. Earlier queries may already have run.
+| `SUAUTHVALTRC` + `TOBJ` | `SAPDiagnose(authorization_trace)` | Denied before the first query, even for an empty trace — both are required; positional values without decoded field names would be misleading |
 
 Optional enrichment always warns rather than silently returning less.
 

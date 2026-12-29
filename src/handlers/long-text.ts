@@ -79,6 +79,8 @@ export async function handleLongText(client: AdtClient, raw: unknown, minimalErr
     );
   const input = LongTextInputSchema.parse(raw);
   try {
+    // Discovery only reads STXH.
+    if (input.mode !== 'discover') await client.preflightInternalDataOperation('stored_text');
     return await withStoredTextSession(client, client.sapClient, async (source) => {
       if (input.mode === 'discover') {
         const result = await source.discover({

@@ -30,7 +30,7 @@ import { AdtHttpClient, type AdtHttpConfig, type AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
-import { INTERNAL_DATA_OPERATIONS } from './internal-data-operations.js';
+import { type InternalDataOperationId, internalOperationsBlockedBy } from './internal-data-operations.js';
 import { getMessageClass } from './message-class.js';
 import { readObjectPackage } from './object-package.js';
 import { getDirectPackageContents, readFunctionGroupTree } from './package-browser.js';
@@ -1338,20 +1338,22 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     return this.runQueryBatch([sql], maxRows);
   }
 
-  /** Check all fixed sources before the first read. Each runTableQuery still enforces its own policy. */
-  async preflightInternalDataOperation(id: 'stored_text' | 'authorization_trace'): Promise<void> {
+  /**
+   * Refuse one of ARC-1's own reads before its first request when the blocklist alone rules it out.
+   * By name only: each query runs its own lineage check, and repeating it here would slow every permitted call.
+   */
+  async preflightInternalDataOperation(id: InternalDataOperationId): Promise<void> {
     checkOperation(this.safety, OperationType.Query, 'PreflightInternalDataOperation');
-    if (this.safety.blockedDataSources.length === 0) return;
-    const sources = [...INTERNAL_DATA_OPERATIONS[id].sources];
-    await this.withDataResultScope((budget, signal) =>
-      this.dataSourceBlocklistGuard(budget, signal).enforceSources(sources),
-    );
+    const hit = internalOperationsBlockedBy(this.safety.blockedDataSources).find((entry) => entry.id === id);
+    if (hit)
+      await this.dataSourceBlocklistGuard(this.createDataResultScope().responseBudget).enforceSources(hit.blocked);
   }
 
   /**
-   * Authorize the union of all SQL chunk sources once, then post inside the same private operation.
-   * No reusable authorization receipt leaves this call. One cumulative response budget covers every
-   * chunk (#739). Only single statements report metrics because the row cap can end a batch early.
+   * Authorize the union of all IN-list chunk sources once, then post inside the same private operation:
+   * one lineage resolution per request, and no reusable authorization receipt leaves this call.
+   * All chunks share one cumulative response budget (#739). Only a single statement reports metrics,
+   * because an early break on the row cap would make combined metrics misleading.
    */
   async runQueryBatch(
     statements: string[],

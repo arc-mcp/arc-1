@@ -176,9 +176,8 @@ describe('stored-text ADT source', () => {
     });
   });
 
-  it('preflights once per session, reuses configuration and honors the ID handler override', async () => {
+  it('caches configuration within a session and honors the ID handler override', async () => {
     const { client, query } = setup();
-    const preflight = vi.spyOn(client, 'preflightInternalDataOperation');
     query.mockImplementation(async (table) =>
       tableResult(
         table === 'TTXOB'
@@ -192,10 +191,8 @@ describe('stored-text ADT source', () => {
       await source.assertSupportedKey(key);
       await source.assertSupportedKey({ ...key, TDNAME: 'ANOTHER' });
     });
-    expect(preflight).toHaveBeenCalledExactlyOnceWith('stored_text');
     expect(query).toHaveBeenCalledTimes(3);
     await withStoredTextSession(client, '001', (source) => source.assertSupportedKey(key));
-    expect(preflight).toHaveBeenCalledTimes(2);
     expect(query).toHaveBeenCalledTimes(6);
   });
 

@@ -117,7 +117,6 @@ export async function withStoredTextSession<T>(
   };
   let requests = 0;
   let closed = false;
-  let preflight: Promise<void> | undefined;
   const config = new Map<string, Promise<Row>>();
   const checkSession = () => {
     if (closed || signal.aborted)
@@ -185,9 +184,6 @@ export async function withStoredTextSession<T>(
     async assertSupportedKey(requested) {
       checkSession();
       const key = canonicalKey(requested);
-      // Check the whole batch once, on its first valid key. Discovery only queries STXH.
-      preflight ??= client.preflightInternalDataOperation('stored_text');
-      await preflight;
       const object = await configuration('TTXOB', ['TDOBJECT'], [{ field: 'TDOBJECT', op: '=', value: key.TDOBJECT }]);
       const id = await configuration(
         'TTXID',
