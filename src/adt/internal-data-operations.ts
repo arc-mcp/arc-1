@@ -32,10 +32,11 @@ export type InternalDataOperationId =
   | 'interface_implementers'
   | 'bor_method_lookup'
   | 'authorization_trace'
-  | 'stored_text';
+  | 'stored_text'
+  | 'application_log';
 
 export interface InternalDataOperation {
-  /** Exact canonical sources this server-owned operation reads. */
+  /** Exact canonical sources this server-owned operation reads; none for an SAP service with unknown tables. */
   readonly sources: readonly string[];
   /** The user-facing feature that depends on it. */
   readonly consumer: string;
@@ -105,6 +106,12 @@ export const INTERNAL_DATA_OPERATIONS: Record<InternalDataOperationId, InternalD
       'Classic stored text requires STXH/STXL and the TTXOB/TTXID/T002 configuration. ' +
       'Use an application-specific released API when these reads are not permitted; do not bypass the policy with RFC, helpers, or free SQL.',
   },
+  application_log: {
+    sources: [],
+    consumer: 'SAPQuery(action="application_log")',
+    criticality: 'core',
+    guidance: 'Keep the policy in place and inspect the log in SAP (SLG1).',
+  },
 };
 
 /** Every distinct source ARC-1 reads for its own features, for docs and operator tooling. */
@@ -112,7 +119,7 @@ export function internalDataSources(): string[] {
   return [...new Set(Object.values(INTERNAL_DATA_OPERATIONS).flatMap((op) => [...op.sources]))].sort();
 }
 
-/** Registry entries whose sources intersect a configured blocklist. */
+/** Registry entries a configured blocklist disables. Without a table list, any active blocklist does. */
 export function internalOperationsBlockedBy(
   blockedDataSources: readonly string[],
 ): Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> {
@@ -120,7 +127,7 @@ export function internalOperationsBlockedBy(
   const hits: Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> = [];
   for (const [id, operation] of Object.entries(INTERNAL_DATA_OPERATIONS)) {
     const matched = operation.sources.filter((source) => blocked.has(source));
-    if (matched.length > 0) {
+    if (matched.length > 0 || (operation.sources.length === 0 && blocked.size > 0)) {
       hits.push({ id: id as InternalDataOperationId, operation, blocked: matched });
     }
   }

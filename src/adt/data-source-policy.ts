@@ -1119,7 +1119,7 @@ export async function enforceBlockedDataSources(
   } catch (error) {
     throw unresolved('UNKNOWN', [], error instanceof Error ? error.message : String(error));
   }
-  if (roots.length === 0) throw unresolved('UNKNOWN', [], 'no direct source was supplied');
+  if (roots.length === 0) throw unresolved('UNKNOWN', [], 'the request has no provable table lineage');
 
   const replacementCache = new Map<string, TableReplacement | PhysicalTableContainer | undefined>();
   const activeResolution = new Set<string>();

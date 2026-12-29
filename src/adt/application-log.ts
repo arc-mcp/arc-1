@@ -1,7 +1,7 @@
 /** Read one saved SLG1 log through SAP's own rendering and authorization service. */
 import { getCurrentContext } from '../server/context.js';
 import type { AdtClient } from './client.js';
-import { AdtError, AdtSafetyError } from './errors.js';
+import { AdtError } from './errors.js';
 import { checkOperation, OperationType } from './safety.js';
 
 const SERVICE = '/sap/opu/odata/sap/APL_LOG_MANAGEMENT_SRV/';
@@ -71,10 +71,7 @@ export async function readApplicationLog(client: AdtClient, input: ApplicationLo
     throw new AdtError('Use an exact 20-digit logNumber, maxRows 1–100, and offset 0–5000.');
   // An opaque application service may read custom persistence through SAP exits. A table list
   // cannot prove its lineage; do not offer it as a route around a configured data-source policy.
-  if (client.safety.blockedDataSources.length > 0)
-    throw new AdtSafetyError(
-      'Application-log reads are unavailable with SAP_BLOCKED_DATA_SOURCES: the native service has no provable table lineage. Keep the policy in place; inspect the log in SAP.',
-    );
+  await client.preflightInternalDataOperation('application_log');
 
   const context = getCurrentContext();
   const scope = context?.dataResultScope ?? client.createDataResultScope();

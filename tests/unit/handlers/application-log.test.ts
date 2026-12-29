@@ -15,6 +15,7 @@ const { readApplicationLog } = await import('../../../src/adt/application-log.js
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 const { filterToolsByAuthScope } = await import('../../../src/server/server.js');
+const { logger } = await import('../../../src/server/logger.js');
 
 const config = { ...DEFAULT_CONFIG, systemType: 'onprem' as const, allowDataPreview: true, allowFreeSQL: false };
 const logNumber = '00000000000000000001';
@@ -113,6 +114,30 @@ describe('application_log exact nested input', () => {
 });
 
 describe('application_log authorization and dispatch', () => {
+  it.each([false, true])('audits a blocklist refusal before any SAP request (minimal=%s)', async (minimalErrors) => {
+    const native = await vi.importActual<typeof import('../../../src/adt/application-log.js')>(
+      '../../../src/adt/application-log.js',
+    );
+    vi.mocked(readApplicationLog).mockImplementationOnce(native.readApplicationLog);
+    const sap = client();
+    sap.safety.blockedDataSources = ['Z_PRIVATE_TABLE'];
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const output = await handleToolCall(sap, { ...config, minimalErrors }, 'SAPQuery', args, auth(['data']));
+    const decisions = audit.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.event === 'data_source_policy_decision');
+    expect(decisions).toMatchObject([
+      { decision: 'deny', code: 'DATA_LINEAGE_UNRESOLVED', executed: false, directRoots: [], metadataRequests: 0 },
+    ]);
+    expect(JSON.stringify(decisions)).not.toContain(logNumber);
+    const text = output.content[0]!.text;
+    expect(output.isError).toBe(true);
+    expect(text).toContain(`executed=false, decisionId=${decisions[0]!.decisionId}`);
+    expect(text).toContain('inspect the log in SAP');
+    expect(text.includes('no provable table lineage')).toBe(!minimalErrors);
+    expect(text).not.toContain('Z_PRIVATE_TABLE');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
   it('dispatches native results without SQL or writes, including hyperfocused calls', async () => {
     const sap = client();
     const sql = vi.spyOn(sap, 'runQueryBatch');
@@ -140,9 +165,14 @@ describe('application_log authorization and dispatch', () => {
   ])('rejects disabled, denied or unsupported calls before native access', async (settings) => {
     const sap = client();
     sap.safety.allowDataPreview = settings.allowDataPreview;
-    const output = await handleToolCall(sap, settings, 'SAPQuery', args, auth(['admin']));
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const blockedDataSources = ['Z_PRIVATE_TABLE'];
+    sap.safety.blockedDataSources = blockedDataSources;
+    const output = await handleToolCall(sap, { ...settings, blockedDataSources }, 'SAPQuery', args, auth(['admin']));
     expect(output.isError).toBe(true);
     expect(readApplicationLog).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'data_source_policy_decision' }));
+    expect(mockFetch).not.toHaveBeenCalled();
   });
   it('requires data scope and rejects malformed input before native access', async () => {
     for (const [input, scopes] of [
