@@ -3207,7 +3207,7 @@ classic FLP lifecycle operations, and set an object's API release contract.
 
 **Actions:**
 - `probe` — Re-probe the SAP system now (feature probes + auth checks + ADT discovery refresh). Detects optional features.
-- `features` — Get cached feature status from last probe (fast, no SAP round-trip).
+- `features` — Get cached feature status from the last probe. Embedded hosts and multi-target PP share confirmed system capabilities. If a feature remains unknown because SAP denied a probe, another caller can trigger a fresh probe on the next tool call.
 - `cache_stats` — Return request-driven cache statistics: cached sources, legacy dependency-graph rows, released APIs, and the per-username inactive-list session cache (`inactiveListCache.userCount`, `inactiveListCache.totalEntries`).
 - `create_package` — Create a package (`DEVC`) via `/sap/bc/adt/packages`.
 - `delete_package` — Delete a package via lock/delete/unlock.

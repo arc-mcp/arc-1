@@ -19,8 +19,12 @@ interface FeatureStore {
   features: Partial<ResolvedFeatures> | undefined;
   discovery: Map<string, string[]>;
   probeComplete: boolean;
+  // Only for partial probes. These opaque keys suppress duplicate work, never grant access.
+  partialProbeCallers?: Set<string>;
 }
 
+const MAX_PARTIAL_PROBE_CALLERS = 256;
+const AUTH_FAILURE = /(authorization|auth failure|forbidden|\b401\b|\b403\b)/i;
 const FEATURE_KEYS = ['hana', 'abapGit', 'gcts', 'rap', 'ui5', 'transport', 'ui5repo', 'flp'] as const;
 // Non-ADT endpoints can respond independently of the caller's ADT access.
 const ADT_FEATURE_KEYS = ['hana', 'abapGit', 'rap', 'ui5', 'transport'] as const;
@@ -56,6 +60,7 @@ export function setCachedFeatures(features: Partial<ResolvedFeatures> | undefine
   const store = storeFor(destination);
   store.features = features;
   store.probeComplete = features !== undefined;
+  store.partialProbeCallers = undefined;
 }
 
 /** Get cached features (for tool definition adaptation) */
@@ -63,15 +68,38 @@ export function getCachedFeatures(destination?: string): Partial<ResolvedFeature
   return storeFor(destination).features;
 }
 
-/** Lazy operation facts do not establish that the full feature probe completed. */
-export function hasCompletedFeatureProbe(destination?: string): boolean {
-  return storeFor(destination).probeComplete;
+/** Without a caller, report system probe status. With one, check whether this identity still needs a turn. */
+export function hasCompletedFeatureProbe(destination?: string, caller?: string): boolean {
+  const store = storeFor(destination);
+  if (caller && store.partialProbeCallers) return store.partialProbeCallers.has(caller);
+  return store.probeComplete;
 }
 
-/** Config-only probes stay retryable; safe partial facts do not imply every feature is known. */
-export function cacheProbedFeatures(features: ResolvedFeatures, perUser: boolean, destination?: string): void {
-  if (cacheFeatureEvidence(features, perUser, destination) && !features.releaseProbePending)
-    storeFor(destination).probeComplete = true;
+/** Config-only probes stay retryable. Dropped authorization facts leave work for other identities. */
+export function cacheProbedFeatures(
+  features: ResolvedFeatures,
+  perUser: boolean,
+  destination?: string,
+  caller?: string,
+): void {
+  if (!cacheFeatureEvidence(features, perUser, destination) || features.releaseProbePending) return;
+  const store = storeFor(destination);
+  store.probeComplete = true;
+  // Recheck after merging evidence: another identity may already have confirmed the capability.
+  // An inconclusive retry (e.g. 503) must not mark a previously missing feature complete.
+  const partial =
+    perUser &&
+    FEATURE_KEYS.some(
+      (key) => !store.features?.[key] && (store.partialProbeCallers || AUTH_FAILURE.test(features[key]?.message ?? '')),
+    );
+  if (!partial) {
+    store.partialProbeCallers = undefined;
+    return;
+  }
+  const callers = (store.partialProbeCallers ??= new Set<string>());
+  if (!caller) return;
+  callers.add(caller);
+  if (callers.size > MAX_PARTIAL_PROBE_CALLERS) callers.delete(callers.values().next().value!);
 }
 
 /** Share safe facts and report whether they can complete this identity's full probe. */
@@ -82,14 +110,13 @@ export function cacheFeatureEvidence(
 ): boolean {
   const evidence = { ...features };
   delete evidence.releaseProbePending;
-  const authFailure = /(authorization|auth failure|forbidden|\b401\b|\b403\b)/i;
   for (const key of FEATURE_KEYS) {
     const status = evidence[key];
     if (
       status?.mode === 'auto' &&
       !status.available &&
       (/network error|not probed|cannot determine/i.test(status.message ?? '') ||
-        (perUser && authFailure.test(status.message ?? '')))
+        (perUser && AUTH_FAILURE.test(status.message ?? '')))
     )
       delete evidence[key];
   }

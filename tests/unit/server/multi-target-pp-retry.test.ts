@@ -291,6 +291,46 @@ describe('multi-target principal-propagation retry', () => {
     expect(getCachedFeatures('A4H/100')?.rap?.available).toBe(true);
   });
 
+  it('lets a second PP credential fill an unknown Git capability and shares its positive result', async () => {
+    const current = registry();
+    resolveRuntimeSubaccountPpDestination.mockResolvedValue({
+      destination: DESTINATION,
+      authTokens: { sapConnectivityAuth: 'Bearer per-user-assertion' },
+    });
+    vi.spyOn(AdtClient.prototype, 'getSystemInfo').mockResolvedValue('{"sid":"A4H","client":"100"}');
+    let denied = true;
+    const calls: boolean[] = [];
+    vi.spyOn(AdtHttpClient.prototype, 'get').mockImplementation(async (path) => {
+      if (path === '/sap/bc/adt/abapgit/repos') {
+        calls.push(denied);
+        if (denied) throw new AdtApiError('Forbidden', 403, path);
+      }
+      return { statusCode: 200, headers: {}, body: '<app:service><app:workspace/></app:service>' };
+    });
+    const call = requestHandler(
+      createServer(buildAggregateToolSurfaceConfig(DEFAULT_CONFIG, current.targets), {
+        btpConfig: BTP_CONFIG,
+        multiTarget: { mode: 'aggregate', registry: current, instanceConfig: DEFAULT_CONFIG },
+      }),
+    );
+    const invoke = async (token: string) => {
+      const result = await call(
+        { method: 'tools/call', params: { name: 'SAPRead', arguments: { type: 'SYSTEM', target: 'A4H/100' } } },
+        { authInfo: { ...READ_AUTH, token } },
+      );
+      expect(result.isError).not.toBe(true);
+    };
+    await invoke('signed.alice.token');
+    expect(getCachedFeatures('A4H/100')?.abapGit).toBeUndefined();
+    expect(getCachedFeatures('A4H/100')?.rap?.available).toBe(true);
+    await invoke('signed.alice.token');
+    denied = false;
+    await invoke('signed.bob.token');
+    expect(getCachedFeatures('A4H/100')?.abapGit?.available).toBe(true);
+    await invoke('signed.carol.token');
+    expect(calls).toEqual([true, false]);
+  });
+
   it.each(['authorization', 'network', '502', '503', '504'])(
     'retries a full probe after only configuration survived a %s failure',
     async (failure) => {

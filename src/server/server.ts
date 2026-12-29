@@ -461,8 +461,8 @@ export async function probeClientFeatures(
   config: ServerConfig,
   client: AdtClient,
   btpConfig?: BTPConfig,
-  cacheAuthorizationLimitedEvidence = false,
   perUserIdentity = config.ppEnabled && !!btpConfig,
+  caller?: string,
 ): Promise<void> {
   const { defaultFeatureConfig } = await import('../adt/config.js');
   const { probeFeatures } = await import('../adt/features.js');
@@ -494,7 +494,7 @@ export async function probeClientFeatures(
     }
   }
   const featureKey = config.targetId ?? config.destinationName;
-  cacheProbedFeatures(features, perUserIdentity && !cacheAuthorizationLimitedEvidence, featureKey);
+  cacheProbedFeatures(features, perUserIdentity, featureKey, caller);
   // Proactive warning: on SAP_BASIS < 7.51 the ADT REST handler does not honor the
   // stateful-session header over HTTP, so object writes fail with 423 "invalid lock
   // handle" until the abapfs_extensions enhancement is installed. Warn at startup —
@@ -899,16 +899,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     ) => {
       if (multiTarget && btpConfig) {
         try {
-          const targetKey = activeConfig.targetId;
-          const cacheAuthorizationLimitedEvidence = selectedTarget?.authentication === 'BasicAuthentication';
-          await ensureMultiTargetFeatureProbe(
-            targetKey,
-            !!targetKey && hasCompletedFeatureProbe(targetKey),
-            () => probeClientFeatures(activeConfig, resolvedClient, btpConfig, cacheAuthorizationLimitedEvidence),
-            () => setCachedFeatures(undefined, targetKey),
+          await ensureMultiTargetFeatureProbe(activeConfig.targetId, perUserClient ? token : undefined, (caller) =>
+            probeClientFeatures(activeConfig, resolvedClient, btpConfig, perUserClient, caller),
           );
         } catch {
-          // Feature evidence stays unknown. The requested operation still gets one direct attempt.
+          // Keep previously confirmed features. The requested operation still gets one direct attempt.
         }
       }
 

@@ -6,10 +6,10 @@ import { AdtApiError } from '../../../src/adt/errors.js';
 import * as features from '../../../src/adt/features.js';
 import {
   cacheFeatureEvidence,
+  cacheProbedFeatures,
   getCachedFeatures,
   hasCompletedFeatureProbe,
   resetCachedFeatures,
-  setCachedFeatures,
 } from '../../../src/handlers/feature-cache.js';
 import { handleSAPManage } from '../../../src/handlers/manage.js';
 import { handleSAPSearch } from '../../../src/handlers/search.js';
@@ -54,11 +54,8 @@ it('retains source-search capability despite an unrelated user authorization fai
   const cfg = { ...DEFAULT_CONFIG, targetId: target, ppEnabled: true };
   const sap = client();
   const invoke = () =>
-    ensureMultiTargetFeatureProbe(
-      target,
-      hasCompletedFeatureProbe(target),
-      () => probeClientFeatures(cfg, sap, {} as BTPConfig),
-      () => setCachedFeatures(undefined, target),
+    ensureMultiTargetFeatureProbe(target, 'alice', (caller) =>
+      probeClientFeatures(cfg, sap, {} as BTPConfig, true, caller),
     );
   await expect(invoke()).resolves.toBeUndefined();
   await expect(invoke()).resolves.toBeUndefined();
@@ -67,6 +64,38 @@ it('retains source-search capability despite an unrelated user authorization fai
   expect(getCachedFeatures(target)?.gcts).toBeUndefined();
   expect(getCachedFeatures(target)?.authProbe).toBeUndefined();
   expect(getCachedFeatures('OTHER/001')).toBeUndefined();
+});
+
+it('does not pass a failed first login to a concurrently waiting identity', async () => {
+  const denied = vi.fn().mockRejectedValue(new AdtApiError('Denied', 401, '/discovery'));
+  const allowed = vi.fn().mockResolvedValue(undefined);
+  const first = ensureMultiTargetFeatureProbe(target, 'alice', denied);
+  const duplicate = ensureMultiTargetFeatureProbe(target, 'alice', denied);
+  const second = ensureMultiTargetFeatureProbe(target, 'bob', allowed);
+  await expect(Promise.allSettled([first, duplicate, second])).resolves.toMatchObject([
+    { status: 'rejected', reason: { statusCode: 401 } },
+    { status: 'rejected', reason: { statusCode: 401 } },
+    { status: 'fulfilled' },
+  ]);
+  expect(denied).toHaveBeenCalledTimes(1);
+  expect(allowed).toHaveBeenCalledTimes(1);
+});
+
+it('bounds partial completion keys and keeps a dropped feature retryable through a gateway failure', () => {
+  const partial = mixedProbe();
+  for (let i = 0; i < 257; i++) cacheProbedFeatures(partial, true, target, String(i));
+  expect(hasCompletedFeatureProbe(target, '0')).toBe(false);
+  expect(hasCompletedFeatureProbe(target, '1')).toBe(true);
+  expect(hasCompletedFeatureProbe(target, '256')).toBe(true);
+  cacheProbedFeatures(
+    { ...partial, gcts: { ...partial.gcts, message: 'gateway (503) — cannot determine availability' } },
+    true,
+    target,
+    'next',
+  );
+  expect(hasCompletedFeatureProbe(target, 'later')).toBe(false);
+  expect(getCachedFeatures(target)?.gcts).toBeUndefined();
+  expect(getCachedFeatures(target)?.abapRelease).toBe('758');
 });
 
 it('lets a per-user manual probe refresh safe capability facts without sharing that user’s authorization', async () => {
