@@ -1159,6 +1159,8 @@ async function reassignSingle(http: AdtHttpClient, transportId: string, newOwner
 export interface TransportInfo {
   /** Whether transport recording is required ('X' = required, '' = not needed) */
   recording: boolean;
+  /** One explicit blank RECORDING, distinct from a missing or ambiguous flag. */
+  explicitNoRecording: boolean;
   /** Whether the package is a local package (no transport needed) */
   isLocal: boolean;
   /** Delivery unit: 'LOCAL' for local packages, transport layer name otherwise */
@@ -1320,12 +1322,9 @@ function parseTransportInfo(xml: string): TransportInfo {
 
   // Extract flat fields from DATA element
   const recording = String(findDeepValue(parsed, 'RECORDING') ?? '') === 'X';
-  const isLocal = String(findDeepValue(parsed, 'DLVUNIT') ?? '') === 'LOCAL';
+  const rows = findDeepNodes(parsed, 'DATA');
   const deliveryUnit = String(findDeepValue(parsed, 'DLVUNIT') ?? '');
   const devclass = String(findDeepValue(parsed, 'DEVCLASS') ?? '');
-  const operation = String(findDeepValue(parsed, 'OPERATION') ?? '');
-  const result = String(findDeepValue(parsed, 'RESULT') ?? '');
-  const correctionFlag = String(findDeepValue(parsed, 'KORRFLAG') ?? '') === 'X';
   const existingRequestOnly = String(findDeepValue(parsed, 'EXISTING_REQ_ONLY') ?? '') === 'X';
 
   const messageContainer = findDeepNodes(parsed, 'MESSAGES')[0];
@@ -1372,12 +1371,13 @@ function parseTransportInfo(xml: string): TransportInfo {
 
   return {
     recording,
-    isLocal,
+    explicitNoRecording: rows.length === 1 && rows[0].RECORDING === '',
+    isLocal: deliveryUnit === 'LOCAL',
     deliveryUnit,
     devclass,
-    operation,
-    result,
-    correctionFlag,
+    operation: String(findDeepValue(parsed, 'OPERATION') ?? ''),
+    result: String(findDeepValue(parsed, 'RESULT') ?? ''),
+    correctionFlag: String(findDeepValue(parsed, 'KORRFLAG') ?? '') === 'X',
     existingRequestOnly,
     messages,
     existingTransports,

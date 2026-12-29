@@ -341,9 +341,12 @@ every listed `SAPWrite` action (not `edit_content`) and `SAPActivate activate`. 
 - **HTTP barrier:** a write-enabled pinned `AdtHttpClient` turns off transient retries for
   POST/PUT/DELETE, resends a 403 only on SAP's CSRF challenge and refuses any `corrNr` not on both
   transport lists.
-- **Create without a request:** goes on only after SAP's transport check says the package is not
-  recorded, or names the request that already holds the object (checked like any other). A failed or
-  incomplete check stops the create, or the whole batch. `$` packages skip it: SAP never records them.
+- **Create without a request** — Only `$TMP` and `$ZLOCAL` skip the lookup. Other packages need a
+  successful check confirming local storage with recording disabled or an existing lock on a request
+  allowed by both lists. A failed or incomplete check stops the whole batch before the first create.
+  If a create response exposes an off-list `corrNr`, ARC-1 stops further writes and reports confirmed
+  or uncertain creation. The tested 7.58 and 8.16 responses omitted the request number even when SAP
+  generated one. Response enforcement has mock coverage only.
 - **Lock:** `lockObject` refuses (and unlocks) when the lock's request is off either list.
 - **Activation scope:** `confirmPreaudit` refuses objects SAP adds that were not requested. The one
   internal `preaudit=false` call activates exactly the text pool `edit_text_symbols` just saved.
@@ -360,7 +363,7 @@ Residual limits: one process shares availability; route/client identity does not
 cross-client ABAP repository; package rules do not sandbox the eventual behavior of authored ABAP;
 ABAP Unit can execute authored code under the SAP user (deny `SAPDiagnose.unittest` when unintended);
 activation includes preexisting drafts for the complete owner; an interrupted create/save may leave
-partial state. CTS allowance matches every ID ARC-1 sends or SAP returns from a lock; a task is
+partial state. CTS allowance matches every ID ARC-1 sends or SAP returns from a lock or create. A task is
 allowed only if listed itself. ARC-1 does not prove locality of existing objects: SAP decides about a
 save or delete with no request at all (maintainer decision, ADR-0011). It refuses most types, but on
 7.58 and 8.16 it records a class save in a request it generates, and deletes programs, includes,

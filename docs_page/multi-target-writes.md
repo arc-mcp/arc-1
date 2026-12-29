@@ -71,9 +71,14 @@ Every CTS request ARC-1 sends to SAP must be on **both** transport lists. In thi
   before SAP sees it, and a lock already taken is released.
 - Without a destination transport list, every request is refused. Only saves that carry no request
   at all remain possible.
-- `create` and `batch_create` without a request need a complete answer from SAP's transport check: the
-  package is not recorded, or a request on both lists already holds the object. Otherwise ARC-1 creates
-  nothing; pass an allowed `transport`. Packages starting with `$` skip the check.
+- For `create` and `batch_create` without a request, only `$TMP` and `$ZLOCAL` skip the lookup.
+  Other packages need a successful check confirming local storage with recording disabled or an
+  existing lock on a request allowed by both lists. If the check is inconclusive, ARC-1 creates
+  nothing in the batch. Check the package or supply an allowed `transport`.
+- In tests on SAP_BASIS 758 and 816, SAP generated requests for PROG, INCL, INTF and FUGR without
+  naming them in the create responses. If SAP does return a `corrNr`, ARC-1 checks it against both
+  lists before continuing. A refusal at this point cannot undo the create. Do not retry creation.
+  Inspect the object and CTS assignment in SAP first.
 - SAP decides about saving or deleting an existing object without a request; ARC-1 does not prove that
   the object is local. SAP refuses most types. On SAP_BASIS 758 and 816 it records a class save in a
   request it generates, and deletes programs, includes, function groups and message classes without an
@@ -162,7 +167,7 @@ controls, each enforced once for every handler:
 | Who may write | Pinned PP route, strict PP, raw write scope, exact read and write grants, destination opt-in |
 | Admission | SOD1/SOD2 deletion requires a single-target connection because the CTS request travels in the deletion XML body. Explicit `Tool.action` list. Fields outside the single-target schema and `preaudit=false` are refused. `edit_content` and `publish_srvb`/`unpublish_srvb` are not admitted |
 | Package ceiling | Global **and** destination package lists, against the real SAP package |
-| Request ceiling | Global **and** destination transport lists, for the caller's request, every request sent to SAP and the request an object is locked in |
+| Request ceiling | Global **and** destination transport lists for caller-supplied requests, requests sent to SAP and those returned by locks or creates |
 | No transient retry | POST/PUT/DELETE are not resent after a 503, 429 or lost database connection; the error is reported. Definitive rejections (expired session, a 403 with SAP's CSRF challenge, content type) are retried once; a plain authorization 403 is not resent |
 | Activation scope | If SAP would also activate an object you did not list (other than a sub-resource of one you listed), nothing is activated; list it in `objects[]` to include it. `edit_text_symbols` activates exactly its own text pool after the save |
 

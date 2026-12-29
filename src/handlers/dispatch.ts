@@ -201,6 +201,7 @@ function buildBaseErrorMessage(
       : message;
     return `${detail}\nPOST completion is unconfirmed. Inspect the service's result or business state before retrying. Do not blindly repeat the extension call.`;
   }
+  if (err instanceof AdtSafetyError && err.creationOutcome) return message;
   if (err instanceof AdtError && err.creationOutcome === 'unknown') {
     const detail = config.minimalErrors
       ? err instanceof AdtApiError
@@ -1284,7 +1285,10 @@ export async function handleToolCall(
 
         return appendIdeLinks(result, toolName, args, config, ideContext);
       } catch (err) {
-        if (err instanceof AdtError && err.creationOutcome === 'unknown') {
+        if (
+          err instanceof AdtError &&
+          (err.creationOutcome === 'unknown' || (err instanceof AdtSafetyError && err.creationOutcome === 'confirmed'))
+        ) {
           try {
             if (toolName === 'SAPWrite' && args.type && args.name) {
               invalidateInactiveList(cachingLayer, client, cacheSecurity);

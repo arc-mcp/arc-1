@@ -1422,11 +1422,9 @@ SAPWrite(action="generate_behavior_implementation", type="CLAS", name="ZBP_DM_PR
 **Transport behavior:**
 
 - **`update` and `delete`**: ARC-1 automatically reuses the correction number from the SAP object lock when no explicit `transport` is provided. This means writes to transportable objects often succeed without manually specifying a transport.
-- **`create` and `batch_create`**: ARC-1 performs a **transport pre-flight check** for non-`$TMP` packages when no transport is provided. This calls the SAP transport checks endpoint to determine whether a transport number is required:
-  - If the object is already locked in a transport, ARC-1 auto-uses that transport.
-  - If the package is local (e.g., `$TMP`), no transport is needed — creation proceeds.
-  - If a transport IS required but none was provided, ARC-1 returns an actionable error message listing existing transports and guiding the caller to use `SAPTransport(action="list")` or `SAPTransport(action="create")` first.
-  - If the pre-flight check is unavailable (older system), ARC-1 proceeds and SAP decides. On a [pinned connection](multi-target-writes.md#transport-rules) it creates nothing instead.
+- For `create` and `batch_create` without a transport, the CTS preflight can identify a local package or an existing request that holds the object lock.
+  - On [pinned connections](multi-target-writes.md#transport-rules), only `$TMP` and `$ZLOCAL` skip the lookup. If SAP cannot confirm locality or a permitted request, ARC-1 stops before creating anything. Supply a transport allowed by both server and destination. ARC-1 checks any `corrNr` in the create response too. If that check fails, inspect the object in SAP before taking further action. Do not repeat the create.
+  - On single-target connections, `$` packages skip the check. When a request is required, use `SAPTransport(action="list")` or `SAPTransport(action="create")` to obtain one. If the check is unavailable on an older system, ARC-1 lets SAP decide at creation. Authorization and safety refusals still stop creation.
 
 **Note:** Not available by default (read-only mode). Enable with `SAP_ALLOW_WRITES=true` / `--allow-writes=true`. Write access is restricted to package `$TMP` by default; to write to other packages, set `SAP_ALLOWED_PACKAGES='$TMP,Z*'` (quote in shell so `$TMP` isn't expanded).
 
