@@ -215,7 +215,33 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     fs.unlinkSync(dbPath);
   });
 
-  it('retires repository graph and function-group tables while preserving normal cache data', () => {
+  it('empties the source table once when the database comes from a version that shared per-user source', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arc1-shared-source-'));
+    const dbPath = path.join(dir, 'cache.db');
+    const open = (use: (db: SqliteCache) => void) => {
+      const db = new SqliteCache(dbPath, driver);
+      try {
+        use(db);
+      } finally {
+        db.close();
+      }
+    };
+    try {
+      open((db) => {
+        db.putSource('PROG', 'ZOLD', 'read by another user', { etag: 'e1' });
+        legacyDb(db).exec('CREATE TABLE func_groups (func_name TEXT PRIMARY KEY, group_name TEXT NOT NULL)');
+      });
+      open((db) => {
+        expect(db.getSource('PROG', 'ZOLD')).toBeNull();
+        db.putSource('PROG', 'ZNEW', 'read by the shared user', { etag: 'e2' });
+      });
+      open((db) => expect(db.getSource('PROG', 'ZNEW')?.etag).toBe('e2'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('retires repository graph tables while preserving normal cache data', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arc1-retire-graph-'));
     const dbPath = path.join(dir, 'cache.db');
     const source = 'CLASS zcl_keep DEFINITION. ENDCLASS.';
@@ -226,7 +252,6 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
       CREATE TABLE edges (from_id TEXT, to_id TEXT, edge_type TEXT, discovered_at TEXT, valid INTEGER, PRIMARY KEY (from_id, to_id, edge_type));
       CREATE TABLE sources (cache_key TEXT PRIMARY KEY, object_type TEXT NOT NULL, object_name TEXT NOT NULL, version TEXT NOT NULL, source TEXT NOT NULL, hash TEXT NOT NULL, etag TEXT, cached_at TEXT NOT NULL);
       CREATE TABLE dep_graphs (source_hash TEXT PRIMARY KEY, object_name TEXT NOT NULL, object_type TEXT NOT NULL, contracts TEXT NOT NULL, cached_at TEXT NOT NULL);
-      CREATE TABLE func_groups (func_name TEXT PRIMARY KEY, group_name TEXT NOT NULL);
     `);
     rawDb
       .prepare('INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?)')
@@ -255,7 +280,6 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
         .map((row) => (row as { name: string }).name);
       expect(tables).not.toContain('nodes');
       expect(tables).not.toContain('edges');
-      expect(tables).not.toContain('func_groups');
       migrated.close();
       migrated = undefined;
 

@@ -146,7 +146,7 @@ Fresh caches normally report zero; current dependency calls do not populate that
 
 ## Migration from startup warmup
 
-Startup repository warmup and its node/edge tables have been removed. On first open of an existing SQLite cache, ARC-1 drops the retired `nodes`, `edges` and `func_groups` tables and keeps normal source, dependency and API entries. Function groups are looked up in SAP on every call that omits `group`.
+Startup repository warmup and its node/edge tables have been removed. On first open of an existing SQLite cache, ARC-1 drops the retired `nodes`, `edges` and `func_groups` tables. A database that still had `func_groups` also loses its cached source once, because earlier versions stored source read by per-user clients there; ARC-1 reads it again on demand. Function groups are looked up in SAP on every call that omits `group`.
 
 Remove these retired settings before upgrading:
 

@@ -36,7 +36,10 @@ export class SqliteCache implements Cache {
 
   private dropRetiredTables(): void {
     this.db.transaction(() => {
-      this.db.exec('DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS nodes; DROP TABLE IF EXISTS func_groups;');
+      this.db.exec('DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS nodes;');
+      // Versions that had func_groups also stored source read by per-user clients. Start over once.
+      if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'func_groups'").get())
+        this.db.exec('DROP TABLE func_groups; DROP TABLE IF EXISTS sources;');
     })();
   }
 
