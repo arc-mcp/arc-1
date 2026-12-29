@@ -453,7 +453,6 @@ export async function createApiCatalogObject(
   opts: { package: string; description: string; definition: ApiCatalogDefinition; transport?: string },
 ): Promise<void> {
   checkOperation(safety, OperationType.Create, `Create${type}`);
-  checkObjectTransport(safety, opts.transport);
   const body = buildApiCatalogCreateXml(type, name, opts.package, opts.description, opts.definition);
   const url = opts.transport ? `${COLLECTIONS[type]}?corrNr=${encodeURIComponent(opts.transport)}` : COLLECTIONS[type];
   await postCreate(http, url, body, BLUES_V1, { Accept: BLUES_V1 });
@@ -470,7 +469,6 @@ export async function updateApiCatalogObject(
   minimalErrors: boolean,
 ): Promise<void> {
   checkOperation(safety, OperationType.Update, `Update${type}`);
-  checkObjectTransport(safety, transport);
   const url = apiCatalogObjectUrl(type, name);
   await withLockedMutation(http, safety, url, async (session, lock) => {
     const current = await session.get(url, { Accept: BLUES_V1, 'Cache-Control': 'no-cache' });
@@ -545,7 +543,6 @@ export async function deleteApiCatalogObject(
   transport?: string,
 ): Promise<{ transport?: string }> {
   checkOperation(safety, OperationType.Delete, `Delete${type}`);
-  checkObjectTransport(safety, transport);
   const url = apiCatalogObjectUrl(type, name);
   const objectRef = `adtcore:uri="${escapeXmlAttr(url)}"`;
   const namespaces = 'xmlns:adtcore="http://www.sap.com/adt/core" xmlns:del="http://www.sap.com/adt/deletion"';
@@ -572,8 +569,8 @@ export async function deleteApiCatalogObject(
     );
   }
   const locking = record(record(checked.lockingTransport).lockingTransport);
-  checkObjectTransport(safety, text(locking.trkorr));
   const effectiveTransport = transport ?? (text(locking.trkorr) || undefined);
+  if (effectiveTransport) checkObjectTransport(safety, effectiveTransport); // sent in the body, not as corrNr
   const transportXml = effectiveTransport
     ? `<del:transportNumber>${escapeXmlAttr(effectiveTransport)}</del:transportNumber>`
     : '';

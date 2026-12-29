@@ -310,6 +310,7 @@ export class AdtClient {
       disableSaml: config.disableSaml,
       retryUnauthorized: config.retryUnauthorized,
       pinnedWrite: config.safety?.multiTargetWrite,
+      allowedTransports: config.safety?.allowedTransports,
       onUnauthorized: config.onUnauthorized,
       requestHeadersProvider: config.requestHeadersProvider,
       clientCertificate: config.clientCertificate,
@@ -924,7 +925,7 @@ export class AdtClient {
     } = {},
   ): Promise<ApiReleaseStateInfo & { changed: boolean }> {
     checkOperation(this.safety, OperationType.Update, 'SetApiReleaseState');
-    return setApiReleaseState(this.http, this.safety, objectUri, opts);
+    return setApiReleaseState(this.http, objectUri, opts);
   }
 
   /** List objects pending activation (inactive objects).

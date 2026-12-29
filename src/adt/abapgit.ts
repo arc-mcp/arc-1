@@ -12,7 +12,6 @@ import { assertCanonicalHostRelativeAdtPath } from './path-safety.js';
 import {
   asUserGrantRefusal,
   checkGit,
-  checkObjectTransport,
   checkOperation,
   checkPackage,
   OperationType,
@@ -865,7 +864,6 @@ export async function createRepo(
 ): Promise<AbapGitObject[]> {
   checkOperation(safety, OperationType.Create, 'AbapGitCreateRepo');
   checkGit(safety, 'clone');
-  checkObjectTransport(safety, params.transportRequest);
   validateGitRemoteUrl(params.url);
   await enforceRepoPackageAllowed(safety, params.package, resolver, 'AbapGitCreateRepo');
 
@@ -957,7 +955,6 @@ export async function pullRepo(
 ): Promise<AbapGitObject[]> {
   checkOperation(safety, OperationType.Update, 'AbapGitPullRepo');
   checkGit(safety, 'pull');
-  checkObjectTransport(safety, params.transportRequest);
   await enforceRepoPackageAllowed(safety, repoPackage, resolver, 'AbapGitPullRepo');
   if (params.url) validateGitRemoteUrl(params.url);
 

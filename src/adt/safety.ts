@@ -408,16 +408,21 @@ export function isPinnedTransportAllowed(
   );
 }
 
-/** Recording a change in a CTS request does not require permission to manage transports.
- * An omitted ID leaves recording to SAP. A supplied ID (even "*") must match the policy. */
-export function checkObjectTransport(config: SafetyConfig, transport: string | undefined): void {
-  if (!transport) return;
-  const pinned = config.multiTargetWrite;
-  if (pinned?.enabled && !isPinnedTransportAllowed(pinned, transport)) {
+/**
+ * A change may only be recorded in a CTS request the transport lists allow, whoever chose the request:
+ * the caller, a preflight or an existing lock. Recording needs no `allowTransportWrites`.
+ */
+export function checkObjectTransport(
+  config: Pick<SafetyConfig, 'multiTargetWrite' | 'allowedTransports'>,
+  transport: string,
+): void {
+  if (config.multiTargetWrite?.enabled && !isPinnedTransportAllowed(config.multiTargetWrite, transport)) {
     throw new AdtSafetyError('CTS request is not allowed by both server and destination transport policies.');
   }
   if (!isTransportInWhitelist(config, transport)) {
-    throw new AdtSafetyError('Transport request is blocked by SAP_ALLOWED_TRANSPORTS.');
+    throw new AdtSafetyError(
+      `Recording a change in transport '${transport}' is blocked by SAP_ALLOWED_TRANSPORTS (allowed: ${displayAllowList(config.allowedTransports)})`,
+    );
   }
 }
 

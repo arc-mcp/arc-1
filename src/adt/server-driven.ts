@@ -33,7 +33,7 @@ import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient, AdtResponse } from './http.js';
 import { DIRECT_PACKAGE_NAME } from './package-contents.js';
 import { encodeObjectNameSegment } from './path-safety.js';
-import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { parseTableIndexName, TABLE_INDEX_COLLECTION, tableIndexParentUrl } from './table-index.js';
 import type { DiscoveryMap, ServerDrivenObjectMetadata, ServerDrivenObjectResult } from './types.js';
 import { escapeXmlAttr, parseServerDrivenMetadata, parseXml } from './xml-parser.js';
@@ -804,7 +804,6 @@ export async function createServerDrivenObject(
   },
 ): Promise<string> {
   checkOperation(safety, OperationType.Create, 'CreateServerDrivenObject');
-  checkObjectTransport(safety, opts.transport);
   const entry = sdoEntry(code);
   const body = buildServerDrivenMetadataXml(
     code,
@@ -840,7 +839,6 @@ export async function updateServerDrivenObjectSource(
   opts: ServerDrivenWriteOptions = {},
 ): Promise<void> {
   checkOperation(safety, OperationType.Update, 'UpdateServerDrivenObjectSource');
-  checkObjectTransport(safety, opts.transport);
   const objUrl = serverDrivenObjectUrl(code, name);
   await http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, safety, objUrl, 'MODIFY');
@@ -965,7 +963,6 @@ export async function deleteServerDrivenObject(
   opts: ServerDrivenWriteOptions & { metadataContentType?: string; discovery?: DiscoveryMap } = {},
 ): Promise<void> {
   checkOperation(safety, OperationType.Delete, 'DeleteServerDrivenObject');
-  checkObjectTransport(safety, opts.transport);
   let { metadataContentType, discovery } = opts;
   if (code === 'COTA' && !metadataContentType) {
     const support = await ensureServerDrivenSupport(http, safety, code);

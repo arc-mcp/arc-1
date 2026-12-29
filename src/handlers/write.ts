@@ -4,7 +4,6 @@ import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
 import { isLocalIamCreateType } from '../adt/iam-definition-type.js';
 import { messageClassReadUrl } from '../adt/message-class.js';
-import { checkObjectTransport } from '../adt/safety.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
@@ -99,8 +98,9 @@ async function dispatchWrite(
   // Before any table resolution: generate refuses without a single SAP request when writes are off.
   if (action === 'generate') return writeActionGenerate(client, args, config, cachingLayer, cacheSecurity);
 
-  if (action !== 'batch_create') checkObjectTransport(client.safety, transport);
-  // Mixed-case object names can miss the canonical lock (#293). Batches validate each item.
+  // TADIR uppercases names, but mixed-case URLs can miss the canonical lock (#293, ECC 423).
+  // Reject mixed-case object names before mutation; batch_create validates each item separately.
+  // Source identifiers may still use mixed case, e.g. name="ZC_MYVIEW" with `define view entity Zc_MyView`.
   if (NAME_CASE_GUARD_ACTIONS.has(action) && name && name !== name.toUpperCase()) {
     return errorResult(
       `Object name "${name}" contains lowercase characters. SAP object names must be uppercase (e.g. "${name.toUpperCase()}").\n\n` +

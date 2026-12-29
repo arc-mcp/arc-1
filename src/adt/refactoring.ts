@@ -137,16 +137,15 @@ export async function changePackage(
   params: ChangePackageParams,
 ): Promise<ChangePackageResult> {
   checkOperation(safety, OperationType.Update, 'ChangePackage');
-  checkObjectTransport(safety, params.transport);
 
   // Step 1: Preview
   const previewXml = buildPreviewXml(params);
   const previewResp = await http.post(PREVIEW_URL, previewXml, 'application/*', { Accept: 'application/*' });
   const preview = parsePreviewResponse(previewResp.body);
-  checkObjectTransport(safety, preview.transport);
 
   // Merge transport: explicit param > preview response > empty
   const effectiveTransport = params.transport || preview.transport || '';
+  if (effectiveTransport) checkObjectTransport(safety, effectiveTransport); // sent in the body, not as corrNr
   const executeParams = { ...params, transport: effectiveTransport };
 
   // Step 2: Execute

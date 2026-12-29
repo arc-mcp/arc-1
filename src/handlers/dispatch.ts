@@ -19,6 +19,7 @@ import {
 } from '../adt/errors.js';
 import { IAM_DEFINITIONS } from '../adt/iam-definition-type.js';
 import { AdtAnalysisDeadlineError, AdtRequestBudgetError } from '../adt/request-attempt-budget.js';
+import { checkObjectTransport } from '../adt/safety.js';
 /**
  * Scope required for each tool.
  *
@@ -42,6 +43,7 @@ import type { IdeLinkContext } from '../server/ide-request.js';
 import { logger } from '../server/logger.js';
 import { type McpRateLimiter, resolveRateLimitUserKey } from '../server/mcp-rate-limit.js';
 import { multiTargetInvocationDecision } from '../server/multi-target-tools.js';
+import { requestedTransports } from '../server/multi-target-write-surface.js';
 import { formatClientInfo } from '../server/trace-context.js';
 import type { ServerConfig } from '../server/types.js';
 import { handleSAPActivate } from './activate.js';
@@ -1237,6 +1239,9 @@ export async function handleToolCall(
         if (!entry || (config.toolMode === 'hyperfocused' && entry.source === 'plugin')) {
           result = errorResult(`Unknown tool: ${toolName}`);
         } else {
+          // SAP_ALLOWED_TRANSPORTS: refuse an off-list request before the first SAP call, also for later batch items.
+          if (entry.source === 'builtin')
+            for (const id of requestedTransports(args)) checkObjectTransport(client.safety, String(id));
           const dispatchCtx: ToolDispatchContext = {
             client,
             config,

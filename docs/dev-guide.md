@@ -220,6 +220,9 @@ pinned lifecycle or adapter. Their extra controls are central:
   carrying the CTS request anywhere other than `corrNr` must be refused at admission.
 - **Lock request** — `lockObject` checks the `CORRNR` SAP returns (a save without `corrNr` is
   recorded there) and unlocks before refusing. A save with no request at all is SAP's decision.
+- **Single target** — `checkObjectTransport` applies `SAP_ALLOWED_TRANSPORTS` at the same points: caller
+  requests in `handleToolCall`, every `corrNr` in `request()`, the lock's `CORRNR` and the create check.
+  `changePackage` and `deleteApiCatalogObject` send the request in the body, so they call it themselves.
 - **Create without a request** — `resolveCreateTransport` skips `$` packages. Otherwise a pinned
   check needs explicit non-recording or one lock request allowed by both lists before any batch
   write. On 7.58 and 8.16 SAP generated requests for PROG, INCL, INTF and FUGR without naming them

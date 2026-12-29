@@ -78,7 +78,8 @@ const BUDGETS = {
   // TABL write-route cache removed (never cache subtype routes for mutations); +9 for refusing TABL
   // mutations whose subtype cannot be verified on 7.50/7.51 (the resolver's error text).
   // +1: forward the arc-1/embed requestHeadersProvider. +1: forward its clientCertificate.
-  'src/adt/client.ts': 1606, // Shared FUGR/URI/package modules, SQL work bounds and budgeted active DDLS reads.
+  // +1: forward SAP_ALLOWED_TRANSPORTS for the corrNr check.
+  'src/adt/client.ts': 1607, // Shared FUGR/URI/package modules, SQL work bounds and budgeted active DDLS reads.
   // The single live ADT integration suite covers every read/write surface against a real system;
   // it passed the 3000-line default test budget with the ATC check-variant binding cases
   // (docs/research/2026-08-19-atc-default-check-variant.md). Split by domain before raising again.
@@ -93,7 +94,7 @@ const BUDGETS = {
   // +5: arc-1/embed requestHeadersProvider, applied at the doFetch choke point.
   // +1: the same-cookie logoff also ends arc-1/embed logins, without the host's headers.
   // +13: arc-1/embed clientCertificate (only cert and key) in the login's own Agent, used by its logoff, then closed.
-  'src/adt/http.ts': 1677, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
+  'src/adt/http.ts': 1672, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3013, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
   'src/adt/transport.ts': 1474, // Task and request objects share one parser.
