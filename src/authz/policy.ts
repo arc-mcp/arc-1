@@ -282,6 +282,13 @@ export function getActionPolicy(tool: string, action?: string): ActionPolicy | u
   return ACTION_POLICY[tool];
 }
 
+/** The action a handler runs when the caller omits it, so that deny rules see the same name. */
+const DEFAULT_ACTIONS = new Map([
+  ['SAPQuery', 'sql'],
+  ['SAPActivate', 'activate'],
+  ['SAPContext', 'deps'],
+]);
+
 /**
  * Derive the policy key from the arguments that a handler will dispatch.
  *
@@ -290,8 +297,6 @@ export function getActionPolicy(tool: string, action?: string): ActionPolicy | u
  * dispatch from applying different policy rules to the same invocation.
  */
 export function invocationPolicyKey(tool: string, args: Record<string, unknown>): string | undefined {
-  // SQL predates action routing. Its implicit form must obey the same deny rule as action=sql.
-  if (tool === 'SAPQuery' && (args.action === undefined || args.action === null || args.action === '')) return 'sql';
   if (
     tool === 'SAPSearch' &&
     args.searchType === 'tadir_lookup' &&
@@ -301,7 +306,7 @@ export function invocationPolicyKey(tool: string, args: Record<string, unknown>)
     return `tadir_lookup_${args.source.toLowerCase()}`;
   }
   const value = tool === 'SAPRead' ? args.type : args.action;
-  if (value === undefined || value === null || value === '') return undefined;
+  if (value === undefined || value === null || value === '') return DEFAULT_ACTIONS.get(tool);
   return tool === 'SAPRead' ? String(value).toUpperCase() : String(value);
 }
 

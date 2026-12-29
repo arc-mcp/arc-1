@@ -290,6 +290,28 @@ describe('ACTION_POLICY runtime integration — classification bug fixes', () =>
 });
 
 describe('ACTION_POLICY runtime integration — SAP_DENY_ACTIONS enforcement', () => {
+  it.each([
+    ['SAPActivate', 'activate', 'activate'],
+    ['SAPContext', 'deps', 'context'],
+  ])('denies an omitted %s action like an explicit %s, also through SAP', async (tool, action, delegate) => {
+    const config = { ...DEFAULT_CONFIG, allowWrites: true, denyActions: [`${tool}.${action}`] };
+    const args = { type: 'PROG', name: 'ZTEST' };
+    mockFetch.mockClear();
+    const direct = await handleToolCall(createClient(), config, tool, args, writeAuth());
+    const delegated = await handleToolCall(
+      createClient(),
+      config,
+      'SAP',
+      { action: delegate, params: args },
+      writeAuth(),
+    );
+    for (const result of [direct, delegated]) {
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(`Action '${tool}.${action}' is denied by server policy`);
+    }
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('denied action returns specific error with pattern name', async () => {
     const config = { ...DEFAULT_CONFIG, denyActions: ['SAPWrite.delete'] };
     const result = await handleToolCall(

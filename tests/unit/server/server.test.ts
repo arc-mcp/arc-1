@@ -442,6 +442,20 @@ describe('MCP Server', () => {
     expect(filterToolsByAuthScope(tools, ['sql'])).toEqual([]);
   });
 
+  it.each([
+    ['SAPLint', false],
+    ['SAPLint.*', false],
+    ['SAPLint.lint*', true],
+  ] as const)('reflects %s in the hyperfocused action list and description', (deny, visible) => {
+    const tools = getToolDefinitions({ ...DEFAULT_CONFIG, toolMode: 'hyperfocused' });
+    const [sap] = filterToolsByAuthScope(tools, ['read'], [deny, 'SAPSearch.*']);
+    const actions = (sap.inputSchema as Record<string, any>).properties.action.enum;
+    expect(actions.includes('lint')).toBe(visible);
+    expect(sap.description.includes('lint')).toBe(visible);
+    // SAPSearch.* only denies the two SQL-backed variants. Ordinary search has no action key.
+    expect(actions).toContain('search');
+  });
+
   it('passes explicit nullable-optionals mode through tools/list', async () => {
     const server = createServer({ ...DEFAULT_CONFIG, allowWrites: true, schemaNullableOptionals: 'on' });
     const handler = requestHandler(server, ListToolsRequestSchema.shape.method.value);
@@ -515,6 +529,29 @@ describe('createCachingLayer', () => {
 });
 
 describe('createServer request handlers', () => {
+  it('hides denied hyperfocused tools in stdio without requiring user scopes', async () => {
+    const server = createServer({
+      ...DEFAULT_CONFIG,
+      toolMode: 'hyperfocused',
+      allowDataPreview: true,
+      allowWrites: true,
+      denyActions: ['SAPLint', 'SAPNavigate.*', 'SAPSearch.*'],
+    });
+    try {
+      const list = requestHandler(server, ListToolsRequestSchema.shape.method.value);
+      const {
+        tools: [sap],
+      } = await list({ method: 'tools/list', params: {} }, {});
+      const actions = sap.inputSchema.properties.action.enum;
+      expect(actions).not.toContain('lint');
+      expect(actions).not.toContain('navigate');
+      expect(sap.description).not.toContain('lint');
+      expect(actions).toEqual(expect.arrayContaining(['search', 'query', 'write']));
+    } finally {
+      await server.close();
+    }
+  });
+
   it('filters listed tools by auth scopes and denyActions', async () => {
     const server = createServer({
       ...DEFAULT_CONFIG,

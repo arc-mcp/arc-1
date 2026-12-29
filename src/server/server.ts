@@ -799,18 +799,12 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
       }
     }
 
-    // When authenticated, only show tools the user has scopes for
-    if (enforced) {
+    const scopes = enforced ? [...(projection?.scopes ?? [])] : extra.authInfo?.scopes;
+    // Unauthenticated hyperfocused lists still need server-side deny rules.
+    if (scopes || (config.toolMode === 'hyperfocused' && config.denyActions.length > 0)) {
       tools = filterToolsByAuthScope(
         tools,
-        [...(projection?.scopes ?? [])],
-        config.denyActions,
-        createQueryDefinition(config, features),
-      );
-    } else if (extra.authInfo) {
-      tools = filterToolsByAuthScope(
-        tools,
-        extra.authInfo.scopes,
+        scopes ?? 'unscoped',
         config.denyActions,
         createQueryDefinition(config, features),
       );
