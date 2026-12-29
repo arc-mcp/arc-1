@@ -508,9 +508,6 @@ SAPRead(type="SYSTEM")
 SAPRead(type="INACTIVE_OBJECTS")                 — list objects pending activation
 ```
 
-Administrators can disable `action="diff"` with [`SAP_DENY_ACTIONS=SAPRead.diff`](authorization.md#advanced-deny-actions)
-and keep ordinary source reads available.
-
 For ordinary `TABL` source reads on a single SAP target with a shared login, ARC-1 uses the
 legacy structures service first when discovery advertises its legacy media type and omits the
 table collection. SAP_BASIS 750 SP02 can return a table's field and type declarations as

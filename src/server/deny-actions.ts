@@ -167,18 +167,6 @@ function globToRegex(glob: string): RegExp {
   return new RegExp(`^${escaped}$`);
 }
 
-/** Return the denied operation for dispatch and audit. SAPRead checks both its type and the optional diff action. */
-export function deniedOperation(
-  tool: string,
-  policyKey: string | undefined,
-  args: Record<string, unknown>,
-  patterns: string[],
-): string | undefined {
-  if (isActionDenied(tool, policyKey, patterns)) return policyKey ? `${tool}.${policyKey}` : tool;
-  if (tool === 'SAPRead' && args.action === 'diff' && isActionDenied(tool, 'diff', patterns)) return 'SAPRead.diff';
-  return undefined;
-}
-
 /**
  * Check whether a given (tool, action) is covered by any of the deny patterns.
  * Empty patterns list → never denied.

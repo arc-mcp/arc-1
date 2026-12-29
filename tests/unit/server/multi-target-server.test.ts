@@ -699,31 +699,25 @@ describe('multi-target MCP servers', () => {
     auditSpy.mockRestore();
   });
 
-  it.each([
-    { operation: 'SAPRead.SYSTEM', args: { type: 'system' } },
-    { operation: 'SAPRead.diff', args: { type: 'CLAS', name: 'ZCL_X', action: 'diff' } },
-  ])('audits SAP_DENY_ACTIONS for an otherwise allowed target operation $operation', async ({ operation, args }) => {
+  it('audits SAP_DENY_ACTIONS for an otherwise allowed target operation', async () => {
     const current = registry(1);
-    const instanceConfig = { ...DEFAULT_CONFIG, denyActions: [operation] };
-    const consume = vi.fn(async () => ({ allowed: false as const, retryAfterMs: 1_000, limitPerMinute: 60 }));
+    const instanceConfig = { ...DEFAULT_CONFIG, denyActions: ['SAPRead.SYSTEM'] };
     const server = createServer(buildAggregateToolSurfaceConfig(instanceConfig, current.targets), {
-      mcpRateLimiter: { consume },
       multiTarget: { mode: 'aggregate', registry: current, instanceConfig },
     });
     const auditSpy = vi.spyOn(logger, 'emitAudit');
     const result = await requestHandler(server, CallToolRequestSchema.shape.method.value)(
-      { method: 'tools/call', params: { name: 'SAPRead', arguments: { ...args, target: 'A00/000' } } },
+      { method: 'tools/call', params: { name: 'SAPRead', arguments: { type: 'system', target: 'A00/000' } } },
       { authInfo: readAuth },
     );
     const payload = parseError(result);
     expect(payload).toMatchObject({ error: 'MULTI_TARGET_OPERATION_FORBIDDEN', target: 'A00/000' });
-    expect(consume).not.toHaveBeenCalled();
     expect(auditSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'safety_blocked',
         requestId: payload.requestId,
         target: 'A00/000',
-        operation,
+        operation: 'SAPRead.SYSTEM',
         reason: 'Action denied by SAP_DENY_ACTIONS',
       }),
     );

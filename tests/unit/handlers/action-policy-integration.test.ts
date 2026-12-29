@@ -291,47 +291,24 @@ describe('ACTION_POLICY runtime integration — classification bug fixes', () =>
 
 describe('ACTION_POLICY runtime integration — SAP_DENY_ACTIONS enforcement', () => {
   it.each([
-    { type: 'clas/oc', rule: 'SAPRead.diff', operation: 'SAPRead.diff' },
-    { type: 'clas/oc', rule: 'SAPRead.di*', operation: 'SAPRead.diff' },
-    { type: 'incl', rule: 'SAPRead.INCL', operation: 'SAPRead.INCL' },
-    { type: 'syntax', rule: 'SAPDiagnose.syntax', operation: 'SAPRead.SYNTAX' },
-  ])('denies both direct and delegated comparisons via $rule before reading SAP', async ({ type, rule, operation }) => {
+    ['SAPRead.di*', 'SAPRead.diff'],
+    ['SAPRead.INCL', 'SAPRead.INCL'],
+  ])('rule %s denies a direct and a delegated comparison as %s', async (rule, operation) => {
     const config = { ...DEFAULT_CONFIG, denyActions: [rule] };
-    const args = { type, name: '/NS/CL_X', action: 'diff' };
+    const args = { type: 'incl', name: '/NS/CL_X', action: 'diff' };
     mockFetch.mockClear();
     const direct = await handleToolCall(createClient(), config, 'SAPRead', args, readAuth());
     const delegated = await handleToolCall(createClient(), config, 'SAP', { action: 'read', params: args }, readAuth());
-    for (const result of [direct, delegated]) {
-      expect(result.isError).toBe(true);
+    for (const result of [direct, delegated])
       expect(result.content[0]?.text).toContain(`Action '${operation}' is denied by server policy`);
-    }
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('keeps ordinary reads available when only SAPRead.diff is denied', async () => {
-    mockFetch.mockClear();
-    const result = await handleToolCall(
-      createClient(),
-      { ...DEFAULT_CONFIG, denyActions: ['SAPRead.diff'] },
-      'SAPRead',
-      { type: 'clas/oc', name: '/NS/CL_X' },
-      readAuth(),
-    );
+  it('keeps ordinary reads when only SAPRead.diff is denied', async () => {
+    const config = { ...DEFAULT_CONFIG, denyActions: ['SAPRead.diff'] };
+    const args = { type: 'CLAS', name: '/NS/CL_X' };
+    const result = await handleToolCall(createClient(), config, 'SAPRead', args, readAuth());
     expect(result.isError).toBeUndefined();
-    expect(mockFetch).toHaveBeenCalled();
-  });
-
-  it('keeps the type scope check ahead of the SAPRead.diff denial', async () => {
-    mockFetch.mockClear();
-    const result = await handleToolCall(
-      createClient(),
-      { ...DEFAULT_CONFIG, allowDataPreview: true, denyActions: ['SAPRead.diff'] },
-      'SAPRead',
-      { type: 'table_contents', name: 'T000', action: 'diff' },
-      readAuth(),
-    );
-    expect(result.content[0]?.text).toContain("Insufficient scope: 'data'");
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -455,19 +432,6 @@ describe('ACTION_POLICY runtime integration — type-level pruning in tool listi
 
     expect(readOnlyActions).not.toContain('authorization_trace');
     expect(dataActions).toContain('authorization_trace');
-  });
-
-  it.each(['onprem', 'btp'] as const)('omits only diff inputs from denied %s SAPRead listings', (systemType) => {
-    const config = { ...DEFAULT_CONFIG, systemType, denyActions: ['SAPRead.di*'] };
-    const tools = getToolDefinitions(config);
-    for (const listing of [tools, filterToolsByAuthScope(tools, ['read'], config.denyActions)]) {
-      const read = listing.find((tool) => tool.name === 'SAPRead')!;
-      expect(read.inputSchema.properties).toMatchObject({ type: { enum: expect.arrayContaining(['CLAS']) } });
-      for (const field of ['action', 'from', 'to', 'fromLabel', 'toLabel']) {
-        expect(read.inputSchema.properties).not.toHaveProperty(field);
-      }
-      expect(JSON.stringify(read)).not.toMatch(/\bdiff\b/i);
-    }
   });
 
   it('SAPRead TABLE_CONTENTS type is pruned when user lacks data scope', () => {

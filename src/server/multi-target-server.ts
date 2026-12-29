@@ -4,7 +4,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { getActionPolicy, hasRequiredScope, invocationPolicyKey } from '../authz/policy.js';
 import { normalizeTypeArgsForValidation, stripLlmEmptyValues } from '../handlers/object-types.js';
 import { toolJson } from '../handlers/shared.js';
-import { deniedOperation, isActionDenied } from './deny-actions.js';
+import { isActionDenied } from './deny-actions.js';
 import type { DestinationRegistry, TargetDescriptor } from './destination-registry.js';
 import { logger } from './logger.js';
 import type { McpRateLimiter } from './mcp-rate-limit.js';
@@ -658,8 +658,7 @@ export async function prepareMultiTargetCall(args: {
       ),
     };
   }
-  const denied = deniedOperation(toolName, action, callArgs, activeConfig.denyActions);
-  if (denied) {
+  if (isActionDenied(toolName, action, activeConfig.denyActions)) {
     logger.emitAudit({
       timestamp: new Date().toISOString(),
       level: 'warn',
@@ -669,7 +668,7 @@ export async function prepareMultiTargetCall(args: {
       clientId: authInfo?.clientId,
       target: selectedTarget.target,
       identity: selectedTarget.identity,
-      operation: denied,
+      operation: action ? `${toolName}.${action}` : toolName,
       reason: 'Action denied by SAP_DENY_ACTIONS',
     });
     return {

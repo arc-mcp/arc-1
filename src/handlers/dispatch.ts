@@ -1136,9 +1136,12 @@ export async function handleToolCall(
   }
 
   // Server-level denyActions (SAP_DENY_ACTIONS) — blocks before any per-user scope allows it.
-  const { deniedOperation } = await import('../server/deny-actions.js');
-  const denied = deniedOperation(toolName, actionOrType, normalizedArgs, config.denyActions ?? []);
-  if (denied) {
+  const { isActionDenied } = await import('../server/deny-actions.js');
+  const isDenied = (key: string | undefined) => isActionDenied(toolName, key, config.denyActions ?? []);
+  // The policy key of a SAPRead call is its object type. The optional diff action can be denied on its own.
+  const isDiff = toolName === 'SAPRead' && normalizedArgs.action === 'diff';
+  const deniedKey = isDiff && !isDenied(actionOrType) ? 'diff' : actionOrType;
+  if (isDenied(deniedKey)) {
     logger.emitAudit({
       timestamp: new Date().toISOString(),
       level: 'warn',
@@ -1149,10 +1152,12 @@ export async function handleToolCall(
       clientAgent,
       target: config.targetId,
       identity,
-      operation: denied,
+      operation: `${toolName}${deniedKey ? `.${deniedKey}` : ''}`,
       reason: 'Action denied by SAP_DENY_ACTIONS',
     });
-    return errorResult(`Action '${denied}' is denied by server policy (SAP_DENY_ACTIONS).`);
+    return errorResult(
+      `Action '${toolName}${deniedKey ? `.${deniedKey}` : ''}' is denied by server policy (SAP_DENY_ACTIONS).`,
+    );
   }
 
   // Multi-target: the HTTP gate decides first; repeat the same decision so direct dispatch cannot bypass it.

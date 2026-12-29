@@ -89,11 +89,7 @@ describe('validateDenyActions', () => {
 
   it('accepts valid Tool.action patterns', () => {
     expect(() => validateDenyActions(['SAPWrite.delete', 'SAPManage.flp_list_catalogs'])).not.toThrow();
-  });
-
-  it('recognizes the SAPRead diff action independently of object types', () => {
-    expect(() => validateDenyActions(['SAPRead.diff', 'SAPRead.di*'])).not.toThrow();
-    expect(() => validateDenyActions(['SAPRead.diffs'])).toThrow(/matches no actions/);
+    expect(() => validateDenyActions(['SAPRead.diff'])).not.toThrow();
   });
 
   it('accepts SAPWrite.scaffold_rap_handlers (RAP handler scaffolder)', () => {

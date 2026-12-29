@@ -15,7 +15,6 @@ import { PORTABLE_TABLE_QUERY_OPS } from '../adt/table-query.js';
 import { TEXT_ELEMENT_PARTS } from '../adt/text-elements.js';
 import type { ResolvedFeatures } from '../adt/types.js';
 import { MAX_GREP_PATTERN_LENGTH } from '../context/grep.js';
-import { isActionDenied } from '../server/deny-actions.js';
 import type { ServerConfig } from '../server/types.js';
 import { API_RELEASE_FIELDS } from './api-release-fields.js';
 import * as DtelFields from './data-element-fields.js';
@@ -374,7 +373,6 @@ export function getToolDefinitions(
     return withStrictSchemas([getHyperfocusedToolDefinition(config, resolvedFeatures)]);
 
   const btp = isBtpMode(config);
-  const allowReadDiff = !isActionDenied('SAPRead', 'diff', config.denyActions);
   const tools: ToolDefinition[] = [
     {
       name: 'SAPRead',
@@ -392,34 +390,30 @@ export function getToolDefinitions(
               'DESD external schema; EVTB/EVTO event binding/object; CSNM CSN model; COTA communication target; DTSC/DTDC static/dynamic cache; DSFD scalar function; UIAD launchpad descriptor; DRTY CDS type; APLO log object; SAJC/SAJT job catalog/template; RONT/NONT SAP object/node type; PCFN predefined fields.',
           },
           name: { type: 'string', description: 'Repository object name' },
-          ...(allowReadDiff
-            ? {
-                action: {
-                  type: 'string',
-                  enum: ['diff'],
-                  description:
-                    'Unified diff (from/to) saves fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL.',
-                },
-                from: {
-                  type: 'string',
-                  description:
-                    'action="diff" OLD side: "active" (default), "inactive", a revision id from SAPRead(type="VERSIONS"), or a /sap/bc/adt/ revision URI.',
-                },
-                to: {
-                  type: 'string',
-                  description:
-                    'action="diff" NEW side (default "inactive" = pending unactivated changes). Same values as from.',
-                },
-                fromLabel: {
-                  type: 'string',
-                  description: 'Old version display label only.',
-                },
-                toLabel: {
-                  type: 'string',
-                  description: 'New version display label only.',
-                },
-              }
-            : {}),
+          action: {
+            type: 'string',
+            enum: ['diff'],
+            description:
+              'Unified diff (from/to) saves fetching both sources. Source types only: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DCLS, BDEF, SRVD, DDLX, TABL.',
+          },
+          from: {
+            type: 'string',
+            description:
+              'action="diff" OLD side: "active" (default), "inactive", a revision id from SAPRead(type="VERSIONS"), or a /sap/bc/adt/ revision URI.',
+          },
+          to: {
+            type: 'string',
+            description:
+              'action="diff" NEW side (default "inactive" = pending unactivated changes). Same values as from.',
+          },
+          fromLabel: {
+            type: 'string',
+            description: 'Old version display label only.',
+          },
+          toLabel: {
+            type: 'string',
+            description: 'New version display label only.',
+          },
           include: {
             type: 'string',
             description:
@@ -461,7 +455,7 @@ export function getToolDefinitions(
             description:
               'First line (1-based, inclusive); requires lineEnd. Text only: CLAS, INTF, DDLS, DCLS, BDEF, SRVD, DDLX, TABL, TYPE' +
               (btp ? '' : ', PROG, FUNC, INCL') +
-              `. CLAS include supported. Excludes grep, method,${allowReadDiff ? ' diff,' : ''} structured/editable output and signature/element extraction.`,
+              '. CLAS include supported. Excludes grep, method, diff, structured/editable output and signature/element extraction.',
           },
           lineEnd: {
             type: 'integer',
@@ -481,7 +475,8 @@ export function getToolDefinitions(
           format: {
             type: 'string',
             enum: ['text', 'structured', 'editable'],
-            description: `Default text. structured: CLAS metadata+includes (omit method), DEVC {objects,listing}${allowReadDiff ? ', diff JSON' : ''}. editable: fresh {source,sourceHash} for guarded SAPWrite; omit version/method/grep, select CLAS include.`,
+            description:
+              'Default text. structured: CLAS metadata+includes (omit method), DEVC {objects,listing}, diff JSON. editable: fresh {source,sourceHash} for guarded SAPWrite; omit version/method/grep, select CLAS include.',
           },
           version: {
             type: 'string',
