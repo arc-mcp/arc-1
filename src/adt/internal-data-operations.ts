@@ -22,6 +22,7 @@
  *              registry exists to prevent.
  */
 
+import { canonicalDataSourceNames } from './data-source-name.js';
 import type { DataSourcePolicyError } from './data-source-policy.js';
 
 export type InternalDataOperationId =
@@ -116,7 +117,7 @@ export function internalDataSources(): string[] {
 export function internalOperationsBlockedBy(
   blockedDataSources: readonly string[],
 ): Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> {
-  const blocked = new Set(blockedDataSources);
+  const blocked = new Set(canonicalDataSourceNames(blockedDataSources));
   const hits: Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> = [];
   for (const [id, operation] of Object.entries(INTERNAL_DATA_OPERATIONS)) {
     const matched = operation.sources.filter((source) => blocked.has(source));

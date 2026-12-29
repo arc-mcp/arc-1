@@ -222,6 +222,10 @@ the feature that needs it:
 | Any configured blocklist | `SAPQuery(action="application_log")` | Hidden and refused: native service exits prevent proving complete table lineage |
 | `SUAUTHVALTRC` + `TOBJ` | `SAPDiagnose(authorization_trace)` | Denied before the first query, even for an empty trace — both are required; positional values without decoded field names would be misleading |
 
+The early check compares the required table names with the blocklist. Each query also checks
+its own lineage. If a replacement object or physical container is blocked, earlier permitted
+queries may already have run. `executed=false` refers to the denied query.
+
 Optional enrichment always warns rather than silently returning less.
 
 ### Cost, and what this is not

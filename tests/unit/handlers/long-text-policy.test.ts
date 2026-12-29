@@ -182,6 +182,14 @@ describe('early refusal when a required table is blocked by name', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('matches programmatic blocklists with the same normalization as table queries', async () => {
+    const { client, args } = setup([' stxl ']);
+    const result = await handleToolCall(client, config, 'SAPQuery', args, auth);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('DATA_SOURCE_BLOCKED');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('keeps discovery available, which reads only STXH', async () => {
     const { client, key, dataReads } = setup(['STXL']);
     const longText = { mode: 'discover', object: key.object, namePrefix: key.name };
