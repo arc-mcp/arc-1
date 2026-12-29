@@ -184,6 +184,8 @@ export async function getAuthorizationTrace(
   client: AdtClient,
   opts: GetAuthorizationTraceOptions = {},
 ): Promise<AuthorizationTraceResult> {
+  // Without TOBJ the rows cannot be decoded, so do not read them first.
+  await client.preflightInternalDataOperation('authorization_trace');
   const maxResults = clampPreviewRows(opts.maxResults);
   const where: Array<{ field: string; op: string; value: string }> = [];
   if (opts.user) where.push({ field: 'USERNAME', op: '=', value: opts.user });

@@ -159,3 +159,65 @@ describe('long_text through real table queries and data-source lineage', () => {
     expect(dataReads).toEqual([]);
   });
 });
+
+describe('early refusal when a required table is blocked by name', () => {
+  const search = { mode: 'search', keys: [createLongTextFixture().keys.invoice], phrase: 'Payment' };
+  const cases = [
+    { tool: 'SAPQuery', args: { action: 'long_text', longText: search }, blocked: 'STXL' },
+    { tool: 'SAPDiagnose', args: { action: 'authorization_trace' }, blocked: 'SUAUTHVALTRC' },
+    { tool: 'SAPDiagnose', args: { action: 'authorization_trace' }, blocked: 'TOBJ' },
+  ];
+
+  it.each(cases)('audits one $tool denial for $blocked and sends no SAP request', async ({ tool, args, blocked }) => {
+    const { client } = setup([blocked]);
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const result = await handleToolCall(client, config, tool, args, auth);
+    const decisions = audit.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.event === 'data_source_policy_decision');
+    expect(decisions).toMatchObject([{ decision: 'deny', code: 'DATA_SOURCE_BLOCKED', matchedSource: blocked }]);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain(decisions[0]!.decisionId);
+    expect(result.content[0]!.text).toContain(`Affected: ${tool}(action="${args.action}")`);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('matches programmatic blocklists with the same normalization as table queries', async () => {
+    const { client, args } = setup([' stxl ']);
+    const result = await handleToolCall(client, config, 'SAPQuery', args, auth);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('DATA_SOURCE_BLOCKED');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('routes invalid programmatic rules through the audited, redacted denial', async () => {
+    const invalid = 'Z_INVALID_RULE*';
+    const { client, args } = setup([invalid]);
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const result = await handleToolCall(client, { ...config, minimalErrors: true }, 'SAPQuery', args, auth);
+    const decisions = audit.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.event === 'data_source_policy_decision');
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).not.toContain(invalid);
+    expect(decisions).toMatchObject([{ decision: 'deny', code: 'DATA_LINEAGE_UNRESOLVED', executed: false }]);
+    expect(result.content[0]!.text).toContain(decisions[0]!.decisionId);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps discovery available, which reads only STXH', async () => {
+    const { client, key, dataReads } = setup(['STXL']);
+    const longText = { mode: 'discover', object: key.object, namePrefix: key.name };
+    const result = await handleToolCall(client, config, 'SAPQuery', { action: 'long_text', longText }, auth);
+    expect(result.isError).not.toBe(true);
+    expect(dataReads).toEqual(['STXH']);
+  });
+
+  it('checks the data-preview permission before the blocklist', async () => {
+    const { client } = setup(['TOBJ']);
+    client.safety.allowDataPreview = false;
+    const result = await handleToolCall(client, config, 'SAPDiagnose', { action: 'authorization_trace' }, auth);
+    expect(result.content[0]!.text).toContain('allowDataPreview=false');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
