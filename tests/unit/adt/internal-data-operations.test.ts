@@ -17,9 +17,24 @@ const read = (relative: string) => readFileSync(join(srcDir, relative), 'utf8');
 const denied = new DataSourcePolicyError('DATA_SOURCE_BLOCKED', 'TADIR', ['TADIR'], 'blocked');
 
 describe('internal data-operation registry', () => {
+  it('marks application logs unavailable under any blocklist without asserting fixed table lineage', () => {
+    expect(internalOperationsBlockedBy([])).toEqual([]);
+    expect(internalOperationsBlockedBy(['Z_UNRELATED'])).toEqual([
+      {
+        id: 'application_log',
+        blocked: [],
+        operation: expect.objectContaining({
+          criticality: 'core',
+          consumer: 'SAPQuery(action="application_log")',
+          denyOnActiveBlocklist: true,
+          sources: [],
+        }),
+      },
+    ]);
+  });
   it('declares every source as an already-canonical name', () => {
     for (const [id, operation] of Object.entries(INTERNAL_DATA_OPERATIONS)) {
-      expect(operation.sources.length).toBeGreaterThan(0);
+      if (!operation.denyOnActiveBlocklist) expect(operation.sources.length).toBeGreaterThan(0);
       for (const source of operation.sources) {
         expect(canonicalDataSourceName(source), `${id} declares ${source}`).toBe(source);
       }
@@ -65,9 +80,11 @@ describe('internal data-operation registry', () => {
 
   it('maps a blocklist to the features it disables', () => {
     const hits = internalOperationsBlockedBy(['SEOMETAREL', 'USR02']);
-    expect(hits.map((hit) => hit.id).sort()).toEqual(['class_hierarchy', 'interface_implementers']);
-    expect(hits.every((hit) => hit.blocked).valueOf()).toBe(true);
-    expect(internalOperationsBlockedBy(['USR02'])).toEqual([]);
+    expect(hits.map(({ id, blocked }) => [id, blocked])).toEqual([
+      ['class_hierarchy', ['SEOMETAREL']],
+      ['interface_implementers', ['SEOMETAREL']],
+      ['application_log', []],
+    ]);
   });
 
   it('separates core denial from optional degradation', () => {
@@ -77,6 +94,7 @@ describe('internal data-operation registry', () => {
       'bor_method_lookup',
       'authorization_trace',
       'stored_text',
+      'application_log',
     ];
     const optional: InternalDataOperationId[] = ['tran_program_enrichment', 'interface_implementers'];
     for (const id of core) expect(INTERNAL_DATA_OPERATIONS[id].criticality).toBe('core');
@@ -101,6 +119,7 @@ describe('internal data-operation registry', () => {
     for (const source of sources) {
       expect(internalOperationsBlockedBy([source])).toEqual([
         { id: 'stored_text', operation: INTERNAL_DATA_OPERATIONS.stored_text, blocked: [source] },
+        { id: 'application_log', operation: INTERNAL_DATA_OPERATIONS.application_log, blocked: [] },
       ]);
     }
   });

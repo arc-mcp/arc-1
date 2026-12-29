@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
+import type { DataSourcePolicyDecisionEvent } from '../server/audit.js';
 import { logger } from '../server/logger.js';
 import type { SourceReadResult } from './client.js';
 import {
@@ -344,6 +345,44 @@ export interface DataSourcePolicyBackend {
   readActiveDdlSource(name: string): Promise<Pick<SourceReadResult, 'statusCode' | 'source'>>;
 }
 
+/** Keep the denial and its audit event on the same decision ID, even without SAP metadata. */
+function denyDataRequest(
+  error: DataSourcePolicyError,
+  evidence: Pick<
+    DataSourcePolicyDecisionEvent,
+    'directRoots' | 'policyFingerprint' | 'metadataRequests' | 'graphNodes' | 'durationMs'
+  >,
+): never {
+  logger.emitAudit({
+    timestamp: new Date().toISOString(),
+    level: 'warn',
+    event: 'data_source_policy_decision',
+    decision: 'deny',
+    decisionId: error.decisionId,
+    code: error.code,
+    executed: false,
+    ...(error.matchedSource ? { matchedSource: error.matchedSource } : {}),
+    ...(error.sourcePath.length > 0 ? { sourcePath: error.sourcePath } : {}),
+    reason: error.reason,
+    ...evidence,
+  });
+  throw error;
+}
+
+/** Native service exits may read custom persistence. There is no fixed table root to evaluate. */
+export function enforceApplicationLogPolicy(blockedSources: readonly string[]): void {
+  if (blockedSources.length === 0) return;
+  const started = Date.now();
+  const reason = `${INTERNAL_DATA_OPERATIONS.application_log.consumer} has no provable table lineage through the native service`;
+  denyDataRequest(new DataSourcePolicyError('DATA_LINEAGE_UNRESOLVED', 'UNKNOWN', [], reason), {
+    directRoots: [],
+    policyFingerprint: dataSourcePolicyFingerprint(blockedSources),
+    metadataRequests: 0,
+    graphNodes: 0,
+    durationMs: Date.now() - started,
+  });
+}
+
 /** Request-scoped adapter from ADT metadata reads to the pure lineage evaluator. */
 export class DataSourceBlocklistGuard {
   /** Per-decision instrumentation. The guard is constructed per logical request and never reused. */
@@ -407,24 +446,13 @@ export class DataSourceBlocklistGuard {
               safeLineageFailureReason(error),
               { decisionId },
             );
-      logger.emitAudit({
-        timestamp: new Date().toISOString(),
-        level: 'warn',
-        event: 'data_source_policy_decision',
-        decision: 'deny',
-        decisionId: policyError.decisionId,
-        code: policyError.code,
-        executed: false,
+      denyDataRequest(policyError, {
         directRoots,
-        ...(policyError.matchedSource ? { matchedSource: policyError.matchedSource } : {}),
-        ...(policyError.sourcePath.length > 0 ? { sourcePath: policyError.sourcePath } : {}),
-        reason: policyError.reason,
         policyFingerprint: fingerprint,
         metadataRequests: this.metadataRequests,
         graphNodes: this.graphNodes,
         durationMs: Date.now() - started,
       });
-      throw policyError;
     }
   }
 

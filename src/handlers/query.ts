@@ -172,7 +172,7 @@ export async function handleSAPQuery(
   args: Record<string, unknown>,
   minimalErrors: boolean,
 ): Promise<ToolResult> {
-  if (args.action === 'application_log') return handleApplicationLog(client, args.applicationLog);
+  if (args.action === 'application_log') return handleApplicationLog(client, args.applicationLog, minimalErrors);
   if (args.action === 'long_text') return handleLongText(client, args.longText, minimalErrors);
   const sql = String(args.sql ?? '');
   assertFreestyleSqlLength(sql);

@@ -207,8 +207,9 @@ sources and aggregates.
 
 ### Impact on ARC-1's own features
 
-ARC-1 declares its internal metadata sources in one registry. Blocking a source disables
-the feature that needs it:
+ARC-1 lists internal data reads and their required sources in one registry. The application-log
+service has no provable table lineage. Any active blocklist disables it. A direct call that reaches
+this policy check returns `DATA_LINEAGE_UNRESOLVED` and an audited `decisionId` before any SAP request.
 
 | Blocked source | Affected feature | Behaviour |
 |---|---|---|

@@ -1,14 +1,13 @@
 /**
- * Private registry of ARC-1's own fixed data reads.
+ * Private registry of ARC-1's own data reads.
  *
  * Some features read SAP tables with statements ARC-1 builds itself: repository lookup,
  * class hierarchy, transaction enrichment, BOR method resolution, authorization-trace decoding and stored text.
  * They are declared here so that code, tests and operator documentation cannot drift apart, and so
  * that "which feature breaks if I block this table?" has one answer.
  *
- * This registry is NOT a bypass. Every entry still goes through the same
- * `checkOperation(Query|FreeSQL)` capability gate, the same caller scopes, and the same data-source
- * blocklist, in that order. The replacement-lineage entry is the fixed catalog read
+ * Every entry still requires caller scopes, the `checkOperation(Query|FreeSQL)` capability gate,
+ * and the data-source policy. The replacement-lineage entry is the fixed catalog read
  * that implements the policy itself: it checks direct catalog blocks without recursive lineage. There is deliberately no `internal=true` argument, no caller-settable
  * flag, and nothing here is reachable from an MCP tool schema — blocking a table listed below really
  * does disable the feature that reads it, which is the intended, documented behaviour.
@@ -32,11 +31,14 @@ export type InternalDataOperationId =
   | 'interface_implementers'
   | 'bor_method_lookup'
   | 'authorization_trace'
-  | 'stored_text';
+  | 'stored_text'
+  | 'application_log';
 
 export interface InternalDataOperation {
-  /** Exact canonical sources this server-owned operation reads. */
+  /** Exact canonical sources, empty for an opaque service. */
   readonly sources: readonly string[];
+  /** Opaque services cannot prove their table lineage against any active blocklist. */
+  readonly denyOnActiveBlocklist?: true;
   /** The user-facing feature that depends on it. */
   readonly consumer: string;
   readonly criticality: 'core' | 'optional';
@@ -105,6 +107,13 @@ export const INTERNAL_DATA_OPERATIONS: Record<InternalDataOperationId, InternalD
       'Classic stored text requires STXH/STXL and the TTXOB/TTXID/T002 configuration. ' +
       'Use an application-specific released API when these reads are not permitted; do not bypass the policy with RFC, helpers, or free SQL.',
   },
+  application_log: {
+    sources: [],
+    denyOnActiveBlocklist: true,
+    consumer: 'SAPQuery(action="application_log")',
+    criticality: 'core',
+    guidance: 'Keep the policy in place and inspect the log in SAP (SLG1).',
+  },
 };
 
 /** Every distinct source ARC-1 reads for its own features, for docs and operator tooling. */
@@ -112,7 +121,7 @@ export function internalDataSources(): string[] {
   return [...new Set(Object.values(INTERNAL_DATA_OPERATIONS).flatMap((op) => [...op.sources]))].sort();
 }
 
-/** Registry entries whose sources intersect a configured blocklist. */
+/** Affected features. Opaque services have no exact matches to report in `blocked`. */
 export function internalOperationsBlockedBy(
   blockedDataSources: readonly string[],
 ): Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> {
@@ -120,7 +129,7 @@ export function internalOperationsBlockedBy(
   const hits: Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> = [];
   for (const [id, operation] of Object.entries(INTERNAL_DATA_OPERATIONS)) {
     const matched = operation.sources.filter((source) => blocked.has(source));
-    if (matched.length > 0) {
+    if (matched.length > 0 || (operation.denyOnActiveBlocklist && blocked.size > 0)) {
       hits.push({ id: id as InternalDataOperationId, operation, blocked: matched });
     }
   }
