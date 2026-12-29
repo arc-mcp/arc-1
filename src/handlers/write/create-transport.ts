@@ -1,6 +1,5 @@
 import type { AdtClient } from '../../adt/client.js';
 import { AdtApiError, AdtSafetyError } from '../../adt/errors.js';
-import { isPinnedTransportAllowed } from '../../adt/safety.js';
 import { getTransportInfo } from '../../adt/transport.js';
 import { logger } from '../../server/logger.js';
 
@@ -11,11 +10,13 @@ export async function resolveCreateTransport(
   packageName: string,
   minimalErrors: boolean,
 ): Promise<{ transport?: string; error?: string }> {
-  const pinned = client.safety.multiTargetWrite;
-  // Only the two documented local package names can skip SAP's check on a pinned route.
-  if (pinned?.enabled ? ['$TMP', '$ZLOCAL'].includes(packageName.toUpperCase()) : packageName.startsWith('$'))
-    return {};
-  const inconclusive = `Transport preflight could not confirm a local package or an allowed request for "${packageName}". Supply a transport allowed by both server and destination.`;
+  // SAP reserves $-prefixed names for temporary local packages, not only $TMP.
+  if (packageName.startsWith('$')) return {};
+  // Without a request SAP refuses some types and records others (PROG, INTF, FUGR, ...) in one it generates.
+  // A pinned create therefore needs a complete answer from SAP's check.
+  const unconfirmed = client.safety.multiTargetWrite?.enabled
+    ? `SAP did not confirm how package "${packageName}" records new objects. Check the package name, or pass a transport allowed by both server and destination.`
+    : undefined;
   let info: Awaited<ReturnType<typeof getTransportInfo>>;
   try {
     info = await getTransportInfo(client.http, client.safety, objectUrl, packageName, 'I');
@@ -23,36 +24,18 @@ export async function resolveCreateTransport(
     if (error instanceof AdtSafetyError || (error instanceof AdtApiError && [401, 403].includes(error.statusCode))) {
       throw error;
     }
-    if (pinned?.enabled) return { error: inconclusive };
-    // Optional on older systems; the create endpoint still enforces CTS requirements.
+    if (unconfirmed) return { error: minimalErrors ? unconfirmed : `${unconfirmed} ${(error as Error).message}` };
+    // Optional on older systems.
     logger.warn('SAPWrite transport preflight unavailable; continuing without auto transport', {
       package: packageName,
       ...(error instanceof AdtApiError ? { statusCode: error.statusCode } : {}),
     });
     return {};
   }
-  if (pinned?.enabled) {
-    // Missing RECORDING parses as false even for an empty response. Require positive CTS evidence.
-    if (
-      info.result !== 'S' ||
-      info.operation !== 'I' ||
-      info.devclass.toUpperCase() !== packageName.toUpperCase() ||
-      info.lockedTransportAmbiguous
-    )
-      return { error: inconclusive };
-    if (info.lockedTransport) {
-      if (!isPinnedTransportAllowed(pinned, info.lockedTransport))
-        return {
-          error:
-            'The CTS request returned by transport preflight is not allowed by both server and destination transport policies.',
-        };
-      return { transport: info.lockedTransport };
-    }
-    // BTP local packages report ZLOCAL instead of LOCAL.
-    if (info.explicitNoRecording && (info.isLocal || info.deliveryUnit === 'ZLOCAL')) return {};
-    return { error: inconclusive };
-  }
   if (info.lockedTransport) return { transport: info.lockedTransport };
+  // An incomplete answer also has an empty RECORDING; a complete one repeats the package.
+  if (unconfirmed && (info.result !== 'S' || info.devclass.toUpperCase() !== packageName.toUpperCase()))
+    return { error: unconfirmed };
   if (info.isLocal || !info.recording) return {};
   const existing =
     !minimalErrors && info.existingTransports.length

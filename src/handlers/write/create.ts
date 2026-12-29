@@ -670,8 +670,6 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
         effectiveTransport,
         undefined,
         getCachedFeatures()?.abapRelease,
-        undefined,
-        name,
       );
     } catch (err) {
       if (isKtdCreateEndpointUnavailable(err)) {
@@ -1095,24 +1093,16 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   }
   if (results.some((entry) => entry.status === 'failed')) return report(true);
 
-  // Check each package once and apply the decision to every entry that needs it.
-  const byPackage = new Map<string, typeof batchPlan>();
+  const autoTransportByPackage = new Map<string, string | undefined>();
   for (const plan of batchPlan) {
-    if (plan.transport) continue;
-    const plans = byPackage.get(plan.packageName);
-    if (plans) plans.push(plan);
-    else byPackage.set(plan.packageName, [plan]);
-  }
-  for (const [pkg, plans] of byPackage) {
+    if (plan.transport || autoTransportByPackage.has(plan.packageName)) continue;
+    autoTransportByPackage.set(plan.packageName, undefined);
     try {
-      const resolved = await resolveCreateTransport(client, plans[0].objectUrl, pkg, config.minimalErrors);
-      for (const plan of plans) {
-        if (resolved.error) failBatchEntry(plan.result, 'preflight', resolved.error);
-        else plan.transport = resolved.transport;
-      }
+      const resolved = await resolveCreateTransport(client, plan.objectUrl, plan.packageName, config.minimalErrors);
+      if (resolved.error) failBatchEntry(plan.result, 'preflight', resolved.error);
+      else autoTransportByPackage.set(plan.packageName, resolved.transport);
     } catch (error) {
-      const message = batchFailureMessage(error, config.minimalErrors);
-      for (const plan of plans) failBatchEntry(plan.result, 'preflight', message);
+      failBatchEntry(plan.result, 'preflight', batchFailureMessage(error, config.minimalErrors));
     }
   }
   if (results.some((entry) => entry.status === 'failed')) return report(true);
@@ -1123,6 +1113,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   const transportLookupCache = new Map<string, Awaited<ReturnType<typeof getTransport>>>();
   for (const plan of batchPlan) {
     try {
+      plan.transport ??= autoTransportByPackage.get(plan.packageName);
       if (plan.type === 'MSAG' && plan.transport) {
         if (!transportLookupCache.has(plan.transport))
           transportLookupCache.set(plan.transport, await getTransport(client.http, client.safety, plan.transport));
@@ -1185,7 +1176,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
           plan.name,
         );
       } catch (err) {
-        if (err instanceof AdtSafetyError) entry.creation = err.creationOutcome ?? 'not_attempted';
+        if (err instanceof AdtSafetyError) entry.creation = 'not_attempted';
         // Keep the original create failure even if the optional diagnostic cannot run.
         if (!config.minimalErrors && err instanceof AdtApiError && [400, 409].includes(err.statusCode)) {
           const detail = await tryPostSaveSyntaxCheck(client, plan.type, plan.name).catch(() => undefined);

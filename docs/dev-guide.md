@@ -220,6 +220,9 @@ pinned lifecycle or adapter. Their extra controls are central:
   carrying the CTS request anywhere other than `corrNr` must be refused at admission.
 - **Lock request** — `lockObject` checks the `CORRNR` SAP returns (a save without `corrNr` is
   recorded there) and unlocks before refusing. A save with no request at all is SAP's decision.
+- **Create without a request** — `resolveCreateTransport` stops a pinned create when SAP's check is
+  unavailable or incomplete: SAP would record PROG, INCL, INTF or FUGR in a request it generates, and no
+  create response names a request (7.58, 8.16). DDIC, CDS and server-driven types are refused by SAP.
 - **Activation scope** — `confirmPreaudit` refuses objects SAP adds that are neither requested nor a
   sub-resource of a requested object. Caller `preaudit=false` is refused at admission and in
   `handlers/activate.ts`; the only internal `preaudit=false` is the exact text-pool URI after

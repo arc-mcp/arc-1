@@ -25,7 +25,7 @@
  * registry entry, verified live: the blue family on 816, DTDC create→activate on 758 + 816.
  */
 import { logger } from '../server/logger.js';
-import { postObjectCreate } from './create-request.js';
+import { postCreate } from './create-request.js';
 import { lockObject, unlockObject } from './crud.js';
 import { DataResponseBudget } from './data-result-context.js';
 import { fetchDiscoveryDocument, resolveAcceptType } from './discovery.js';
@@ -814,14 +814,13 @@ export async function createServerDrivenObject(
     opts.creationProperties,
   );
   const url = opts.transport ? `${entry.href}?corrNr=${encodeURIComponent(opts.transport)}` : entry.href;
-  return postObjectCreate(
+  const resp = await postCreate(
     http,
-    safety,
-    name,
     url,
     body,
     opts.metadataContentType ?? (await serverDrivenMetadataContentType(http, safety, code)),
   );
+  return resp.body;
 }
 
 /**
