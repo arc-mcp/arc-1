@@ -77,13 +77,15 @@ export function hasCompletedFeatureProbe(destination?: string, caller?: string):
 
 /** Config-only probes stay retryable. Dropped authorization facts leave work for other identities. */
 export function cacheProbedFeatures(
-  features: ResolvedFeatures,
+  features: Partial<ResolvedFeatures>,
   perUser: boolean,
   destination?: string,
   caller?: string,
 ): void {
-  if (!cacheFeatureEvidence(features, perUser, destination) || features.releaseProbePending) return;
+  const conclusive = cacheFeatureEvidence(features, perUser, destination);
   const store = storeFor(destination);
+  // A retry can consist entirely of denials. Remember that caller without sharing the denials.
+  if (features.releaseProbePending || (!conclusive && !store.partialProbeCallers)) return;
   store.probeComplete = true;
   // Recheck after merging evidence: another identity may already have confirmed the capability.
   // An inconclusive retry (e.g. 503) must not mark a previously missing feature complete.

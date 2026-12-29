@@ -452,11 +452,7 @@ export function applyPerUserAuthTokens(
   return adtConfig;
 }
 
-/**
- * Probe through the selected client and retain conclusive backend facts per target.
- * PP authorization-limited fields remain unknown; unrelated successful evidence survives.
- * Shared Basic targets may retain permissions for their one credential generation.
- */
+/** Probe through the selected client and retain conclusive backend facts per target. */
 export async function probeClientFeatures(
   config: ServerConfig,
   client: AdtClient,
@@ -464,19 +460,23 @@ export async function probeClientFeatures(
   perUserIdentity = config.ppEnabled && !!btpConfig,
   caller?: string,
 ): Promise<void> {
-  const { defaultFeatureConfig } = await import('../adt/config.js');
-  const { probeFeatures } = await import('../adt/features.js');
-  const fc = defaultFeatureConfig();
-  fc.hana = config.featureHana as 'auto' | 'on' | 'off';
-  fc.abapGit = config.featureAbapGit as 'auto' | 'on' | 'off';
-  fc.gcts = config.featureGcts as 'auto' | 'on' | 'off';
-  fc.rap = config.featureRap as 'auto' | 'on' | 'off';
-  fc.ui5 = config.featureUi5 as 'auto' | 'on' | 'off';
-  fc.transport = config.featureTransport as 'auto' | 'on' | 'off';
-  fc.ui5repo = config.featureUi5Repo as 'auto' | 'on' | 'off';
-  fc.flp = config.featureFlp as 'auto' | 'on' | 'off';
+  const { probeFeatures, probeMissingFeatures } = await import('../adt/features.js');
+  const fc = {
+    hana: config.featureHana,
+    abapGit: config.featureAbapGit,
+    gcts: config.featureGcts,
+    rap: config.featureRap,
+    ui5: config.featureUi5,
+    transport: config.featureTransport,
+    ui5repo: config.featureUi5Repo,
+    flp: config.featureFlp,
+  };
+  const featureKey = config.targetId ?? config.destinationName;
   const request = { retryUnavailable: !config.targetId };
-  const features = await probeFeatures(client.http, fc, config.systemType, request);
+  const known = perUserIdentity && caller && hasCompletedFeatureProbe(featureKey) && getCachedFeatures(featureKey);
+  const features = known
+    ? await probeMissingFeatures(client.http, fc, known, request)
+    : await probeFeatures(client.http, fc, config.systemType, request);
   // Log authorization probe results
   if (features.authProbe) {
     const ap = features.authProbe;
@@ -493,7 +493,6 @@ export async function probeClientFeatures(
       logger.info(`Authorization probe: transport access is not available — ${ap.transportReason ?? 'unknown reason'}`);
     }
   }
-  const featureKey = config.targetId ?? config.destinationName;
   cacheProbedFeatures(features, perUserIdentity, featureKey, caller);
   // Proactive warning: on SAP_BASIS < 7.51 the ADT REST handler does not honor the
   // stateful-session header over HTTP, so object writes fail with 423 "invalid lock

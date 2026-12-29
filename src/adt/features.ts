@@ -28,7 +28,7 @@ import { parseInstalledComponents, parseSyntaxConfigurations } from './xml-parse
 
 /** Probe definition: which URL to check for each feature */
 interface FeatureProbe {
-  id: keyof ResolvedFeatures;
+  id: keyof FeatureConfig;
   endpoint: string;
   description: string;
 }
@@ -80,6 +80,46 @@ function resolveFeature(mode: FeatureMode, probeOutcome: ProbeOutcome, id: strin
   };
 }
 
+/** Check login before fan-out. Repeating a rejected password could lock the SAP user. */
+async function probeDiscovery(client: AdtHttpClient, request?: AdtRequestOptions) {
+  const discovery = await fetchDiscoveryDocument(client, request);
+  if (discovery.loginError) throw discovery.loginError;
+  return discovery;
+}
+
+async function probeEndpoint(client: AdtHttpClient, probe: FeatureProbe, request?: AdtRequestOptions) {
+  try {
+    await client.get(probe.endpoint, undefined, { ...request, probe: true });
+    return classifyFeatureProbeStatus(probe.id, 200);
+  } catch (err) {
+    if (!(err instanceof AdtApiError)) return { id: probe.id, available: false, reason: 'network error' };
+    if (err.statusCode < 400) {
+      return { id: probe.id, available: false, reason: 'cannot determine availability from an invalid ADT response' };
+    }
+    return classifyFeatureProbeStatus(probe.id, err.statusCode);
+  }
+}
+
+/** After a completed per-user probe, another caller can supply missing endpoint evidence. */
+export async function probeMissingFeatures(
+  client: AdtHttpClient,
+  config: FeatureConfig,
+  known: Partial<ResolvedFeatures>,
+  request?: AdtRequestOptions,
+): Promise<Partial<ResolvedFeatures>> {
+  const missing = PROBES.filter(({ id }) => config[id] === 'auto' && !known[id]);
+  // A 401 on a particular endpoint does not rule out access to the others.
+  if (missing.length > 1) await probeDiscovery(client, request);
+  const result: Partial<ResolvedFeatures> = {};
+  await Promise.all(
+    missing.map(async (probe) => {
+      const outcome = await probeEndpoint(client, probe, request);
+      result[probe.id] = resolveFeature('auto', outcome, probe.id, probe.description);
+    }),
+  );
+  return result;
+}
+
 /**
  * Probe all features and return resolved status.
  *
@@ -92,46 +132,14 @@ export async function probeFeatures(
   systemTypeOverride?: string,
   request?: AdtRequestOptions,
 ): Promise<ResolvedFeatures> {
-  const modeMap: Record<string, FeatureMode> = {
-    hana: config.hana,
-    abapGit: config.abapGit,
-    gcts: config.gcts,
-    rap: config.rap,
-    ui5: config.ui5,
-    transport: config.transport,
-    ui5repo: config.ui5repo,
-    flp: config.flp,
-  };
-
   // Only probe features that are in "auto" mode
-  const probesToRun = PROBES.filter((p) => modeMap[p.id] === 'auto');
+  const probesToRun = PROBES.filter((p) => config[p.id] === 'auto');
 
-  // Discovery goes first and alone: every further request would repeat a rejected password and could lock the SAP user.
-  const discovery = await fetchDiscoveryDocument(client, request);
-  if (discovery.loginError) throw discovery.loginError;
+  const discovery = await probeDiscovery(client, request);
 
   // Run feature probes + system detection + text search probe + auth probe in parallel
   const [probeResults, systemDetection, textSearchResult, authProbeResult] = await Promise.all([
-    Promise.all(
-      probesToRun.map(async (probe) => {
-        try {
-          await client.get(probe.endpoint, undefined, { ...request, probe: true });
-          return classifyFeatureProbeStatus(probe.id, 200);
-        } catch (err) {
-          if (err instanceof AdtApiError) {
-            if (err.statusCode < 400)
-              return {
-                id: probe.id,
-                available: false,
-                reason: 'cannot determine availability from an invalid ADT response',
-              };
-            return classifyFeatureProbeStatus(probe.id, err.statusCode);
-          }
-          // Network-level error (no AdtApiError) → cannot reach SAP at all → unavailable.
-          return { id: probe.id, available: false, reason: 'network error' };
-        }
-      }),
-    ),
+    Promise.all(probesToRun.map((probe) => probeEndpoint(client, probe, request))),
     detectSystemFromComponents(client, request),
     probeTextSearch(client, request),
     probeAuthorization(client, request),
@@ -145,7 +153,7 @@ export async function probeFeatures(
 
   // Components can prove the database independently of an unavailable hanainfo endpoint.
   // Preserve its diagnostic: authorization/network failures must not be called absence.
-  if (!resultMap.get('hana')?.available && systemDetection.hasHana && modeMap.hana === 'auto') {
+  if (!resultMap.get('hana')?.available && systemDetection.hasHana && config.hana === 'auto') {
     resultMap.set('hana', {
       available: true,
       reason: `inferred from installed components (hanainfo probe: ${resultMap.get('hana')?.reason ?? 'unconfirmed'})`,
@@ -154,7 +162,7 @@ export async function probeFeatures(
 
   // NHI collections also exist on non-HANA systems (#932). Preserve them as context,
   // never as proof of the database when the endpoint and components do not confirm it.
-  if (!resultMap.get('hana')?.available && discovery.nhiPresent && modeMap.hana === 'auto') {
+  if (!resultMap.get('hana')?.available && discovery.nhiPresent && config.hana === 'auto') {
     const reason = resultMap.get('hana')?.reason;
     resultMap.set('hana', {
       available: false,
@@ -165,7 +173,7 @@ export async function probeFeatures(
   // Resolve all features
   const result: Record<string, FeatureStatus> = {};
   for (const probe of PROBES) {
-    const mode = modeMap[probe.id] ?? 'auto';
+    const mode = config[probe.id] ?? 'auto';
     const outcome = resultMap.get(probe.id) ?? { available: false };
     result[probe.id] = resolveFeature(mode, outcome, probe.id, probe.description);
   }

@@ -489,6 +489,11 @@ describe('embed boundaries', () => {
       for (const result of results) expect(result.isError).not.toBe(true);
       await read('carol');
       expect(users).toEqual(['alice', 'bob']);
+      const laterPaths = mockFetch.mock.calls
+        .filter(([, init]) => bearerUser(init) !== 'alice')
+        .map(([url]) => new URL(url).pathname)
+        .filter((path) => !path.includes('/programs/') && !path.endsWith('/activation/inactiveobjects'));
+      expect(laterPaths).toEqual(['/sap/bc/adt/abapgit/repos']);
     } finally {
       await host.close();
     }
