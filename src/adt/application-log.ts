@@ -1,7 +1,6 @@
 /** Read one saved SLG1 log through SAP's own rendering and authorization service. */
 import { getCurrentContext } from '../server/context.js';
 import type { AdtClient } from './client.js';
-import { enforceApplicationLogPolicy } from './data-source-policy.js';
 import { AdtError } from './errors.js';
 import { checkOperation, OperationType } from './safety.js';
 
@@ -70,7 +69,9 @@ export async function readApplicationLog(client: AdtClient, input: ApplicationLo
     offset > 5_000
   )
     throw new AdtError('Use an exact 20-digit logNumber, maxRows 1–100, and offset 0–5000.');
-  enforceApplicationLogPolicy(client.safety.blockedDataSources);
+  // An opaque application service may read custom persistence through SAP exits. A table list
+  // cannot prove its lineage; do not offer it as a route around a configured data-source policy.
+  await client.preflightInternalDataOperation('application_log');
 
   const context = getCurrentContext();
   const scope = context?.dataResultScope ?? client.createDataResultScope();

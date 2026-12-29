@@ -30,6 +30,7 @@ import { AdtHttpClient, type AdtHttpConfig, type AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
+import { type InternalDataOperationId, internalOperationsBlockedBy } from './internal-data-operations.js';
 import { getMessageClass } from './message-class.js';
 import { readObjectPackage } from './object-package.js';
 import { getDirectPackageContents, readFunctionGroupTree } from './package-browser.js';
@@ -1338,22 +1339,21 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
   }
 
   /**
-   * Authorize a set of server-generated statements ONCE, then execute them.
-   *
-   * This is the single freestyle-SQL entry point. IN-list chunking splits one logical caller request
-   * into N statements; authorizing each separately would repeat the whole lineage resolution N times
-   * (a search plus a graph read plus a table-source read per distinct source, per chunk). Instead the
-   * union of every chunk's canonical direct sources is authorized in one decision, and only then are
-   * the already-authorized statements posted.
-   *
-   * Authorization and the POST deliberately live inside the same private operation: there is no
-   * caller-supplied `authorized`/`internal` receipt that could be forged to skip the guard, and the
-   * decision is a local const that cannot outlive this call.
-   *
-   * The whole batch runs inside ONE data-result scope, so the response-memory budget (#739) is
-   * cumulative across chunks rather than reset per chunk — N chunks cannot together exceed the limit
-   * a single response may consume. Metrics are reported only for a single statement, because an
-   * early break on the row cap would make combined SAP metrics misleading.
+   * Refuse one of ARC-1's own reads before its first request when the blocklist alone rules it out.
+   * By name only: each query runs its own lineage check, and repeating it here would slow every permitted call.
+   */
+  async preflightInternalDataOperation(id: InternalDataOperationId): Promise<void> {
+    checkOperation(this.safety, OperationType.Query, 'PreflightInternalDataOperation');
+    const hit = internalOperationsBlockedBy(this.safety.blockedDataSources).find((entry) => entry.id === id);
+    if (hit)
+      await this.dataSourceBlocklistGuard(this.createDataResultScope().responseBudget).enforceSources(hit.blocked);
+  }
+
+  /**
+   * Authorize the union of all IN-list chunk sources once, then post inside the same private operation:
+   * one lineage resolution per request, and no reusable authorization receipt leaves this call.
+   * All chunks share one cumulative response budget (#739). Only a single statement reports metrics,
+   * because an early break on the row cap would make combined metrics misleading.
    */
   async runQueryBatch(
     statements: string[],

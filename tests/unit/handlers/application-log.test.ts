@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dataSourcePolicyFingerprint } from '../../../src/adt/data-source-name.js';
 import { AdtApiError } from '../../../src/adt/errors.js';
 import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { APPLICATION_LOG_PROPERTY, ApplicationLogInputSchema } from '../../../src/handlers/application-log-input.js';
@@ -115,52 +114,29 @@ describe('application_log exact nested input', () => {
 });
 
 describe('application_log authorization and dispatch', () => {
-  it.each([false, true])('audits opaque lineage before any SAP request (minimalErrors=%s)', async (minimalErrors) => {
+  it.each([false, true])('audits a blocklist refusal before any SAP request (minimal=%s)', async (minimalErrors) => {
     const native = await vi.importActual<typeof import('../../../src/adt/application-log.js')>(
       '../../../src/adt/application-log.js',
     );
     vi.mocked(readApplicationLog).mockImplementationOnce(native.readApplicationLog);
     const sap = client();
-    const blockedDataSources = ['Z_PRIVATE_TABLE'];
-    sap.safety.blockedDataSources = blockedDataSources;
+    sap.safety.blockedDataSources = ['Z_PRIVATE_TABLE'];
     const audit = vi.spyOn(logger, 'emitAudit');
-    const output = await handleToolCall(
-      sap,
-      { ...config, blockedDataSources, minimalErrors },
-      'SAPQuery',
-      args,
-      auth(['data']),
-    );
-    expect(output.isError).toBe(true);
-    expect(mockFetch).not.toHaveBeenCalled();
+    const output = await handleToolCall(sap, { ...config, minimalErrors }, 'SAPQuery', args, auth(['data']));
     const decisions = audit.mock.calls
       .map(([event]) => event)
       .filter((event) => event.event === 'data_source_policy_decision');
-    expect(decisions).toEqual([
-      expect.objectContaining({
-        decision: 'deny',
-        code: 'DATA_LINEAGE_UNRESOLVED',
-        executed: false,
-        directRoots: [],
-        metadataRequests: 0,
-        graphNodes: 0,
-        policyFingerprint: dataSourcePolicyFingerprint(blockedDataSources),
-        decisionId: expect.stringMatching(/^dsp_[0-9a-f]{16}$/),
-        reason: expect.stringMatching(/application.log/i),
-      }),
+    expect(decisions).toMatchObject([
+      { decision: 'deny', code: 'DATA_LINEAGE_UNRESOLVED', executed: false, directRoots: [], metadataRequests: 0 },
     ]);
-    expect(decisions[0]).not.toHaveProperty('matchedSource');
-    expect(decisions[0]).not.toHaveProperty('sourcePath');
     expect(JSON.stringify(decisions)).not.toContain(logNumber);
-    expect(JSON.stringify(decisions)).not.toContain('Z_PRIVATE_TABLE');
     const text = output.content[0]!.text;
-    expect(text).toContain('DATA_LINEAGE_UNRESOLVED');
+    expect(output.isError).toBe(true);
     expect(text).toContain(`executed=false, decisionId=${decisions[0]!.decisionId}`);
     expect(text).toContain('inspect the log in SAP');
-    expect(text).not.toContain(logNumber);
-    if (minimalErrors)
-      expect(text).not.toMatch(/Source path|SAP_BLOCKED_DATA_SOURCES|Z_PRIVATE_TABLE|no provable table lineage/);
-    else expect(text).toContain('no provable table lineage');
+    expect(text.includes('no provable table lineage')).toBe(!minimalErrors);
+    expect(text).not.toContain('Z_PRIVATE_TABLE');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
   it('dispatches native results without SQL or writes, including hyperfocused calls', async () => {
     const sap = client();

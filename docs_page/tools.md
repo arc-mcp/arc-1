@@ -2290,12 +2290,10 @@ If a service version omits these enrichment fields, the read still succeeds with
 Context is returned only when all five positions are supplied; malformed field types are refused.
 Omit `severities` (or pass `null`) for all types; an explicit empty array is rejected.
 
-This action does not discover logs or expand message details/long texts. It is qualified on 758.
-Other releases need the native service enabled and accessible. BTP ABAP targets are unsupported.
-Any active `SAP_BLOCKED_DATA_SOURCES` list hides this action. Calls that reach the policy check return
-`DATA_LINEAGE_UNRESOLVED` and a `decisionId` before contacting SAP. Use that ID to find the refusal
-in the audit log. SAP loads the selected log internally even when ARC-1 returns a small page.
-To disable this action alone, set
+This action does not discover logs or expand message details/long texts. It is qualified on 758;
+other releases need the native service enabled and accessible. BTP ABAP targets and deployments
+with `SAP_BLOCKED_DATA_SOURCES` configured are unsupported. SAP loads the selected log internally
+even when ARC-1 returns a small page. To disable this action alone, set
 `SAP_DENY_ACTIONS=SAPQuery.application_log`.
 
 If SAP returns `No service found` (`/IWFND/MED/170`), ask Basis to check this service's Gateway

@@ -17,24 +17,17 @@ const read = (relative: string) => readFileSync(join(srcDir, relative), 'utf8');
 const denied = new DataSourcePolicyError('DATA_SOURCE_BLOCKED', 'TADIR', ['TADIR'], 'blocked');
 
 describe('internal data-operation registry', () => {
-  it('marks application logs unavailable under any blocklist without asserting fixed table lineage', () => {
+  it('disables only the application log, which has no table list, under any active blocklist', () => {
+    const opaque = Object.entries(INTERNAL_DATA_OPERATIONS).filter(([, operation]) => operation.sources.length === 0);
+    expect(opaque.map(([id]) => id)).toEqual(['application_log']);
     expect(internalOperationsBlockedBy([])).toEqual([]);
     expect(internalOperationsBlockedBy(['Z_UNRELATED'])).toEqual([
-      {
-        id: 'application_log',
-        blocked: [],
-        operation: expect.objectContaining({
-          criticality: 'core',
-          consumer: 'SAPQuery(action="application_log")',
-          denyOnActiveBlocklist: true,
-          sources: [],
-        }),
-      },
+      { id: 'application_log', operation: INTERNAL_DATA_OPERATIONS.application_log, blocked: [] },
     ]);
   });
+
   it('declares every source as an already-canonical name', () => {
     for (const [id, operation] of Object.entries(INTERNAL_DATA_OPERATIONS)) {
-      if (!operation.denyOnActiveBlocklist) expect(operation.sources.length).toBeGreaterThan(0);
       for (const source of operation.sources) {
         expect(canonicalDataSourceName(source), `${id} declares ${source}`).toBe(source);
       }
