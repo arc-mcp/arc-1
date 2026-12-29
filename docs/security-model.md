@@ -341,11 +341,15 @@ every listed `SAPWrite` action (not `edit_content`) and `SAPActivate activate`. 
 - **HTTP barrier:** a write-enabled pinned `AdtHttpClient` turns off transient retries for
   POST/PUT/DELETE, resends a 403 only on SAP's CSRF challenge and refuses any `corrNr` not on both
   transport lists.
+- **Create transport:** before a pinned create, ARC-1 requires a request allowed by both lists
+  or local package evidence. Only `$TMP` and `$ZLOCAL` can skip the lookup without a request.
+  After creation, an off-list response `corrNr` stops further writes to the object. ARC-1 reports
+  confirmed or uncertain creation so callers can inspect SAP before taking further action.
 - **Lock:** `lockObject` refuses (and unlocks) when the lock's request is off either list.
 - **Activation scope:** `confirmPreaudit` refuses objects SAP adds that were not requested. The one
   internal `preaudit=false` call activates exactly the text pool `edit_text_symbols` just saved.
 
-Given up versus ADR-0010: read-back, under-lock revalidation, recording preflight, task-to-parent
+Given up versus ADR-0010: read-back, under-lock revalidation, recording checks on existing objects, task-to-parent
 resolution (a task must itself be listed), positive activation-execution evidence (an explicit
 "not executed" is reported as a warning) and a mandatory source hash.
 
@@ -357,9 +361,9 @@ Residual limits: one process shares availability; route/client identity does not
 cross-client ABAP repository; package rules do not sandbox the eventual behavior of authored ABAP;
 ABAP Unit can execute authored code under the SAP user (deny `SAPDiagnose.unittest` when unintended);
 activation includes preexisting drafts for the complete owner; an interrupted create/save may leave
-partial state. CTS allowance matches every ID ARC-1 sends or SAP returns from a lock; a task is
-allowed only if listed itself. ARC-1 does not prove locality: a save with no request at all is decided
-by SAP, which refuses transportable objects without one (maintainer decision, ADR-0011).
+partial state. CTS allowance matches every ID ARC-1 sends or SAP returns from a lock or create.
+A task is allowed only if listed itself. SAP decides request-less saves of existing objects.
+SAP-side auto-assignment and the create response fields still need live qualification.
 Audit delivery remains asynchronous. Removed IAM assignments may survive in old tokens/refresh
 sessions, so immediate disable uses server/destination policy and restart, and admitted calls may
 still complete. New backends require new public IDs and grants. Operators must assess these limits

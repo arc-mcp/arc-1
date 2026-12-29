@@ -10,7 +10,7 @@
  * leaked locks on error, blocking the object for other developers.
  */
 
-import { postCreate } from './create-request.js';
+import { postCreate, postObjectCreate } from './create-request.js';
 import { AdtApiError, AdtSafetyError, extractExceptionType, isNotFoundError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { checkOperation, isPinnedTransportAllowed, OperationType, type SafetyConfig } from './safety.js';
@@ -144,8 +144,7 @@ export async function createObject(
   const url = params.length > 0 ? `${objectUrl}?${params.join('&')}` : objectUrl;
 
   try {
-    const resp = await postCreate(http, url, body, contentType);
-    return resp.body;
+    return await postObjectCreate(http, safety, objectName, url, body, contentType);
   } catch (err) {
     // Preserve uncertain 429/5xx outcomes instead of reclassifying them as definitive 4xx rejections.
     if (err instanceof AdtApiError && err.creationOutcome === 'unknown') throw err;
@@ -160,8 +159,7 @@ export async function createObject(
     if (conv) throw conv;
     const fallback = CONTENT_TYPE_FALLBACKS[contentType];
     if (fallback && isUnsupportedMediaTypeError(err)) {
-      const resp = await postCreate(http, url, body, fallback);
-      return resp.body;
+      return postObjectCreate(http, safety, objectName, url, body, fallback);
     }
     throw err;
   }

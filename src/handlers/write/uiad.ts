@@ -1,5 +1,5 @@
 import type { AdtClient } from '../../adt/client.js';
-import { AdtApiError } from '../../adt/errors.js';
+import { AdtApiError, AdtSafetyError } from '../../adt/errors.js';
 import { checkOperation, checkPackage, OperationType } from '../../adt/safety.js';
 import {
   createServerDrivenObject,
@@ -23,6 +23,7 @@ import { getCachedFeatures } from '../feature-cache.js';
 import { errorResult, type ToolResult, toolJson } from '../shared.js';
 import { enforceAllowedPackageForObjectUrl } from '../write-helpers.js';
 import type { PreWriteCheckState } from './context.js';
+import { resolveCreateTransport } from './create-transport.js';
 
 /** UIAD is saved active and has a candidate-check protocol distinct from other SDOs. */
 export async function writeUiad(
@@ -113,7 +114,12 @@ export async function writeUiad(
       'UIAD candidate validation found errors. Correct the submitted source and try again. No mutation was attempted.',
     );
 
-  const transport = args.transport as string | undefined;
+  let transport = args.transport as string | undefined;
+  if (create && !transport && client.safety.multiTargetWrite?.enabled) {
+    const resolved = await resolveCreateTransport(client, uri, pkg, true);
+    if (resolved.error) return errorResult(resolved.error);
+    transport = resolved.transport;
+  }
   try {
     if (create) {
       manifest.metadata = 'unknown';
@@ -161,6 +167,10 @@ export async function writeUiad(
         : 'UIAD metadata created without source validation. Read the object and supply its complete AFF JSON to finish it.',
     );
   } catch (error) {
+    if (error instanceof AdtSafetyError && error.creationOutcome) {
+      manifest.metadata = error.creationOutcome === 'confirmed' ? 'created' : 'unknown';
+      return response(true, 'failed', error.message);
+    }
     const failure =
       config.minimalErrors || (error instanceof AdtApiError && [401, 403].includes(error.statusCode))
         ? 'SAP rejected or could not confirm the operation.'

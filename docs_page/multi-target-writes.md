@@ -71,8 +71,14 @@ Every CTS request ARC-1 sends to SAP must be on **both** transport lists. In thi
   before SAP sees it, and a lock already taken is released.
 - Without a destination transport list, every request is refused. Only saves that carry no request
   at all remain possible.
-- A save with no request is decided by SAP, which refuses a transportable object without one.
-  ARC-1 does not prove that an object is local (for example in `$TMP`).
+- For `create` and `batch_create` without a request, only `$TMP` and `$ZLOCAL` skip the lookup.
+  Other packages need a successful SAP check confirming local storage with recording disabled
+  or an existing lock on a request allowed by both lists. An inconclusive check stops the whole
+  batch before creation. Supply an allowed `transport` if SAP cannot establish locality.
+- ARC-1 also checks any `corrNr` returned by a create. If either list refuses it, ARC-1 stops
+  before writing source and reports whether SAP confirmed creation. Inspect the object and CTS
+  assignment in SAP before continuing. There is no automatic rollback.
+- SAP decides whether an existing object can be saved without a request.
 - List and pass parent requests, not tasks. ARC-1 does not map a task to its parent request: a task
   ID is refused unless the task itself is on both lists. On SAP_BASIS 758 a save with a task ID
   failed and left an empty object stub.
@@ -157,7 +163,7 @@ controls, each enforced once for every handler:
 | Who may write | Pinned PP route, strict PP, raw write scope, exact read and write grants, destination opt-in |
 | Admission | SOD1/SOD2 deletion requires a single-target connection because the CTS request travels in the deletion XML body. Explicit `Tool.action` list. Fields outside the single-target schema and `preaudit=false` are refused. `edit_content` and `publish_srvb`/`unpublish_srvb` are not admitted |
 | Package ceiling | Global **and** destination package lists, against the real SAP package |
-| Request ceiling | Global **and** destination transport lists, for the caller's request, every request sent to SAP and the request an object is locked in |
+| Request ceiling | Global **and** destination transport lists for caller-supplied requests, requests sent to SAP and those returned by locks or creates |
 | No transient retry | POST/PUT/DELETE are not resent after a 503, 429 or lost database connection; the error is reported. Definitive rejections (expired session, a 403 with SAP's CSRF challenge, content type) are retried once; a plain authorization 403 is not resent |
 | Activation scope | If SAP would also activate an object you did not list (other than a sub-resource of one you listed), nothing is activated; list it in `objects[]` to include it. `edit_text_symbols` activates exactly its own text pool after the save |
 

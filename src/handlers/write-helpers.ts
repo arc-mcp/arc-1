@@ -1,3 +1,4 @@
+import { resolveCreateTransport } from './write/create-transport.js';
 import { mergeMessageClassUpdate } from './write/message-class.js';
 /**
  * SAPWrite and SAPLint helpers for content types, metadata, validation and package enforcement.
@@ -999,7 +1000,7 @@ export async function handleServerDrivenObjectWrite(
   const support = await ensureServerDrivenSupport(client.http, client.safety, type);
   if (!support) return errorResult(serverDrivenUnavailableMessage('SAPWrite', type));
 
-  const transport = args.transport as string | undefined;
+  let transport = args.transport as string | undefined;
   const objUrl = serverDrivenObjectUrl(type, name);
   const { metadataContentType } = support;
   const operation = { type, action, name };
@@ -1079,6 +1080,11 @@ export async function handleServerDrivenObjectWrite(
         ? await checkServerDrivenSourceSchema(client, operation, serverDrivenCreateSchemaUrl(type), parsed.json)
         : '';
       if (typeof schemaNote !== 'string') return schemaNote;
+      if (!transport && client.safety.multiTargetWrite?.enabled) {
+        const resolved = await resolveCreateTransport(client, objUrl, pkg, true);
+        if (resolved.error) return errorResult(resolved.error);
+        transport = resolved.transport;
+      }
       await createServerDrivenObject(client.http, client.safety, type, name, {
         package: pkg,
         description,

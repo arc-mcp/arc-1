@@ -85,10 +85,12 @@ above. If a stricter guarantee is wanted, add it to the shared path so every mod
 
 ## Maintainer decisions (13 November 2026)
 
-- **Request-less saves.** ARC-1 does not prove that an object is local. Every request ID ARC-1 sends
-  or SAP returns from a lock must be on both lists; a save with no request at all is decided by SAP,
-  which refuses a transportable object without one. `resolveCreateTransport` continuing without a
-  request when the recording lookup is unavailable is part of this boundary.
+- **Request-less saves (revised for creates).** SAP decides whether an existing object can be
+  saved without a request. For pinned `create` and `batch_create`, ARC-1 now requires either a
+  local package decision or an allowed request before creation. This supersedes the earlier
+  fallback on an unavailable recording lookup for these actions. ARC-1 checks any `corrNr`
+  returned by the create against both lists before continuing. A refusal at that stage cannot
+  undo the create.
 - **Internal text-pool activation.** After `edit_text_symbols` saves, ARC-1 activates exactly that
   text-pool URI with `preauditRequested=false`, so SAP adds nothing. Switching it to preaudit would be
   refused whenever SAP proposes the owner program and leave the same stranded draft. Callers cannot
