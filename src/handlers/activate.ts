@@ -22,7 +22,7 @@ import { getTableSettings, tableSettingsParentUrl, tableSettingsUrl } from '../a
 import { assertTextElementsService } from '../adt/text-elements.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { activationDetailMatchesObject } from './activation-results.js';
-import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
+import { type CacheSecurityContext, invalidateInactiveList, resolveFunctionGroup } from './cache-security.js';
 import { buildCdsActivationDependencyHint } from './cds-hints.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
 import { includeActivationUrl, resolveIncludeGroupForMutation } from './include-group.js';
@@ -298,7 +298,7 @@ export async function handleSAPActivate(
         } else if (objType === 'FUNC') {
           let group = String(objGroup ?? args.group ?? '').trim();
           if (!group) {
-            const resolved = await client.resolveFunctionGroup(objName);
+            const resolved = await resolveFunctionGroup(client, objName, cachingLayer, cacheSecurity);
             if (!resolved) {
               throw new Error(
                 `Cannot resolve function group for FM "${objName}" in batch activate. Provide "group" on each FUNC entry.`,
@@ -419,7 +419,7 @@ export async function handleSAPActivate(
   } else if (type === 'FUNC') {
     let group = String(args.group ?? '').trim();
     if (!group) {
-      const resolved = await client.resolveFunctionGroup(name);
+      const resolved = await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity);
       if (!resolved) {
         return errorResult(`Cannot resolve function group for FM "${name}". Provide the "group" parameter explicitly.`);
       }

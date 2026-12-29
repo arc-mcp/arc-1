@@ -1245,7 +1245,8 @@ See [source preconditions](../docs_page/tools.md#source-preconditions).
 
 `src/cache/caching-layer.ts`, `src/cache/{cache,memory,sqlite}.ts`, `src/handlers/cache-security.ts`;
 preserve ETag revalidation for shared-identity clients. Handlers read through `sharedReadCache`, so
-per-user clients neither send a shared ETag nor receive a shared body
+per-user clients neither send a shared ETag nor receive a shared body. Resolve function groups through
+`resolveFunctionGroup` in the same helper to bypass shared mappings for per-user clients.
 
 ### Add integration test
 

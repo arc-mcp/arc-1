@@ -116,6 +116,22 @@ describe('MemoryCache', () => {
     expect(cache).not.toHaveProperty('depGraphs');
   });
 
+  describe('function groups', () => {
+    it('stores and retrieves function group mapping', () => {
+      cache.putFuncGroup('Z_MY_FUNC', 'Z_MY_GROUP');
+      expect(cache.getFuncGroup('Z_MY_FUNC')).toBe('Z_MY_GROUP');
+    });
+
+    it('returns null for missing function', () => {
+      expect(cache.getFuncGroup('MISSING_FUNC')).toBeNull();
+    });
+
+    it('is case-insensitive', () => {
+      cache.putFuncGroup('z_my_func', 'z_my_group');
+      expect(cache.getFuncGroup('Z_MY_FUNC')).toBe('Z_MY_GROUP');
+    });
+  });
+
   describe('management', () => {
     it('returns correct stats including sourceCount and contractCount', () => {
       cache.putApi({ name: 'X', type: 'CLAS', releaseState: 'released' });
@@ -128,15 +144,17 @@ describe('MemoryCache', () => {
       expect(stats.contractCount).toBe(0);
     });
 
-    it('clears all data including sources', () => {
+    it('clears all data including sources and func groups', () => {
       cache.putApi({ name: 'X', type: 'CLAS', releaseState: 'released' });
       cache.putSource('CLAS', 'ZCL_A', 'source');
+      cache.putFuncGroup('Z_FUNC', 'Z_GROUP');
       cache.clear();
 
       expect(cache.stats().apiCount).toBe(0);
       expect(cache.stats().sourceCount).toBe(0);
       expect(cache.stats().contractCount).toBe(0);
       expect(cache.getSource('CLAS', 'ZCL_A')).toBeNull();
+      expect(cache.getFuncGroup('Z_FUNC')).toBeNull();
     });
   });
 });

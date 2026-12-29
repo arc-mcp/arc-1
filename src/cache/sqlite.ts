@@ -17,7 +17,7 @@ import type {
   CacheListSourcesResult,
   CacheStats,
 } from './cache.js';
-import { hashSource, sourceKey } from './cache.js';
+import { FUNC_GROUP_TTL_MS, hashSource, sourceKey } from './cache.js';
 import { openSqliteDatabase, type SqliteDb, type SqliteDriverName } from './sqlite-driver.js';
 
 export class SqliteCache implements Cache {
@@ -37,9 +37,11 @@ export class SqliteCache implements Cache {
   private dropRetiredTables(): void {
     this.db.transaction(() => {
       this.db.exec('DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS nodes;');
-      // Versions that had func_groups also stored source read by per-user clients. Start over once.
-      if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'func_groups'").get())
-        this.db.exec('DROP TABLE func_groups; DROP TABLE IF EXISTS sources;');
+      // A legacy version (including a downgrade) can write per-user source into the shared table.
+      // Reset both caches on upgrade. Only legacy versions create func_groups.
+      if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'func_groups'").get()) {
+        this.db.exec('DROP TABLE func_groups; DROP TABLE IF EXISTS sources; DROP TABLE IF EXISTS shared_func_groups;');
+      }
     })();
   }
 
@@ -83,6 +85,12 @@ export class SqliteCache implements Cache {
         object_type TEXT NOT NULL,
         contracts TEXT NOT NULL,
         cached_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS shared_func_groups (
+        func_name TEXT PRIMARY KEY,
+        group_name TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
       );
 
       CREATE INDEX IF NOT EXISTS idx_sources_hash ON sources(hash);
@@ -215,10 +223,26 @@ export class SqliteCache implements Cache {
     this.db.prepare('DELETE FROM sources WHERE cache_key = ?').run(key);
   }
 
+  // ─── Function Group Resolution ────────────────────────────────────
+
+  putFuncGroup(funcName: string, groupName: string): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO shared_func_groups (func_name, group_name, expires_at) VALUES (?, ?, ?)')
+      .run(funcName.toUpperCase(), groupName.toUpperCase(), Date.now() + FUNC_GROUP_TTL_MS);
+  }
+
+  getFuncGroup(funcName: string): string | null {
+    const row = this.db
+      .prepare('SELECT group_name FROM shared_func_groups WHERE func_name = ? AND expires_at > ?')
+      .get(funcName.toUpperCase(), Date.now()) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return String(row.group_name);
+  }
+
   // ─── Management ───────────────────────────────────────────────────
 
   clear(): void {
-    this.db.exec('DELETE FROM apis; DELETE FROM sources; DELETE FROM dep_graphs;');
+    this.db.exec('DELETE FROM apis; DELETE FROM sources; DELETE FROM dep_graphs; DELETE FROM shared_func_groups;');
   }
 
   stats(): CacheStats {
