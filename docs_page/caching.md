@@ -28,16 +28,15 @@ ARC1_CACHE=none npx arc-1
 
 ## Cached data
 
-ARC-1 stores four kinds of request-derived data.
+ARC-1 stores three kinds of request-derived data:
 
 | Data | Key | Freshness |
 |---|---|---|
 | Source | Object type, name, and `active`/`inactive` version | Normally revalidated with SAP `ETag` when available; see the post-activation exception below |
 | Parsed ABAP contracts/dependencies (memory only) | Source content hash, object identity and parser language version | Consulted after source retrieval under the normal cache/auth policy; no aggregate reuse |
 | Released API metadata | Object name and type | Populated on demand |
-| Function-group mapping | Function module name | Refreshed on demand after five minutes, including across SQLite restarts |
 
-Per-user SAP clients (principal propagation and embedded hosts) bypass the shared source, function-group and dependency caches. They fetch each object and resolve each group directly with the caller’s SAP credentials. A shared `ETag` cannot establish that two callers see the same source.
+Per-user SAP clients (principal propagation and embedded hosts) bypass the shared source and dependency caches and fetch each object with the caller’s SAP credentials. A shared `ETag` cannot establish that two callers see the same source.
 
 The per-user inactive-object list is a separate memory-only cache with a 60-second lifetime. It is never written to SQLite.
 
@@ -147,9 +146,9 @@ Fresh caches normally report zero; current dependency calls do not populate that
 
 ## Migration from startup warmup
 
-Startup repository warmup has been removed. ARC-1 drops the retired `nodes` and `edges` tables when it opens an existing SQLite cache.
+Startup repository warmup has been removed. ARC-1 drops the retired `nodes` and `edges` tables when it opens an existing SQLite cache. It looks up function groups in SAP on every call that omits `group`.
 
-Stop older ARC-1 processes that share the SQLite file before upgrading. An older process can still write per-user source to the shared table. On first open after an upgrade, ARC-1 detects the legacy `func_groups` table, drops it and clears cached source and group mappings. It rebuilds both caches on demand. Opening the file with an older release recreates `func_groups`, so the next upgrade repeats this cleanup.
+Stop older ARC-1 processes that share the SQLite file before upgrading. They can still write per-user source to the shared table. When ARC-1 finds the legacy `func_groups` table, it drops that table and clears cached source once. Opening the file with an older release recreates `func_groups`, so the next upgrade repeats this cleanup.
 
 Remove these retired settings before upgrading:
 

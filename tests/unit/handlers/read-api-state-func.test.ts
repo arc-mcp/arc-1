@@ -93,16 +93,17 @@ describe('SAPRead API_STATE for function modules', () => {
     expect(calledUrl).toContain('groups%2F%252Fns%252Fgroup%2Ffmodules%2F%252Fns%252Fmy_func');
   });
 
-  it('resolves a namespaced group from SAP search and caches routing, while reading API state afresh', async () => {
+  it('resolves a namespaced group from SAP search and reads API state afresh on every call', async () => {
+    const group = () =>
+      mockResponse(
+        200,
+        '<objectReferences><objectReference type="FUGR/FF" name="/NS/MY_FUNC" uri="/sap/bc/adt/functions/groups/%2fns%2fgroup/fmodules/%2fns%2fmy_func"/></objectReferences>',
+      );
     mockFetch.mockReset();
     mockFetch
-      .mockResolvedValueOnce(
-        mockResponse(
-          200,
-          '<objectReferences><objectReference type="FUGR/FF" name="/NS/MY_FUNC" uri="/sap/bc/adt/functions/groups/%2fns%2fgroup/fmodules/%2fns%2fmy_func"/></objectReferences>',
-        ),
-      )
+      .mockResolvedValueOnce(group())
       .mockResolvedValueOnce(mockResponse(200, fmApiReleaseXml))
+      .mockResolvedValueOnce(group())
       .mockResolvedValueOnce(
         mockResponse(200, fmApiReleaseXml.replace('isAnyContractReleased="false"', 'isAnyContractReleased="true"')),
       );
@@ -116,9 +117,10 @@ describe('SAPRead API_STATE for function modules', () => {
     expect(JSON.parse(first.content[0]!.text).isAnyContractReleased).toBe(false);
     expect(JSON.parse(second.content[0]!.text).isAnyContractReleased).toBe(true);
     const urls = mockFetch.mock.calls.map((c) => String(c[0]));
-    expect(urls).toHaveLength(3);
-    expect(urls.filter((url) => url.includes('/search?'))).toHaveLength(1);
-    for (const url of urls.slice(1)) {
+    const stateUrls = urls.filter((url) => !url.includes('/search?'));
+    expect(urls).toHaveLength(4);
+    expect(stateUrls).toHaveLength(2);
+    for (const url of stateUrls) {
       expect(url).toContain('groups%2F%252Fns%252Fgroup%2Ffmodules%2F%252Fns%252Fmy_func');
     }
   });

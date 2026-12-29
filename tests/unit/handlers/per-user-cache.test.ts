@@ -23,16 +23,14 @@ function reader(user?: string, perUser = true) {
   const getProgram = vi.fn(async (_name: string, opts: SourceReadOptions) =>
     opts.ifNoneMatch ? { source: '', notModified: true } : { source: `source for ${user}`, etag: `etag-${user}` },
   );
-  const resolveFunctionGroup = vi.fn(async () => `ZGROUP_${user}`);
   const client = {
     getProgram,
     getInactiveObjects: async () => [],
-    resolveFunctionGroup,
+    resolveFunctionGroup: async () => `ZGROUP_${user}`,
     getFunction: async (group: string) => ({ source: group }),
   } as unknown as AdtClient;
   return {
     getProgram,
-    resolveFunctionGroup,
     async read(cache: CachingLayer, type = 'PROG') {
       const result = await handleSAPRead(client, { type, name: 'ZTEST', extensions: 'none' }, cache, security, false);
       return result.content[0]?.text;
@@ -47,7 +45,6 @@ describe.each(['memory', 'sqlite'])('caller cache isolation (%s)', (backend) => 
   });
   afterEach(() => {
     cache.cache.close();
-    vi.useRealTimers();
   });
 
   it('never sends another identity’s ETag or returns its body on 304', async () => {
@@ -88,7 +85,7 @@ describe.each(['memory', 'sqlite'])('caller cache isolation (%s)', (backend) => 
   });
 
   it('checks caller access to the group before a write or activation', async () => {
-    cache.cache.putFuncGroup('ZTEST', 'ZSHARED');
+    expect(await reader('A').read(cache, 'FUNC')).toBe('ZGROUP_A');
     const denied = new AdtApiError('Denied', 403, '/search');
     const client = { resolveFunctionGroup: vi.fn().mockRejectedValue(denied) } as unknown as AdtClient;
     const security = { isPerUserClient: true };
@@ -107,51 +104,23 @@ describe.each(['memory', 'sqlite'])('caller cache isolation (%s)', (backend) => 
     expect(await shared.read(cache)).toBe('[cached:revalidated]\nsource for SHARED');
     expect(shared.getProgram.mock.calls[1]?.[1].ifNoneMatch).toBe('etag-SHARED');
   });
-
-  it('expires a shared function-group mapping after five minutes', async () => {
-    vi.useFakeTimers();
-    const shared = reader('SHARED', false);
-    await shared.read(cache, 'FUNC');
-    await shared.read(cache, 'FUNC');
-    expect(shared.resolveFunctionGroup).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(5 * 60_000);
-    shared.resolveFunctionGroup.mockResolvedValue('ZMOVED');
-    expect(await shared.read(cache, 'FUNC')).toBe('ZMOVED');
-  });
 });
 
-it.each(['auto', 'node:sqlite'] as const)(
-  'isolates SQLite rows and preserves expiry across reopen (%s)',
-  async (driver) => {
-    const dir = mkdtempSync(join(tmpdir(), 'arc1-cache-isolation-'));
-    const path = join(dir, 'cache.db');
-    vi.useFakeTimers();
+it('keeps persisted shared source away from per-user callers after a restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'arc1-cache-isolation-'));
+  const path = join(dir, 'cache.db');
+  try {
+    const first = new SqliteCache(path);
+    first.putSource('PROG', 'ZTEST', 'shared source', { etag: 'etag-SHARED' });
+    first.close();
+    const reopened = new SqliteCache(path);
     try {
-      const first = new SqliteCache(path, driver);
-      try {
-        first.putFuncGroup('ZTEST', 'ZSHARED');
-        first.putSource('PROG', 'ZTEST', 'shared source', { etag: 'etag-SHARED' });
-      } finally {
-        first.close();
-      }
-
-      vi.advanceTimersByTime(4 * 60_000);
-      const reopened = new SqliteCache(path, driver);
-      try {
-        const cache = new CachingLayer(reopened);
-        const caller = reader('A');
-        expect(await caller.read(cache)).toBe('source for A');
-        expect(await caller.read(cache, 'FUNC')).toBe('ZGROUP_A');
-        expect(reopened.getSource('PROG', 'ZTEST')?.source).toBe('shared source');
-        expect(reopened.getFuncGroup('ZTEST')).toBe('ZSHARED');
-        vi.advanceTimersByTime(60_000);
-        expect(reopened.getFuncGroup('ZTEST')).toBeNull();
-      } finally {
-        reopened.close();
-      }
+      expect(await reader('A').read(new CachingLayer(reopened))).toBe('source for A');
+      expect(reopened.getSource('PROG', 'ZTEST')?.source).toBe('shared source');
     } finally {
-      vi.useRealTimers();
-      rmSync(dir, { recursive: true, force: true });
+      reopened.close();
     }
-  },
-);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
