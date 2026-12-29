@@ -91,6 +91,11 @@ describe('validateDenyActions', () => {
     expect(() => validateDenyActions(['SAPWrite.delete', 'SAPManage.flp_list_catalogs'])).not.toThrow();
   });
 
+  it('recognizes the SAPRead diff action independently of object types', () => {
+    expect(() => validateDenyActions(['SAPRead.diff', 'SAPRead.di*'])).not.toThrow();
+    expect(() => validateDenyActions(['SAPRead.diffs'])).toThrow(/matches no actions/);
+  });
+
   it('accepts SAPWrite.scaffold_rap_handlers (RAP handler scaffolder)', () => {
     // Regression: this action was added after the main SAPWrite enum and
     // must be listed in ACTION_POLICY so admins can specifically deny it

@@ -1136,8 +1136,9 @@ export async function handleToolCall(
   }
 
   // Server-level denyActions (SAP_DENY_ACTIONS) — blocks before any per-user scope allows it.
-  const { isActionDenied } = await import('../server/deny-actions.js');
-  if (isActionDenied(toolName, actionOrType, config.denyActions ?? [])) {
+  const { deniedOperation } = await import('../server/deny-actions.js');
+  const denied = deniedOperation(toolName, actionOrType, normalizedArgs, config.denyActions ?? []);
+  if (denied) {
     logger.emitAudit({
       timestamp: new Date().toISOString(),
       level: 'warn',
@@ -1148,12 +1149,10 @@ export async function handleToolCall(
       clientAgent,
       target: config.targetId,
       identity,
-      operation: `${toolName}${actionOrType ? `.${actionOrType}` : ''}`,
+      operation: denied,
       reason: 'Action denied by SAP_DENY_ACTIONS',
     });
-    return errorResult(
-      `Action '${toolName}${actionOrType ? `.${actionOrType}` : ''}' is denied by server policy (SAP_DENY_ACTIONS).`,
-    );
+    return errorResult(`Action '${denied}' is denied by server policy (SAP_DENY_ACTIONS).`);
   }
 
   // Multi-target: the HTTP gate decides first; repeat the same decision so direct dispatch cannot bypass it.
