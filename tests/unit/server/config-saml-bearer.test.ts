@@ -61,6 +61,11 @@ describe('experimental local SAML bearer issuer config', () => {
     expect(() => validateConfig(config)).not.toThrow();
   });
 
+  it('caps the assertion TTL at one hour', () => {
+    process.env.SAP_PP_SAML_TTL_SECONDS = '3601';
+    expect(parseArgs([]).samlAssertionTtlSeconds).toBe(3600);
+  });
+
   it('rejects an invalid NameID format', () => {
     process.env.SAP_PP_SAML_NAMEID_FORMAT = 'persistent';
     expect(() => parseArgs([])).toThrow(/SAP_PP_SAML_NAMEID_FORMAT must be email or unspecified/);

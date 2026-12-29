@@ -58,8 +58,10 @@ describe('buildSamlBearerAssertion', () => {
     expect(text('Audience')?.textContent).toBe('A4H_001');
     expect(text('SubjectConfirmation')?.getAttribute('Method')).toBe('urn:oasis:names:tc:SAML:2.0:cm:bearer');
     expect(text('SubjectConfirmationData')?.getAttribute('Recipient')).toBe('https://sap.example:50001');
+    expect(text('SubjectConfirmationData')?.hasAttribute('Address')).toBe(false);
     expect(text('SubjectConfirmationData')?.getAttribute('NotOnOrAfter')).toBe('2026-11-14T18:05:00Z');
     expect(text('Conditions')?.getAttribute('NotBefore')).toBe('2026-11-14T17:59:00Z');
+    expect(text('Conditions')?.getAttribute('NotOnOrAfter')).toBe('2026-11-14T18:05:00Z');
     expect(text('AuthnContextClassRef')?.textContent).toBe('urn:oasis:names:tc:SAML:2.0:ac:classes:PreviousSession');
 
     // ds:Signature must directly follow Issuer (SAML core schema order).
@@ -73,6 +75,14 @@ describe('buildSamlBearerAssertion', () => {
     verifier.loadSignature(signature);
     expect(verifier.checkSignature(result.xml)).toBe(true);
     expect(verifier.signatureAlgorithm).toBe('http://www.w3.org/2001/04/xmldsig-more#rsa-sha256');
+
+    // The signature covers the condition. SAP must enforce it when it receives a duplicate assertion.
+    const signed = new DOMParser().parseFromString(verifier.getSignedReferences()[0]!, 'text/xml');
+    const namespace = 'urn:oasis:names:tc:SAML:2.0:assertion';
+    const oneTimeUse = signed.getElementsByTagNameNS(namespace, 'OneTimeUse');
+    expect(oneTimeUse).toHaveLength(1);
+    expect(oneTimeUse[0]?.parentNode).toBe(signed.getElementsByTagNameNS(namespace, 'Conditions')[0]);
+    expect(oneTimeUse[0]?.hasChildNodes()).toBe(false);
   });
 
   it('rejects verification after tampering with the NameID', () => {
