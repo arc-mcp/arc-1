@@ -13,11 +13,7 @@
     "@sap/approuter": "24.0.0"
   },
   "overrides": {
-    "@sap/approuter@23.5.0": {
-      "ws": "8.23.0"
-    },
     "@sap/logging": "9.2.3",
-    "axios": "1.21.0",
     "body-parser": "2.4.0"
   }
 }
