@@ -1297,8 +1297,7 @@ export async function handleSAPDiagnose(
       const maxResults = args.maxResults === undefined ? undefined : Number(args.maxResults);
 
       try {
-        // Both SUAUTHVALTRC and TOBJ are required: returning trace rows without decoded field
-        // names would be ambiguous, so a blocked source denies the action instead of half-answering.
+        // A blocked source denies the trace. Incomplete field names in permitted data produce a warning.
         let result: Awaited<ReturnType<typeof getAuthorizationTrace>>;
         try {
           result = await getAuthorizationTrace(client, { user, authObject, onlyFailures, maxResults });

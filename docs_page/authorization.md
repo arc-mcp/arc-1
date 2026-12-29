@@ -221,7 +221,7 @@ list, so any active blocklist refuses it with `DATA_LINEAGE_UNRESOLVED`:
 | `SWOTLV` | `SAPRead(type="SOBJ")` | Denied; no alternative in ARC-1 |
 | `STXH`, `STXL`, `TTXOB`, `TTXID`, or `T002` | `SAPQuery(action="long_text")` | Read and search are denied before the first query. Discovery needs only `STXH` |
 | Any configured blocklist | `SAPQuery(action="application_log")` | Hidden and refused: native service exits prevent proving complete table lineage |
-| `SUAUTHVALTRC` + `TOBJ` | `SAPDiagnose(authorization_trace)` | Denied before the first query, even for an empty trace — both are required; positional values without decoded field names would be misleading |
+| `SUAUTHVALTRC` + `TOBJ` | `SAPDiagnose(authorization_trace)` | Both names must pass preflight even for an empty trace. An empty trace skips the TOBJ query. Incomplete metadata on permitted reads produces a warning. |
 
 The early check compares the required table names with the blocklist. Each query also checks
 its own lineage. If a replacement object or physical container is blocked, earlier permitted

@@ -184,12 +184,52 @@ describe('authorization trace diagnostics', () => {
     expect(result.traceState.activation).toBeUndefined();
   });
 
+  it.each([200, 201])('bounds TOBJ by distinct objects and warns only beyond the limit (%i)', async (count) => {
+    const rows = Array.from({ length: count }, (_, i) => ({ ...authTestRow, OBJECT: `Z${i}` }));
+    const requested = rows.slice(0, 200).map((row) => row.OBJECT);
+    const runTableQuery = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [rows[0], ...rows] })
+      .mockResolvedValueOnce({ rows: requested.map((OBJCT) => ({ OBJCT, FIEL1: 'TCD' })) });
+    const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
+    const result = await getAuthorizationTrace(client, { maxResults: 500 });
+    expect(runTableQuery).toHaveBeenNthCalledWith(
+      2,
+      'TOBJ',
+      expect.objectContaining({ maxRows: 200, where: [{ field: 'OBJCT', op: 'IN', value: requested.join(',') }] }),
+    );
+    expect(result.count).toBe(count + 1);
+    expect(result.entries[0].fields).toEqual({ TCD: 'SU01' });
+    expect(result.traceState.warnings).toHaveLength(count === 200 ? 1 : 2);
+    if (count > 200) {
+      expect(result.traceState.warnings[1]).toMatch(/TOBJ.*200.*positional/i);
+      expect(result.entries.at(-1)?.fields).toEqual({ FIELD1: 'SU01' });
+    }
+  });
+
+  it.each([{ rows: [] }, { rows: [{ OBJCT: 'S_TCODE', FIEL2: 'OTHER' }] }])(
+    'warns when SAP omits field names within the TOBJ limit (%j)',
+    async (metadata) => {
+      const runTableQuery = vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [authTestRow] })
+        .mockResolvedValueOnce(metadata);
+      const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
+      const result = await getAuthorizationTrace(client);
+      expect(result.entries[0].fields).toEqual({ FIELD1: 'SU01' });
+      expect(result.traceState.warnings[1]).toMatch(/TOBJ.*positional/i);
+      expect(result.traceState.warnings[1]).not.toContain('200');
+    },
+  );
+
   it('skips the TOBJ query and returns an actionable note when no rows match', async () => {
     const runTableQuery = vi.fn().mockResolvedValue({ columns: [], rows: [] });
     const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
 
     const result = await getAuthorizationTrace(client);
 
+    expect(client.preflightInternalDataOperation).toHaveBeenCalledWith('authorization_trace');
+    expect(client.preflightInternalDataOperation).toHaveBeenCalledBefore(runTableQuery);
     expect(runTableQuery).toHaveBeenCalledTimes(1);
     expect(runTableQuery).toHaveBeenCalledWith('SUAUTHVALTRC', expect.objectContaining({ maxRows: 100 }));
     expect(result.count).toBe(0);
