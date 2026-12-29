@@ -20,6 +20,17 @@ describe('ACTION_POLICY matrix', () => {
     expect(invocationPolicyKey('SAPQuery', { action: 'long_text' })).toBe('long_text');
   });
 
+  it.each([
+    ['SAPActivate', 'activate', 'publish_srvb'],
+    ['SAPContext', 'deps', 'usages'],
+  ])('matches %s implicit actions to the corresponding explicit policy', (tool, defaultAction, other) => {
+    for (const action of [undefined, null, '', defaultAction]) {
+      expect(invocationPolicyKey(tool, { action })).toBe(defaultAction);
+    }
+    expect(invocationPolicyKey(tool, { action: other })).toBe(other);
+    expect(getActionPolicy(tool, defaultAction)).toEqual(getActionPolicy(tool));
+  });
+
   it('includes tool-level defaults for every top-level tool', () => {
     const tools = [
       'SAPRead',

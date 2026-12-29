@@ -290,8 +290,12 @@ export function getActionPolicy(tool: string, action?: string): ActionPolicy | u
  * dispatch from applying different policy rules to the same invocation.
  */
 export function invocationPolicyKey(tool: string, args: Record<string, unknown>): string | undefined {
-  // SQL predates action routing. Its implicit form must obey the same deny rule as action=sql.
-  if (tool === 'SAPQuery' && (args.action === undefined || args.action === null || args.action === '')) return 'sql';
+  // Match handler defaults before applying scopes and deny rules, including delegated calls.
+  if (args.action === undefined || args.action === null || args.action === '') {
+    if (tool === 'SAPQuery') return 'sql';
+    if (tool === 'SAPActivate') return 'activate';
+    if (tool === 'SAPContext') return 'deps';
+  }
   if (
     tool === 'SAPSearch' &&
     args.searchType === 'tadir_lookup' &&
