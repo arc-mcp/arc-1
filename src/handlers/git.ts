@@ -124,10 +124,13 @@ function selectStagingObjects(objects: AbapGitStagingObject[], requested: unknow
 
 function resolveSapGitBackend(args: Record<string, unknown>): { backend?: SapGitBackend; error?: string } {
   const forced = args.backend as SapGitBackend | undefined;
-  const hasGcts = Boolean(getCachedFeatures()?.gcts?.available);
-  const hasAbapGit = Boolean(getCachedFeatures()?.abapGit?.available);
+  const features = getCachedFeatures();
+  // A backend stays unknown when SAP denied its probe to an earlier user. Unless the other one is confirmed,
+  // let SAP decide for this user.
+  const hasGcts = features?.gcts?.available ?? (forced === 'gcts' || !features?.abapGit?.available);
+  const hasAbapGit = features?.abapGit?.available ?? (forced === 'abapgit' || !features?.gcts?.available);
 
-  if (!hasGcts && !hasAbapGit) {
+  if (!features || (!hasGcts && !hasAbapGit)) {
     return {
       error:
         'Neither gCTS nor abapGit is available on this SAP system. Run SAPManage(action="probe") to refresh feature detection.',

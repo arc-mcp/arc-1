@@ -472,33 +472,6 @@ describe('embed boundaries', () => {
     }
   });
 
-  it('rechecks a denied feature for another host user, even when both arrive together', async () => {
-    const users: string[] = [];
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url.includes('/sap/bc/adt/abapgit/repos')) {
-        const user = bearerUser(init);
-        users.push(user);
-        return user === 'alice' ? mockResponse(403, 'Forbidden') : mockResponse(200, '<repos/>');
-      }
-      return systemStub(url, init);
-    });
-    const host = await userHost('p9-probe');
-    try {
-      const read = (user: string) => host.callTool('SAPRead', READ_ZHELLO, { user });
-      const results = await Promise.all([read('alice'), read('alice'), read('bob')]);
-      for (const result of results) expect(result.isError).not.toBe(true);
-      await read('carol');
-      expect(users).toEqual(['alice', 'bob']);
-      const laterPaths = mockFetch.mock.calls
-        .filter(([, init]) => bearerUser(init) !== 'alice')
-        .map(([url]) => new URL(url).pathname)
-        .filter((path) => !path.includes('/programs/') && !path.endsWith('/activation/inactiveobjects'));
-      expect(laterPaths).toEqual(['/sap/bc/adt/abapgit/repos']);
-    } finally {
-      await host.close();
-    }
-  });
-
   it("does not keep one caller's authorization denial as a missing feature", async () => {
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) =>
       url.includes('/sap/bc/adt/abapgit/repos') ? mockResponse(403, 'No authorization') : systemStub(url, init),

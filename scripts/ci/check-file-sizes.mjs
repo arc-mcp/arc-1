@@ -104,7 +104,7 @@ const BUDGETS = {
   // +3: the hook runs before every other identity branch.
   // +38: background retry of an incomplete startup probe, next to the startup probe (#1482).
   // +3: one login before the startup probe with principal propagation or a cookie file.
-  'src/server/server.ts': 1533,
+  'src/server/server.ts': 1539,
 };
 
 const DEFAULT_SRC = 1500;

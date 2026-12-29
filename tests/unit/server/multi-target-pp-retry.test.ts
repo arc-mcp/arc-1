@@ -291,68 +291,6 @@ describe('multi-target principal-propagation retry', () => {
     expect(getCachedFeatures('A4H/100')?.rap?.available).toBe(true);
   });
 
-  it('rechecks only missing PP endpoints and distinguishes a rejected login from an endpoint 401', async () => {
-    const current = registry();
-    resolveRuntimeSubaccountPpDestination.mockResolvedValue({
-      destination: DESTINATION,
-      authTokens: { sapConnectivityAuth: 'Bearer per-user-assertion' },
-    });
-    vi.spyOn(AdtClient.prototype, 'getSystemInfo').mockResolvedValue('{"sid":"A4H","client":"100"}');
-    const discovery = '/sap/bc/adt/discovery';
-    const git = '/sap/bc/adt/abapgit/repos';
-    const gcts = '/sap/bc/cts_abapvcs/system';
-    const denied = new Map([
-      [git, 403],
-      [gcts, 403],
-    ]);
-    const get = vi.spyOn(AdtHttpClient.prototype, 'get').mockImplementation(async (path) => {
-      const status = denied.get(path);
-      if (status) throw new AdtApiError('Denied', status, path);
-      const body =
-        path === discovery
-          ? '<app:service><app:workspace><app:collection href="/sap/bc/adt/oo/classes"/></app:workspace></app:service>'
-          : '<feed><entry><id>SAP_BASIS</id><title>758;SAPK-75802;0002;SAP Basis</title></entry></feed>';
-      return { statusCode: 200, headers: {}, body };
-    });
-    const call = requestHandler(
-      createServer(buildAggregateToolSurfaceConfig(DEFAULT_CONFIG, current.targets), {
-        btpConfig: BTP_CONFIG,
-        multiTarget: { mode: 'aggregate', registry: current, instanceConfig: DEFAULT_CONFIG },
-      }),
-    );
-    const invoke = async (token: string) => {
-      get.mockClear();
-      const result = await call(
-        { method: 'tools/call', params: { name: 'SAPRead', arguments: { type: 'SYSTEM', target: 'A4H/100' } } },
-        { authInfo: { ...READ_AUTH, token } },
-      );
-      expect(result.isError).not.toBe(true);
-      return get.mock.calls.map(([path]) => path);
-    };
-    await invoke('signed.alice.token');
-    expect(getCachedFeatures('A4H/100')?.abapGit).toBeUndefined();
-    expect(getCachedFeatures('A4H/100')?.rap?.available).toBe(true);
-    expect(await invoke('signed.alice.token')).toEqual([]);
-    expect(await invoke('signed.bob.token')).toEqual([discovery, git, gcts]);
-    expect(await invoke('signed.bob.token')).toEqual([]);
-    denied.set(discovery, 401);
-    expect(await invoke('signed.carol.token')).toEqual([discovery]);
-    denied.delete(discovery);
-    denied.set(git, 401);
-    denied.delete(gcts);
-    expect(await invoke('signed.carol.token')).toEqual([discovery, git, gcts]);
-    expect(getCachedFeatures('A4H/100')?.gcts?.available).toBe(true);
-    expect(getCachedFeatures('A4H/100')?.abapGit).toBeUndefined();
-    expect(await invoke('signed.carol.token')).toEqual([]);
-    denied.clear();
-    expect(await invoke('signed.dave.token')).toEqual([git]);
-    expect(await invoke('signed.erin.token')).toEqual([]);
-    const cached = getCachedFeatures('A4H/100');
-    expect(cached).toMatchObject({ abapGit: { available: true }, gcts: { available: true }, abapRelease: '758' });
-    expect(cached?.discoveryMap?.has('/sap/bc/adt/oo/classes')).toBe(true);
-    expect(cached?.authProbe).toBeUndefined();
-  });
-
   it.each(['authorization', 'network', '502', '503', '504'])(
     'retries a full probe after only configuration survived a %s failure',
     async (failure) => {

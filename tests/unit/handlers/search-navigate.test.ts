@@ -1280,6 +1280,22 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
       expect(result.content[0]?.text).toContain('Neither gCTS nor abapGit is available');
     });
 
+    it.each([
+      ['gcts', { abapGit: false }, undefined],
+      ['abapgit', { gcts: false }, undefined],
+      ['gcts', {}, undefined],
+      ['abapgit', { gcts: true }, 'abapgit'],
+      ['abapgit', { abapGit: true }, undefined], // a confirmed backend wins over an unknown one
+    ])('calls %s when an earlier user could only confirm %j', async (expected, known, backend) => {
+      setCachedFeatures(Object.fromEntries(Object.entries(featuresOff(known)).filter(([id]) => id in known)));
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValueOnce(mockResponse(200, expected === 'gcts' ? gctsReposJson : abapGitReposXml));
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPGit', { action: 'list_repos', backend });
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]!.text).backend).toBe(expected);
+    });
+
     it('blocks write actions for read-only scoped users (requires git scope in v0.7)', async () => {
       setCachedFeatures(featuresOff({ gcts: true }));
       const result = await handleToolCall(

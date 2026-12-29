@@ -5,6 +5,7 @@ import {
   getCachedFeatures,
   hasCompletedFeatureProbe,
   resetCachedFeatures,
+  setCachedFeatures,
 } from '../../../src/handlers/feature-cache.js';
 import { handleSAPManage } from '../../../src/handlers/manage.js';
 import { getToolDefinitions } from '../../../src/handlers/tools.js';
@@ -47,8 +48,11 @@ function outage(status = 503, retryAfter = '0') {
 }
 
 function invoke(sap: AdtClient, target: string) {
-  return ensureMultiTargetFeatureProbe(target, undefined, () =>
-    probeClientFeatures({ ...DEFAULT_CONFIG, targetId: target, systemType: 'onprem' }, sap),
+  return ensureMultiTargetFeatureProbe(
+    target,
+    hasCompletedFeatureProbe(target),
+    () => probeClientFeatures({ ...DEFAULT_CONFIG, targetId: target, systemType: 'onprem' }, sap),
+    () => setCachedFeatures(undefined, target),
   );
 }
 

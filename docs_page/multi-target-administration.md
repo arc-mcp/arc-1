@@ -303,13 +303,7 @@ target even if another feature probe is denied. Entirely inconclusive probes rep
 A gateway failure or lost connection blocking release detection also keeps the probe retryable, even
 if discovery works. Other partial probes can finish with unknown features or metadata. Discovered-target
 feature probes do not wait to replay a 503 within the call; 429 and DB-session recovery remain.
-If a completed PP probe leaves capabilities unknown after a 401 or 403, another authenticated token
-can trigger a check of only the missing auto-detected endpoints. ARC-1 checks a single endpoint
-directly. Before checking multiple endpoints in parallel, ARC-1 checks the login through discovery
-and stops if discovery returns 401. A 401 on one feature leaves the other checks independent.
-ARC-1 remembers up to 256 token digests per target to avoid repeating the same partial probe.
-Token renewal or eviction can trigger another check. Shared Basic credentials keep their existing
-rotation rules. Restart to refresh other unknown capabilities.
+A completed partial probe does not automatically recheck unknown capabilities; restart to refresh them.
 Source search disabled by SAP (`SADT_REST 020` or `SRIS_SEARCH 006`) returns object-search guidance
 without repeating the failing search. After Basis enables it, restart ARC-1 to refresh the target's
 capabilities. Multi-target endpoints do not expose `SAPManage probe`.

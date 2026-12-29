@@ -12,7 +12,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import { AdtClient } from '../adt/client.js';
 import { Semaphore } from '../adt/semaphore.js';
-import { deleteCachedFeatures } from '../handlers/feature-cache.js';
+import { deleteCachedFeatures, hasCompletedFeatureProbe, setCachedFeatures } from '../handlers/feature-cache.js';
 import { ensureMultiTargetFeatureProbe } from '../server/multi-target-feature-state.js';
 import { PER_USER_TRANSPORT_MAX_ENTRIES } from '../server/per-user-transport.js';
 import { createDataResultSemaphore } from '../server/runtime-memory.js';
@@ -167,8 +167,11 @@ export async function createAdtToolHost(options: AdtToolHostOptions): Promise<Ad
   const callerClient = async (user: string | undefined) => {
     const client = new AdtClient({ ...adtConfig, http: await transportFor(user as string) });
     try {
-      await ensureMultiTargetFeatureProbe(featureKey, user, (caller) =>
-        probeClientFeatures(config, client, undefined, true, caller),
+      await ensureMultiTargetFeatureProbe(
+        featureKey,
+        hasCompletedFeatureProbe(featureKey),
+        () => probeClientFeatures(config, client, undefined, false, true),
+        () => setCachedFeatures(undefined, featureKey),
       );
     } catch {
       // Feature evidence stays unknown; the call still gets one direct attempt.
