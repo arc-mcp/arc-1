@@ -30,13 +30,16 @@ export class SqliteCache implements Cache {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = NORMAL');
     this.dropOldSourcesTableIfNeeded();
-    this.dropRetiredGraphTables();
+    this.dropRetiredTables();
     this.createTables();
   }
 
-  private dropRetiredGraphTables(): void {
+  private dropRetiredTables(): void {
     this.db.transaction(() => {
       this.db.exec('DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS nodes;');
+      // Versions that had func_groups also stored source read by per-user clients. Start over once.
+      if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'func_groups'").get())
+        this.db.exec('DROP TABLE func_groups; DROP TABLE IF EXISTS sources;');
     })();
   }
 
@@ -80,11 +83,6 @@ export class SqliteCache implements Cache {
         object_type TEXT NOT NULL,
         contracts TEXT NOT NULL,
         cached_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS func_groups (
-        func_name TEXT PRIMARY KEY,
-        group_name TEXT NOT NULL
       );
 
       CREATE INDEX IF NOT EXISTS idx_sources_hash ON sources(hash);
@@ -217,26 +215,10 @@ export class SqliteCache implements Cache {
     this.db.prepare('DELETE FROM sources WHERE cache_key = ?').run(key);
   }
 
-  // ─── Function Group Resolution ────────────────────────────────────
-
-  putFuncGroup(funcName: string, groupName: string): void {
-    this.db
-      .prepare('INSERT OR REPLACE INTO func_groups (func_name, group_name) VALUES (?, ?)')
-      .run(funcName.toUpperCase(), groupName.toUpperCase());
-  }
-
-  getFuncGroup(funcName: string): string | null {
-    const row = this.db.prepare('SELECT group_name FROM func_groups WHERE func_name = ?').get(funcName.toUpperCase()) as
-      | Record<string, unknown>
-      | undefined;
-    if (!row) return null;
-    return String(row.group_name);
-  }
-
   // ─── Management ───────────────────────────────────────────────────
 
   clear(): void {
-    this.db.exec('DELETE FROM apis; DELETE FROM sources; DELETE FROM dep_graphs; DELETE FROM func_groups;');
+    this.db.exec('DELETE FROM apis; DELETE FROM sources; DELETE FROM dep_graphs;');
   }
 
   stats(): CacheStats {

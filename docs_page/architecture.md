@@ -393,7 +393,7 @@ These services are cross-cutting rather than tied to one tool.
 
 | Service | Main files | What it does |
 | ------- | ---------- | ------------ |
-| Cache | `src/cache/*` | Stores request-derived source (per-version, with SAP `ETag`), hash-keyed parsed contracts/dependency names, released API metadata, function-group mappings, and a per-username inactive-objects list. Source reads normally use `If-None-Match`; see [cache freshness](caching.md#source-freshness) for the activation exception. |
+| Cache | `src/cache/*` | Stores request-derived source (per-version, with SAP `ETag`), hash-keyed parsed contracts/dependency names, released API metadata, and a per-username inactive-objects list. Shared-identity source reads normally use `If-None-Match`; per-user clients bypass this cache; see [cache freshness](caching.md#source-freshness) for the activation exception. |
 | Live where-used | `src/handlers/where-used.ts` | Resolves objects and queries SAP's current where-used index for `SAPNavigate(references)` and `SAPContext(usages)` with the current caller's identity. |
 | Feature probes | `src/adt/features.ts`, `src/probe/*` | Detects backend support and builds the ADT discovery map used for tool schemas and MIME negotiation. |
 | Context compression | `src/context/*` | Extracts public contracts, CDS dependencies, method-level slices, and compact dependency context. |

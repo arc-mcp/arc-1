@@ -1,5 +1,5 @@
 /**
- * Caching layer — source revalidation and function-group lookup.
+ * Caching layer — source revalidation.
  *
  * Sits between the intent handler / compressor and the ADT client.
  * Provides ETag-aware source fetching. SAPContext rebuilds aggregates on every call;
@@ -7,7 +7,7 @@
  *
  * Design:
  * - Source code is cached by (type, name, active/inactive version) with a SHA-256 hash and SAP ETag.
- * - Function group mappings are cached permanently (rarely change).
+ * - Per-user clients bypass the shared source cache (handlers/cache-security.ts).
  * - Writes invalidate the source cache for the written object.
  *
  * Two tiers:
@@ -17,7 +17,7 @@
  *   share cached entries when operators accept the source-at-rest posture.
  */
 
-import type { AdtClient, SourceReadResult } from '../adt/client.js';
+import type { SourceReadResult } from '../adt/client.js';
 import { AdtApiError } from '../adt/errors.js';
 import { logger } from '../server/logger.js';
 import type { Cache, CachedSource, CacheListSourcesQuery, CacheListSourcesResult } from './cache.js';
@@ -25,14 +25,7 @@ import { hashSource } from './cache.js';
 import { InactiveListCache } from './inactive-list-cache.js';
 
 export type CacheActivityEvent =
-  | 'source_miss'
-  | 'source_store'
-  | 'source_hit'
-  | 'source_refresh'
-  | 'source_invalidate'
-  | 'source_evict'
-  | 'func_group_hit'
-  | 'func_group_store';
+  'source_miss' | 'source_store' | 'source_hit' | 'source_refresh' | 'source_invalidate' | 'source_evict';
 
 export interface CacheActivityEntry {
   timestamp: string;
@@ -208,26 +201,6 @@ export class CachingLayer {
    */
   listCachedSources(query?: CacheListSourcesQuery): CacheListSourcesResult {
     return this.cache.listSources(query);
-  }
-
-  // ─── Function Group Resolution ────────────────────────────────────
-
-  /**
-   * Resolve a function module's group, with cache.
-   */
-  async resolveFuncGroup(client: AdtClient, funcName: string): Promise<string | null> {
-    const cached = this.cache.getFuncGroup(funcName);
-    if (cached) {
-      this.recordActivity('func_group_hit', { objectType: 'FUNC', objectName: funcName, detail: cached });
-      return cached;
-    }
-
-    const group = await client.resolveFunctionGroup(funcName);
-    if (group) {
-      this.cache.putFuncGroup(funcName, group);
-      this.recordActivity('func_group_store', { objectType: 'FUNC', objectName: funcName, detail: group });
-    }
-    return group;
   }
 
   // ─── Write Invalidation ───────────────────────────────────────────

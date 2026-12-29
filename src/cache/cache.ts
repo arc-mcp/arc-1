@@ -89,10 +89,6 @@ export interface Cache {
   listSources(query?: CacheListSourcesQuery): CacheListSourcesResult;
   invalidateSource(objectType: string, objectName: string, version?: 'active' | 'inactive' | 'all'): void;
 
-  // Function group resolution cache
-  putFuncGroup(funcName: string, groupName: string): void;
-  getFuncGroup(funcName: string): string | null;
-
   // Management
   clear(): void;
   stats(): CacheStats;

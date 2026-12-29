@@ -298,9 +298,7 @@ export async function handleSAPActivate(
         } else if (objType === 'FUNC') {
           let group = String(objGroup ?? args.group ?? '').trim();
           if (!group) {
-            const resolved = cachingLayer
-              ? await cachingLayer.resolveFuncGroup(client, objName)
-              : await client.resolveFunctionGroup(objName);
+            const resolved = await client.resolveFunctionGroup(objName);
             if (!resolved) {
               throw new Error(
                 `Cannot resolve function group for FM "${objName}" in batch activate. Provide "group" on each FUNC entry.`,
@@ -421,9 +419,7 @@ export async function handleSAPActivate(
   } else if (type === 'FUNC') {
     let group = String(args.group ?? '').trim();
     if (!group) {
-      const resolved = cachingLayer
-        ? await cachingLayer.resolveFuncGroup(client, name)
-        : await client.resolveFunctionGroup(name);
+      const resolved = await client.resolveFunctionGroup(name);
       if (!resolved) {
         return errorResult(`Cannot resolve function group for FM "${name}". Provide the "group" parameter explicitly.`);
       }

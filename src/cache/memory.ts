@@ -20,7 +20,6 @@ import { hashSource, sourceKey } from './cache.js';
 export class MemoryCache implements Cache {
   private apis = new Map<string, CacheApi>();
   private sources = new Map<string, CachedSource>();
-  private funcGroups = new Map<string, string>();
 
   // ─── API Operations ───────────────────────────────────────────────
 
@@ -92,22 +91,11 @@ export class MemoryCache implements Cache {
     this.sources.delete(sourceKey(objectType, objectName, version));
   }
 
-  // ─── Function Group Resolution ────────────────────────────────────
-
-  putFuncGroup(funcName: string, groupName: string): void {
-    this.funcGroups.set(funcName.toUpperCase(), groupName.toUpperCase());
-  }
-
-  getFuncGroup(funcName: string): string | null {
-    return this.funcGroups.get(funcName.toUpperCase()) ?? null;
-  }
-
   // ─── Management ───────────────────────────────────────────────────
 
   clear(): void {
     this.apis.clear();
     this.sources.clear();
-    this.funcGroups.clear();
   }
 
   stats(): CacheStats {

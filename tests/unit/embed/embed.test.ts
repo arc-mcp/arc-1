@@ -337,6 +337,24 @@ describe('embed boundaries', () => {
     }
   });
 
+  it('keeps source isolated for case-sensitive user IDs on the same host', async () => {
+    mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.includes('/programs/programs/ZHELLO')) return sapStub(url);
+      const user = bearerUser(init);
+      if ((init.headers as Record<string, string>)['If-None-Match']) return mockResponse(304, '');
+      return mockResponse(200, `REPORT zhello. WRITE '${user}'.`, { etag: user });
+    });
+    const host = await userHost('case-sensitive-cache');
+    try {
+      for (const user of ['alice', 'ALICE']) {
+        const result = await host.callTool('SAPRead', READ_ZHELLO, { user });
+        expect(JSON.stringify(result.content)).toContain(`WRITE '${user}'.`);
+      }
+    } finally {
+      await host.close();
+    }
+  });
+
   it('reuses one SAP login per user, also when its first calls run in parallel', async () => {
     mockFetch.mockImplementation(loginStub());
     const host = await hostFor('p9-reuse', BASE_URL);

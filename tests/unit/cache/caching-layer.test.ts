@@ -1,28 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdtClient } from '../../../src/adt/client.js';
 import { AdtApiError } from '../../../src/adt/errors.js';
 import { CachingLayer } from '../../../src/cache/caching-layer.js';
 import { MemoryCache } from '../../../src/cache/memory.js';
 
-/** Minimal mock of AdtClient with the methods CachingLayer uses */
-function makeMockClient() {
-  return {
-    getClass: vi.fn(),
-    getInterface: vi.fn(),
-    searchObject: vi.fn(),
-    resolveFunctionGroup: AdtClient.prototype.resolveFunctionGroup,
-  } as unknown as AdtClient;
-}
-
 describe('CachingLayer', () => {
   let cache: MemoryCache;
   let layer: CachingLayer;
-  let client: AdtClient;
 
   beforeEach(() => {
     cache = new MemoryCache();
     layer = new CachingLayer(cache);
-    client = makeMockClient();
   });
 
   // ─── Source Caching ──────────────────────────────────────────────────
@@ -254,74 +241,6 @@ describe('CachingLayer', () => {
   it('has no aggregate dependency cache API', () => {
     expect(layer).not.toHaveProperty('getCachedDepGraph');
     expect(layer).not.toHaveProperty('putDepGraph');
-  });
-
-  // ─── Function Group Resolution ───────────────────────────────────────
-
-  describe('function group resolution', () => {
-    it.each(['/TEST/FM', '/test/fm'])('caches the decoded group for %s, ignoring an unrelated hit', async (name) => {
-      vi.mocked(client.searchObject).mockResolvedValue([
-        {
-          objectType: 'FUGR/FF',
-          objectName: '/TEST/OTHER',
-          description: '',
-          packageName: '$TMP',
-          uri: '/sap/bc/adt/functions/groups/wrong/fmodules/%2ftest%2fother',
-        },
-        {
-          objectType: 'FUGR/FF',
-          objectName: '/TEST/FM (Function Module)',
-          description: '',
-          packageName: '$TMP',
-          uri: '/sap/bc/adt/functions/groups/%2ftest%2fgroup/fmodules/%2ftest%2ffm',
-        },
-      ]);
-      expect(await layer.resolveFuncGroup(client, name)).toBe('/TEST/GROUP');
-      expect(await layer.resolveFuncGroup(client, name)).toBe('/TEST/GROUP');
-      expect(client.searchObject).toHaveBeenCalledExactlyOnceWith('/TEST/FM', expect.any(Number), undefined, undefined);
-    });
-    it('resolves function group from search and caches it', async () => {
-      (client.searchObject as ReturnType<typeof vi.fn>).mockResolvedValue([
-        {
-          objectType: 'FUGR/FF',
-          objectName: 'Z_MY_FM',
-          description: 'My Function Module',
-          packageName: '$TMP',
-          uri: '/sap/bc/adt/functions/groups/Z_MY_GROUP/fmodules/Z_MY_FM',
-        },
-      ]);
-
-      const group = await layer.resolveFuncGroup(client, 'Z_MY_FM');
-      expect(group).toBe('Z_MY_GROUP');
-      expect(client.searchObject).toHaveBeenCalledTimes(1);
-
-      // Second call should use cache, not call searchObject again
-      const group2 = await layer.resolveFuncGroup(client, 'Z_MY_FM');
-      expect(group2).toBe('Z_MY_GROUP');
-      expect(client.searchObject).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns null when search has no matching URI', async () => {
-      (client.searchObject as ReturnType<typeof vi.fn>).mockResolvedValue([
-        {
-          objectType: 'PROG',
-          objectName: 'Z_UNRELATED',
-          description: 'No group match',
-          packageName: '$TMP',
-          uri: '/sap/bc/adt/programs/programs/Z_UNRELATED',
-        },
-      ]);
-
-      const group = await layer.resolveFuncGroup(client, 'Z_MISSING_FM');
-      expect(group).toBeNull();
-    });
-
-    it('returns null when search returns empty results', async () => {
-      (client.searchObject as ReturnType<typeof vi.fn>).mockResolvedValue([]);
-
-      const group = await layer.resolveFuncGroup(client, 'Z_NONEXISTENT');
-      expect(group).toBeNull();
-    });
   });
 
   // ─── Write Invalidation ──────────────────────────────────────────────

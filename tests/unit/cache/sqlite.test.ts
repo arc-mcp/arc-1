@@ -215,6 +215,39 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     fs.unlinkSync(dbPath);
   });
 
+  it('discards source once per upgrade from a version that shared per-user source, including after a downgrade', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arc1-shared-source-'));
+    const dbPath = path.join(dir, 'cache.db');
+    const open = (use: (db: SqliteCache) => void) => {
+      const db = new SqliteCache(dbPath, driver);
+      try {
+        use(db);
+      } finally {
+        db.close();
+      }
+    };
+    const legacySchema = 'CREATE TABLE func_groups (func_name TEXT PRIMARY KEY, group_name TEXT NOT NULL)';
+    try {
+      open((db) => {
+        db.putSource('PROG', 'ZOLD', 'read by another user', { etag: 'e1' });
+        legacyDb(db).exec(legacySchema);
+      });
+      open((db) => {
+        expect(db.getSource('PROG', 'ZOLD')).toBeNull();
+        db.putSource('PROG', 'ZNEW', 'read by the shared user', { etag: 'e2' });
+      });
+      open((db) => {
+        expect(db.getSource('PROG', 'ZNEW')?.etag).toBe('e2');
+        // A downgrade restores the old table and can write per-user source again.
+        legacyDb(db).exec(legacySchema);
+        db.putSource('PROG', 'ZNEW', 'read during downgrade', { etag: 'e3' });
+      });
+      open((db) => expect(db.getSource('PROG', 'ZNEW')).toBeNull());
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('retires repository graph tables while preserving normal cache data', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arc1-retire-graph-'));
     const dbPath = path.join(dir, 'cache.db');
@@ -278,20 +311,6 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     expect(cache.stats().contractCount).toBe(1);
   });
 
-  it('stores and retrieves function group mapping', () => {
-    cache.putFuncGroup('Z_MY_FUNC', 'Z_MY_GROUP');
-    expect(cache.getFuncGroup('Z_MY_FUNC')).toBe('Z_MY_GROUP');
-  });
-
-  it('returns null for missing function group', () => {
-    expect(cache.getFuncGroup('MISSING_FUNC')).toBeNull();
-  });
-
-  it('resolves function groups case-insensitively', () => {
-    cache.putFuncGroup('z_my_func', 'z_my_group');
-    expect(cache.getFuncGroup('Z_MY_FUNC')).toBe('Z_MY_GROUP');
-  });
-
   it('returns correct stats including sourceCount and contractCount', () => {
     cache.putSource('CLAS', 'ZCL_A', 'source a');
     cache.putSource('PROG', 'ZTEST', 'source b');
@@ -303,19 +322,17 @@ describe.each(['auto', 'node:sqlite'] as const)('SqliteCache (%s)', (driver) => 
     expect(stats.contractCount).toBe(1);
   });
 
-  it('clears all data including sources, dep graphs, and func groups', () => {
+  it('clears all data including sources and dep graphs', () => {
     cache.putApi({ name: 'X', type: 'CLAS', releaseState: 'released' });
     cache.putSource('CLAS', 'ZCL_A', 'source');
     legacyDb(cache)
       .prepare('INSERT INTO dep_graphs VALUES (?, ?, ?, ?, ?)')
       .run('h1', 'ZCL_A', 'CLAS', '[]', '2026-01-01');
-    cache.putFuncGroup('Z_FUNC', 'Z_GROUP');
     cache.clear();
 
     expect(cache.stats().apiCount).toBe(0);
     expect(cache.stats().sourceCount).toBe(0);
     expect(cache.stats().contractCount).toBe(0);
     expect(cache.getSource('CLAS', 'ZCL_A')).toBeNull();
-    expect(cache.getFuncGroup('Z_FUNC')).toBeNull();
   });
 });

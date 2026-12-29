@@ -98,7 +98,7 @@ describe('signature reads through the source cache', () => {
     expect(memory.getSource('CLAS', 'ZCL_DEMO', 'inactive')?.source).toContain('TYPE i');
   });
 
-  it('revalidates a cached signature with each per-user SAP client', async () => {
+  it('reads signatures under the caller without touching another user’s source or ETag', async () => {
     const client = createClient();
     const getClass = vi
       .spyOn(client, 'getClass')
@@ -117,8 +117,8 @@ describe('signature reads through the source cache', () => {
     );
     expect(result.isError).toBeUndefined();
     expect(JSON.parse(result.content[0]!.text!).signature).toContain('TYPE i');
-    expect(getClass).toHaveBeenCalledWith('ZCL_DEMO', undefined, { ifNoneMatch: 'another-user', version: 'active' });
-    expect(memory.getSource('CLAS', 'ZCL_DEMO')?.source).toContain('TYPE i');
+    expect(getClass).toHaveBeenCalledWith('ZCL_DEMO', undefined, { ifNoneMatch: undefined, version: 'active' });
+    expect(memory.getSource('CLAS', 'ZCL_DEMO')).toMatchObject({ source: SOURCE, etag: 'another-user' });
     getClass.mockRejectedValueOnce(new AdtApiError('Not authorized', 403, ''));
     const denied = await handleToolCall(
       client,

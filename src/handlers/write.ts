@@ -161,9 +161,7 @@ async function dispatchWrite(
           '"group" is required to create a FUNC. Create the parent function group first (SAPWrite type=FUGR) or pass group explicitly.',
         );
       }
-      const resolved = cachingLayer
-        ? await cachingLayer.resolveFuncGroup(client, name)
-        : await client.resolveFunctionGroup(name);
+      const resolved = await client.resolveFunctionGroup(name);
       if (!resolved) {
         return errorResult(
           `Cannot resolve function group for FM "${name}". Provide the "group" parameter explicitly, or use SAPSearch to find the parent group.`,

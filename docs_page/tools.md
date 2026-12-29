@@ -686,7 +686,7 @@ SAPRead(type="CLAS", name="ZCL_ORDER", version="auto")           — draft if it
 
 ### Cache Behaviour
 
-For cache-supported source reads, ARC-1 uses the SAP-emitted `ETag`; `format="editable"` bypasses this cache. On the next read, ARC-1 sends `If-None-Match` so the server itself confirms freshness:
+Per-user SAP clients (principal propagation and embedded hosts) and `format="editable"` fetch source directly. For other cache-supported reads, ARC-1 sends the SAP-issued `ETag` in `If-None-Match` on the next request to check freshness.
 
 - **`304 Not Modified`** → cached body is still authoritative; response is prefixed with `[cached:revalidated]`; SRVB JSON carries a `"cached": "revalidated"` field instead.
 - **`200 OK` with new body and ETag** → cache is replaced; no prefix on the response.

@@ -21,7 +21,7 @@ import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsDependencies } from '../context/cds-deps.js';
 import { compressCdsContext, compressContext } from '../context/compressor.js';
 import { logger } from '../server/logger.js';
-import { type CacheSecurityContext, contextCacheForDependencyPayloads } from './cache-security.js';
+import { type CacheSecurityContext, sharedReadCache } from './cache-security.js';
 import { getCachedFeatures } from './feature-cache.js';
 import { normalizeObjectType, objectUrlForType } from './object-types.js';
 import { handleSearchHelp } from './search-help.js';
@@ -79,7 +79,7 @@ function parseSiblingMaxCandidates(value: unknown): number {
 export async function handleSAPContext(
   client: AdtClient,
   args: Record<string, unknown>,
-  cachingLayer: CachingLayer | undefined,
+  cache: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
@@ -166,7 +166,8 @@ export async function handleSAPContext(
     );
   }
 
-  // Helper: get source with cache support
+  // Apply the same policy to root source, KTD and dependency payloads.
+  const cachingLayer = sharedReadCache(cache, cacheSecurity);
   const cachedGet = async (
     objType: string,
     objName: string,
@@ -443,14 +444,7 @@ export async function handleSAPContext(
       }
       case 'DDLS': {
         const ddlSource = await cachedGet('DDLS', name, (ifNoneMatch) => client.getDdls(name, { ifNoneMatch }));
-        const cdsResult = await compressCdsContext(
-          client,
-          ddlSource,
-          name,
-          maxDeps,
-          depth,
-          contextCacheForDependencyPayloads(cachingLayer, cacheSecurity),
-        );
+        const cdsResult = await compressCdsContext(client, ddlSource, name, maxDeps, depth, cachingLayer);
         const ktdMarkdown = shouldIncludeKtd ? await readKtdMarkdown(client, name, cachingLayer) : undefined;
         return textResult(prependKtd(cdsResult.output, name, ktdMarkdown));
       }
@@ -465,24 +459,12 @@ export async function handleSAPContext(
 
   const ktdMarkdown = shouldIncludeKtd ? await readKtdMarkdown(client, name, cachingLayer) : undefined;
 
-  // A root hash cannot validate changed dependency contracts or depth/maxDeps options.
-  // Rebuild the aggregate, retaining ETag-validated source reads (and PP isolation).
-  const dependencyPayloadCache = contextCacheForDependencyPayloads(cachingLayer, cacheSecurity);
-
   // Use detected ABAP version from probe if available, otherwise Cloud (superset)
   const probedAbapRelease = getCachedFeatures()?.abapRelease;
   const abaplintVersion = probedAbapRelease ? mapSapReleaseToAbaplintVersion(probedAbapRelease) : undefined;
 
-  const result = await compressContext(
-    client,
-    source,
-    name,
-    type,
-    maxDeps,
-    depth,
-    abaplintVersion,
-    dependencyPayloadCache,
-  );
+  // Rebuild the aggregate. A root hash cannot validate changed dependencies or depth/maxDeps options.
+  const result = await compressContext(client, source, name, type, maxDeps, depth, abaplintVersion, cachingLayer);
   return textResult(prependKtd(result.output, name, ktdMarkdown));
 }
 
