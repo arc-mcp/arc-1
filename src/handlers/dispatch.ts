@@ -1135,9 +1135,11 @@ export async function handleToolCall(
     }
   }
 
-  // Server-level denyActions (SAP_DENY_ACTIONS) — blocks before any per-user scope allows it.
+  // A profile may add denials. Always keep the server ceiling, even for independently built clients.
   const { isActionDenied } = await import('../server/deny-actions.js');
-  if (isActionDenied(toolName, actionOrType, config.denyActions ?? [])) {
+  const serverDenied = isActionDenied(toolName, actionOrType, config.denyActions ?? []);
+  if (serverDenied || isActionDenied(toolName, actionOrType, client.safety.denyActions)) {
+    const source = serverDenied ? 'SAP_DENY_ACTIONS' : 'client safety policy';
     logger.emitAudit({
       timestamp: new Date().toISOString(),
       level: 'warn',
@@ -1149,10 +1151,10 @@ export async function handleToolCall(
       target: config.targetId,
       identity,
       operation: `${toolName}${actionOrType ? `.${actionOrType}` : ''}`,
-      reason: 'Action denied by SAP_DENY_ACTIONS',
+      reason: `Action denied by ${source}`,
     });
     return errorResult(
-      `Action '${toolName}${actionOrType ? `.${actionOrType}` : ''}' is denied by server policy (SAP_DENY_ACTIONS).`,
+      `Action '${toolName}${actionOrType ? `.${actionOrType}` : ''}' is denied by server policy (${source}).`,
     );
   }
 

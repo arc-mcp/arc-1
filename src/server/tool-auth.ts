@@ -1,4 +1,5 @@
 import { getActionPolicy, hasRequiredScope } from '../authz/policy.js';
+import { resolveHyperfocusedTool } from '../handlers/hyperfocused.js';
 import { pruneQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolDefinition } from '../handlers/tools.js';
 import { isActionDenied } from './deny-actions.js';
@@ -22,7 +23,13 @@ function pruneToolByPolicy(
   if (!enumValues) return tool;
 
   const filtered = enumValues.filter((value) => {
-    if (tool.name === 'SAP' && value === 'query' && !queryAvailable) return false;
+    if (tool.name === 'SAP') {
+      const delegate = resolveHyperfocusedTool(value);
+      if (!delegate || isActionDenied(delegate, undefined, denyActions)) return false;
+      if (delegate === 'SAPQuery' && !queryAvailable) return false;
+      // SAPSearch.* only denies the SQL variants. Ordinary search has no action key.
+      if (delegate !== 'SAPSearch' && denyActions.includes(`${delegate}.*`)) return false;
+    }
     const policy = getActionPolicy(tool.name, value);
     if (!policy) return true;
     return hasRequiredScope(scopes, policy.scope) && !isActionDenied(tool.name, value, denyActions);
@@ -79,7 +86,6 @@ export function filterToolsByAuthScope(
   const queryActions = (queryProperties?.action as { enum?: unknown[] } | undefined)?.enum ?? [];
   const queryAvailable =
     queryDefinition?.name === 'SAPQuery' &&
-    !isActionDenied('SAPQuery', undefined, denyActions) &&
     queryActions.some((value) => {
       const action = String(value);
       const policy = getActionPolicy('SAPQuery', action);

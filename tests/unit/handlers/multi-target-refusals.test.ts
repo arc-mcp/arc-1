@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataResultScope, DEFAULT_DATA_PREVIEW_RESPONSE_BYTES } from '../../../src/adt/data-result-context.js';
 import { AdtApiError, AdtNetworkError } from '../../../src/adt/errors.js';
+import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { handleToolCall } from '../../../src/handlers/dispatch.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 
@@ -20,6 +21,7 @@ const SECRETS = ['ZSECRET_PROG', 'SECRETUSER', 'A4HK900001', 'secret-sap-text'];
 
 async function call(toolName: string, args: Record<string, unknown>, readFailure?: unknown) {
   const client = {
+    safety: defaultSafetyConfig(),
     createDataResultScope: () => new DataResultScope(DEFAULT_DATA_PREVIEW_RESPONSE_BYTES),
     getSystemInfo: async () => {
       throw readFailure;
