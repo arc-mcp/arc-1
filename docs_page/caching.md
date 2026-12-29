@@ -35,7 +35,9 @@ ARC-1 stores four kinds of request-derived data:
 | Source | Object type, name, and `active`/`inactive` version | Normally revalidated with SAP `ETag` when available; see the post-activation exception below |
 | Parsed ABAP contracts/dependencies (memory only) | Source content hash, object identity and parser language version | Consulted after source retrieval under the normal cache/auth policy; no aggregate reuse |
 | Released API metadata | Object name and type | Populated on demand |
-| Function-group mapping | Function module name | Populated on demand; mappings rarely change |
+| Function-group mapping | Function module name | Refreshed on demand after five minutes, including across SQLite restarts |
+
+Per-user SAP clients (principal propagation and embedded hosts) bypass shared source, function-group and dependency caches. They fetch each object and resolve each group directly with the caller’s SAP credentials. A shared `ETag` cannot establish that two callers see the same source.
 
 The per-user inactive-object list is a separate memory-only cache with a 60-second lifetime. It is never written to SQLite.
 
@@ -54,6 +56,7 @@ If-None-Match: <etag>
 | `304 Not Modified` | Return the cached source with `[cached:revalidated]` (SRVB JSON: a `"cached": "revalidated"` field) |
 | `200 OK` | Replace the body and `ETag`, then return the fresh source |
 | `200 OK` without `ETag` | Store the body; the next read performs a normal GET |
+| `403` | Surface the denial without returning a cached body |
 | `404` or `410` | Evict the entry and surface the ADT error |
 
 There is no general source TTL. Normally SAP validates each cached source read. After successful activation on an instance without principal propagation, ARC-1 can serve the captured draft as active for up to 120 seconds without a GET to avoid SAP read-after-activation lag. With `SAP_PP_ENABLED=true`, every activation invalidates instead of promoting a draft, including API-key calls through the shared client, so mixed PP/API-key instances never enter the window. `force_refresh=true` bypasses it for an individual read.
@@ -77,10 +80,10 @@ does not prove that its dependencies or their public contracts stayed unchanged,
 `depth`/`maxDeps` options must not reuse an earlier aggregate.
 
 Normal dependency-source caching remains: conditional GETs reuse unchanged bodies after SAP
-returns `304`. Under principal propagation the existing dependency-payload cache bypass remains.
+returns `304`. Per-user clients bypass the cache for the root, attached documentation and dependencies.
 The retired aggregate read/write APIs and in-memory graph store have been removed. Existing SQLite
 aggregate rows/schema remain untouched for compatibility and cache statistics; they never enter
-context results. No cache reset or database migration is required.
+context results. No manual migration is required.
 `SAPRead` uses `[cached:revalidated]` for a source body revalidated by SAP; SRVB JSON carries
 `"cached": "revalidated"` instead.
 
@@ -144,7 +147,7 @@ Fresh caches normally report zero; current dependency calls do not populate that
 
 ## Migration from startup warmup
 
-Startup repository warmup and its node/edge tables have been removed. On first open of an existing SQLite cache, ARC-1 drops only the retired `nodes` and `edges` tables and keeps normal source, dependency, API, and function-group entries.
+Startup repository warmup and its node/edge tables have been removed. On first open of an existing SQLite cache, ARC-1 drops the retired `nodes` and `edges` tables and keeps normal source, dependency and API entries. It adds an expiry column to older function-group tables. Existing mappings have no recorded age and expire immediately.
 
 Remove these retired settings before upgrading:
 
@@ -159,7 +162,7 @@ ARC-1 fails at startup with migration guidance if any retired setting is still p
 
 ### Repeated reads do not show a cache marker
 
-The SAP endpoint may not return an `ETag`, or `ARC1_CACHE=none` may be active. Check `SAPManage(action="cache_stats")` and the cache activity view.
+Per-user SAP clients always retrieve source directly. For shared clients, the SAP endpoint may not return an `ETag`, or `ARC1_CACHE=none` may be active. Check `SAPManage(action="cache_stats")` and the cache activity view.
 
 ### SQLite cache does not survive restart
 

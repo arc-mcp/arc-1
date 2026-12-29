@@ -29,7 +29,7 @@ const BUDGETS = {
   // Stage D split into src/handlers/write/{create,update-delete,class-surgery,rap}.ts. The action
   // submodules ride the default src budget; keep this tight so the dispatcher can't reabsorb them.
   // +3: per-call pre-write check state; the logic lives in src/handlers/pre-write-syntax-check.ts.
-  'src/handlers/write.ts': 311, // Includes dispatch to the SOD1/SOD2 catalog writer and the generate action.
+  'src/handlers/write.ts': 309, // Includes dispatch to the SOD1/SOD2 catalog writer and the generate action.
   // tools.ts holds every tool's JSON schema. The #520 description trim (write-mode tools/list
   // 87→66 KB to clear the Copilot-for-Eclipse gateway limit) shrank it; lowered to match. The
   // CLIENT-SAFETY size guard is scripts/ci/check-tool-schema-budget.ts — trim there before raising this.

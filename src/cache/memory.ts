@@ -15,12 +15,12 @@ import type {
   CacheSourceSummary,
   CacheStats,
 } from './cache.js';
-import { hashSource, sourceKey } from './cache.js';
+import { FUNC_GROUP_TTL_MS, hashSource, sourceKey } from './cache.js';
 
 export class MemoryCache implements Cache {
   private apis = new Map<string, CacheApi>();
   private sources = new Map<string, CachedSource>();
-  private funcGroups = new Map<string, string>();
+  private funcGroups = new Map<string, { group: string; expiresAt: number }>();
 
   // ─── API Operations ───────────────────────────────────────────────
 
@@ -95,11 +95,15 @@ export class MemoryCache implements Cache {
   // ─── Function Group Resolution ────────────────────────────────────
 
   putFuncGroup(funcName: string, groupName: string): void {
-    this.funcGroups.set(funcName.toUpperCase(), groupName.toUpperCase());
+    this.funcGroups.set(funcName.toUpperCase(), {
+      group: groupName.toUpperCase(),
+      expiresAt: Date.now() + FUNC_GROUP_TTL_MS,
+    });
   }
 
   getFuncGroup(funcName: string): string | null {
-    return this.funcGroups.get(funcName.toUpperCase()) ?? null;
+    const entry = this.funcGroups.get(funcName.toUpperCase());
+    return entry && entry.expiresAt > Date.now() ? entry.group : null;
   }
 
   // ─── Management ───────────────────────────────────────────────────

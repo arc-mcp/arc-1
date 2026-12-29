@@ -134,6 +134,20 @@ describe.each(['memory', 'sqlite'] as const)('SAPContext freshness (%s)', (backe
     if (status === 404) expect(cache.getCachedSource('CLAS', 'ZCL_A')).toBeNull();
   });
 
+  it('bypasses shared source reads for the root, KTD and dependencies under a per-user client', async () => {
+    const f = fixture();
+    f.sources.set('ZCL_ROOT', root);
+    f.client.getKtd = vi.fn().mockRejectedValue(new AdtApiError('No KTD', 404, '/ktd'));
+    const cache = layer();
+    const read = vi.spyOn(cache, 'getSource');
+    const result = await handleSAPContext(f.client, { type: 'CLAS', name: 'ZCL_ROOT' }, cache, {
+      isPerUserClient: true,
+    });
+    expect(result.content[0]?.text).toContain('ZCL_A (clas');
+    expect(f.client.getKtd).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('preserves per-user dependency-source bypass', async () => {
     const f = fixture(),
       cache = layer(),

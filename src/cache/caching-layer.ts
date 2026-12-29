@@ -7,7 +7,8 @@
  *
  * Design:
  * - Source code is cached by (type, name, active/inactive version) with a SHA-256 hash and SAP ETag.
- * - Function group mappings are cached permanently (rarely change).
+ * - Per-user clients bypass the shared source and function-group caches (handlers/cache-security.ts).
+ * - Single-identity function-group mappings expire after FUNC_GROUP_TTL_MS.
  * - Writes invalidate the source cache for the written object.
  *
  * Two tiers:

@@ -15,6 +15,7 @@ import {
   findMissingRapHandlerImplementationStubs,
   findMissingRapHandlerRequirements,
 } from '../../adt/rap-handlers.js';
+import { sharedReadCache } from '../cache-security.js';
 import { classIncludeUrl } from '../object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
 import { mergePreWriteWarnings, type PreWriteLintResult, runPreWriteLint } from '../write-helpers.js';
@@ -66,9 +67,9 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
     const classCombinedSource = [classMainSource, classDefinitionsSource, classImplementationsSource]
       .filter(Boolean)
       .join('\n\n');
-    const bdefSource = cachingLayer
-      ? (await cachingLayer.getSource('BDEF', bdefName, (ifNoneMatch) => client.getBdef(bdefName, { ifNoneMatch })))
-          .source
+    const cache = sharedReadCache(cachingLayer, ctx.cacheSecurity);
+    const bdefSource = cache
+      ? (await cache.getSource('BDEF', bdefName, (ifNoneMatch) => client.getBdef(bdefName, { ifNoneMatch }))).source
       : (await client.getBdef(bdefName)).source;
 
     let requirements = extractRapHandlerRequirements(bdefSource);

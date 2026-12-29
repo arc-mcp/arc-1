@@ -116,6 +116,26 @@ function call(action: string, cache?: CachingLayer, preview = false, activate = 
   );
 }
 
+it('reads BDEF under the caller without the shared ETag during per-user scaffolding', async () => {
+  const state = backend();
+  const cache = new CachingLayer(new MemoryCache());
+  cache.cache.putSource('BDEF', 'ZI_LOCK_TEST', 'shared BDEF', { etag: 'shared' });
+  const result = await handleToolCall(
+    createClient(),
+    DEFAULT_CONFIG,
+    'SAPWrite',
+    { action: 'scaffold_rap_handlers', type: 'CLAS', name, bdefName: 'ZI_LOCK_TEST', dryRun: true },
+    undefined,
+    undefined,
+    cache,
+    true,
+  );
+  expect(result.isError).toBeUndefined();
+  const read = state.calls.find((c) => c.url.pathname.includes('/behaviordefinitions/'));
+  expect(read?.headers).not.toHaveProperty('If-None-Match');
+  expect(cache.getCachedSource('BDEF', 'ZI_LOCK_TEST')?.source).toBe('shared BDEF');
+});
+
 it.each(actions)('%s preserves an edit completed before LOCK and reads source under that lock', async (action) => {
   const state = backend({ drift: true });
   const result = await call(action);

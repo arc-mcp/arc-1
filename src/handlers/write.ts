@@ -7,7 +7,7 @@ import { messageClassReadUrl } from '../adt/message-class.js';
 import { isServerDrivenObjectType } from '../adt/server-driven.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import type { ServerConfig } from '../server/types.js';
-import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
+import { type CacheSecurityContext, invalidateInactiveList, resolveFunctionGroup } from './cache-security.js';
 import { dryRunError, isSourcePreviewAction, sourcePreconditionError } from './editable-source.js';
 import {
   isDomainsEndpointAvailable,
@@ -161,9 +161,7 @@ async function dispatchWrite(
           '"group" is required to create a FUNC. Create the parent function group first (SAPWrite type=FUGR) or pass group explicitly.',
         );
       }
-      const resolved = cachingLayer
-        ? await cachingLayer.resolveFuncGroup(client, name)
-        : await client.resolveFunctionGroup(name);
+      const resolved = await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity);
       if (!resolved) {
         return errorResult(
           `Cannot resolve function group for FM "${name}". Provide the "group" parameter explicitly, or use SAPSearch to find the parent group.`,

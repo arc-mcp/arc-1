@@ -1,8 +1,8 @@
 /**
  * Cache-security context for per-user (principal-propagation) clients — upstream fix #393.
  *
- * Under PP, every user gets their own SAP session; shared per-process caches (the inactive-object
- * list, the dependency-payload cache) must be keyed per user — or bypassed — so one user's view
+ * Under PP and embed, each user has their own SAP identity. Shared caches must be keyed
+ * per user (inactive list) or bypassed (source, function groups, dependencies) so one user's view
  * never leaks into another's. handleToolCall builds the context once per call and threads it into
  * the read/write/activate/context handlers and the server-driven write engine.
  *
@@ -72,9 +72,23 @@ export function invalidateInactiveList(
   cachingLayer?.inactiveLists.invalidate(inactiveListUserKey(client, cacheSecurity));
 }
 
-export function contextCacheForDependencyPayloads(
+/**
+ * A 304 validates the caller's request but cannot establish that a body fetched by another
+ * identity is the caller's view. Keep the original layer for invalidation and keyed draft lists.
+ */
+export function sharedReadCache(
   cachingLayer: CachingLayer | undefined,
   cacheSecurity: CacheSecurityContext,
 ): CachingLayer | undefined {
   return cacheSecurity.isPerUserClient ? undefined : cachingLayer;
+}
+
+export function resolveFunctionGroup(
+  client: AdtClient,
+  name: string,
+  cachingLayer: CachingLayer | undefined,
+  cacheSecurity: CacheSecurityContext,
+): Promise<string | null> {
+  const cache = sharedReadCache(cachingLayer, cacheSecurity);
+  return cache ? cache.resolveFuncGroup(client, name) : client.resolveFunctionGroup(name);
 }

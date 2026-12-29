@@ -64,7 +64,13 @@ import { logger } from '../server/logger.js';
 import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
 import { boundedSourceResult } from './bounded-source-result.js';
-import { type CacheSecurityContext, inactiveListUserKey, invalidateInactiveList } from './cache-security.js';
+import {
+  type CacheSecurityContext,
+  inactiveListUserKey,
+  invalidateInactiveList,
+  resolveFunctionGroup,
+  sharedReadCache,
+} from './cache-security.js';
 import { readEditableSource } from './editable-source.js';
 import { includeSearchHint, readExpandedSource } from './expanded-read.js';
 import { getCachedDiscovery, getCachedFeatures, isBtpSystem } from './feature-cache.js';
@@ -565,12 +571,13 @@ async function handleSAPReadBase(
     version: SourceVersion,
     fetcher: (ifNoneMatch?: string) => Promise<SourceReadResult>,
   ): Promise<{ source: string; cacheHit: boolean; revalidated: boolean }> => {
-    if (!cachingLayer) {
+    const cache = sharedReadCache(cachingLayer, cacheSecurity);
+    if (!cache) {
       const result = await fetcher(undefined);
       extensionBase.source = result.source;
       return { source: result.source, cacheHit: false, revalidated: false };
     }
-    const { source, hit, revalidated } = await cachingLayer.getSource(objType, objName, fetcher, { version });
+    const { source, hit, revalidated } = await cache.getSource(objType, objName, fetcher, { version });
     extensionBase.source = source;
     return { source, cacheHit: hit, revalidated };
   };
@@ -788,10 +795,7 @@ async function handleSAPReadBase(
     case 'FUNC': {
       let group = String(args.group ?? '');
       if (!group) {
-        // Use cached func group resolution if available
-        const resolved = cachingLayer
-          ? await cachingLayer.resolveFuncGroup(client, name)
-          : await client.resolveFunctionGroup(name);
+        const resolved = await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity);
         if (!resolved) {
           return errorResult(
             `Cannot resolve function group for "${name}". Provide the group parameter explicitly, or use SAPSearch("${name}") to find the function group.`,
@@ -1062,9 +1066,7 @@ async function handleSAPReadBase(
       const objectType = normalizeObjectType(String(args.objectType ?? '')) || inferObjectType(name) || 'PROG';
 
       if (objectType === 'FUNC' && !group) {
-        const resolved = cachingLayer
-          ? await cachingLayer.resolveFuncGroup(client, name)
-          : await client.resolveFunctionGroup(name);
+        const resolved = await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity);
         if (!resolved) {
           return errorResult(
             `Cannot resolve function group for "${name}". Provide the group parameter explicitly, or use SAPSearch("${name}") to find the function group.`,
@@ -1139,8 +1141,7 @@ async function handleSAPReadBase(
       let objectUri: string;
       if (inferredType === 'FUNC') {
         const group =
-          String(args.group ?? '').trim() ||
-          (cachingLayer ? await cachingLayer.resolveFuncGroup(client, name) : await client.resolveFunctionGroup(name));
+          String(args.group ?? '').trim() || (await resolveFunctionGroup(client, name, cachingLayer, cacheSecurity));
         if (!group) {
           return errorResult(
             `Cannot resolve function group for "${name}". Provide the group parameter explicitly, or use SAPSearch("${name}") to find the function group.`,

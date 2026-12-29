@@ -13,6 +13,9 @@
 
 import { createHash } from 'node:crypto';
 
+/** A function module can move between groups outside ARC-1. Bound the age even across SQLite restarts. */
+export const FUNC_GROUP_TTL_MS = 5 * 60_000;
+
 /** Released API object */
 export interface CacheApi {
   name: string;
