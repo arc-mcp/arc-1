@@ -13,7 +13,7 @@
  */
 
 import type { AdtHttpClient } from './http.js';
-import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr } from './xml-parser.js';
 
 /** Parameters for a change-package refactoring operation */
@@ -137,11 +137,13 @@ export async function changePackage(
   params: ChangePackageParams,
 ): Promise<ChangePackageResult> {
   checkOperation(safety, OperationType.Update, 'ChangePackage');
+  checkObjectTransport(safety, params.transport);
 
   // Step 1: Preview
   const previewXml = buildPreviewXml(params);
   const previewResp = await http.post(PREVIEW_URL, previewXml, 'application/*', { Accept: 'application/*' });
   const preview = parsePreviewResponse(previewResp.body);
+  checkObjectTransport(safety, preview.transport);
 
   // Merge transport: explicit param > preview response > empty
   const effectiveTransport = params.transport || preview.transport || '';

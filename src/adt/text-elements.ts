@@ -19,7 +19,7 @@ import { resolveAcceptType } from './discovery.js';
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { throwIfRequestCancelled } from './http-deadline.js';
-import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { textPartChanges } from './text-part-changes.js';
 import { parseDiscoveryDocument, parseXml } from './xml-parser.js';
 
@@ -195,6 +195,7 @@ export async function writeTextElementPart(
   transport?: string,
 ): Promise<TextElementWriteResult> {
   checkOperation(safety, OperationType.Update, 'WriteTextElements');
+  checkObjectTransport(safety, transport);
   assertPart(objectType, part);
   if (objectType === 'CLAS' && part !== 'symbols') {
     throw new AdtApiError(

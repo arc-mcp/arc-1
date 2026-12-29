@@ -22,7 +22,7 @@ import { ACTIVATION_NOT_EXECUTED, activate, activateBatch } from '../../adt/devt
 import { badiContainerXml, hasBadiImplementations } from '../../adt/enhancement-impl.js';
 import { AdtApiError, type AdtError, AdtSafetyError } from '../../adt/errors.js';
 import { type FmParameter, findFmHeader, spliceFmSignature } from '../../adt/fm-signature.js';
-import { checkOperation, checkPackage, OperationType } from '../../adt/safety.js';
+import { checkObjectTransport, checkOperation, checkPackage, OperationType } from '../../adt/safety.js';
 import { isServerDrivenObjectType } from '../../adt/server-driven.js';
 import { getTransport } from '../../adt/transport.js';
 import type { MessageClassMessage } from '../../adt/types.js';
@@ -993,6 +993,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   for (const plan of batchPlan) {
     const errors: string[] = [];
     try {
+      checkObjectTransport(client.safety, plan.transport);
       if (!plan.name.trim() || plan.name !== plan.name.trim() || plan.name !== plan.name.toUpperCase()) {
         errors.push(
           `Object name "${plan.name}" must be non-empty, uppercase, and have no surrounding whitespace (e.g. "${plan.name.trim().toUpperCase()}"); source may stay mixed case.`,

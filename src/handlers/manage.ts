@@ -21,7 +21,7 @@ import {
   listTiles,
 } from '../adt/flp.js';
 import { changePackage } from '../adt/refactoring.js';
-import { checkOperation, checkPackage, OperationType } from '../adt/safety.js';
+import { checkObjectTransport, checkOperation, checkPackage, OperationType } from '../adt/safety.js';
 import { getSystemInformationUser } from '../adt/system-information.js';
 import { getTransportInfo } from '../adt/transport.js';
 import type { ResolvedFeatures } from '../adt/types.js';
@@ -63,6 +63,7 @@ export async function handleSAPManage(
   isPerUserClient?: boolean,
 ): Promise<ToolResult> {
   const action = String(args.action ?? '');
+  checkObjectTransport(client.safety, String(args.transport ?? '').trim());
   const flpUnavailableMessage =
     'FLP customization service (PAGE_BUILDER_CUST) is not available on this system. Check ICF service activation in SICF.';
 

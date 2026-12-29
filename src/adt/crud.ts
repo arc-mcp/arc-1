@@ -11,9 +11,9 @@
  */
 
 import { postCreate } from './create-request.js';
-import { AdtApiError, AdtSafetyError, extractExceptionType, isNotFoundError } from './errors.js';
+import { AdtApiError, extractExceptionType, isNotFoundError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { checkOperation, isPinnedTransportAllowed, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { assertResultHash, assertSourceHash } from './source-precondition.js';
 import { readSource } from './source-read.js';
 /** Lock result from SAP */
@@ -65,15 +65,16 @@ export async function lockObject(
     );
   }
 
-  // Pinned writes: a save without corrNr is recorded in the request the object is locked in, so check it here.
-  const pinned = safety.multiTargetWrite;
-  if (pinned?.enabled && corrNr && !isPinnedTransportAllowed(pinned, corrNr)) {
+  // SAP may record the save in the lock's request even when the caller supplied a different one.
+  try {
+    checkObjectTransport(safety, corrNr);
+  } catch (error) {
     try {
       await unlockObject(http, objectUrl, lockHandle);
     } catch {
-      // best effort; the refusal below is the result
+      // best-effort-cleanup: preserve the policy refusal
     }
-    throw new AdtSafetyError('CTS request is not allowed by both server and destination transport policies.');
+    throw error;
   }
 
   return { lockHandle, corrNr, isLocal };
@@ -133,6 +134,7 @@ export async function createObject(
   objectName?: string,
 ): Promise<string> {
   checkOperation(safety, OperationType.Create, 'CreateObject');
+  checkObjectTransport(safety, transport);
 
   const params: string[] = [];
   if (transport) {
@@ -182,6 +184,7 @@ export async function updateSource(
   transport?: string,
 ): Promise<void> {
   checkOperation(safety, OperationType.Update, 'UpdateSource');
+  checkObjectTransport(safety, transport);
 
   let url = sourceUrl;
   const params: string[] = [`lockHandle=${encodeURIComponent(lockHandle)}`];
@@ -206,6 +209,7 @@ export async function updateObject(
   transport?: string,
 ): Promise<void> {
   checkOperation(safety, OperationType.Update, 'UpdateObject');
+  checkObjectTransport(safety, transport);
 
   let url = objectUrl;
   const params: string[] = [`lockHandle=${encodeURIComponent(lockHandle)}`];
@@ -237,6 +241,7 @@ export async function deleteObject(
   transport?: string,
 ): Promise<void> {
   checkOperation(safety, OperationType.Delete, 'DeleteObject');
+  checkObjectTransport(safety, transport);
 
   let url = `${objectUrl}?lockHandle=${encodeURIComponent(lockHandle)}`;
   if (transport) {
@@ -262,6 +267,7 @@ export async function safeUpdateSource(
   expectedResultHash?: string,
 ): Promise<void> {
   checkOperation(safety, OperationType.Update, 'UpdateSource');
+  checkObjectTransport(safety, transport);
   await withLockedMutation(
     http,
     safety,
@@ -317,6 +323,7 @@ export async function initClassInclude(
   // Creating the include is a mutation — gated by allowWrites like every other
   // write (package gating already happened in the handler before this point).
   checkOperation(safety, OperationType.Create, 'InitClassInclude');
+  checkObjectTransport(safety, transport);
   let url = `${includeUrl}?lockHandle=${encodeURIComponent(lockHandle)}`;
   if (transport) {
     url += `&corrNr=${encodeURIComponent(transport)}`;
@@ -353,6 +360,7 @@ export async function safeUpdateClassInclude(
   expectedResultHash?: string,
 ): Promise<{ initialized: boolean }> {
   checkOperation(safety, OperationType.Update, 'UpdateSource');
+  checkObjectTransport(safety, transport);
   return await withLockedMutation(
     http,
     safety,
@@ -397,6 +405,8 @@ export async function safeUpdateObject(
   transport?: string,
   abapRelease?: string,
 ): Promise<void> {
+  checkOperation(safety, OperationType.Update, 'UpdateObject');
+  checkObjectTransport(safety, transport);
   await http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, safety, objectUrl, 'MODIFY', abapRelease);
     const effectiveTransport = transport ?? (lock.corrNr || undefined);

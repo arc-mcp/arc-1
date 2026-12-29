@@ -812,8 +812,6 @@ documented.
 
 **Work:**
 
-- enforce `allowedTransports` for every `SAPWrite` path that accepts a transport, not only
-  `SAPTransport`;
 - verify real-package checks for create/update/activate/include/batch paths;
 - preserve enforced target authorization's multi-only guard: reject a coexisting independent
   `/mcp` runtime rather than merely warning on physical overlap. Writable single-target access uses

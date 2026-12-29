@@ -1,6 +1,6 @@
 import type { AdtClient } from '../../adt/client.js';
 import { AdtApiError, AdtSafetyError } from '../../adt/errors.js';
-import { isPinnedTransportAllowed } from '../../adt/safety.js';
+import { checkObjectTransport, isPinnedTransportAllowed } from '../../adt/safety.js';
 import { getTransportInfo } from '../../adt/transport.js';
 import { logger } from '../../server/logger.js';
 
@@ -56,6 +56,7 @@ export async function resolveCreateTransport(
       };
     return info.explicitNoRecording ? {} : { error: inconclusive };
   }
+  checkObjectTransport(client.safety, info.lockedTransport);
   if (info.lockedTransport) return { transport: info.lockedTransport };
   if (info.isLocal || !info.recording) return {};
   const existing =
