@@ -779,9 +779,10 @@ requirement or claim this resolves the separate ADT-channel permission question.
 assertion for an explicitly configured, administrator-controlled NameID claim. SAP trusts its
 certificate in SAML2. The [setup guide](local-sso-experimental.md), [ADR-0011](https://github.com/arc-mcp/arc-1/blob/main/docs/adr/0011-local-saml-bearer-issuer.md), [completed design plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-11-14-local-saml-bearer-pp-experimental.md) and security risk register describe this PR's scope.
 
-ARC-1 now signs a `OneTimeUse` condition. On A4H 758 and 816, verify that SAP accepts an initial
-logon, allows multiple ADT requests within one tool call and rejects a second logon using the
-same assertion. These checks and IAS token scope and claim mapping remain open.
+ARC-1 now signs a `OneTimeUse` condition. SAP's validation code on 758 and 816 records an assertion
+only with this condition and refuses its second use. With a local stand-in for that rule in front of
+A4H 758, reads, writes, activation and checks signed in once per tool call. A real SAML logon with the
+condition, its refused second use, and IAS token scope and claim mapping remain open.
 
 In earlier tests on A4H 758/001, 20 sequential SAML reads created 20 `SECURITY_CONTEXT` rows,
 one per call. Same-cookie SAP logoff removed an isolated row immediately. Automatic cleanup passed
@@ -791,9 +792,9 @@ session-pressure case. The contributor's earlier 816 test also predates `OneTime
 A4H 758 accepted an unrelated Recipient; R25 records the accepted residual risk and per-target key
 requirement.
 
-**Resume when.** A4H 758 or 816 is available for replay checks, IAS is available for an end-to-end
-test, a deployment still hits SAP session pressure after logoff, or another S/4HANA release
-needs qualification. Any future session reuse must remain tied to a verified user and credential
+**Resume when.** A4H 758 or 816 trusts a test signing key for a real SAML logon, IAS is available for
+an end-to-end test, a deployment still hits SAP session pressure after logoff, or another S/4HANA
+release needs qualification. Any future session reuse must remain tied to a verified user and credential
 lifetime, account for expiry and revocation, and never cross users or fall back to `SAP_USER`.
 
 <a id="sec-30"></a>
