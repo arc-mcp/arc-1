@@ -19,6 +19,8 @@ export const SkipReason = {
     'TEST_TRANSPORT_PACKAGE_WRITE_TESTS not enabled (transportable package writes can leave locked CTS tasks on shared SAP systems)',
   TRANSPORT_RELEASE_DISABLED:
     'TEST_TRANSPORT_RELEASE_TESTS not enabled (transport release is permanent on the shared SAP test system)',
+  NO_TRANSPORT_COPY_SOURCE:
+    'TEST_TRANSPORT_COPY_SOURCE or TEST_TRANSPORT_COPY_TARGET not configured (Transport of Copies writes are opt-in)',
   BACKEND_UNSUPPORTED: 'Backend feature not supported on this SAP system',
 } as const;
 

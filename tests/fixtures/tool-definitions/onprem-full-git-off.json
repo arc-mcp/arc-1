@@ -2246,9 +2246,10 @@
             "reassign",
             "release_recursive",
             "add_attribute",
-            "modify_attribute"
+            "modify_attribute",
+            "include_objects"
           ],
-          "description": "list: current user, modifiable by default. get: tasks and objects. diff: source review. Released requests need attributed snapshots; open requests use active source, never drafts. baselineStatus: prior-revision=attributed pair; prior-revision-unverified=unattributed candidate; no-prior-snapshot=missing history, NOT creation; baseline-ambiguous=uncertain predecessor; baseline-unavailable=no comparison, NOT unchanged. Non-source gaps are explicit. Follow nextOffset; pages are not snapshots. create requires description. Empty resolved target means LOCAL, no onward transport. release one request/task or release_recursive (unreleased tasks first). delete removes a request/task. remove_object detaches pgmid+type+name, keeping the request. reassign changes owner. check: transport needs for type, name, package. history: lock and assignment candidates for type, name, not complete transport history. layers and targets: read-only create value help where supported. Never guess values."
+          "description": "list: current user, modifiable by default. get: tasks and objects. diff: source review. Released requests need attributed snapshots; open requests use active source, never drafts. baselineStatus: prior-revision=attributed pair; prior-revision-unverified=unattributed candidate; no-prior-snapshot=missing history, NOT creation; baseline-ambiguous=uncertain predecessor; baseline-unavailable=no comparison, NOT unchanged. Non-source gaps are explicit. Follow nextOffset; pages are not snapshots. create requires description. Empty resolved target means LOCAL, no onward transport. release one request/task or release_recursive (unreleased tasks first). delete removes a request/task. remove_object detaches pgmid+type+name, keeping the request. reassign changes owner. include_objects copies source objects into T request id. check: transport needs for type, name, package. history: lock and assignment candidates for type, name, not complete transport history. layers and targets: read-only create value help where supported (requestType T: groups first). Never guess values."
         },
         "attribute": {
           "type": "string",
@@ -2261,6 +2262,9 @@
         "position": {
           "type": "string",
           "pattern": "^[0-9]{6}$"
+        },
+        "source": {
+          "type": "string"
         },
         "id": {
           "type": "string",
@@ -2281,9 +2285,10 @@
           "type": "string",
           "enum": [
             "K",
-            "W"
+            "W",
+            "T"
           ],
-          "description": "Create: K Workbench (default), W Customizing."
+          "description": "Create: K Workbench (default), W Customizing, T Transport of Copies."
         },
         "name": {
           "type": "string",

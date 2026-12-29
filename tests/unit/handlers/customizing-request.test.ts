@@ -93,11 +93,10 @@ describe('CTS request category on create', () => {
     },
   );
 
-  it('rejects transport of copies in the schema', async () => {
+  it('requires a target for a transport of copies in the schema', async () => {
     const result = await create({ requestType: 'T' });
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('K');
-    expect(result.content[0].text).toContain('W');
+    expect(result.content[0].text).toContain('needs target');
     expect(mockFetch).not.toHaveBeenCalled();
   });
 

@@ -49,6 +49,7 @@ const MULTI_TARGET_ACTION_RULES = new Map<
         'target',
         'transportLayer',
         'requestType',
+        'source',
         'owner',
         'recursive',
         'removeLockedObjects',

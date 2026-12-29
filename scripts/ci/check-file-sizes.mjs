@@ -44,8 +44,9 @@ const BUDGETS = {
   // +4: parent function group for SAPTransport check/history.
   // SAPQuery action-dependent schemas now live in query-tool.ts; lower the ratchet after extraction.
   // +references packages/detail: keep two small parameter definitions beside SAPNavigate.
-  'src/handlers/tools.ts': 1784,
-  'src/handlers/schemas.ts': 1659, // MSAG fields and checks live in message-class-input.ts.
+  'src/handlers/tools.ts': 1781,
+  // SAPTransport checks live in transport-input.ts.
+  'src/handlers/schemas.ts': 1637, // MSAG fields and checks live in message-class-input.ts.
   // +shared parseNamedItems relocated here from transport.ts (now used by ATC variants too) +
   // parseAtcSystemCheckVariant (FEAT-68 ATC variant listing) + parseFunctionModuleProperties and
   // the pre-7.52 projectexplorer function-group parser.
@@ -96,7 +97,9 @@ const BUDGETS = {
   'src/adt/http.ts': 1677, // Safe diagnostic path and wire-debug handling for sensitive ADT GETs (#990).
   'tests/unit/adt/http.test.ts': 3013, // Same-cookie logoff must omit SAML Authorization.
   // #817: reject absent CTS documents at the existing list/get parser boundary.
-  'src/adt/transport.ts': 1474, // Task and request objects share one parser.
+  // +22: release answers SAP's "release anyway?" for a Transport of Copies inside the convergence loop
+  // (request type from the initial CTS read, one non-replayed relwithignlock POST, the question kept).
+  'src/adt/transport.ts': 1496, // Task and request objects share one parser.
   // Target-authorization helpers are extracted; retain shared transport renewal and fail-closed
   // XSUAA startup from main.
   // PP pool wiring and secret-free reuse audit status; logic lives in per-user-transport.ts (#1085).

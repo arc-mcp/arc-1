@@ -73,6 +73,8 @@ export type TransportReleaseOutcome = 'released' | 'blocked' | 'timeout' | 'unkn
 export interface TransportReleaseNodeState {
   id: string;
   kind: 'request' | 'task';
+  /** Request type (K, W, T…) from the CTS read; absent for tasks. */
+  type?: string;
   parentId?: string;
   initialStatus: string;
   lastStatus: string;
@@ -87,6 +89,8 @@ export interface TransportReleaseSubmission {
   reports: TransportReleaseReport[];
   /** A submission can have committed remotely even when its HTTP response failed; retain that uncertainty. */
   error?: string;
+  /** SAP's "release anyway?" report(s) that ARC-1 answered with `relwithignlock`; `reports` holds the answer's. */
+  lockQuestion?: TransportReleaseReport[];
 }
 
 /**
@@ -128,6 +132,8 @@ export interface TransportReleaseWaitOptions {
   sleep?: (milliseconds: number) => Promise<void>;
   /** Stops sleeps and is forwarded through every CTS state/read release request. */
   signal?: AbortSignal;
+  /** Answer yes once, never replayed, when SAP asks to release a Transport of Copies (type T from the initial read) anyway. */
+  releaseLockedObjects?: boolean;
 }
 
 /** List transport requests for a user, optionally filtered by status (client-side) */
@@ -264,7 +270,7 @@ export async function createTransport(
 }
 
 /**
- * Create a Workbench or Customizing request. TR_TARGET accepts a system (`C11`),
+ * Create a Workbench, Customizing or Transport of Copies request. TR_TARGET accepts a system (`C11`),
  * system.client (`C11.021`), target group (`/TRG/`), or an empty string for Customizing.
  *
  * Unlike `createTransport` (the `CreateCorrectionRequest` endpoint, which can only let
@@ -279,7 +285,7 @@ export async function createTransport(
  * endpoint was rejected on NW 7.50 (npl) — older releases may not support it.
  *
  * @param target  the transport target (`TR_TARGET`); e.g. `C11`, `C11.021`, `/TRG/`, `LOCAL`
- * @param requestType Workbench (K) or Customizing (W). W accepts an empty target.
+ * @param requestType Workbench (K), Customizing (W) or Transport of Copies (T, created without tasks).
  */
 export async function createTransportWithTarget(
   http: AdtHttpClient,
@@ -287,7 +293,7 @@ export async function createTransportWithTarget(
   description: string,
   target: string,
   owner?: string,
-  requestType: 'K' | 'W' = 'K',
+  requestType: 'K' | 'W' | 'T' = 'K',
 ): Promise<string> {
   checkTransport(safety, '', 'CreateTransport', true);
 
@@ -430,19 +436,26 @@ export function failedReleaseReports(reports: TransportReleaseReport[]): Transpo
   return reports.filter((r) => r.status !== '' && !r.released);
 }
 
-/** Release a transport request; returns the parsed release check report(s) (`[]` if none/unparseable). */
+const isLockQuestion = (report: TransportReleaseReport) => report.status === 'relwithignlock';
+
+/**
+ * Release a transport request; returns the parsed release check report(s) (`[]` if none/unparseable).
+ * `answerLockQuestion` answers yes to SAP's "release anyway?" (report status `relwithignlock`).
+ */
 export async function releaseTransport(
   http: AdtHttpClient,
   safety: SafetyConfig,
   transportId: string,
   requestOptions?: AdtRequestOptions,
+  answerLockQuestion = false,
 ): Promise<TransportReleaseReport[]> {
   checkTransport(safety, transportId, 'ReleaseTransport', true);
-
+  const action = answerLockQuestion ? 'relwithignlock' : 'newreleasejobs';
+  const body = `<tm:root xmlns:tm="${CTS_NAMESPACE_TM}" tm:useraction="${action}" tm:number="${escapeXmlAttr(transportId)}"/>`;
   const resp = await http.post(
-    `/sap/bc/adt/cts/transportrequests/${encodeURIComponent(transportId)}/newreleasejobs`,
-    undefined,
-    undefined,
+    `/sap/bc/adt/cts/transportrequests/${encodeURIComponent(transportId)}/${action}`,
+    answerLockQuestion ? body : undefined,
+    answerLockQuestion ? CTS_CONTENT_TYPE_ORGANIZER : undefined,
     { Accept: CTS_CONTENT_TYPE_ORGANIZER },
     requestOptions,
   );
@@ -450,7 +463,7 @@ export async function releaseTransport(
 }
 
 /** Collect every node with a local XML name, rather than stopping at the first matching branch. */
-function collectAllNamedNodes(value: unknown, name: string, output: Record<string, unknown>[] = []) {
+export function collectAllNamedNodes(value: unknown, name: string, output: Record<string, unknown>[] = []) {
   if (!value || typeof value !== 'object') return output;
   if (Array.isArray(value)) {
     for (const entry of value) collectAllNamedNodes(entry, name, output);
@@ -494,9 +507,11 @@ export function parseTransportNodeStates(xml: string): TransportReleaseNodeState
     const status = String(node['@_status'] ?? '').toUpperCase();
     const parentId = parentIdFrom(structuralParent ?? node['@_parent']);
     const previous = states.get(key);
+    const type = kind === 'request' ? String(node['@_type'] ?? '').toUpperCase() || previous?.type : undefined;
     states.set(key, {
       id,
       kind,
+      ...(type ? { type } : {}),
       ...(parentId ? { parentId } : previous?.parentId ? { parentId: previous.parentId } : {}),
       initialStatus: status || previous?.initialStatus || '',
       lastStatus: status || previous?.lastStatus || '',
@@ -801,11 +816,18 @@ async function releaseTransportWithConvergence(
   };
 
   const submit = async (node: TransportReleaseNodeState): Promise<void> => {
+    let lockQuestion: TransportReleaseReport[] | undefined;
+    const asked = () => (lockQuestion ? { lockQuestion } : {});
     try {
-      const reports = await releaseTransport(http, safety, node.id, requestOptions);
-      submissions.push({ id: node.id, reports });
+      let reports = await releaseTransport(http, safety, node.id, requestOptions);
+      // Only an unambiguous question: every report asks, so no other check blocked the release.
+      if (options.releaseLockedObjects && node.type === 'T' && reports.length > 0 && reports.every(isLockQuestion)) {
+        lockQuestion = reports;
+        reports = await releaseTransport(http, safety, node.id, { ...requestOptions, noReplay: true }, true);
+      }
+      submissions.push({ id: node.id, reports, ...asked() });
     } catch (err) {
-      submissions.push({ id: node.id, reports: [], error: releaseErrorText(err) });
+      submissions.push({ id: node.id, reports: [], error: releaseErrorText(err), ...asked() });
     }
   };
 
@@ -1406,13 +1428,13 @@ function findDeepValue(obj: unknown, key: string): unknown {
 
 // ─── Parsers ────────────────────────────────────────────────────────
 
-function directChildren(value: unknown): Record<string, unknown>[] {
+export function directChildren(value: unknown): Record<string, unknown>[] {
   return (Array.isArray(value) ? value : [value]).filter(
     (node): node is Record<string, unknown> => !!node && typeof node === 'object',
   );
 }
 
-function transportObject(o: Record<string, unknown>): TransportObject {
+export function transportObject(o: Record<string, unknown>): TransportObject {
   return {
     pgmid: String(o['@_pgmid'] ?? ''),
     type: String(o['@_type'] ?? ''),

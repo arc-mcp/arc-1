@@ -468,6 +468,8 @@ export interface TransportTarget {
   name: string;
   /** Human-readable target description. */
   description: string;
+  /** Transport of Copies value help only: a TMS target group or a single system. */
+  kind?: 'group' | 'system';
 }
 
 /** A transport layer available on the system — a valid value for SAPTransport.create's `transportLayer`. */

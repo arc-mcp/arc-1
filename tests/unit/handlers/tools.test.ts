@@ -140,17 +140,38 @@ describe('Tool Definitions', () => {
     expect(actionEnum).toEqual(['list', 'get', 'diff', 'check', 'history', 'layers', 'targets']);
   });
 
-  it('SAPTransport exposes create/modify checks and documents both request categories', () => {
+  it('SAPTransport exposes create/modify checks and documents the request categories', () => {
     const tools = getToolDefinitions({ ...DEFAULT_CONFIG, allowWrites: true, allowTransportWrites: true });
     const sapTransport = tools.find((tool) => tool.name === 'SAPTransport')!;
     const schema = sapTransport.inputSchema as Record<string, any>;
 
     expect(schema.properties.operation.enum).toEqual(['create', 'modify']);
     expect(schema.properties.operation.description).toContain('default');
-    expect(schema.properties.requestType.enum).toEqual(['K', 'W']);
+    expect(schema.properties.requestType.enum).toEqual(['K', 'W', 'T']);
     expect(schema.properties.type.description).toContain('use requestType');
     expect(schema.properties.requestType.description).toContain('Workbench (default)');
+    expect(schema.properties.requestType.description).toContain('T Transport of Copies');
+    expect(schema.properties.action.enum).toContain('include_objects');
+    expect(schema.properties.action.description).toContain('include_objects copies source objects');
+    expect(schema.properties.action.description).toContain('requestType T: groups first');
+    expect(schema.properties).toHaveProperty('source');
     expect(sapTransport.description).toContain('Customizing W');
+  });
+
+  it('SAPTransport offers Transport of Copies only on-premise, and include_objects only with transport writes', () => {
+    const transport = (config: Partial<typeof DEFAULT_CONFIG>) =>
+      getToolDefinitions({ ...DEFAULT_CONFIG, ...config }).find((tool) => tool.name === 'SAPTransport')!;
+    const btp = transport({ allowWrites: true, allowTransportWrites: true, systemType: 'btp' });
+    const btpSchema = btp.inputSchema as Record<string, any>;
+    expect(btpSchema.properties.requestType.enum).toEqual(['K', 'W']);
+    expect(btpSchema.properties.action.enum).not.toContain('include_objects');
+    expect(btpSchema.properties).not.toHaveProperty('source');
+    expect(btpSchema.properties.action.description).not.toContain('requestType T');
+
+    const readOnly = transport({ allowWrites: false }).inputSchema as Record<string, any>;
+    expect(readOnly.properties.requestType.enum).toEqual(['K', 'W', 'T']);
+    expect(readOnly.properties.action.enum).not.toContain('include_objects');
+    expect(readOnly.properties).not.toHaveProperty('source');
   });
 
   it('SAPTransport documents history as current assignment status, not complete history', () => {

@@ -27,6 +27,7 @@ import {
   type TransportReleaseResult,
 } from '../adt/transport.js';
 import { type AttributeChange, writeTransportAttribute } from '../adt/transport-attributes.js';
+import { includeTransportObjects, listCopyTargets } from '../adt/transport-copies.js';
 import type { InactiveObject, ObjectTransportHistory, TransportReleaseReport, TransportRequest } from '../adt/types.js';
 import { logger } from '../server/logger.js';
 import type { ServerConfig } from '../server/types.js';
@@ -85,7 +86,19 @@ function summarizeRelease(result: TransportReleaseResult, resultFormat: 'legacy'
   const { requestedId: id } = result;
   const allReports = result.submissions.flatMap((submission) => submission.reports);
   const failed = failedReleaseReports(allReports);
-  const render = (legacy: ToolResult): ToolResult => {
+  const asked = result.submissions.filter((submission) => submission.lockQuestion);
+  const question = 'SAP asked whether to release objects locked in other requests (Transport of Copies); ARC-1';
+  const note = asked
+    .map((submission) =>
+      submission.error
+        ? `\n${question} attempted to answer yes for ${submission.id}, but SAP's receipt of the answer was not confirmed.`
+        : `\n${question} answered yes for ${submission.id}.`,
+    )
+    .join('');
+  const render = (plain: ToolResult): ToolResult => {
+    const legacy = note
+      ? { ...plain, content: [{ type: 'text' as const, text: `${plain.content[0]?.text ?? ''}${note}` }] }
+      : plain;
     if (resultFormat === 'legacy') return legacy;
     const payload = toolJson({
       message: legacy.content[0]?.text ?? '',
@@ -183,7 +196,11 @@ function summarizeTransport(t: TransportRequest) {
     type: t.type,
     target: t.target,
     targetDesc: t.targetDesc,
-    objectCount: t.tasks.reduce((n, task) => n + task.objects.length, 0),
+    // A Transport of Copies holds its objects on the request; CORR rows are CTS history, not objects.
+    objectCount:
+      t.type === 'T'
+        ? (t.requestObjects ?? []).filter((o) => o.pgmid.toUpperCase() !== 'CORR').length
+        : t.tasks.reduce((n, task) => n + task.objects.length, 0),
     tasks: t.tasks.map((task) => ({
       id: task.id,
       description: task.description,
@@ -193,6 +210,11 @@ function summarizeTransport(t: TransportRequest) {
     })),
   };
 }
+
+/** BTP from explicit configuration, or detected when systemType is auto. A Transport of Copies is on-premise only. */
+const isBtp = (config: ServerConfig) =>
+  (config.systemType === 'auto' ? getCachedFeatures()?.systemType : config.systemType) === 'btp';
+const COPIES_ON_PREMISE = 'A Transport of Copies requires an on-premise system.';
 
 /** FUNC and structural INCL objects use a parent-group collection. */
 async function resolveTransportObjectUrl(
@@ -268,7 +290,8 @@ export async function handleSAPTransport(
       if (!description) return errorResult('Description is required for "create" action.');
       // Distinguish "target omitted" from "target present but empty": an explicit but
       // blank target is a caller mistake, not a request to use the package/layer path.
-      const requestType = args.requestType === 'W' ? 'W' : 'K';
+      const requestType = args.requestType === 'W' || args.requestType === 'T' ? args.requestType : 'K';
+      if (requestType === 'T' && isBtp(config)) return errorResult(COPIES_ON_PREMISE);
       const targetProvided = args.target !== undefined && args.target !== null;
       const explicitTarget = targetProvided ? String(args.target).trim() : undefined;
       if (requestType === 'K' && targetProvided && !explicitTarget) {
@@ -280,8 +303,8 @@ export async function handleSAPTransport(
 
       // Shared guidance when this release's ADT stack can't set an explicit target.
       const targetUnsupportedMsg =
-        requestType === 'W'
-          ? 'This system cannot create Customizing requests through ADT. Create the request in SE09/SE10.'
+        requestType !== 'K'
+          ? `This system cannot create ${requestType === 'W' ? 'Customizing requests' : 'a Transport of Copies'} through ADT. Create the request in SE09/SE10.`
           : "This system's ADT stack does not support setting an explicit transport target — the tm:root/newrequest " +
             'action is not implemented (an ADT-framework limitation on SAP_BASIS 7.50, verified on SP02 and SP32, ' +
             'independent of STMS/CTC config). It works on newer ABAP Platform / S/4HANA releases. Workaround here: ' +
@@ -289,7 +312,7 @@ export async function handleSAPTransport(
             'works when CTC and the target group are configured.';
 
       let id: string;
-      const newRequest = Boolean(explicitTarget) || requestType === 'W';
+      const newRequest = Boolean(explicitTarget) || requestType !== 'K';
       if (newRequest) {
         // Discovery-gate first — the same capability SAP's own Eclipse client checks: the TM
         // resource that sets an explicit target is advertised in ADT discovery only on releases
@@ -351,23 +374,34 @@ export async function handleSAPTransport(
       const target = created?.target?.trim() ?? '';
       const targetDesc = created?.targetDesc?.trim() ?? '';
 
-      const tasks = !newRequest
-        ? ''
-        : !created
-          ? '\nTask count unavailable.'
-          : `\nTasks: ${created.tasks.length}${created.tasks.length === 0 ? '. No task was created.' : ''}`;
+      // A Transport of Copies has no tasks; its objects sit on the request.
+      const tasks =
+        !newRequest || requestType === 'T'
+          ? ''
+          : !created
+            ? '\nTask count unavailable.'
+            : `\nTasks: ${created.tasks.length}${created.tasks.length === 0 ? '. No task was created.' : ''}`;
       const heading = `Created transport request: ${id}${tasks}`;
 
-      // Only a Customizing create is verified; a Workbench create keeps its result whatever the read-back reports.
-      if (requestType === 'W') {
-        if (created?.type !== 'W')
+      // Customizing and Transport of Copies creates are verified; a Workbench create keeps its result whatever the read-back reports.
+      if (requestType !== 'K') {
+        if (created?.type !== requestType)
           return errorResult(
             (created?.type
-              ? `SAP created transport request ${id} with type ${created.type}. Requested type was W.`
+              ? `SAP created transport request ${id} with type ${created.type}. Requested type was ${requestType}.`
               : `SAP created transport request ${id}, but its type could not be verified.`) + tasks,
           );
+        // Compared exactly: SAP rejects a lower-case target as unknown (7.58) and normalizes nothing.
+        if (requestType === 'T' && target !== explicitTarget)
+          return errorResult(
+            `SAP created Transport of Copies ${id} with target ${target || '<none>'}, but the requested target ` +
+              `was ${explicitTarget}. Do not include objects or create another request: check ${id} with ` +
+              'SAPTransport get, then correct or delete it.',
+          );
+        const label = requestType === 'W' ? 'W (Customizing)' : 'T (Transport of Copies)';
+        const next = requestType === 'T' ? '\nAdd objects with include_objects (source = a request or task).' : '';
         return textResult(
-          `${heading}\nRequest type: W (Customizing)\nTransport target: ${target || '<none> (local)'}${targetDesc ? ` (${targetDesc})` : ''}`,
+          `${heading}\nRequest type: ${label}\nTransport target: ${target || '<none> (local)'}${targetDesc ? ` (${targetDesc})` : ''}${next}`,
         );
       }
       if (!created) return textResult(heading);
@@ -375,7 +409,7 @@ export async function handleSAPTransport(
         return textResult(`${heading}\nTransport target: ${target}${targetDesc ? ` (${targetDesc})` : ''}`);
       }
       const local = `${heading}\nTransport target: <none>${targetDesc ? ` — "${targetDesc}"` : ''}. This is a LOCAL request — it cannot be transported onward.`;
-      if ((config.systemType === 'auto' ? getCachedFeatures()?.systemType : config.systemType) === 'btp')
+      if (isBtp(config))
         return textResult(`${local}\nUse SAPTransport(action="targets") to list available transport targets.`);
       return textResult(
         local +
@@ -416,6 +450,7 @@ export async function handleSAPTransport(
       return textResult(toolJson({ transportLayers: layers, summary }));
     }
     case 'targets': {
+      if (args.requestType === 'T' && isBtp(config)) return errorResult(COPIES_ON_PREMISE);
       // Discovery: list valid values for create's `target` (Transportziel / TR_TARGET) via the
       // official ADT target value help. Read-only (no allowTransportWrites required).
       // Gate on the same capability as create's target path: NW 7.50 returns an empty list
@@ -427,9 +462,12 @@ export async function handleSAPTransport(
             'explicit transport targets (verified on NW 7.50). Set the target in SE09/SE10 instead.',
         );
       }
+      const copies = args.requestType === 'T';
       let targets: Awaited<ReturnType<typeof listTransportTargets>>;
       try {
-        targets = await listTransportTargets(client.http, client.safety);
+        targets = copies
+          ? await listCopyTargets(client.http, client.safety)
+          : await listTransportTargets(client.http, client.safety);
       } catch (err) {
         // Fallback when discovery wasn't loaded: some releases 404 the value help.
         if (err instanceof AdtApiError && err.isNotFound) {
@@ -439,6 +477,13 @@ export async function handleSAPTransport(
           );
         }
         throw err;
+      }
+      if (copies) {
+        const groups = targets.filter((t) => t.kind === 'group').length;
+        const summary =
+          `${groups} target group(s) and ${targets.length - groups} system(s) from the TMS configuration, groups first. ` +
+          'Suggest a group when there is one; confirm the choice with the user, then pass it as target= on create with requestType="T".';
+        return textResult(toolJson({ transportTargets: targets, summary }));
       }
       const summary = targets.length
         ? `${targets.length} valid transport target(s). Pass one as target= on create.`
@@ -455,8 +500,11 @@ export async function handleSAPTransport(
       checkTransport(client.safety, id, 'ReleaseTransport', true);
       const blocking = await precheckInactiveForRelease(client, id);
       if (blocking.length > 0) return inactiveReleaseError(id, blocking);
+      // A Transport of Copies whose objects are still locked in their original request makes SAP ask
+      // whether to release anyway; SE09 users answer yes. Only type T on-premise is answered; others keep SAP's refusal.
       const result = await releaseTransportAndWait(client.http, client.safety, id, {
         ...(args.timeoutSeconds === undefined ? {} : { timeoutMs: Number(args.timeoutSeconds) * 1000 }),
+        releaseLockedObjects: !isBtp(config),
       });
       return summarizeRelease(result, args.resultFormat === 'structured' ? 'structured' : 'legacy');
     }
@@ -492,6 +540,30 @@ export async function handleSAPTransport(
       const positions = await writeTransportAttribute(client, args as AttributeChange);
       return textResult(
         `Verified ${args.attribute} on ${args.id}. Current positions for this value: ${positions.join(', ')}. Use get before further edits.`,
+      );
+    }
+    case 'include_objects': {
+      if (isBtp(config)) return errorResult(COPIES_ON_PREMISE);
+      const id = String(args.id ?? '').trim();
+      const source = String(args.source ?? '').trim();
+      const result = await includeTransportObjects(client.http, client.safety, id, source);
+      const missing = result.missing.slice(0, 20);
+      const payload = toolJson({
+        ...result,
+        missing,
+        ...(result.missing.length > missing.length ? { missingTotal: result.missing.length } : {}),
+      });
+      if (result.missing.length > 0)
+        return errorResult(
+          `SAP did not copy ${result.missing.length} of ${result.sourceObjects} distinct object(s) from ${result.sourceId} into ${id}. ` +
+            `Check SAPTransport get on ${id} before retrying.\n${payload}`,
+        );
+      const of = `${result.sourceObjects} distinct object(s) of ${result.sourceKind} ${result.sourceId}`;
+      const present = result.alreadyPresent ? ` ${result.alreadyPresent} of them were already there.` : '';
+      return textResult(
+        result.added === 0
+          ? `All ${of} were already in ${id}; the copy added none of them.\n${payload}`
+          : `${id} now holds all ${of}: ${result.added} added by the copy.${present}\n${payload}`,
       );
     }
     case 'remove_object': {
