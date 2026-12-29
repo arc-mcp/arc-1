@@ -12,7 +12,7 @@
  * (tag ids, plugin configuration, atom links, unknown elements) goes back unchanged.
  */
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { postObjectCreate } from './create-request.js';
+import { postCreate } from './create-request.js';
 import { updateObject, withLockedMutation } from './crud.js';
 import { syntaxCheck } from './devtools.js';
 import { AdtApiError, AdtError } from './errors.js';
@@ -455,7 +455,7 @@ export async function createApiCatalogObject(
   checkOperation(safety, OperationType.Create, `Create${type}`);
   const body = buildApiCatalogCreateXml(type, name, opts.package, opts.description, opts.definition);
   const url = opts.transport ? `${COLLECTIONS[type]}?corrNr=${encodeURIComponent(opts.transport)}` : COLLECTIONS[type];
-  await postObjectCreate(http, safety, name, url, body, BLUES_V1, { Accept: BLUES_V1 });
+  await postCreate(http, url, body, BLUES_V1, { Accept: BLUES_V1 });
 }
 
 /** lock → fresh GET → patch → PUT → unlock. No activation: Eclipse saves these objects active. */

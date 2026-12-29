@@ -54,7 +54,7 @@ results. Multi-target adds six controls, each enforced at one place every handle
 | Who may write where: pinned route, strict PP, raw write scope, exact read and write target grants, destination opt-in | HTTP gate and `isOperationAllowed`, as in ADR-0010 |
 | Admission: an explicit list of `Tool.action` keys (not `edit_content`); unknown fields and `preaudit=false` refused | `multi-target-write-surface.ts`; `handleToolCall` repeats the gate's decision for every tool |
 | Package ceiling: server and destination rules, each against the real package | `checkPackage` / `enforceAllowedPackageForObjectUrl` (already dual on `main`) |
-| Request ceiling: server and destination transport allowlists for every request ID ARC-1 sends or SAP returns from a lock or create | Admission, `resolveCreateTransport`, `AdtHttpClient.request()`, `lockObject` and `postObjectCreate` |
+| Request ceiling: server and destination transport allowlists for every request ID ARC-1 sends or SAP returns from a lock | Caller-supplied requests at admission; every `corrNr` sent in `AdtHttpClient.request()`; the lock's `CORRNR` in `lockObject` |
 | No transient replay: POST/PUT/DELETE are not resent after 503, 429 or a lost DB connection; definitive rejections (401, a 403 carrying SAP's CSRF challenge, 406/415) are each recovered once, so one call can be sent up to four times; a plain authorization 403 is not resent | `AdtHttpClient.request()` |
 | Activation scope: objects SAP adds in its preaudit answer are refused unless requested or a sub-resource of a requested object; caller `preaudit=false` is refused | `confirmPreaudit` in `devtools.ts`; the `SAPActivate` handler |
 
@@ -73,7 +73,7 @@ These were provided by ADR-0010's adapter (and promised by PR #1142) and are **n
 - Read-back comparison after save, and the JSON `state`/`phase` result. Callers get the
   single-target success text or error.
 - Re-checking package and recording under the lock, and again before the final send.
-- Recording preflight for existing objects, task-to-parent resolution, and the
+- Recording preflight: local-versus-transportable evidence, task-to-parent resolution, and the
   modifiable-request check. A task ID is refused unless it is itself on both lists.
 - Positive activation-execution evidence: activation reports the single-target result. An explicit
   `activationExecuted="false"` without errors is reported as a warning, not as success (all modes).
@@ -87,12 +87,12 @@ above. If a stricter guarantee is wanted, add it to the shared path so every mod
 
 - **Request-less saves (revised for creates, 29 December 2026).** ARC-1 does not prove that an
   existing object is local. Every request ID ARC-1 sends or SAP returns from a lock must be on both
-  lists. SAP decides whether to accept a save or delete without a request. In tests on 7.58 and 8.16,
-  SAP refused the DDIC, CDS and server-driven creates tested without a request. It created PROG,
-  INCL, INTF and FUGR in a generated request without naming it in the response. Pinned `create` and
-  `batch_create` therefore require proven locality or a request on both lists before creation.
-  This supersedes the earlier fallback on an unavailable recording lookup for creates. If a
-  response does expose a `corrNr`, ARC-1 checks it against both lists before continuing.
+  lists; a save or delete with no request at all is decided by SAP. The first version assumed that SAP
+  refuses a transportable object without one. In tests on 7.58 and 8.16, SAP refused the DDIC, CDS
+  and server-driven creates tested without a request. It created PROG, INCL, INTF and FUGR in a
+  generated request without naming it in the response. The shared pinned create preflight therefore
+  stops on an unavailable or incomplete lookup. Packages starting with `$` skip the lookup.
+  Server-driven creates rely on SAP. ARC-1 cannot rule out silent assignment by SAP.
 - **Internal text-pool activation.** After `edit_text_symbols` saves, ARC-1 activates exactly that
   text-pool URI with `preauditRequested=false`, so SAP adds nothing. Switching it to preaudit would be
   refused whenever SAP proposes the owner program and leave the same stranded draft. Callers cannot

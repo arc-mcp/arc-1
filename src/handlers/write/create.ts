@@ -670,8 +670,6 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
         effectiveTransport,
         undefined,
         getCachedFeatures()?.abapRelease,
-        undefined,
-        name,
       );
     } catch (err) {
       if (isKtdCreateEndpointUnavailable(err)) {
@@ -1185,7 +1183,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
           plan.name,
         );
       } catch (err) {
-        if (err instanceof AdtSafetyError) entry.creation = err.creationOutcome ?? 'not_attempted';
+        if (err instanceof AdtSafetyError) entry.creation = 'not_attempted';
         // Keep the original create failure even if the optional diagnostic cannot run.
         if (!config.minimalErrors && err instanceof AdtApiError && [400, 409].includes(err.statusCode)) {
           const detail = await tryPostSaveSyntaxCheck(client, plan.type, plan.name).catch(() => undefined);

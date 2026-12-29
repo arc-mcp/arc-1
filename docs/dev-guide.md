@@ -220,11 +220,10 @@ pinned lifecycle or adapter. Their extra controls are central:
   carrying the CTS request anywhere other than `corrNr` must be refused at admission.
 - **Lock request** — `lockObject` checks the `CORRNR` SAP returns (a save without `corrNr` is
   recorded there) and unlocks before refusing. A save with no request at all is SAP's decision.
-- **Create without a request** — Only `$TMP` and `$ZLOCAL` skip `resolveCreateTransport`'s pinned
-  lookup. Require a successful insert check for the same package and either a unique allowed lock
-  request or local delivery unit (`LOCAL` or `ZLOCAL`) with an explicit blank `RECORDING`. Tests on
-  7.58 and 8.16 saw SAP generate requests for PROG, INCL, INTF and FUGR without returning a request
-  number. `postObjectCreate` checks any returned `corrNr` before follow-up writes.
+- **Create without a request** — `resolveCreateTransport` skips `$` packages. Otherwise a pinned
+  check needs explicit non-recording or one lock request allowed by both lists before any batch
+  write. On 7.58 and 8.16 SAP generated requests for PROG, INCL, INTF and FUGR without naming them
+  in the response. Server-driven creates (including UIAD) rely on SAP's own checks.
 - **Activation scope** — `confirmPreaudit` refuses objects SAP adds that are neither requested nor a
   sub-resource of a requested object. Caller `preaudit=false` is refused at admission and in
   `handlers/activate.ts`; the only internal `preaudit=false` is the exact text-pool URI after

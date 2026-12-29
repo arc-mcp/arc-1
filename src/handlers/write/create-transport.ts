@@ -11,10 +11,8 @@ export async function resolveCreateTransport(
   packageName: string,
   minimalErrors: boolean,
 ): Promise<{ transport?: string; error?: string }> {
+  if (packageName.startsWith('$')) return {};
   const pinned = client.safety.multiTargetWrite;
-  // Only the two documented local package names can skip SAP's check on a pinned route.
-  if (pinned?.enabled ? ['$TMP', '$ZLOCAL'].includes(packageName.toUpperCase()) : packageName.startsWith('$'))
-    return {};
   // SAP can silently generate a request for some object types if we omit the transport.
   const inconclusive = `SAP did not confirm how package "${packageName}" records new objects. Check the package name or supply a transport allowed by both server and destination.`;
   let info: Awaited<ReturnType<typeof getTransportInfo>>;
@@ -56,9 +54,7 @@ export async function resolveCreateTransport(
       return {
         error: `Package "${packageName}" requires a transport number for object creation. Supply a transport allowed by both server and destination.`,
       };
-    // A ZLOCAL delivery unit still needs an explicit blank RECORDING flag.
-    if (info.explicitNoRecording && (info.isLocal || info.deliveryUnit === 'ZLOCAL')) return {};
-    return { error: inconclusive };
+    return info.explicitNoRecording ? {} : { error: inconclusive };
   }
   if (info.lockedTransport) return { transport: info.lockedTransport };
   if (info.isLocal || !info.recording) return {};

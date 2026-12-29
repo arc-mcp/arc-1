@@ -594,27 +594,6 @@ describe('CRUD Operations', () => {
       expect(calls[1][2]).toBe('application/vnd.sap.adt.dataelements.v1+xml; charset=utf-8');
     });
 
-    it('checks a pinned DTEL response even after the 415 fallback', async () => {
-      const http = mockHttp();
-      const safety = {
-        ...unrestrictedSafetyConfig(),
-        multiTargetWrite: {
-          target: 'A4H/001',
-          enabled: true,
-          allowedPackages: ['$TMP'],
-          allowedTransports: ['DEVK900001'],
-          serverAllowedTransports: [],
-        },
-      };
-      vi.mocked(http.post)
-        .mockRejectedValueOnce(new AdtApiError('Unsupported Media Type', 415, '/dataelements'))
-        .mockResolvedValueOnce({ statusCode: 201, body: '<created corrNr="DEVK999999"/>', headers: {} });
-      await expect(
-        createObject(http, safety, '/dataelements', '<wbobj/>', 'application/vnd.sap.adt.dataelements.v2+xml'),
-      ).rejects.toMatchObject({ name: 'AdtSafetyError', creationOutcome: 'confirmed' });
-      expect(http.post).toHaveBeenCalledTimes(2);
-    });
-
     it('does not retry when 415 is returned for a non-fallback content type', async () => {
       const http = mockHttp();
       const error415 = new AdtApiError('Unsupported Media Type', 415, '/sap/bc/adt/oo/classes', '');
