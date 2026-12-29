@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSafetyConfig } from '../../../src/adt/safety.js';
 import { escapeXmlAttr } from '../../../src/adt/xml-parser.js';
@@ -10,7 +11,7 @@ const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
 const { logger } = await import('../../../src/server/logger.js');
 
-const sources = ['TTXOB', 'TTXID', 'T002', 'STXH', 'STXL'];
+const sources = ['STXH', 'STXL', 'TTXOB', 'TTXID', 'T002'];
 const config = {
   ...DEFAULT_CONFIG,
   systemType: 'onprem' as const,
@@ -55,12 +56,21 @@ function setup(blockedDataSources = ['USR02'], replacement = '', catalogStatus =
           `adtcore:type="TABL/DT" adtcore:name="${name}"/></adtcore:objectReferences>`,
       );
     }
+    if (parsed.pathname.endsWith('/ddl/dependencies/graphdata')) {
+      const graph = new URL('../../fixtures/xml/cds-dependency-graph-758.xml', import.meta.url);
+      return mockResponse(200, readFileSync(graph, 'utf8'));
+    }
     if (options.method !== 'POST') return mockResponse(200, '', { 'x-csrf-token': 'TOKEN' });
     expect(parsed.pathname).toBe('/sap/bc/adt/datapreview/freestyle');
     const sql = String(options.body);
     if (sql.includes('FROM DD02L AS d')) {
       const name = /d~TABNAME = '([A-Z0-9_]+)'/u.exec(sql)![1];
       catalogReads.push(name);
+      // Exercise TOBJ with a simulated replacement backed by the captured demo graph.
+      if (name === 'TOBJ' && replacement === 'DEMO_CDS_SUMDIST') {
+        const catalog = new URL('../../fixtures/xml/replacement-catalog-demo_sumdist.xml', import.meta.url);
+        return mockResponse(200, readFileSync(catalog, 'utf8').replaceAll('DEMO_SUMDIST', 'TOBJ'));
+      }
       return mockResponse(
         catalogStatus,
         tableXml({
@@ -73,9 +83,11 @@ function setup(blockedDataSources = ['USR02'], replacement = '', catalogStatus =
         }),
       );
     }
-    const name = / FROM ([A-Z0-9_]+) /u.exec(sql)![1];
-    expect(sources).toContain(name);
+    const name = /\bFROM\s+([A-Z0-9_]+)\b/u.exec(sql)![1];
     dataReads.push(name);
+    if (name === 'SUAUTHVALTRC') return mockResponse(200, tableXml({ OBJECT: 'S_TCODE', FIELD1: 'SU01', RC: '0' }));
+    if (name === 'TOBJ') return mockResponse(200, tableXml({ OBJCT: 'S_TCODE', FIEL1: 'TCD' }));
+    expect(sources).toContain(name);
     // The request reads one exact fixture key; the first row in each table is its data.
     return mockResponse(200, tableXml(fixture.tables[name][0]));
   });
@@ -104,14 +116,15 @@ describe('long_text through real table queries and data-source lineage', () => {
       items: [{ status: 'ok', key, lines: [{ format: '*', text: 'Payment within 30 days.' }] }],
     });
     expect(new Set(dataReads)).toEqual(new Set(sources));
-    expect(catalogReads).toEqual(dataReads);
+    expect(catalogReads).toEqual([...sources, ...dataReads]);
     const searches = mockFetch.mock.calls
       .map(([url]) => new URL(String(url)))
       .filter((url) => url.pathname.endsWith('/repository/informationsystem/search'));
-    expect(searches.map((url) => url.searchParams.get('query'))).toEqual(dataReads);
-    expect(audit.mock.calls.filter(([event]) => event.event === 'data_source_policy_decision')).toEqual(
-      dataReads.map(() => [expect.objectContaining({ decision: 'allow' })]),
-    );
+    expect(searches.map((url) => url.searchParams.get('query'))).toEqual(catalogReads);
+    expect(audit.mock.calls.filter(([event]) => event.event === 'data_source_policy_decision')).toEqual([
+      [expect.objectContaining({ decision: 'allow', directRoots: sources })],
+      ...dataReads.map((name) => [expect.objectContaining({ decision: 'allow', directRoots: [name] })]),
+    ]);
   });
 
   it.each([false, true])('explains a denied storage container with minimalErrors=%s', async (minimalErrors) => {
@@ -132,7 +145,7 @@ describe('long_text through real table queries and data-source lineage', () => {
     expect(message).toContain('Affected: SAPQuery(action="long_text")');
     expect(message).toContain('application-specific released API');
     expect(message).toContain('do not bypass the policy with RFC, helpers, or free SQL');
-    expect(dataReads).not.toContain('STXL');
+    expect(dataReads).toEqual([]);
     if (minimalErrors) {
       expect(message).not.toContain(privateContainer);
       expect(message).not.toContain('Source path:');
@@ -140,6 +153,51 @@ describe('long_text through real table queries and data-source lineage', () => {
     } else {
       expect(message).toContain(`STXL -> ${privateContainer}`);
     }
+  });
+
+  it('rejects invalid keys locally before requesting policy metadata', async () => {
+    const { client, args, key } = setup();
+    args.longText.keys = [{ ...key, name: ' ' }];
+    const result = await handleToolCall(client, { ...config, blockedDataSources: ['USR02'] }, 'SAPQuery', args, auth);
+    expect(JSON.parse(result.content[0]!.text).items[0]).toMatchObject({
+      status: 'error',
+      error: { code: 'INVALID_KEY' },
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('blocks a later direct source before any metadata or data in search mode', async () => {
+    const { client, args, dataReads } = setup(['STXL']);
+    const result = await handleToolCall(
+      client,
+      { ...config, blockedDataSources: ['STXL'] },
+      'SAPQuery',
+      {
+        ...args,
+        longText: { ...args.longText, mode: 'search', phrase: 'Payment' },
+      },
+      auth,
+    );
+    expect(result.content[0]!.text).toContain('DATA_SOURCE_BLOCKED');
+    expect(dataReads).toEqual([]);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('checks only STXH for discovery', async () => {
+    const { client, key, catalogReads, dataReads } = setup(['STXL']);
+    const result = await handleToolCall(
+      client,
+      { ...config, blockedDataSources: ['STXL'] },
+      'SAPQuery',
+      {
+        action: 'long_text',
+        longText: { mode: 'discover', object: key.object, namePrefix: key.name },
+      },
+      auth,
+    );
+    expect(result.isError).not.toBe(true);
+    expect(catalogReads).toEqual(['STXH']);
+    expect(dataReads).toEqual(['STXH']);
   });
 
   it('keeps stored-text guidance when required policy metadata is unavailable', async () => {
@@ -157,5 +215,57 @@ describe('long_text through real table queries and data-source lineage', () => {
     expect(result.content[0]!.text).toContain('Affected: SAPQuery(action="long_text")');
     expect(result.content[0]!.text).not.toContain('SAP_BLOCKED_DATA_SOURCES');
     expect(dataReads).toEqual([]);
+  });
+});
+
+describe('authorization_trace through real table queries and data-source lineage', () => {
+  const args = { action: 'authorization_trace' };
+
+  it.each(['SUAUTHVALTRC', 'TOBJ', 'SCARR'])('stops before trace data when %s is blocked', async (blocked) => {
+    const blockedDataSources = [blocked];
+    const { client, dataReads } = setup(blockedDataSources, 'DEMO_CDS_SUMDIST');
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const result = await handleToolCall(client, { ...config, blockedDataSources }, 'SAPDiagnose', args, auth);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('DATA_SOURCE_BLOCKED');
+    expect(result.content[0]!.text).toContain('Affected: SAPDiagnose(action="authorization_trace")');
+    expect(dataReads).toEqual([]);
+    const decisions = audit.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.event === 'data_source_policy_decision');
+    expect(decisions).toMatchObject([
+      { decision: 'deny', executed: false, matchedSource: blocked, directRoots: ['SUAUTHVALTRC', 'TOBJ'] },
+    ]);
+    expect(result.content[0]!.text).toContain(decisions[0]!.decisionId);
+    if (blocked === 'SCARR')
+      expect(result.content[0]!.text).toContain('TOBJ -> DEMO_CDS_SUDI -> DEMO_CDS_SUMDIST -> SCARR');
+    else expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('decodes the trace without policy metadata when the blocklist is off', async () => {
+    const { client, catalogReads, dataReads } = setup([]);
+    const result = await handleToolCall(client, config, 'SAPDiagnose', args, auth);
+    expect(result.isError).not.toBe(true);
+    expect(JSON.parse(result.content[0]!.text).entries[0].fields).toEqual({ TCD: 'SU01' });
+    expect(dataReads).toEqual(['SUAUTHVALTRC', 'TOBJ']);
+    expect(catalogReads).toEqual([]);
+  });
+
+  it.each([
+    [{ user: 'X'.repeat(100_000) }, 'SQL_REQUEST_LIMIT_EXCEEDED'],
+    [{ authObject: 'X'.repeat(256) }, 'Cannot fit freestyle SQL'],
+  ] as const)('rejects invalid filters before policy metadata (%#)', async (filters, message) => {
+    const { client } = setup();
+    const result = await handleToolCall(client, config, 'SAPDiagnose', { ...args, ...filters }, auth);
+    expect(result.content[0]!.text).toContain(message);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('checks data-preview permission before preflight metadata', async () => {
+    const { client } = setup();
+    const restricted = client.withSafety({ ...client.safety, allowDataPreview: false });
+    const result = await handleToolCall(restricted, config, 'SAPDiagnose', args, auth);
+    expect(result.content[0]!.text).toContain('allowDataPreview=false');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });

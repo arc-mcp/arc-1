@@ -30,6 +30,7 @@ import { AdtHttpClient, type AdtHttpConfig, type AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { readFunctionGroupExpanded } from './include-expansion.js';
 import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-search.js';
+import { INTERNAL_DATA_OPERATIONS } from './internal-data-operations.js';
 import { getMessageClass } from './message-class.js';
 import { readObjectPackage } from './object-package.js';
 import { getDirectPackageContents, readFunctionGroupTree } from './package-browser.js';
@@ -1337,23 +1338,20 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
     return this.runQueryBatch([sql], maxRows);
   }
 
+  /** Check all fixed sources before the first read. Each runTableQuery still enforces its own policy. */
+  async preflightInternalDataOperation(id: 'stored_text' | 'authorization_trace'): Promise<void> {
+    checkOperation(this.safety, OperationType.Query, 'PreflightInternalDataOperation');
+    if (this.safety.blockedDataSources.length === 0) return;
+    const sources = [...INTERNAL_DATA_OPERATIONS[id].sources];
+    await this.withDataResultScope((budget, signal) =>
+      this.dataSourceBlocklistGuard(budget, signal).enforceSources(sources),
+    );
+  }
+
   /**
-   * Authorize a set of server-generated statements ONCE, then execute them.
-   *
-   * This is the single freestyle-SQL entry point. IN-list chunking splits one logical caller request
-   * into N statements; authorizing each separately would repeat the whole lineage resolution N times
-   * (a search plus a graph read plus a table-source read per distinct source, per chunk). Instead the
-   * union of every chunk's canonical direct sources is authorized in one decision, and only then are
-   * the already-authorized statements posted.
-   *
-   * Authorization and the POST deliberately live inside the same private operation: there is no
-   * caller-supplied `authorized`/`internal` receipt that could be forged to skip the guard, and the
-   * decision is a local const that cannot outlive this call.
-   *
-   * The whole batch runs inside ONE data-result scope, so the response-memory budget (#739) is
-   * cumulative across chunks rather than reset per chunk — N chunks cannot together exceed the limit
-   * a single response may consume. Metrics are reported only for a single statement, because an
-   * early break on the row cap would make combined SAP metrics misleading.
+   * Authorize the union of all SQL chunk sources once, then post inside the same private operation.
+   * No reusable authorization receipt leaves this call. One cumulative response budget covers every
+   * chunk (#739). Only single statements report metrics because the row cap can end a batch early.
    */
   async runQueryBatch(
     statements: string[],
