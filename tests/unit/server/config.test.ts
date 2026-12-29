@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   API_KEY_PROFILES,
+  type ApiKeyProfile,
   parseApiKeys,
   parseArgs,
   resolveConfig,
@@ -1269,6 +1270,15 @@ describe('parseArgs', () => {
   });
 
   // --- API_KEY_PROFILES ---
+
+  it('keeps server-only restrictions out of profiles even when reusing safety objects', () => {
+    const safety = { allowWrites: false };
+    const actions = { ...safety, denyActions: ['SAPLint'] };
+    const sources = { ...safety, blockedDataSources: ['SCARR'] };
+    expectTypeOf(safety).toExtend<ApiKeyProfile['safety']>();
+    expectTypeOf(actions).not.toExtend<ApiKeyProfile['safety']>();
+    expectTypeOf(sources).not.toExtend<ApiKeyProfile['safety']>();
+  });
 
   it('API_KEY_PROFILES contains all 7 expected profiles', () => {
     expect(Object.keys(API_KEY_PROFILES).sort()).toEqual([

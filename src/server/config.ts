@@ -261,7 +261,10 @@ export interface ApiKeyProfile {
    * Partial SafetyConfig — intersected with the server ceiling at request time. Deny rules and blocked
    * sources are server-wide: tool lists and dispatch read them from the server config only.
    */
-  safety: Omit<Partial<SafetyConfig>, 'denyActions' | 'blockedDataSources'>;
+  safety: Partial<SafetyConfig> & {
+    denyActions?: never;
+    blockedDataSources?: never;
+  };
 }
 
 export const API_KEY_PROFILES: Record<string, ApiKeyProfile> = {

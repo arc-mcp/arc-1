@@ -529,6 +529,29 @@ describe('createCachingLayer', () => {
 });
 
 describe('createServer request handlers', () => {
+  it('hides denied hyperfocused tools in stdio without requiring user scopes', async () => {
+    const server = createServer({
+      ...DEFAULT_CONFIG,
+      toolMode: 'hyperfocused',
+      allowDataPreview: true,
+      allowWrites: true,
+      denyActions: ['SAPLint', 'SAPNavigate.*', 'SAPSearch.*'],
+    });
+    try {
+      const list = requestHandler(server, ListToolsRequestSchema.shape.method.value);
+      const {
+        tools: [sap],
+      } = await list({ method: 'tools/list', params: {} }, {});
+      const actions = sap.inputSchema.properties.action.enum;
+      expect(actions).not.toContain('lint');
+      expect(actions).not.toContain('navigate');
+      expect(sap.description).not.toContain('lint');
+      expect(actions).toEqual(expect.arrayContaining(['search', 'query', 'write']));
+    } finally {
+      await server.close();
+    }
+  });
+
   it('filters listed tools by auth scopes and denyActions', async () => {
     const server = createServer({
       ...DEFAULT_CONFIG,

@@ -1,4 +1,4 @@
-import { getActionPolicy, hasRequiredScope } from '../authz/policy.js';
+import { getActionPolicy, hasRequiredScope, type Scope } from '../authz/policy.js';
 import { resolveHyperfocusedTool } from '../handlers/hyperfocused.js';
 import { pruneQueryDefinition } from '../handlers/query-tool.js';
 import type { ToolDefinition } from '../handlers/tools.js';
@@ -10,7 +10,7 @@ import { isActionDenied } from './deny-actions.js';
  */
 function pruneToolByPolicy(
   tool: ToolDefinition,
-  scopes: string[],
+  canList: (scope: Scope) => boolean,
   denyActions: string[],
   queryAvailable: boolean,
 ): ToolDefinition {
@@ -32,7 +32,7 @@ function pruneToolByPolicy(
     }
     const policy = getActionPolicy(tool.name, value);
     if (!policy) return true;
-    return hasRequiredScope(scopes, policy.scope) && !isActionDenied(tool.name, value, denyActions);
+    return canList(policy.scope) && !isActionDenied(tool.name, value, denyActions);
   });
 
   const pruned = {
@@ -76,10 +76,11 @@ function hasNonEmptyActionOrTypeEnum(tool: ToolDefinition): boolean {
  */
 export function filterToolsByAuthScope(
   tools: ToolDefinition[],
-  scopes: string[],
+  scopes: string[] | 'unscoped',
   denyActions: string[] = [],
   queryDefinition?: ToolDefinition,
 ): ToolDefinition[] {
+  const canList = (scope: Scope) => scopes === 'unscoped' || hasRequiredScope(scopes, scope);
   // The universal query delegator has no single scope: its enabled concrete actions
   // must also permit this caller. A missing configured definition fails closed.
   const queryProperties = queryDefinition?.inputSchema.properties as Record<string, unknown> | undefined;
@@ -89,14 +90,14 @@ export function filterToolsByAuthScope(
     queryActions.some((value) => {
       const action = String(value);
       const policy = getActionPolicy('SAPQuery', action);
-      return policy && hasRequiredScope(scopes, policy.scope) && !isActionDenied('SAPQuery', action, denyActions);
+      return policy && canList(policy.scope) && !isActionDenied('SAPQuery', action, denyActions);
     });
   return tools
     .filter((tool) => {
       if (isActionDenied(tool.name, undefined, denyActions)) return false;
 
       const toolPolicy = getActionPolicy(tool.name);
-      if (toolPolicy && !hasRequiredScope(scopes, toolPolicy.scope)) {
+      if (toolPolicy && !canList(toolPolicy.scope)) {
         const schema = tool.inputSchema as Record<string, unknown>;
         const properties = (schema.properties as Record<string, unknown> | undefined) ?? {};
         const enumField = tool.name === 'SAPRead' ? 'type' : 'action';
@@ -106,12 +107,12 @@ export function filterToolsByAuthScope(
 
         const anyAllowed = enumValues.some((value) => {
           const policy = getActionPolicy(tool.name, value);
-          return policy && hasRequiredScope(scopes, policy.scope) && !isActionDenied(tool.name, value, denyActions);
+          return policy && canList(policy.scope) && !isActionDenied(tool.name, value, denyActions);
         });
         if (!anyAllowed) return false;
       }
       return true;
     })
-    .map((tool) => pruneToolByPolicy(tool, scopes, denyActions, queryAvailable))
+    .map((tool) => pruneToolByPolicy(tool, canList, denyActions, queryAvailable))
     .filter(hasNonEmptyActionOrTypeEnum);
 }
