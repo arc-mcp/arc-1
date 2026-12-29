@@ -75,8 +75,9 @@ Every CTS request ARC-1 sends to SAP must be on **both** transport lists. In thi
   package is not recorded, or a request on both lists already holds the object. Otherwise ARC-1 creates
   nothing; pass an allowed `transport`. Packages starting with `$` skip the check.
 - SAP decides about saving or deleting an existing object without a request; ARC-1 does not prove that
-  the object is local. SAP refuses most types, but on SAP_BASIS 758 and 816 it saves a class, and
-  deletes a program, include, function group or message class, without one. Pass `transport` for these.
+  the object is local. SAP refuses most types. On SAP_BASIS 758 and 816 it records a class save in a
+  request it generates, and deletes programs, includes, function groups and message classes without an
+  allowed request. Pass `transport` for these.
 - List and pass parent requests, not tasks. ARC-1 does not map a task to its parent request: a task
   ID is refused unless the task itself is on both lists. On SAP_BASIS 758 a save with a task ID
   failed and left an empty object stub.

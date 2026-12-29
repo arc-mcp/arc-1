@@ -363,12 +363,12 @@ activation includes preexisting drafts for the complete owner; an interrupted cr
 partial state. CTS allowance matches every ID ARC-1 sends or SAP returns from a lock; a task is
 allowed only if listed itself. ARC-1 does not prove locality of existing objects: SAP decides about a
 save or delete with no request at all (maintainer decision, ADR-0011). It refuses most types, but on
-7.58 and 8.16 it saves a class, and deletes a program, include, function group or message class,
-without one. Audit delivery remains asynchronous. Removed IAM assignments may survive in old
-tokens/refresh sessions, so immediate disable uses server/destination policy and restart, and
-admitted calls may still complete. New backends require new public IDs and grants. Operators must
-assess these limits before enabling the feature; separate single-target applications remain the
-stronger availability and deployment-isolation option.
+7.58 and 8.16 it records a class save in a request it generates, and deletes programs, includes,
+function groups and message classes without an allowed one. Audit delivery remains asynchronous.
+Removed IAM assignments may survive in old tokens/refresh sessions, so immediate disable uses
+server/destination policy and restart, and admitted calls may still complete. New backends require
+new public IDs and grants. Operators must assess these limits before enabling the feature; separate
+single-target applications remain the stronger availability and deployment-isolation option.
 
 ### R24 — Client-IP allowlist rests on the platform header
 
