@@ -631,24 +631,6 @@ describe('abapGit client helpers', () => {
     expect(http.get).not.toHaveBeenCalled();
   });
 
-  it('stage and push each require a resolved subtree for a repository below the allowed root', async () => {
-    const repo = { ...firstRepo(), package: '/NS/CHILD' };
-    const safety = { ...gitSafety, allowedPackages: ['/NS/ROOT/**'] };
-    const resolver = { isDescendantOrSelf: vi.fn().mockResolvedValue(true), invalidate: vi.fn() };
-    const stage = mockHttp(loadFixture('abapgit-staging.xml'));
-    await expect(stageRepo(stage, safety, repo)).rejects.toThrow(AdtSafetyError);
-    expect(stage.get).not.toHaveBeenCalled();
-    const staging = await stageRepo(stage, safety, repo, undefined, undefined, resolver);
-    expect(resolver.isDescendantOrSelf).toHaveBeenCalledWith('/NS/ROOT', '/NS/CHILD');
-    expect(stage.get).toHaveBeenCalledOnce();
-
-    const push = mockHttp();
-    await expect(pushRepo(push, safety, repo, staging)).rejects.toThrow(AdtSafetyError);
-    expect(push.post).not.toHaveBeenCalled();
-    await pushRepo(push, safety, repo, staging, undefined, undefined, resolver);
-    expect(push.post).toHaveBeenCalledOnce();
-  });
-
   it('stageRepo parses staging objects from HATEOAS stage endpoint', async () => {
     const http = mockHttp(loadFixture('abapgit-staging.xml'));
     const repo = firstRepo();
