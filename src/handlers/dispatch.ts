@@ -43,6 +43,7 @@ import type { IdeLinkContext } from '../server/ide-request.js';
 import { logger } from '../server/logger.js';
 import { type McpRateLimiter, resolveRateLimitUserKey } from '../server/mcp-rate-limit.js';
 import { multiTargetInvocationDecision } from '../server/multi-target-tools.js';
+import { requestedTransports } from '../server/multi-target-write-surface.js';
 import { formatClientInfo } from '../server/trace-context.js';
 import type { ServerConfig } from '../server/types.js';
 import { handleSAPActivate } from './activate.js';
@@ -1238,13 +1239,9 @@ export async function handleToolCall(
         if (!entry || (config.toolMode === 'hyperfocused' && entry.source === 'plugin')) {
           result = errorResult(`Unknown tool: ${toolName}`);
         } else {
-          // Refuse the explicit request before package lookups. Batch preflight reports errors per item.
-          const recordsChanges =
-            toolName === 'SAPWrite' ||
-            toolName === 'SAPManage' ||
-            (toolName === 'SAPGit' && (args.action === 'clone' || args.action === 'pull'));
-          if (recordsChanges && typeof args.transport === 'string' && args.transport.trim())
-            checkObjectTransport(client.safety, args.transport.trim());
+          // SAP_ALLOWED_TRANSPORTS: refuse an off-list request before the first SAP call, also for later batch items.
+          if (entry.source === 'builtin' && policy?.scope !== 'read')
+            for (const id of requestedTransports(args)) checkObjectTransport(client.safety, String(id).trim());
           const dispatchCtx: ToolDispatchContext = {
             client,
             config,

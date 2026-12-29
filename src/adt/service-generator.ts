@@ -19,7 +19,7 @@ import { postCreate } from './create-request.js';
 import { AdtApiError, AdtError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { canonicalHostRelativeAdtPath } from './path-safety.js';
-import { checkObjectWrite, checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { parseXml } from './xml-parser.js';
 
 /** ARC-1's stable generator names → the ids SAP's feed uses for them (8.16, 7.58). */
@@ -230,7 +230,7 @@ export async function runGenerator(
   input: Record<string, unknown>,
   transport: string | undefined,
 ): Promise<void> {
-  checkObjectWrite(safety, OperationType.Create, 'RunGenerator', transport);
+  checkOperation(safety, OperationType.Create, 'RunGenerator');
   const { path, mediaType } = gen.endpoints.generator;
   const url = withQuery(path, { referencedObject: tableUri(table), corrNr: transport });
   const resp = await postCreate(

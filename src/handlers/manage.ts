@@ -21,7 +21,7 @@ import {
   listTiles,
 } from '../adt/flp.js';
 import { changePackage } from '../adt/refactoring.js';
-import { checkOperation, checkPackage, OperationType } from '../adt/safety.js';
+import { checkObjectTransport, checkOperation, checkPackage, OperationType } from '../adt/safety.js';
 import { getSystemInformationUser } from '../adt/system-information.js';
 import { getTransportInfo } from '../adt/transport.js';
 import type { ResolvedFeatures } from '../adt/types.js';
@@ -245,6 +245,7 @@ export async function handleSAPManage(
         } catch {
           // Graceful fallback: let SAP enforce transport requirements if the pre-check fails.
         }
+        if (effectiveTransport) checkObjectTransport(client.safety, effectiveTransport);
       }
 
       const packageTypeRaw = String(args.packageType ?? '').trim();

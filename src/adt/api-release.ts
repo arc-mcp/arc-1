@@ -1,6 +1,5 @@
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { checkObjectWrite, OperationType, type SafetyConfig } from './safety.js';
 import type { ApiReleaseContract, ApiReleaseStateInfo } from './types.js';
 import { parseXml } from './xml-parser.js';
 
@@ -188,11 +187,9 @@ export function buildApiReleasePutBody(
 
 export async function setApiReleaseState(
   http: AdtHttpClient,
-  safety: SafetyConfig,
   objectUri: string,
   opts: { state?: string; contract?: string; transport?: string; visibility?: ApiReleaseVisibility },
 ): Promise<ApiReleaseStateInfo & { changed: boolean }> {
-  checkObjectWrite(safety, OperationType.Update, 'SetApiReleaseState', opts.transport);
   const state = (opts.state ?? 'RELEASED').toUpperCase();
   const contract = (opts.contract ?? 'C1').toUpperCase();
   if (state !== 'RELEASED' && state !== 'NOT_RELEASED') {

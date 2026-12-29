@@ -924,7 +924,8 @@ export class AdtClient {
       visibility?: ApiReleaseVisibility;
     } = {},
   ): Promise<ApiReleaseStateInfo & { changed: boolean }> {
-    return setApiReleaseState(this.http, this.safety, objectUri, opts);
+    checkOperation(this.safety, OperationType.Update, 'SetApiReleaseState');
+    return setApiReleaseState(this.http, objectUri, opts);
   }
 
   /** List objects pending activation (inactive objects).

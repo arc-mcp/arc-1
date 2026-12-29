@@ -5,7 +5,7 @@ import { lockObject, unlockObject } from './crud.js';
 import { fetchDiscoveryDocument, resolveAcceptType } from './discovery.js';
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { checkObjectWrite, checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr, parseXml } from './xml-parser.js';
 
 export const TABLE_SETTINGS_COLLECTION = '/sap/bc/adt/ddic/db/settings';
@@ -219,7 +219,7 @@ export async function updateTableSettings(
   patch: TableSettingsPatch,
   transport?: string,
 ): Promise<{ version: string; saved: boolean }> {
-  checkObjectWrite(safety, OperationType.Update, 'UpdateTableSettings', transport);
+  checkOperation(safety, OperationType.Update, 'UpdateTableSettings');
   await assertTableSettingsService(http, safety);
   const url = tableSettingsUrl(name);
   let saved = false;

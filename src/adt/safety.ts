@@ -173,20 +173,6 @@ export function checkOperation(config: SafetyConfig, op: OperationTypeCode, opNa
   }
 }
 
-/**
- * Check the effective caller policy before a transport-bearing write or its initial lock.
- * A withSafety() clone shares HTTP with the original client, which only knows the server ceiling.
- */
-export function checkObjectWrite(
-  config: SafetyConfig,
-  op: OperationTypeCode,
-  opName: string,
-  transport: string | undefined,
-): void {
-  checkOperation(config, op, opName);
-  if (transport) checkObjectTransport(config, transport);
-}
-
 /** Returns a human-readable reason why an operation is blocked. Assumes the op IS blocked. */
 function explainOperationBlock(config: SafetyConfig, op: OperationTypeCode): string {
   if (MUTATING_OPS.includes(op) && !config.allowWrites)
