@@ -159,6 +159,7 @@ export function buildSamlBearerAssertion(idp: SamlBearerIdp, nameId: string, now
     '</saml2:Subject>' +
     `<saml2:Conditions NotBefore="${isoSeconds(notBefore)}" NotOnOrAfter="${isoSeconds(notOnOrAfter)}">` +
     `<saml2:AudienceRestriction><saml2:Audience>${escapeXml(idp.audience)}</saml2:Audience></saml2:AudienceRestriction>` +
+    '<saml2:OneTimeUse/>' +
     '</saml2:Conditions>' +
     `<saml2:AuthnStatement AuthnInstant="${isoSeconds(now)}" SessionIndex="${id}">` +
     `<saml2:AuthnContext><saml2:AuthnContextClassRef>${escapeXml(idp.authnContextClassRef)}</saml2:AuthnContextClassRef></saml2:AuthnContext>` +

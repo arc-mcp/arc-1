@@ -22,8 +22,9 @@ The SAP side uses a documented ABAP Platform feature: [SAML Bearer Assertions fo
 (S/4HANA 2020 and later). The MCP-facing side is ARC-1's existing
 OIDC support plus the new `SAP_PP_SAML_*` settings.
 
-The final build is verified on SAP_BASIS 758 only and validated with Keycloak only. The original
-contributor verified SAP_BASIS 816 on an earlier build; that is not final-build coverage.
+Earlier tests with Keycloak on SAP_BASIS 758 and the contributor's tests on 816 predate
+`OneTimeUse`. The signed condition still needs live testing on A4H 758 and 816. Claim and scope
+mapping with SAP Cloud Identity Services (IAS) is also unverified. See [SEC-23](roadmap.md#sec-23).
 
 ## Prerequisites
 
@@ -210,6 +211,14 @@ curl -s -X POST http://localhost:8091/mcp -H "Authorization: Bearer $TOKEN" \
 
 ## Security notes and limits
 
+- Treat each assertion as a bearer credential until expiry. Keep TLS verification enabled and
+  keep the `Authorization` header out of proxy logs. ARC-1 signs a
+  [`OneTimeUse` condition](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=24)
+  in every local assertion. **SAP must enforce it** to reject reuse of a captured assertion.
+- ARC-1 issues one assertion per tool call. Several ADT requests in that call can send the same
+  assertion, including the CSRF token fetch and the subsequent write. Verify that SAP accepts
+  these calls within a session and rejects a second logon with the same assertion.
+  ARC-1 omits `Address` binding pending compatibility checks with proxies and NAT.
 - The signing key can assert every user mapped in the SAML2 trust. Store it outside the repository,
   grant file read access only to the ARC-1 process and mount it read-only. Treat it like a root credential.
 - Keycloak here is a dev-mode test IdP over plain HTTP on loopback. It is not an IAS replacement and
