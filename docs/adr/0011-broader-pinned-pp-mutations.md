@@ -85,10 +85,14 @@ above. If a stricter guarantee is wanted, add it to the shared path so every mod
 
 ## Maintainer decisions (13 November 2026)
 
-- **Request-less saves.** ARC-1 does not prove that an object is local. Every request ID ARC-1 sends
-  or SAP returns from a lock must be on both lists; a save with no request at all is decided by SAP,
-  which refuses a transportable object without one. `resolveCreateTransport` continuing without a
-  request when the recording lookup is unavailable is part of this boundary.
+- **Request-less saves (revised for creates, 29 December 2026).** ARC-1 does not prove that an
+  existing object is local. Every request ID ARC-1 sends or SAP returns from a lock must be on both
+  lists; a save or delete with no request at all is decided by SAP. The first version assumed that SAP
+  refuses a transportable object without one. In tests on 7.58 and 8.16, SAP refused the DDIC, CDS
+  and server-driven creates tested without a request. It created PROG, INCL, INTF and FUGR in a
+  generated request without naming it in the response. The shared pinned create preflight therefore
+  stops on an unavailable or incomplete lookup. Packages starting with `$` skip the lookup.
+  Server-driven creates rely on SAP. ARC-1 cannot rule out silent assignment by SAP.
 - **Internal text-pool activation.** After `edit_text_symbols` saves, ARC-1 activates exactly that
   text-pool URI with `preauditRequested=false`, so SAP adds nothing. Switching it to preaudit would be
   refused whenever SAP proposes the owner program and leave the same stranded draft. Callers cannot

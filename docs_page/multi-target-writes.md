@@ -71,8 +71,17 @@ Every CTS request ARC-1 sends to SAP must be on **both** transport lists. In thi
   before SAP sees it, and a lock already taken is released.
 - Without a destination transport list, every request is refused. Only saves that carry no request
   at all remain possible.
-- A save with no request is decided by SAP, which refuses a transportable object without one.
-  ARC-1 does not prove that an object is local (for example in `$TMP`).
+- Without a request, the shared `create` and `batch_create` preflight needs SAP to confirm that the
+  package is not recorded or that a request on both lists holds the object. Otherwise ARC-1 stops
+  before creating anything. Pass an allowed `transport`. Packages starting with `$` skip the check.
+- Server-driven creates, including UIAD, rely on SAP's checks. In tests on SAP_BASIS 758 and 816,
+  SAP refused the server-driven creates tested without a request. For PROG, INCL, INTF and FUGR,
+  SAP generated a request without naming it in the create response. ARC-1 does not check create
+  responses for requests and cannot rule out silent assignment. Pass `transport` to specify a request.
+- SAP decides about saving or deleting an existing object without a request; ARC-1 does not prove that
+  the object is local. SAP refuses most types. On SAP_BASIS 758 and 816 it records a class save in a
+  request it generates, and deletes programs, includes, function groups and message classes without an
+  allowed request. Pass `transport` for these.
 - List and pass parent requests, not tasks. ARC-1 does not map a task to its parent request: a task
   ID is refused unless the task itself is on both lists. On SAP_BASIS 758 a save with a task ID
   failed and left an empty object stub.

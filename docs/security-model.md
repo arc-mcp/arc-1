@@ -341,13 +341,17 @@ every listed `SAPWrite` action (not `edit_content`) and `SAPActivate activate`. 
 - **HTTP barrier:** a write-enabled pinned `AdtHttpClient` turns off transient retries for
   POST/PUT/DELETE, resends a 403 only on SAP's CSRF challenge and refuses any `corrNr` not on both
   transport lists.
+- **Create without a request** — The shared preflight requires explicit non-recording or one lock
+  request allowed by both lists. A failed or incomplete check stops the whole batch before creation.
+  Packages starting with `$` skip the check. Server-driven creates rely on SAP. ARC-1 does not check
+  create responses for requests and cannot rule out silent SAP assignment.
 - **Lock:** `lockObject` refuses (and unlocks) when the lock's request is off either list.
 - **Activation scope:** `confirmPreaudit` refuses objects SAP adds that were not requested. The one
   internal `preaudit=false` call activates exactly the text pool `edit_text_symbols` just saved.
 
-Given up versus ADR-0010: read-back, under-lock revalidation, recording preflight, task-to-parent
-resolution (a task must itself be listed), positive activation-execution evidence (an explicit
-"not executed" is reported as a warning) and a mandatory source hash.
+Given up versus ADR-0010: read-back, under-lock revalidation, recording preflight for existing
+objects, task-to-parent resolution (a task must itself be listed), positive activation-execution
+evidence (an explicit "not executed" is reported as a warning) and a mandatory source hash.
 
 Evidence: per-family mock tests cover package resolution and request placement. Three live runs on
 758 found and confirmed fixes for four defects, and package refusals held with asymmetric lists.
@@ -358,13 +362,14 @@ cross-client ABAP repository; package rules do not sandbox the eventual behavior
 ABAP Unit can execute authored code under the SAP user (deny `SAPDiagnose.unittest` when unintended);
 activation includes preexisting drafts for the complete owner; an interrupted create/save may leave
 partial state. CTS allowance matches every ID ARC-1 sends or SAP returns from a lock; a task is
-allowed only if listed itself. ARC-1 does not prove locality: a save with no request at all is decided
-by SAP, which refuses transportable objects without one (maintainer decision, ADR-0011).
-Audit delivery remains asynchronous. Removed IAM assignments may survive in old tokens/refresh
-sessions, so immediate disable uses server/destination policy and restart, and admitted calls may
-still complete. New backends require new public IDs and grants. Operators must assess these limits
-before enabling the feature; separate single-target applications remain the stronger availability
-and deployment-isolation option.
+allowed only if listed itself. ARC-1 does not prove locality of existing objects: SAP decides about a
+save or delete with no request at all (maintainer decision, ADR-0011). It refuses most types, but on
+7.58 and 8.16 it records a class save in a request it generates, and deletes programs, includes,
+function groups and message classes without an allowed one. Audit delivery remains asynchronous.
+Removed IAM assignments may survive in old tokens/refresh sessions, so immediate disable uses
+server/destination policy and restart, and admitted calls may still complete. New backends require
+new public IDs and grants. Operators must assess these limits before enabling the feature; separate
+single-target applications remain the stronger availability and deployment-isolation option.
 
 ### R24 — Client-IP allowlist rests on the platform header
 

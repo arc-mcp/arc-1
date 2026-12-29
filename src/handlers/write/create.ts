@@ -1093,16 +1093,24 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   }
   if (results.some((entry) => entry.status === 'failed')) return report(true);
 
-  const autoTransportByPackage = new Map<string, string | undefined>();
+  // Check each package once and apply the decision to every entry that needs it.
+  const byPackage = new Map<string, typeof batchPlan>();
   for (const plan of batchPlan) {
-    if (plan.transport || autoTransportByPackage.has(plan.packageName)) continue;
-    autoTransportByPackage.set(plan.packageName, undefined);
+    if (plan.transport) continue;
+    const plans = byPackage.get(plan.packageName);
+    if (plans) plans.push(plan);
+    else byPackage.set(plan.packageName, [plan]);
+  }
+  for (const [pkg, plans] of byPackage) {
     try {
-      const resolved = await resolveCreateTransport(client, plan.objectUrl, plan.packageName, config.minimalErrors);
-      if (resolved.error) failBatchEntry(plan.result, 'preflight', resolved.error);
-      else autoTransportByPackage.set(plan.packageName, resolved.transport);
+      const resolved = await resolveCreateTransport(client, plans[0].objectUrl, pkg, config.minimalErrors);
+      for (const plan of plans) {
+        if (resolved.error) failBatchEntry(plan.result, 'preflight', resolved.error);
+        else plan.transport = resolved.transport;
+      }
     } catch (error) {
-      failBatchEntry(plan.result, 'preflight', batchFailureMessage(error, config.minimalErrors));
+      const message = batchFailureMessage(error, config.minimalErrors);
+      for (const plan of plans) failBatchEntry(plan.result, 'preflight', message);
     }
   }
   if (results.some((entry) => entry.status === 'failed')) return report(true);
@@ -1113,7 +1121,6 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   const transportLookupCache = new Map<string, Awaited<ReturnType<typeof getTransport>>>();
   for (const plan of batchPlan) {
     try {
-      plan.transport ??= autoTransportByPackage.get(plan.packageName);
       if (plan.type === 'MSAG' && plan.transport) {
         if (!transportLookupCache.has(plan.transport))
           transportLookupCache.set(plan.transport, await getTransport(client.http, client.safety, plan.transport));
