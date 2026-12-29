@@ -13,7 +13,7 @@
  */
 
 import type { AdtHttpClient } from './http.js';
-import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkObjectWrite, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr } from './xml-parser.js';
 
 /** Parameters for a change-package refactoring operation */
@@ -136,7 +136,7 @@ export async function changePackage(
   safety: SafetyConfig,
   params: ChangePackageParams,
 ): Promise<ChangePackageResult> {
-  checkOperation(safety, OperationType.Update, 'ChangePackage');
+  checkObjectWrite(safety, OperationType.Update, 'ChangePackage', params.transport);
 
   // Step 1: Preview
   const previewXml = buildPreviewXml(params);
@@ -144,8 +144,8 @@ export async function changePackage(
   const preview = parsePreviewResponse(previewResp.body);
 
   // Merge transport: explicit param > preview response > empty
+  if (preview.transport) checkObjectTransport(safety, preview.transport);
   const effectiveTransport = params.transport || preview.transport || '';
-  if (effectiveTransport) checkObjectTransport(safety, effectiveTransport); // sent in the body, not as corrNr
   const executeParams = { ...params, transport: effectiveTransport };
 
   // Step 2: Execute

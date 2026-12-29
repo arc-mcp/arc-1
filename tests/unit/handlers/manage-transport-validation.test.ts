@@ -8,7 +8,12 @@ import { createClient, mockFetch } from './setup-undici-mock.js';
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 
 describe('SAPManage transport validation through handleToolCall', () => {
-  const client = () => createClient().withSafety({ ...unrestrictedSafetyConfig(), allowedPackages: ['$TMP'] });
+  const client = () =>
+    createClient().withSafety({
+      ...unrestrictedSafetyConfig(),
+      allowedPackages: ['$TMP'],
+      allowedTransports: ['A4HK900123'],
+    });
 
   beforeEach(() => mockFetch.mockReset());
 

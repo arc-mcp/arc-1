@@ -13,7 +13,7 @@
 import { postCreate } from './create-request.js';
 import { AdtApiError, extractExceptionType, isNotFoundError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkObjectWrite, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { assertResultHash, assertSourceHash } from './source-precondition.js';
 import { readSource } from './source-read.js';
 /** Lock result from SAP */
@@ -129,7 +129,7 @@ export async function createObject(
   systemType?: string,
   objectName?: string,
 ): Promise<string> {
-  checkOperation(safety, OperationType.Create, 'CreateObject');
+  checkObjectWrite(safety, OperationType.Create, 'CreateObject', transport);
 
   const params: string[] = [];
   if (transport) {
@@ -178,7 +178,7 @@ export async function updateSource(
   lockHandle: string,
   transport?: string,
 ): Promise<void> {
-  checkOperation(safety, OperationType.Update, 'UpdateSource');
+  checkObjectWrite(safety, OperationType.Update, 'UpdateSource', transport);
 
   let url = sourceUrl;
   const params: string[] = [`lockHandle=${encodeURIComponent(lockHandle)}`];
@@ -202,7 +202,7 @@ export async function updateObject(
   contentType: string,
   transport?: string,
 ): Promise<void> {
-  checkOperation(safety, OperationType.Update, 'UpdateObject');
+  checkObjectWrite(safety, OperationType.Update, 'UpdateObject', transport);
 
   let url = objectUrl;
   const params: string[] = [`lockHandle=${encodeURIComponent(lockHandle)}`];
@@ -233,7 +233,7 @@ export async function deleteObject(
   lockHandle: string,
   transport?: string,
 ): Promise<void> {
-  checkOperation(safety, OperationType.Delete, 'DeleteObject');
+  checkObjectWrite(safety, OperationType.Delete, 'DeleteObject', transport);
 
   let url = `${objectUrl}?lockHandle=${encodeURIComponent(lockHandle)}`;
   if (transport) {
@@ -258,7 +258,7 @@ export async function safeUpdateSource(
   expectedSourceHash?: string,
   expectedResultHash?: string,
 ): Promise<void> {
-  checkOperation(safety, OperationType.Update, 'UpdateSource');
+  checkObjectWrite(safety, OperationType.Update, 'UpdateSource', transport);
   await withLockedMutation(
     http,
     safety,
@@ -313,7 +313,7 @@ export async function initClassInclude(
 ): Promise<void> {
   // Creating the include is a mutation — gated by allowWrites like every other
   // write (package gating already happened in the handler before this point).
-  checkOperation(safety, OperationType.Create, 'InitClassInclude');
+  checkObjectWrite(safety, OperationType.Create, 'InitClassInclude', transport);
   let url = `${includeUrl}?lockHandle=${encodeURIComponent(lockHandle)}`;
   if (transport) {
     url += `&corrNr=${encodeURIComponent(transport)}`;
@@ -349,7 +349,7 @@ export async function safeUpdateClassInclude(
   expectedSourceHash?: string,
   expectedResultHash?: string,
 ): Promise<{ initialized: boolean }> {
-  checkOperation(safety, OperationType.Update, 'UpdateSource');
+  checkObjectWrite(safety, OperationType.Update, 'UpdateSource', transport);
   return await withLockedMutation(
     http,
     safety,
@@ -394,6 +394,7 @@ export async function safeUpdateObject(
   transport?: string,
   abapRelease?: string,
 ): Promise<void> {
+  checkObjectWrite(safety, OperationType.Update, 'UpdateObject', transport);
   await http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, safety, objectUrl, 'MODIFY', abapRelease);
     const effectiveTransport = transport ?? (lock.corrNr || undefined);
