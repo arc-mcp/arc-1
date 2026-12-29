@@ -1,5 +1,7 @@
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
+import { checkObjectTransport, type SafetyConfig } from './safety.js';
+import { getTransportInfo } from './transport.js';
 import type { ApiReleaseContract, ApiReleaseStateInfo } from './types.js';
 import { parseXml } from './xml-parser.js';
 
@@ -187,6 +189,7 @@ export function buildApiReleasePutBody(
 
 export async function setApiReleaseState(
   http: AdtHttpClient,
+  safety: SafetyConfig,
   objectUri: string,
   opts: { state?: string; contract?: string; transport?: string; visibility?: ApiReleaseVisibility },
 ): Promise<ApiReleaseStateInfo & { changed: boolean }> {
@@ -198,6 +201,12 @@ export async function setApiReleaseState(
   const accept = 'application/vnd.sap.adt.apirelease.v10+xml';
   const encoded = encodeURIComponent(objectUri);
   const current = await http.get(`/sap/bc/adt/apireleases/${encoded}`, { Accept: accept });
+  // SAP records the state in the request that already holds it, even if ?request= names another one.
+  const held = /<ars:transportObject\b[^>]*\badtcore:uri="([^"]+)"/.exec(current.body)?.[1];
+  if (held && safety.allowedTransports.length > 0) {
+    const { lockedTransport } = await getTransportInfo(http, safety, held, '', '');
+    if (lockedTransport) checkObjectTransport(safety, lockedTransport);
+  }
   const body = buildApiReleasePutBody(current.body, contract, state, opts.visibility);
   const path = `/sap/bc/adt/apireleases/${encoded}/${contract.toLowerCase()}`;
   const expectedVisibility = {

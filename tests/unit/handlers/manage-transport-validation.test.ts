@@ -59,6 +59,9 @@ describe('SAPManage transport validation through handleToolCall', () => {
     mockFetch
       .mockResolvedValueOnce(mockResponse(200, classMeta, { 'x-csrf-token': 'T' }))
       .mockResolvedValueOnce(mockResponse(200, unreleased))
+      .mockResolvedValueOnce(
+        mockResponse(200, '<DATA><LOCKS><HEADER><TRKORR>A4HK900123</TRKORR></HEADER></LOCKS></DATA>'),
+      )
       .mockResolvedValueOnce(mockResponse(200, released))
       .mockResolvedValueOnce(mockResponse(200, released));
 

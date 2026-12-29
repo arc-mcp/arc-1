@@ -98,6 +98,11 @@ describe('single-target object transport ceiling', () => {
     ['create_package', { name: 'ZNEW', description: 'new', superPackage: 'ZOLD', responsible: 'TEST' }, LOCKED],
     ['change_package', move, LOCKED],
     ['change_package', { ...move, transport: ALLOWED }, `<transport>${OFF_LIST}</transport>`],
+    [
+      'set_api_state',
+      { objectUri: uri, transport: ALLOWED },
+      LOCKED.replace('<LOCKS>', '<ars:transportObject adtcore:type="APIS" adtcore:uri="/apis/ZCL"/><LOCKS>'),
+    ],
   ])('SAPManage %s %j stops when SAP names an off-list request', async (action, args, body) => {
     answer(body);
     // Only this user's list is restricted, so the server-wide corrNr check cannot help.

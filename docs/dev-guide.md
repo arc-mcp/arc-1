@@ -222,7 +222,8 @@ pinned lifecycle or adapter. Their extra controls are central:
   recorded there) and unlocks before refusing. A save with no request at all is SAP's decision.
 - **Single target** — `SAP_ALLOWED_TRANSPORTS`: `handleToolCall` refuses a caller's off-list request before
   the first SAP call and `request()` checks every `corrNr`. A request that SAP returns (lock, create check,
-  package move, catalog deletion) needs `checkObjectTransport` where it is read.
+  package move, catalog deletion, API state) needs `checkObjectTransport` where it is read. `set_api_state` has
+  no lock: SAP records it in the request that already holds the `APIS` entry, even if the caller names another.
 - **Create without a request** — `resolveCreateTransport` skips `$` packages. Otherwise a pinned
   check needs explicit non-recording or one lock request allowed by both lists before any batch
   write. On 7.58 and 8.16 SAP generated requests for PROG, INCL, INTF and FUGR without naming them
