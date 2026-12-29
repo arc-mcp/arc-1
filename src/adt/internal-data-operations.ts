@@ -97,7 +97,7 @@ export const INTERNAL_DATA_OPERATIONS: Record<InternalDataOperationId, InternalD
     criticality: 'core',
     guidance:
       'The authorization trace needs SUAUTHVALTRC for the trace rows and TOBJ to decode field names. ' +
-      'Both sources must be permitted even for an empty trace. Missing field names can make positional values ambiguous.',
+      'Both are required: returning positional values without their field names would be ambiguous and misleading, so the action is denied rather than partially answered.',
   },
   stored_text: {
     sources: ['STXH', 'STXL', 'TTXOB', 'TTXID', 'T002'],

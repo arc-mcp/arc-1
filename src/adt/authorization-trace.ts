@@ -42,9 +42,6 @@ const TRACE_FIELD_COLUMNS = [
   'FIELD0',
 ] as const;
 
-// Bound both the IN list and the result, independently of the trace row limit.
-const MAX_TOBJ_OBJECTS = 200;
-
 const TOBJ_FIELD_COLUMNS = [
   'FIEL1',
   'FIEL2',
@@ -207,8 +204,8 @@ export async function getAuthorizationTrace(
   if (objects.length > 0) {
     const metadataResult = await client.runTableQuery('TOBJ', {
       columns: ['OBJCT', ...TOBJ_FIELD_COLUMNS],
-      where: [{ field: 'OBJCT', op: 'IN', value: objects.slice(0, MAX_TOBJ_OBJECTS).join(',') }],
-      maxRows: MAX_TOBJ_OBJECTS,
+      where: [{ field: 'OBJCT', op: 'IN', value: objects.join(',') }],
+      maxRows: objects.length,
     });
 
     for (const row of metadataResult.rows) {
@@ -221,21 +218,6 @@ export async function getAuthorizationTrace(
   }
 
   const entries = decodeAuthTraceRows(traceResult.rows, fieldNames, { maxResults });
-  const traceState = buildAuthorizationTraceState(entries.length > 0);
-  if (objects.length > MAX_TOBJ_OBJECTS) {
-    traceState.warnings.push(
-      `TOBJ lookup covers the first ${MAX_TOBJ_OBJECTS} distinct objects in SAP row order. Values without metadata, including those beyond this limit, use positional keys such as FIELD1. Narrow the trace filters to decode them.`,
-    );
-  } else if (
-    traceResult.rows.some((row) =>
-      TRACE_FIELD_COLUMNS.some((column, index) => row[column] && !fieldNames[row.OBJECT]?.[index]),
-    )
-  ) {
-    traceState.warnings.push(
-      'TOBJ did not supply all field names. Values without a name use positional keys such as FIELD1.',
-    );
-  }
-
   const onlyFailures = opts.onlyFailures === true;
   const note =
     entries.length === 0
@@ -245,7 +227,7 @@ export async function getAuthorizationTrace(
 
   return {
     trace: 'STUSERTRACE (long-term user authorization trace, table SUAUTHVALTRC)',
-    traceState,
+    traceState: buildAuthorizationTraceState(entries.length > 0),
     filters: {
       user: opts.user ?? null,
       authObject: opts.authObject ?? null,
