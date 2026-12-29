@@ -23,9 +23,9 @@ The SAP side uses a documented ABAP Platform feature: [SAML Bearer Assertions fo
 OIDC support plus the new `SAP_PP_SAML_*` settings.
 
 Earlier tests with Keycloak on SAP_BASIS 758 and the contributor's tests on 816 predate
-`OneTimeUse`. SAP's validation code on both releases enforces the condition, but a SAML logon with it
-is untested. Claim and scope mapping with SAP Cloud Identity Services (IAS) is also unverified. See
-[SEC-23](roadmap.md#sec-23).
+`OneTimeUse`. A live SAML logon with this condition and rejection of a second logon with the same
+assertion remain unverified on A4H 758 and 816. Claim and scope mapping with SAP Cloud Identity
+Services (IAS) also remains unverified. See [SEC-23](roadmap.md#sec-23).
 
 ## Prerequisites
 
@@ -33,8 +33,8 @@ is untested. Claim and scope mapping with SAP Cloud Identity Services (IAS) is a
 - An ABAP system reachable over HTTPS from your machine, S/4HANA 2020 or later, with a user who can run
   transactions `SAML2`, `SICF` and `SU01` on the target client.
 - [HTTP security session management](https://help.sap.com/docs/ABAP_PLATFORM_NEW/68bf513362174d54b58cddec28794093/925c22518bc72214e10000000a44176d.html)
-  active for the target client (transaction `SICF_SESSIONS`). An assertion is valid for one logon; the
-  other requests of a tool call use the SAP session.
+  active for the target client (transaction `SICF_SESSIONS`). After the first logon, subsequent
+  requests in the same tool call rely on the SAP session.
 - `openssl` on your machine (Git Bash on Windows includes it).
 - An MCP client with OAuth support: Claude Code or VS Code (GitHub Copilot). Copilot Studio and other
   cloud clients cannot reach `localhost`.
@@ -209,21 +209,20 @@ curl -s -X POST http://localhost:8091/mcp -H "Authorization: Bearer $TOKEN" \
 | Keycloak answers `Host not trusted` to a registration | Redirect URI host is not in the realm's trusted-hosts policy | Add the host to `trusted-hosts` in the realm JSON and recreate Keycloak |
 | ARC-1 logs "no usable email claim" or `email_verified` error | Token lacks a verified `email` | Verify the Keycloak user's e-mail; check the `arc1` scope mappers and account policy |
 | SAP answers `401` with no detail although the signature verifies | Provider added under "Identity Providers" or "OAuth 2.0 Identity Providers", or SAML2 not enabled on that client | Add it under **SAML Bearer Assertion Providers**; check the `SICF` nodes; see `SEC_DIAG_TOOL` for the rejection reason |
-| Calls with one SAP request work, others fail with `401` | HTTP security sessions are inactive, so SAP refuses the used assertion on the next request | Activate them for the client in `SICF_SESSIONS` |
+| Calls with one SAP request work, others fail with `401` | Inactive HTTP security sessions can force another logon with the same assertion | Check that sessions are active for the client in `SICF_SESSIONS` |
 | "Selected file does not contain PSEs to be imported" | Metadata uploaded in the Local Provider wizard | Create the local provider manually; upload the metadata under Trusted Providers |
 | Login succeeds but SAP runs the call as the wrong or no user | SU01 e-mail missing, different, or shared by two users | Make the SU01 e-mail unique and equal to the IdP e-mail |
 | ARC-1 refuses to start with a `SAP_PP_SAML_*` message | Incomplete setting group, or `SAP_PP_ENABLED`/`SAP_OIDC_ISSUER` missing | Set all of them together as in the template |
 
 ## Security notes and limits
 
-- Treat each assertion as a bearer credential until its first use or expiry. Keep TLS verification
+- Treat each assertion as a bearer credential until expiry. Keep TLS verification
   enabled and keep the `Authorization` header out of proxy logs. ARC-1 signs a
   [`OneTimeUse` condition](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=24)
-  in every local assertion. SAP_BASIS 758 and 816 record an assertion only because of it, and then
-  refuse a second logon with the same assertion.
-- ARC-1 issues one assertion per tool call and sends it with every request of that call. SAP uses it
-  for the first request and the session cookie for the others. If the session ends during a call, the
-  next request fails with `401`; repeat the call.
+  in every local assertion. **SAP must enforce it** to reject a second logon with that assertion.
+- ARC-1 issues one assertion per tool call and sends it with each ADT request in that call.
+  If the SAP session ends mid-call, a later request can fail with `401`. Earlier writes may already
+  have succeeded. Check the affected objects in SAP before retrying any write.
 - ARC-1 omits `Address` binding pending compatibility checks with proxies and NAT.
 - The signing key can assert every user mapped in the SAML2 trust. Store it outside the repository,
   grant file read access only to the ARC-1 process and mount it read-only. Treat it like a root credential.

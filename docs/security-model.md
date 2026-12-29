@@ -290,10 +290,10 @@ Added by the 2026-06-09 deep review (Track A/B). All verified in code; R8 verifi
 ### Local SAML bearer replay
 
 The [local issuer](../src/adt/saml-bearer.ts) signs a `OneTimeUse` condition in every assertion.
-SAP's validation code on 7.58 and 8.16 records an assertion only because of this condition, and then
-refuses a second logon with it. An assertion captured before its first use stays a bearer credential
-until expiry. A real SAML logon with the condition is untested;
-[SEC-23](../docs_page/roadmap.md#sec-23) tracks it together with IAS claim mapping.
+SAP must enforce single use. Treat a captured assertion as a bearer credential until expiry.
+Code inspection on SAP_BASIS 758 and 816 found a replay check for assertions with this condition.
+[SEC-23](../docs_page/roadmap.md#sec-23) tracks live verification of SAML logon, multiple ADT
+requests per tool call and duplicate logon rejection on both releases, plus IAS claim mapping.
 
 ### R21 — Shared-login credential freshness
 

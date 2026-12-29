@@ -779,10 +779,16 @@ requirement or claim this resolves the separate ADT-channel permission question.
 assertion for an explicitly configured, administrator-controlled NameID claim. SAP trusts its
 certificate in SAML2. The [setup guide](local-sso-experimental.md), [ADR-0011](https://github.com/arc-mcp/arc-1/blob/main/docs/adr/0011-local-saml-bearer-issuer.md), [completed design plan](https://github.com/arc-mcp/arc-1/blob/main/docs/plans/completed/2026-11-14-local-saml-bearer-pp-experimental.md) and security risk register describe this PR's scope.
 
-ARC-1 now signs a `OneTimeUse` condition. SAP's validation code on 758 and 816 records an assertion
-only with this condition and refuses its second use. With a local stand-in for that rule in front of
-A4H 758, reads, writes, activation and checks signed in once per tool call. A real SAML logon with the
-condition, its refused second use, and IAS token scope and claim mapping remain open.
+ARC-1 signs a `OneTimeUse` condition. [Code inspection and session tests](https://github.com/arc-mcp/arc-1/pull/1521)
+covered SAP_BASIS 758 and 816. The validation code records assertions from the `Authorization`
+header for replay checks only when this condition is present. On both releases, an untrusted
+assertion yielded `200` with a live session cookie and `401` on its own. With a local stand-in
+enforcing single use in front of A4H 758, each of 30 tool calls signed in once, including reads,
+writes, activation and checks.
+
+On A4H 758 and 816, verify that SAP accepts a trusted assertion with the condition, allows multiple
+ADT requests per tool call and rejects a second logon with the same assertion. IAS token scope
+and claim mapping also remain open.
 
 In earlier tests on A4H 758/001, 20 sequential SAML reads created 20 `SECURITY_CONTEXT` rows,
 one per call. Same-cookie SAP logoff removed an isolated row immediately. Automatic cleanup passed
