@@ -190,6 +190,21 @@ describe('early refusal when a required table is blocked by name', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('routes invalid programmatic rules through the audited, redacted denial', async () => {
+    const invalid = 'Z_INVALID_RULE*';
+    const { client, args } = setup([invalid]);
+    const audit = vi.spyOn(logger, 'emitAudit');
+    const result = await handleToolCall(client, { ...config, minimalErrors: true }, 'SAPQuery', args, auth);
+    const decisions = audit.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.event === 'data_source_policy_decision');
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).not.toContain(invalid);
+    expect(decisions).toMatchObject([{ decision: 'deny', code: 'DATA_LINEAGE_UNRESOLVED', executed: false }]);
+    expect(result.content[0]!.text).toContain(decisions[0]!.decisionId);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('keeps discovery available, which reads only STXH', async () => {
     const { client, key, dataReads } = setup(['STXL']);
     const longText = { mode: 'discover', object: key.object, namePrefix: key.name };

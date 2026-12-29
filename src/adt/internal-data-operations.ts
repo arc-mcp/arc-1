@@ -22,7 +22,7 @@
  *              registry exists to prevent.
  */
 
-import { canonicalDataSourceNames } from './data-source-name.js';
+import { canonicalDataSourceNames, DataSourceNameError } from './data-source-name.js';
 import type { DataSourcePolicyError } from './data-source-policy.js';
 
 export type InternalDataOperationId =
@@ -117,7 +117,19 @@ export function internalDataSources(): string[] {
 export function internalOperationsBlockedBy(
   blockedDataSources: readonly string[],
 ): Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> {
-  const blocked = new Set(canonicalDataSourceNames(blockedDataSources));
+  let blocked: Set<string>;
+  try {
+    blocked = new Set(canonicalDataSourceNames(blockedDataSources));
+  } catch (error) {
+    if (!(error instanceof DataSourceNameError)) throw error;
+    // Invalid programmatic configuration blocks every operation. Let the guard report the
+    // invalid rule through its normal audit and redaction path, without claiming a match.
+    return Object.entries(INTERNAL_DATA_OPERATIONS).map(([id, operation]) => ({
+      id: id as InternalDataOperationId,
+      operation,
+      blocked: [],
+    }));
+  }
   const hits: Array<{ id: InternalDataOperationId; operation: InternalDataOperation; blocked: string[] }> = [];
   for (const [id, operation] of Object.entries(INTERNAL_DATA_OPERATIONS)) {
     const matched = operation.sources.filter((source) => blocked.has(source));
