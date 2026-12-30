@@ -536,7 +536,7 @@ function validateSapWriteInput(
         code: 'custom',
         path: ['include'],
         message:
-          'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}. add_method/edit_method_signature/delete_method operate on the global class /source/main only.',
+          'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}; use one of them to change a class include. Without include, delete removes the WHOLE object and add_method/edit_method_signature/delete_method/change_method_visibility change the global class (/source/main).',
       });
     }
 

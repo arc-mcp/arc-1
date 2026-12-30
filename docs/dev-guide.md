@@ -530,7 +530,7 @@ Uses deterministic scaffolding without depending on quick-fix availability.
 `src/handlers/object-types.ts` + `src/handlers/dispatch.ts` (`stripLlmEmptyValues`
 strips `null` + empty strings before Zod, except `EMPTY_STRING_MEANINGFUL_FIELDS`;
 runs for every tool via `normalizeTypeArgsForValidation` at the `handleToolCall` choke-point;
-also drops an inapplicable `include`), `src/handlers/schemas.ts` (`looseOptionalBoolean` for EVERY optional boolean — never `z.coerce.boolean()`, which maps `"false"`→`true`), tests in `tests/unit/handlers/{dispatch-misc,schemas}.test.ts` + `tests/integration/llm-arg-normalization.integration.test.ts` (#360).
+also drops `include` where no part of an existing object can be meant (`INCLUDE_FREE_ACTIONS`, types without includes); for other CLAS/SFPF writes Zod refuses a wrong one, because dropping it would widen the write), `src/handlers/schemas.ts` (`looseOptionalBoolean` for EVERY optional boolean — never `z.coerce.boolean()`, which maps `"false"`→`true`), tests in `tests/unit/handlers/{dispatch-misc,schemas}.test.ts` + `tests/integration/llm-arg-normalization.integration.test.ts` (#360).
 
 ### DDIC domain/data-element write
 

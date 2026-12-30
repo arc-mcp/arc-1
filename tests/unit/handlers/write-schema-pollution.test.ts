@@ -75,3 +75,27 @@ describe('fabricated FUNC processing metadata does not block unrelated writes (i
     expect(result.content[0]?.text).toContain('requires an explicit updateTaskKind');
   });
 });
+
+describe('an include that the action cannot honor never widens the write', () => {
+  it.each([
+    ['CLAS', 'delete', 'testclasses'],
+    ['CLAS/OC', 'delete', 'testclasses'],
+    ['CLAS', 'add_method', 'definitions'],
+    ['CLAS', 'delete_method', 'testclasses'],
+    ['CLAS', 'edit_method_signature', 'implementations'],
+    ['CLAS', 'change_method_visibility', 'definitions'],
+    ['SFPF', 'update', 'definitions'],
+    ['SFPF', 'delete', 'layout'],
+    ['TABL', 'delete', 'indexes'],
+  ])('refuses %s %s with include=%s before any SAP request', async (type, action, include) => {
+    vi.resetAllMocks();
+    const args = { type, action, include, name: 'ZX', method: 'M', visibility: 'private', source: 'x' };
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', args);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(
+      type === 'TABL' ? '"include": expected one of' : '"include": SAPWrite include',
+    );
+    if (type.startsWith('CLAS')) expect(result.content[0]?.text).toContain('delete removes the WHOLE object');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});

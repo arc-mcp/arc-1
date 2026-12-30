@@ -292,6 +292,14 @@ function dropInapplicableFunctionProcessing(obj: Record<string, unknown>, funcCr
   if (obj.processingType !== 'update') delete obj.updateTaskKind;
 }
 
+/** SAPWrite actions that create something new or have a fixed target: `include` never changes what they write. */
+const INCLUDE_FREE_ACTIONS = new Set([
+  'create',
+  'batch_create',
+  'scaffold_rap_handlers',
+  'generate_behavior_implementation',
+]);
+
 /** Normalize type fields before schema validation so slash/case aliases are accepted.
  *  Also strips GPT/OpenAI pollution (null + empty strings) via stripLlmEmptyValues so the
  *  same normalization runs for every tool — standard, hyperfocused, and the CLI all route
@@ -332,18 +340,15 @@ export function normalizeTypeArgsForValidation(
       }
       // SAPWrite preserves TABL/DT and TABL/DS so the create path can route by subtype.
       const normType = cleaned.type === undefined ? undefined : normalizeWriteObjectType(String(cleaned.type ?? ''));
-      // Drop an inapplicable `include`: it is only meaningful for a CLAS local-include
-      // write (update/edit_method/edit_class_definition). GPT/OpenAI callers frequently
-      // attach include="definitions" to unrelated writes (DDLS/PROG/DTEL/delete/batch_create),
-      // which validateSapWriteInput would otherwise hard-reject even though the requested
-      // intent is valid. A garbage include VALUE on a real CLAS include path is still
-      // rejected by the z.enum check downstream (issue #360).
-      // SFPF include=layout (XDP upload) is the one non-CLAS include.
-      const includeApplies =
-        (normType === 'CLAS' &&
-          (action === 'update' || action === 'edit_method' || action === 'edit_class_definition')) ||
-        (normType === 'SFPF' && action === 'update' && String(cleaned.include ?? '').toLowerCase() === 'layout');
-      if (!includeApplies) delete cleaned.include;
+      // Strict clients fill unused enum fields (#360): drop `include` where no part of an existing object can be meant.
+      // Everywhere else Zod must refuse a wrong one, because dropping it would widen the write to the whole object.
+      const hasIncludes = normType === 'CLAS' || normType === 'SFPF';
+      const isFiller = (SAPWRITE_INCLUDES as readonly unknown[]).includes(cleaned.include);
+      if (action === 'edit_text_symbols') {
+        // SAPRead selects the part with include. Never discard a conflicting selector when replacing a text pool.
+        const part = cleaned.include === 'text_symbols' ? 'symbols' : cleaned.include;
+        if (isFiller || part === (cleaned.textPart ?? 'symbols')) delete cleaned.include;
+      } else if (INCLUDE_FREE_ACTIONS.has(action) || (!hasIncludes && isFiller)) delete cleaned.include;
       dropInapplicableFunctionProcessing(cleaned, normType === 'FUNC' && action === 'create');
       return {
         ...cleaned,
