@@ -112,6 +112,33 @@ describe('SAPDiagnose atc findings that SAP links by class part', () => {
     expect(classReads[0]!.headers['Cache-Control']).toBe('no-cache');
   });
 
+  it('keeps offsets inside their class part, including the last line of a method', async () => {
+    const { lines } = await runAtc([
+      link('OM', 'RUN', 0),
+      link('OM', 'RUN', 5),
+      link('OM', 'RUN', 6),
+      link('OM', 'RUN', '3bad'),
+      link('OM', 'RUN', '9007199254740992'),
+      link('OSO', 'ZCL_A', 3),
+      link('OSI', 'ZCL_A', 3),
+      link('OM', 'RUN', 2).replace('#', '?version=active#'),
+    ]);
+    expect(lines).toEqual([0, 25, 0, 0, 0, 0, 0, 22]);
+  });
+
+  it('leaves ambiguous method names unresolved', async () => {
+    const another = classSource.replaceAll('zcl_a', 'lcl_other');
+    const { lines } = await runAtc([link('OM', 'RUN', 2)], {}, () => mockResponse(200, `${classSource}\n${another}`));
+    expect(lines).toEqual([0]);
+  });
+
+  it('keeps every finding if a class source exceeds the download limit', async () => {
+    const { lines } = await runAtc([link('OM', 'RUN', 2), `${main()}#start=14,1`], {}, () =>
+      mockResponse(200, classSource + ' '.repeat(2 * 1024 * 1024)),
+    );
+    expect(lines).toEqual([0, 14]);
+  });
+
   it('reads each class of a package once and at most five at a time', async () => {
     const names = ['%2fns%2fcl_a', ...Array.from({ length: 100 }, (_, index) => `zcl_${index}`)];
     let open = 0;
