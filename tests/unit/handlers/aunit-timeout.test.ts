@@ -61,12 +61,8 @@ function testRuns() {
   return mockFetch.mock.calls.filter(([url]) => String(url).includes('/abapunit/testruns'));
 }
 
-/** The result after `elapsedMs`, or undefined while the call is still running. */
 async function diagnose(args: Record<string, unknown>, elapsedMs: number) {
-  let result: Awaited<ReturnType<typeof handleToolCall>> | undefined;
-  void handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', args).then((value) => {
-    result = value;
-  });
+  const result = handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', args);
   await vi.advanceTimersByTimeAsync(elapsedMs);
   return result;
 }
@@ -99,8 +95,8 @@ describe('ABAP Unit time budget', () => {
   ])('waits for a synchronous test run of more than 120 seconds: $label', async ({ args, runMs }) => {
     mockSap({ runMs });
     const result = await diagnose({ ...unitTest, ...args }, runMs + 1000);
-    expect(result?.isError).toBeUndefined();
-    const payload = JSON.parse(result!.content[0]!.text);
+    expect(result.isError).toBeUndefined();
+    const payload = JSON.parse(result.content[0]!.text);
     if (Array.isArray(payload)) expect(payload.map((row) => row.status)).toEqual(Array(4).fill('passed'));
     else expect(payload).toMatchObject({ outcome: 'passed', summary: { tests: 4 } });
     expect(testRuns()).toHaveLength(1);
@@ -109,26 +105,32 @@ describe('ABAP Unit time budget', () => {
   it('waits for the corroborating run of a native JUnit result', async () => {
     mockSap({ runMs: 130_000, publicApi: true });
     const result = await diagnose({ ...unitTest, resultFormat: 'junit' }, 131_000);
-    expect(JSON.parse(result!.content[0]!.text)).toMatchObject({ protocol: 'public-api', outcome: 'passed' });
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ protocol: 'public-api', outcome: 'passed' });
   });
 
   it('gives a CI package run its overall budget', async () => {
     mockSap({ runMs: 500_000, publicApi: true });
     const result = await diagnose({ action: 'unittest_ci', packages: ['ZPKG'] }, 501_000);
-    expect(JSON.parse(result!.content[0]!.text)).toMatchObject({ status: 'completed', fail: false });
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ status: 'completed', fail: false });
   });
 
   it('waits for a coverage query of more than 120 seconds', async () => {
     mockSap({ coverageMs: 130_000 });
     const result = await diagnose({ ...unitTest, coverage: true, resultFormat: 'structured' }, 131_000);
-    expect(JSON.parse(result!.content[0]!.text)).toMatchObject({ outcome: 'passed', coverageEvidence: 'available' });
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ outcome: 'passed', coverageEvidence: 'available' });
   });
 
   it('stops at the requested budget and reports incomplete evidence without a second run', async () => {
     mockSap({ runMs: 1_000_000 });
-    const result = await diagnose({ ...unitTest, timeoutSeconds: 200 }, 201_000);
-    expect(result?.isError).toBe(true);
-    expect(JSON.parse(result!.content[0]!.text)).toMatchObject({
+    const pending = handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', { ...unitTest, timeoutSeconds: 200 });
+    await vi.advanceTimersByTimeAsync(199_000);
+    const signal = testRuns()[0]![1].signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(signal.aborted).toBe(true);
+    const result = await pending;
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({
       outcome: 'incomplete',
       alerts: expect.arrayContaining([
         expect.objectContaining({ kind: 'deadline', message: expect.stringContaining('deadline expired') }),
@@ -137,8 +139,17 @@ describe('ABAP Unit time budget', () => {
     expect(testRuns()).toHaveLength(1);
   });
 
-  it('does not stop before the requested budget', async () => {
-    mockSap({ runMs: 1_000_000 });
-    expect(await diagnose({ ...unitTest, timeoutSeconds: 200 }, 199_000)).toBeUndefined();
+  it('gives coverage only the time left after the synchronous run', async () => {
+    mockSap({ runMs: 150_000, coverageMs: 80_000 });
+    const result = await diagnose(
+      { ...unitTest, timeoutSeconds: 200, coverage: true, resultFormat: 'structured' },
+      201_000,
+    );
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({
+      outcome: 'incomplete',
+      coverageEvidence: 'unavailable',
+      coverageUnavailableReason: 'request_failed',
+    });
+    expect(testRuns()).toHaveLength(1);
   });
 });
