@@ -1,9 +1,16 @@
-import { AdtApiError, AdtError } from './errors.js';
+import { AdtApiError, AdtError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { checkObjectTransport, type SafetyConfig } from './safety.js';
 import { getTransportInfo } from './transport.js';
 import type { ApiReleaseContract, ApiReleaseStateInfo } from './types.js';
-import { parseXml } from './xml-parser.js';
+import { getNestedArray, parseXml } from './xml-parser.js';
+
+function apiReleaseRoot(xml: string): Record<string, unknown> {
+  const parsed = parseXml(xml);
+  // SAP releases use different root names, including apiRelease and apiReleaseInfos.
+  const key = Object.keys(parsed).find((name) => !name.startsWith('?'));
+  return (key ? parsed[key] : {}) as Record<string, unknown>;
+}
 
 /**
  * Parse API release state XML from /sap/bc/adt/apireleases/{encoded-uri}.
@@ -14,10 +21,7 @@ import { parseXml } from './xml-parser.js';
  * Expected root: element with releasableObject, c0Release–c4Release, apiCatalogData.
  */
 export function parseApiReleaseState(xml: string): ApiReleaseStateInfo {
-  const parsed = parseXml(xml);
-  // The root element name varies — find the first non-declaration key
-  const rootKey = Object.keys(parsed).find((k) => !k.startsWith('?'));
-  const root = (rootKey ? parsed[rootKey] : parsed) as Record<string, unknown>;
+  const root = apiReleaseRoot(xml);
 
   // releasableObject attrs
   const relObj = (root.releasableObject ?? {}) as Record<string, unknown>;
@@ -198,16 +202,23 @@ export async function setApiReleaseState(
   if (state !== 'RELEASED' && state !== 'NOT_RELEASED') {
     throw new Error(`apiState must be RELEASED or NOT_RELEASED, got ${opts.state}.`);
   }
+  if (opts.transport) checkObjectTransport(safety, opts.transport);
   const accept = 'application/vnd.sap.adt.apirelease.v10+xml';
   const encoded = encodeURIComponent(objectUri);
   const current = await http.get(`/sap/bc/adt/apireleases/${encoded}`, { Accept: accept });
-  // SAP records the state in the request that already holds it, even if ?request= names another one.
-  const held = /<ars:transportObject\b[^>]*\badtcore:uri="([^"]+)"/.exec(current.body)?.[1];
-  if (held && safety.allowedTransports.length > 0) {
-    const { lockedTransport } = await getTransportInfo(http, safety, held, '', '');
-    if (lockedTransport) checkObjectTransport(safety, lockedTransport);
-  }
   const body = buildApiReleasePutBody(current.body, contract, state, opts.visibility);
+  // SAP records the state in the request that already holds this contract, even if ?request= names another one.
+  if (safety.allowedTransports.length > 0 && !safety.allowedTransports.includes('*')) {
+    const objects = getNestedArray(apiReleaseRoot(current.body), `${contract.toLowerCase()}Release`, 'transportObject');
+    const uri = objects[0]?.['@_uri'];
+    if (objects.length !== 1 || typeof uri !== 'string' || !uri.trim()) {
+      throw new AdtSafetyError(`SAP did not identify a unique transport object for API contract ${contract}.`);
+    }
+    const info = await getTransportInfo(http, safety, uri, '', '');
+    if (info.lockedTransportAmbiguous) throw new AdtSafetyError('SAP returned ambiguous API release transport locks.');
+    if (info.lockedTransport) checkObjectTransport(safety, info.lockedTransport);
+    if (info.result !== 'S') throw new AdtSafetyError('SAP did not confirm the API release transport check.');
+  }
   const path = `/sap/bc/adt/apireleases/${encoded}/${contract.toLowerCase()}`;
   const expectedVisibility = {
     useInSAPCloudPlatform: /ars:useInSAPCloudPlatform="true"/.test(body),

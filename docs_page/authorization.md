@@ -334,6 +334,11 @@ list. This applies to objects, packages, API release states and abapGit `clone` 
 need `SAP_ALLOW_TRANSPORT_WRITES`, which is only for managing transports. When SAP picks a request
 without naming it, ARC-1 cannot check it.
 
+With a restrictive list, `SAPManage.set_api_state` checks the transport object of the selected API
+contract. SAP can record a release in an existing request even when the caller names another one.
+A missing transport object, an inconclusive check or conflicting locks stop the update. An empty
+list or `*` skips this extra lookup.
+
 Transport mutation checklist:
 
 1. User has `write` scope.
