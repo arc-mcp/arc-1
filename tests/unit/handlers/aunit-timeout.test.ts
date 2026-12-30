@@ -33,16 +33,14 @@ function answerAfter(delay: number, response: Response, signal: AbortSignal): Pr
 }
 
 /** SAP answers everything at once except the synchronous test run and the coverage query. */
-function mockSap(sap: { runMs?: number; coverageMs?: number; publicApi?: boolean; httpLimit?: boolean }) {
+function mockSap(sap: { runMs?: number; runError?: string; coverageMs?: number; publicApi?: boolean }) {
   mockFetch.mockImplementation((url: string | URL, init: RequestInit) => {
     const { pathname } = new URL(String(url));
     const reply = (status: number, body: string, headers?: Record<string, string>) =>
       Promise.resolve(mockResponse(status, body, headers));
     if (pathname === '/sap/bc/adt/core/discovery') return reply(200, '', { 'x-csrf-token': 'T' });
     if (pathname === '/sap/bc/adt/abapunit/testruns') {
-      const answer = sap.httpLimit
-        ? mockResponse(500, '<h1>500 Connection Timed Out</h1>')
-        : mockResponse(200, TEST_RUN);
+      const answer = sap.runError ? mockResponse(500, `<h1>${sap.runError}</h1>`) : mockResponse(200, TEST_RUN);
       return answerAfter(sap.runMs ?? 0, answer, init.signal!);
     }
     if (pathname.includes('/coverage/measurements/')) {
@@ -156,13 +154,22 @@ describe('ABAP Unit time budget', () => {
     expect(testRuns()).toHaveLength(1);
   });
 
-  it('keeps the native JUnit result when SAP ends the corroborating run at its own HTTP limit', async () => {
-    mockSap({ runMs: 130_000, httpLimit: true, publicApi: true });
-    const result = await diagnose({ ...unitTest, resultFormat: 'junit' }, 131_000);
+  it.each([
+    { runMs: 60_000, runError: '500 Connection Timed Out' },
+    { runMs: 130_000, runError: '500 Internal Server Error' },
+  ])('keeps the native JUnit result when SAP ends the corroborating run: $runMs ms, $runError', async (sap) => {
+    mockSap({ ...sap, publicApi: true });
+    const result = await diagnose({ ...unitTest, resultFormat: 'junit' }, sap.runMs + 1_000);
     expect(JSON.parse(result.content[0]!.text)).toMatchObject({
       outcome: 'incomplete',
       incompleteReason: 'timeout',
       summary: { tests: 4 },
     });
+  });
+
+  it('keeps a quick HTTP 500 of the test run as an error', async () => {
+    mockSap({ runError: '500 Internal Server Error' });
+    const result = await diagnose(unitTest, 1_000);
+    expect(result.content[0]!.text).toContain('status 500');
   });
 });

@@ -556,13 +556,16 @@ async function runLegacyAunitForSelection(
       ? evidence.package.selection.objects.map((object) => object.uri)
       : [objectUrlForType(type, name)];
   if (objectUrls.length === 0) return emptyAunitRunResult(coverage);
+  const started = Date.now();
   try {
     return await runUnitTests(client.http, client.safety, objectUrls, {
       coverage,
       requestOptions: { deadline: budget.deadline, signal: budget.signal },
     });
   } catch (error) {
-    if (isAunitDeadlineFailure(error)) {
+    // Error pages differ: after 120 s, any 5xx means that SAP or a proxy gave up on the run before our deadline.
+    const gaveUp = error instanceof AdtApiError && error.isServerError && Date.now() - started > 120_000;
+    if (gaveUp || isAunitDeadlineFailure(error)) {
       return incompleteAunitRunResult(
         coverage,
         'The ABAP Unit evidence deadline expired while executing the harmless legacy run, or SAP ended it (PROCTIMEOUT).',
