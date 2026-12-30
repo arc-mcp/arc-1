@@ -1,6 +1,6 @@
 /** ABAP Test Cockpit worklist execution and completeness-aware parsing. */
 
-import { resolveMethodLines, unresolvableMethodLine } from './atc-method-lines.js';
+import { resolveClassLines } from './atc-class-lines.js';
 import { AdtApiError, AdtNetworkError } from './errors.js';
 import type { AdtHttpClient, AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
@@ -13,10 +13,7 @@ export interface AtcFinding {
   checkTitle: string;
   messageTitle: string;
   uri: string;
-  /** Line of the source unit in `uri`; 0 when it is not known. */
   line: number;
-  /** SAP gave only a line within a method and `line` stays 0: that line, and why the class line is unknown. */
-  lineNote?: string;
   /** Enclosing worklist object, present only for batch execution. */
   object?: AtcObjectIdentity;
   quickfixInfo?: string;
@@ -215,7 +212,7 @@ export async function runAtcCheck(
 ): Promise<AtcRunResult> {
   const execution = await prepareAtcExecution(http, safety, variant, pollOptions);
   const result = await runAtcWorklist(http, safety, [objectUrl], execution, false);
-  await resolveMethodLines(http, safety, result.findings, execution.requestOptions);
+  await resolveClassLines(http, safety, result.findings, execution.requestOptions);
   return result;
 }
 
@@ -626,7 +623,7 @@ function isValidProcessedObject(object: Record<string, unknown>): boolean {
   );
 }
 
-function parseAtcFinding(finding: Record<string, unknown>, object?: Record<string, unknown>): AtcFinding {
+function parseAtcFinding(finding: Record<string, unknown>): AtcFinding {
   const rawUri = String(finding['@_location'] ?? finding['@_uri'] ?? '');
   let line = 0;
   const startIdx = rawUri.indexOf('#start=');
@@ -646,7 +643,6 @@ function parseAtcFinding(finding: Record<string, unknown>, object?: Record<strin
     line,
     ...(quickfixInfoRaw == null ? {} : { quickfixInfo: String(quickfixInfoRaw) }),
     hasQuickfix: quickfixKinds.some((kind) => String(quickfixNode?.[`@_${kind}`] ?? 'false').toLowerCase() === 'true'),
-    ...unresolvableMethodLine(rawUri, object),
   };
 }
 
@@ -667,13 +663,13 @@ function parseAtcFindings(
     nodeRecords(object.findings)
       .flatMap((container) => nodeRecords(container.finding))
       .map((finding) => ({
-        ...parseAtcFinding(finding, object),
+        ...parseAtcFinding(finding),
         ...(includeObjects && isValidProcessedObject(object) ? { object: atcObjectIdentity(object) } : {}),
       })),
   );
   // Root-level findings are retained for older/minimal response shapes, but arbitrary nested
   // metadata is never searched as worklist evidence.
-  return [...objectFindings, ...nodeRecords(root.finding).map((finding) => parseAtcFinding(finding))];
+  return [...objectFindings, ...nodeRecords(root.finding).map(parseAtcFinding)];
 }
 
 function parseAtcInfos(root: Record<string, unknown>): string[] {
