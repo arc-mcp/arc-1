@@ -467,10 +467,6 @@ const ddicFixedValueSchema = z.object({
 /** batch_create has no preview; a stripped item-level dryRun would otherwise create the object. */
 const batchItemDryRunUsage = 'batch_create has no dryRun preview; remove dryRun from objects[]. No write was made.';
 const batchItemDryRun = looseOptionalBoolean.refine((v) => v !== true, batchItemDryRunUsage);
-// A batch creates whole objects. Stripping an item-level include would change the target.
-const batchItemInclude = z
-  .never('batch_create creates whole objects and does not support objects[].include.')
-  .optional();
 const functionProcessingTypeSchema = z.enum(FUNCTION_PROCESSING_TYPES);
 const functionUpdateTaskKindSchema = z.enum(FUNCTION_UPDATE_TASK_KINDS);
 const ktdShortTextSchema = z.object({
@@ -484,11 +480,10 @@ const ktdShortTextSchema = z.object({
  * Actions that may target a CLAS local include (CCDEF/CCIMP/macros/testclasses).
  *
  * `update` + `edit_method` operate on a single include body/method. `edit_class_definition`
- * accepts include= to whole-replace a local include. The four MAIN-only class-section
- * surgery actions (`add_method`, `edit_method_signature`, `delete_method`,
- * `change_method_visibility`, issue #303) and `delete` operate on `/source/main` or the
- * whole class — so include= is rejected for them. `SFPF` (`update` + `include="layout"`)
- * is validated separately in `sapWriteIncludeError`.
+ * accepts include= to whole-replace a local include. The other three class-section
+ * surgery actions (`add_method`, `edit_method_signature`, `delete_method`, issue #303)
+ * are MAIN-only — they rely on the global-class `/objectstructure` line ranges, which
+ * don't apply to a split CCDEF/CCIMP local class — so include= is rejected for them.
  */
 const SAPWRITE_INCLUDE_AWARE_ACTIONS = new Set(['update', 'edit_method', 'edit_class_definition']);
 
@@ -536,14 +531,19 @@ function validateSapWriteInput(
   // Treat empty/whitespace include as "not provided" — some MCP clients serialize
   // an omitted optional string as "" and shouldn't trip the include validation.
   if (input.include && input.include.trim() !== '') {
-    const includeError =
-      sapWriteIncludeError(input.type, input.action, input.include) ??
-      (input.action === 'delete'
-        ? 'SAPWrite delete operates on the entire class and does not support include=. Omit include= to delete the class, or use action="update" with include= to edit a local include.'
-        : !SAPWRITE_INCLUDE_AWARE_ACTIONS.has(input.action)
-          ? 'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}. add_method/edit_method_signature/delete_method/change_method_visibility operate on the global class /source/main only.'
-          : undefined);
-    if (includeError) ctx.addIssue({ code: 'custom', path: ['include'], message: includeError });
+    if (!SAPWRITE_INCLUDE_AWARE_ACTIONS.has(input.action)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['include'],
+        message:
+          'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}; use one of them to change a class include. Without include, delete removes the WHOLE object and add_method/edit_method_signature/delete_method/change_method_visibility change the global class (/source/main).',
+      });
+    }
+
+    const includeError = sapWriteIncludeError(input.type, input.action, input.include);
+    if (includeError) {
+      ctx.addIssue({ code: 'custom', path: ['include'], message: includeError });
+    }
   }
 
   if (input.shortTexts !== undefined && input.shortTexts.length > 0) {
@@ -708,7 +708,6 @@ const batchObjectSchemaOnprem = z
     changeDocument: looseOptionalBoolean,
     ...batchMessageClassFields,
     dryRun: batchItemDryRun,
-    include: batchItemInclude,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),
@@ -766,7 +765,6 @@ const batchObjectSchemaBtp = z
     changeDocument: looseOptionalBoolean,
     ...batchMessageClassFields,
     dryRun: batchItemDryRun,
-    include: batchItemInclude,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),

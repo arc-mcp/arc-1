@@ -247,12 +247,6 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
 }
 
 export async function writeActionDelete(ctx: SapWriteContext): Promise<ToolResult> {
-  if (ctx.includeProvided) {
-    return errorResult(
-      'SAPWrite delete operates on the whole object and does not support include=. ' +
-        'Omit include= to delete the object, or use action="update" with include= to edit a local include.',
-    );
-  }
   const { client, type, name, transport, objectUrl, invalidateWrittenObject, enforcePackageForExistingObject } = ctx;
   checkOperation(client.safety, OperationType.Delete, 'DeleteObject');
   await enforcePackageForExistingObject();
