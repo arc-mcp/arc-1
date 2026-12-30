@@ -135,8 +135,6 @@ interface PublicAunitOptions {
 }
 
 export const DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS = 300_000;
-/** SAP can hold a test run or status request for minutes: only the caller's deadline (at most 3600 s) limits it. */
-export const AUNIT_FETCH_TIMEOUT_MS = 3_600_000;
 
 const PUBLIC_RUNS = '/sap/bc/adt/api/abapunit/runs/';
 const PUBLIC_RESULTS = '/sap/bc/adt/api/abapunit/results/';
@@ -1186,11 +1184,7 @@ export async function runPublicAunit(
   const started = now();
   const relativeDeadline = started + (options.timeoutMs ?? DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS);
   const deadline = options.deadline === undefined ? relativeDeadline : Math.min(relativeDeadline, options.deadline);
-  const requestOptions = (): AdtRequestOptions => ({
-    deadline,
-    fetchTimeoutMs: AUNIT_FETCH_TIMEOUT_MS,
-    signal: options.signal,
-  });
+  const requestOptions = (): AdtRequestOptions => ({ deadline, signal: options.signal });
   const normalizedType = type.toUpperCase();
   const normalizedName = name.toUpperCase();
   const objectSet =
@@ -1229,9 +1223,9 @@ export async function runPublicAunit(
   let resultPath: string | undefined;
   let terminal = false;
   while (now() < deadline) {
-    const separator = runPath.includes('?') ? '&' : '?';
+    // Not withLongPolling=true: SAP_BASIS 816 then holds the request, and a request slot, for up to 5 minutes.
     const polled = await withinPublicAunitDeadline(
-      () => http.get(`${runPath}${separator}withLongPolling=true`, { Accept: RUN_STATUS_ACCEPT }, requestOptions()),
+      () => http.get(runPath, { Accept: RUN_STATUS_ACCEPT }, requestOptions()),
       now,
       started,
       () => polls,

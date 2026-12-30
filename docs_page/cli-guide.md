@@ -332,7 +332,8 @@ never as a pass. Exact scope uses each object's actual package; `--include-subpa
 explicit recursive mode.
 
 For JUnit without coverage, ARC-1 prefers SAP's native async JUnit result when that endpoint is
-available and falls back to a generated JUnit report. Coverage uses the legacy coverage-capable path
+available and falls back to a generated JUnit report. A native result is checked with a second,
+synchronous run, so the time budget must cover both. Coverage uses the legacy coverage-capable path
 and generates JUnit from the corrected structured result. Non-method alerts remain diagnostic
 evidence rather than fabricated test cases.
 

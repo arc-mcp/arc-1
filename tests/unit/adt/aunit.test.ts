@@ -534,7 +534,7 @@ describe('public ABAP Unit API', () => {
     expect(post.mock.calls[0]?.[1]).toContain(
       '<aunit:scope ownTests="true" foreignTests="false" addForeignTestsAsPreview="false"/>',
     );
-    expect(get.mock.calls[0]?.[0]).toBe('/sap/bc/adt/api/abapunit/runs/R1?withLongPolling=true');
+    expect(get.mock.calls[0]?.[0]).toBe('/sap/bc/adt/api/abapunit/runs/R1');
     expect(get.mock.calls[2]?.[0]).toBe('/sap/bc/adt/api/abapunit/results/R1');
   });
 
@@ -564,7 +564,7 @@ describe('public ABAP Unit API', () => {
       now: () => 1_000,
     });
 
-    expect(post.mock.calls[0]?.[4]).toEqual({ deadline: 5_000, fetchTimeoutMs: 3_600_000, signal });
+    expect(post.mock.calls[0]?.[4]).toEqual({ deadline: 5_000, signal });
     expect(get.mock.calls.every((call) => call[2]?.deadline === 5_000 && call[2]?.signal === signal)).toBe(true);
   });
 

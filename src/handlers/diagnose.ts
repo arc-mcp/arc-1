@@ -756,7 +756,8 @@ export async function handleSAPDiagnose(
             outcome = 'failed';
           } else if (native.summary.tests !== legacy.summary.tests) {
             outcome = 'incomplete';
-            incompleteReason = 'native_legacy_result_mismatch';
+            incompleteReason =
+              legacyEvidence.alerts[0]?.kind === 'deadline' ? 'timeout' : 'native_legacy_result_mismatch';
           } else if (
             legacy.outcome === 'incomplete' ||
             (native.summary.tests > 0 && native.summary.skipped === native.summary.tests)
