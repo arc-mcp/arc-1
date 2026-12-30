@@ -89,6 +89,7 @@ describe('validateDenyActions', () => {
 
   it('accepts valid Tool.action patterns', () => {
     expect(() => validateDenyActions(['SAPWrite.delete', 'SAPManage.flp_list_catalogs'])).not.toThrow();
+    expect(() => validateDenyActions(['SAPRead.diff'])).not.toThrow();
   });
 
   it('accepts SAPWrite.scaffold_rap_handlers (RAP handler scaffolder)', () => {

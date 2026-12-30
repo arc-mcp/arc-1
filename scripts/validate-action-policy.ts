@@ -17,7 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { ACTION_POLICY, allPolicyKeys } from '../src/authz/policy.js';
 import { OperationType, type OperationTypeCode } from '../src/adt/safety.js';
 import { SAPQuerySchema } from '../src/handlers/query-input.js';
-import { SAPDiagnoseSchema, SAPTransportSchema } from '../src/handlers/schemas.js';
+import { SAPDiagnoseSchema, SAPReadSchema, SAPTransportSchema } from '../src/handlers/schemas.js';
 import { SAPREAD_TYPES_ONPREM } from '../src/handlers/tool-registry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,7 @@ function extractToolActions(source: string): { tool: string; actions: string[] }
   //                  or: export const SAPTransportSchema = z.object({  action: z.enum([...]) })
   // Tools without an action enum (SAPSearch) still produce an entry with empty actions
   // so that the tool itself is considered "known" for ACTION_POLICY tool-level checks.
-  // SAPRead uses `type: z.enum(SAPREAD_TYPES_ONPREM)` — handled via its own regex below.
+  // SAPRead's type and optional action enums are handled directly below.
   const schemaBlockRe = /export const (SAP\w+)Schema(?:Btp)?\s*=\s*z[\s\S]*?\}\)/g;
   let m: RegExpExecArray | null;
   const seenTools = new Set<string>();
@@ -55,9 +55,7 @@ function extractToolActions(source: string): { tool: string; actions: string[] }
     }
   }
 
-  // SAPRead types now live in tool-registry.ts (single source of truth) — import them directly
-  // instead of regex-scanning schemas.ts, which no longer declares them inline.
-  results.push({ tool: 'SAPRead', actions: [...SAPREAD_TYPES_ONPREM] });
+  results.push({ tool: 'SAPRead', actions: [...SAPREAD_TYPES_ONPREM, ...SAPReadSchema.shape.action.unwrap().options] });
 
   // SAPQuery's action-specific validation lives in query-input.ts; use its actual enum.
   results.push({ tool: 'SAPQuery', actions: [...SAPQuerySchema.shape.action.unwrap().options] });

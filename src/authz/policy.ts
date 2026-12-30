@@ -60,6 +60,8 @@ export const ACTION_POLICY: Record<string, ActionPolicy> = {
   // Explicit row lets administrators configure the include-read denial enforced by expansion handlers.
   'SAPRead.INCL': { scope: 'read', opType: OperationType.Read },
   'SAPRead.SYNTAX': { scope: 'read', opType: OperationType.Read },
+  // Only for SAP_DENY_ACTIONS: the object type still determines the scope of a comparison.
+  'SAPRead.diff': { scope: 'read', opType: OperationType.Read },
   // Per-type overrides
   'SAPRead.TABLE_CONTENTS': { scope: 'data', opType: OperationType.Query },
   // TABLE_QUERY builds the SELECT server-side (no user SQL injection) — same gate as TABLE_CONTENTS.
