@@ -169,7 +169,7 @@ describe('authorization trace diagnostics', () => {
       'TOBJ',
       expect.objectContaining({
         where: [{ field: 'OBJCT', op: 'IN', value: 'S_TCODE' }],
-        maxRows: 200,
+        maxRows: 1,
       }),
     );
     expect(result.count).toBe(1);
@@ -182,6 +182,41 @@ describe('authorization trace diagnostics', () => {
     expect(result.traceState.warnings).toHaveLength(1);
     expect(result.traceState.warnings[0]).toContain('historical');
     expect(result.traceState.activation).toBeUndefined();
+  });
+
+  it('decodes the field names of every traced object, however many there are', async () => {
+    const trace = Array.from({ length: 201 }, (_, i) => ({ ...authTestRow, OBJECT: `Z${i}` }));
+    const tobj = trace.map(({ OBJECT }) => ({ OBJCT: OBJECT, FIEL1: 'TCD' }));
+    const runTableQuery = vi.fn(async (table: string, { maxRows }: { maxRows: number }) => ({
+      rows: (table === 'TOBJ' ? tobj : trace).slice(0, maxRows),
+    }));
+    const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
+
+    const result = await getAuthorizationTrace(client, { maxResults: 500 });
+
+    expect(result.count).toBe(201);
+    expect(result.entries.filter((entry) => entry.fields.TCD !== 'SU01')).toEqual([]);
+    expect(result.traceState.warnings).toHaveLength(1);
+  });
+
+  it.each([
+    { missing: 'object row', metadata: [] },
+    { missing: 'field name', metadata: [{ OBJCT: 'S_TCODE', FIEL1: '', FIEL2: 'OTHER' }] },
+  ])('warns once when a missing TOBJ $missing requires positional keys', async ({ metadata }) => {
+    const runTableQuery = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [authTestRow, authTestRow, { ...authTestRow, OBJECT: 'ZOTHER' }] })
+      .mockResolvedValueOnce({ rows: [{ OBJCT: 'ZOTHER', FIEL1: 'TCD' }, ...metadata] });
+    const client = { preflightInternalDataOperation: vi.fn(), runTableQuery } as unknown as AdtClient;
+
+    const result = await getAuthorizationTrace(client);
+
+    expect(result.entries.map((entry) => entry.fields)).toEqual([
+      { FIELD1: 'SU01' },
+      { FIELD1: 'SU01' },
+      { TCD: 'SU01' },
+    ]);
+    expect(result.traceState.warnings.filter((warning) => /TOBJ.*positional/i.test(warning))).toHaveLength(1);
   });
 
   it('skips the TOBJ query and returns an actionable note when no rows match', async () => {

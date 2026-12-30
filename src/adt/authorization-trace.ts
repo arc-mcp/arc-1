@@ -205,7 +205,7 @@ export async function getAuthorizationTrace(
     const metadataResult = await client.runTableQuery('TOBJ', {
       columns: ['OBJCT', ...TOBJ_FIELD_COLUMNS],
       where: [{ field: 'OBJCT', op: 'IN', value: objects.join(',') }],
-      maxRows: 200,
+      maxRows: objects.length,
     });
 
     for (const row of metadataResult.rows) {
@@ -218,6 +218,15 @@ export async function getAuthorizationTrace(
   }
 
   const entries = decodeAuthTraceRows(traceResult.rows, fieldNames, { maxResults });
+  const traceState = buildAuthorizationTraceState(entries.length > 0);
+  const usedPositionalKeys = traceResult.rows.some((row) =>
+    TRACE_FIELD_COLUMNS.some((column, index) => row[column] && !fieldNames[row.OBJECT]?.[index]),
+  );
+  if (usedPositionalKeys) {
+    traceState.warnings.push(
+      'TOBJ did not supply all field names. Values without a name use positional keys such as FIELD1.',
+    );
+  }
   const onlyFailures = opts.onlyFailures === true;
   const note =
     entries.length === 0
@@ -227,7 +236,7 @@ export async function getAuthorizationTrace(
 
   return {
     trace: 'STUSERTRACE (long-term user authorization trace, table SUAUTHVALTRC)',
-    traceState: buildAuthorizationTraceState(entries.length > 0),
+    traceState,
     filters: {
       user: opts.user ?? null,
       authObject: opts.authObject ?? null,
