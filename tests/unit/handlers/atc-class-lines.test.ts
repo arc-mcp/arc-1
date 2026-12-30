@@ -113,7 +113,7 @@ describe('SAPDiagnose atc findings that SAP links by class part', () => {
   });
 
   it('reads each class of a package once and at most five at a time', async () => {
-    const names = ['%2fns%2fcl_a', ...Array.from({ length: 11 }, (_, index) => `zcl_${index}`)];
+    const names = ['%2fns%2fcl_a', ...Array.from({ length: 100 }, (_, index) => `zcl_${index}`)];
     let open = 0;
     let mostOpen = 0;
     const { lines, classReads } = await runAtc(
