@@ -32,14 +32,21 @@ function answerAfter(delay: number, response: Response, signal: AbortSignal): Pr
   });
 }
 
-/** SAP answers everything at once except the synchronous test run and the coverage query. */
-function mockSap(sap: { runMs?: number; coverageMs?: number; publicApi?: boolean }) {
+/** SAP answers everything at once except the synchronous test run, the status poll and the coverage query. */
+function mockSap(sap: {
+  runMs?: number;
+  pollMs?: number;
+  coverageMs?: number;
+  publicApi?: boolean;
+  httpLimit?: boolean;
+}) {
   mockFetch.mockImplementation((url: string | URL, init: RequestInit) => {
     const { pathname } = new URL(String(url));
     const reply = (status: number, body: string, headers?: Record<string, string>) =>
       Promise.resolve(mockResponse(status, body, headers));
     if (pathname === '/sap/bc/adt/core/discovery') return reply(200, '', { 'x-csrf-token': 'T' });
     if (pathname === '/sap/bc/adt/abapunit/testruns') {
+      if (sap.httpLimit) return reply(500, '<h1>500 Connection Timed Out</h1>');
       return answerAfter(sap.runMs ?? 0, mockResponse(200, TEST_RUN), init.signal!);
     }
     if (pathname.includes('/coverage/measurements/')) {
@@ -51,6 +58,9 @@ function mockSap(sap: { runMs?: number; coverageMs?: number; publicApi?: boolean
     if (pathname.endsWith('/informationsystem/search')) return reply(200, PACKAGE_OBJECTS);
     if (sap.publicApi && pathname.startsWith('/sap/bc/adt/api/abapunit/')) {
       if (init.method === 'POST') return reply(201, '', { location: '/sap/bc/adt/api/abapunit/runs/R1' });
+      if (pathname.endsWith('/runs/R1')) {
+        return answerAfter(sap.pollMs ?? 0, mockResponse(200, RUN_FINISHED), init.signal!);
+      }
       return reply(200, pathname.endsWith('/results/R1') ? JUNIT : RUN_FINISHED);
     }
     return reply(404, 'not found');
@@ -102,9 +112,9 @@ describe('ABAP Unit time budget', () => {
     expect(testRuns()).toHaveLength(1);
   });
 
-  it('waits for the corroborating run of a native JUnit result', async () => {
-    mockSap({ runMs: 130_000, publicApi: true });
-    const result = await diagnose({ ...unitTest, resultFormat: 'junit' }, 131_000);
+  it('waits for the held status poll and the corroborating run of a native JUnit result', async () => {
+    mockSap({ pollMs: 130_000, runMs: 130_000, publicApi: true });
+    const result = await diagnose({ ...unitTest, resultFormat: 'junit' }, 261_000);
     expect(JSON.parse(result.content[0]!.text)).toMatchObject({ protocol: 'public-api', outcome: 'passed' });
   });
 
@@ -114,10 +124,10 @@ describe('ABAP Unit time budget', () => {
     expect(JSON.parse(result.content[0]!.text)).toMatchObject({ status: 'completed', fail: false });
   });
 
-  it('waits for a coverage query of more than 120 seconds', async () => {
-    mockSap({ coverageMs: 130_000 });
-    const result = await diagnose({ ...unitTest, coverage: true, resultFormat: 'structured' }, 131_000);
-    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ outcome: 'passed', coverageEvidence: 'available' });
+  it('keeps the test result when the coverage query does not answer', async () => {
+    mockSap({ coverageMs: 1_000_000 });
+    const result = await diagnose({ ...unitTest, coverage: true, resultFormat: 'structured' }, 121_000);
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ outcome: 'passed', coverageEvidence: 'unavailable' });
   });
 
   it('stops at the requested budget and reports incomplete evidence without a second run', async () => {
@@ -151,5 +161,11 @@ describe('ABAP Unit time budget', () => {
       coverageUnavailableReason: 'request_failed',
     });
     expect(testRuns()).toHaveLength(1);
+  });
+
+  it('reports incomplete evidence when SAP ends the run at its own HTTP limit', async () => {
+    mockSap({ httpLimit: true });
+    const result = await diagnose({ ...unitTest, resultFormat: 'structured' }, 1_000);
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ outcome: 'incomplete' });
   });
 });

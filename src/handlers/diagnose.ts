@@ -13,6 +13,7 @@ import {
   aunitResultToJunit,
   DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS,
   findStaticAbapIncludes,
+  isAunitDeadlineFailure,
   probePublicAunit,
   reconcileAunitProgramSources,
   reconcileAunitSourceDeclarations,
@@ -57,7 +58,7 @@ import {
 } from '../adt/diagnostics.js';
 import { getDumpWithFeedFallback } from '../adt/dump-feed-detail.js';
 import { dayLimitedDumpListNote, feedUpdatedAt } from '../adt/dump-list-window.js';
-import { AdtApiError, AdtNetworkError } from '../adt/errors.js';
+import { AdtApiError } from '../adt/errors.js';
 import { detectAbapRelease } from '../adt/features.js';
 import { type FeedFilter, readDumpFeedSchema } from '../adt/feed-schema.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
@@ -93,7 +94,6 @@ const TRACE_HITLIST_LIMIT = 100;
 const TRACE_HITLIST_MAX = 5000;
 
 interface AunitEvidenceBudget {
-  timeoutMs: number;
   deadline: number;
   remainingSourceRequests: number;
   signal?: AbortSignal;
@@ -110,13 +110,6 @@ function reserveAunitSourceRequests(budget: AunitEvidenceBudget, count = 1): Sou
   if (budget.remainingSourceRequests < count) throw new AunitSourceBudgetError();
   budget.remainingSourceRequests -= count;
   return { deadline: budget.deadline, signal: budget.signal };
-}
-
-function isAunitDeadlineFailure(error: unknown): boolean {
-  return (
-    error instanceof AdtNetworkError &&
-    (error.cause?.name === 'TimeoutError' || /deadline was exceeded|timed out|\btimeout\b/i.test(error.message))
-  );
 }
 
 interface AunitSourceTree {
@@ -566,14 +559,13 @@ async function runLegacyAunitForSelection(
   try {
     return await runUnitTests(client.http, client.safety, objectUrls, {
       coverage,
-      // SAP answers this run synchronously, so one request may need the whole budget.
-      requestOptions: { deadline: budget.deadline, fetchTimeoutMs: budget.timeoutMs, signal: budget.signal },
+      requestOptions: { deadline: budget.deadline, signal: budget.signal },
     });
   } catch (error) {
     if (isAunitDeadlineFailure(error)) {
       return incompleteAunitRunResult(
         coverage,
-        'The ABAP Unit evidence deadline expired while executing the harmless legacy run.',
+        'The ABAP Unit evidence deadline expired while executing the harmless legacy run, or SAP ended it (PROCTIMEOUT).',
       );
     }
     throw error;
@@ -680,7 +672,6 @@ export async function handleSAPDiagnose(
       const timeoutMs =
         args.timeoutSeconds === undefined ? DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS : Number(args.timeoutSeconds) * 1000;
       const evidenceBudget: AunitEvidenceBudget = {
-        timeoutMs,
         deadline: Math.min(Date.now() + timeoutMs, options.deadline ?? Infinity),
         signal: options.signal ?? getCurrentContext()?.signal,
         remainingSourceRequests: AUNIT_SOURCE_REQUEST_LIMIT,

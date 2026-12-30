@@ -1349,7 +1349,7 @@ describe('DevTools', () => {
         requestOptions,
       });
 
-      expect(vi.mocked(http.post).mock.calls[0]?.[4]).toBe(requestOptions);
+      expect(vi.mocked(http.post).mock.calls[0]?.[4]).toEqual({ deadline: 12_345, fetchTimeoutMs: 3_600_000 });
     });
   });
 

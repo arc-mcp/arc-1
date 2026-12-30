@@ -564,7 +564,7 @@ describe('public ABAP Unit API', () => {
       now: () => 1_000,
     });
 
-    expect(post.mock.calls[0]?.[4]).toEqual({ deadline: 5_000, signal });
+    expect(post.mock.calls[0]?.[4]).toEqual({ deadline: 5_000, fetchTimeoutMs: 3_600_000, signal });
     expect(get.mock.calls.every((call) => call[2]?.deadline === 5_000 && call[2]?.signal === signal)).toBe(true);
   });
 

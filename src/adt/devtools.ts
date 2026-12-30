@@ -11,7 +11,7 @@
 import { XMLValidator } from 'fast-xml-parser';
 import { getCurrentContext } from '../server/context.js';
 import { logger } from '../server/logger.js';
-import { type AunitRunResult, parseAunitRunResult, withAunitCoverage } from './aunit.js';
+import { AUNIT_FETCH_TIMEOUT_MS, type AunitRunResult, parseAunitRunResult, withAunitCoverage } from './aunit.js';
 import { DataResponseBudget } from './data-result-context.js';
 import { AdtApiError, AdtNetworkError, AdtResponseLimitError, AdtSafetyError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
@@ -732,7 +732,7 @@ export async function runUnitTests(
     {
       Accept: 'application/vnd.sap.adt.abapunit.testruns.result.v2+xml',
     },
-    opts.requestOptions,
+    { ...opts.requestOptions, fetchTimeoutMs: AUNIT_FETCH_TIMEOUT_MS },
   );
 
   const result = parseAunitRunResult(resp.body);

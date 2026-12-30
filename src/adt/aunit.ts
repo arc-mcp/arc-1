@@ -135,6 +135,8 @@ interface PublicAunitOptions {
 }
 
 export const DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS = 300_000;
+/** SAP can hold a test run or status request for minutes: only the caller's deadline (at most 3600 s) limits it. */
+export const AUNIT_FETCH_TIMEOUT_MS = 3_600_000;
 
 const PUBLIC_RUNS = '/sap/bc/adt/api/abapunit/runs/';
 const PUBLIC_RESULTS = '/sap/bc/adt/api/abapunit/results/';
@@ -1112,7 +1114,8 @@ export function appendAunitJunitDiagnostic(
   return `${withUpdatedOpening.slice(0, lastClosing.index)}${diagnostic}${withUpdatedOpening.slice(lastClosing.index)}`;
 }
 
-function isDeadlineFailure(error: unknown): boolean {
+/** Also true when SAP ends a request at its own HTTP limit (ICM `PROCTIMEOUT`: 500 "Connection Timed Out"). */
+export function isAunitDeadlineFailure(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if (error.name === 'TimeoutError' || /deadline was exceeded|timed out|\btimeout\b/i.test(error.message)) return true;
   return error instanceof AdtNetworkError && error.cause?.name === 'TimeoutError';
@@ -1128,7 +1131,7 @@ async function withinPublicAunitDeadline<T>(
   try {
     return await operation();
   } catch (error) {
-    if (!isDeadlineFailure(error)) throw error;
+    if (!isAunitDeadlineFailure(error)) throw error;
     throw new AunitIncompleteError(
       `ABAP Unit public run did not complete within its deadline (last status: ${status() || 'unknown'}).`,
       { elapsedMs: now() - started, polls: polls(), status: status() },
@@ -1183,7 +1186,11 @@ export async function runPublicAunit(
   const started = now();
   const relativeDeadline = started + (options.timeoutMs ?? DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS);
   const deadline = options.deadline === undefined ? relativeDeadline : Math.min(relativeDeadline, options.deadline);
-  const requestOptions = (): AdtRequestOptions => ({ deadline, signal: options.signal });
+  const requestOptions = (): AdtRequestOptions => ({
+    deadline,
+    fetchTimeoutMs: AUNIT_FETCH_TIMEOUT_MS,
+    signal: options.signal,
+  });
   const normalizedType = type.toUpperCase();
   const normalizedName = name.toUpperCase();
   const objectSet =
