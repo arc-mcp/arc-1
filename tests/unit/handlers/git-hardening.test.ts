@@ -157,6 +157,7 @@ describe('SAPGit hardening', () => {
     const actions = [
       { action: 'clone', backend: 'abapgit', package: '$TMP', url: 'https://example.com/repo.git' },
       { action: 'pull', backend: 'abapgit', repoId: '000000000001' },
+      { action: 'stage', backend: 'abapgit', repoId: '000000000001' },
       { action: 'push', backend: 'abapgit', repoId: '000000000001', message: 'test' },
       { action: 'switch_branch', backend: 'abapgit', repoId: '000000000001', branch: 'main' },
       { action: 'create_branch', backend: 'abapgit', repoId: '000000000001', branch: 'feature' },
@@ -172,6 +173,21 @@ describe('SAPGit hardening', () => {
       expect(fixture.http.get).toHaveBeenCalledTimes(args.action === 'clone' ? 0 : 1);
     }
   });
+
+  it.each(['stage', 'push'])(
+    "%s resolves the bound package, not the caller's, against a subtree grant",
+    async (action) => {
+      setCachedFeatures(featuresOff({ abapGit: true }));
+      const { client: sap, http } = client('', ['ZROOT/**']);
+      const isDescendantOrSelf = vi.fn().mockResolvedValue(true);
+      sap.getPackageHierarchyResolver = () => ({ isDescendantOrSelf, invalidate: vi.fn() });
+      vi.mocked(http.get).mockResolvedValueOnce(response(REPOS)).mockResolvedValueOnce(response(STAGING));
+      const args = { action, backend: 'abapgit', repoId: '000000000001', package: 'ZROOT', message: 'test' };
+      await handleSAPGit(sap, DEFAULT_CONFIG, args);
+      expect(isDescendantOrSelf).toHaveBeenCalledWith('ZROOT', '$TMP');
+      expect(http.get).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('redacts gCTS config key/value secrets in legacy read payloads', async () => {
     setCachedFeatures(featuresOff({ gcts: true }));

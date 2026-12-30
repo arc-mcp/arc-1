@@ -2542,11 +2542,11 @@ actions fail closed before any mutating HTTP request.
   outbound network access to a caller-selected remote URL. All remote URLs must be absolute HTTPS
   without userinfo; `external_info` additionally rejects localhost and literal private/link-local
   addresses. DNS-aware resolution/hostname allowlisting remains a follow-up.
-- Package-bound clone and repository actions that import, export, change branch, or unlink enforce the
+- Package-bound clone and repository actions that import, stage, export, change branch, or unlink enforce the
   configured allowlist against the real server-side package. A caller-supplied package cannot widen
-  that boundary. The allowlist must contain the exact repository subtree pattern (`<ROOT>/**`) or
-  `*`; an exact root entry or a broad prefix such as `Z*` is not sufficient for these subtree-wide
-  operations.
+  that boundary. A restrictive allowlist must grant a subtree containing the repository package.
+  For example, `ZROOT/**` covers both `ZROOT` and its subpackages. An exact entry such as `ZROOT`
+  or a prefix such as `Z*` alone is insufficient. A global `*` grants access to all packages.
 - Every gCTS mutation is additionally quarantined and returns an error before HTTP mutation, even when
   the write gates are enabled. Safe support is deferred until ARC-1 can stage without import, inventory
   affected objects, preflight authorization, deploy explicitly, confirm terminal state, and roll back.
