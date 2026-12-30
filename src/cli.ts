@@ -37,6 +37,7 @@ import { getToolRegistry, handleToolCall } from './handlers/dispatch.js';
 import { EXTENSION_READ_TYPES } from './handlers/extension-read.js';
 import { setCachedDiscovery, setCachedFeatures } from './handlers/feature-cache.js';
 import { normalizeObjectType } from './handlers/object-types.js';
+import { createQueryDefinition } from './handlers/query-tool.js';
 import { errorResult, type ToolResult } from './handlers/shared.js';
 import type { LintResult } from './lint/lint.js';
 import { isRunAsProgram } from './run-as-program.js';
@@ -49,6 +50,7 @@ import { loadPlugins } from './server/plugin-loader.js';
 import {
   buildAdtConfig,
   createCachingLayer,
+  filterToolsByAuthScope,
   formatStartupAuthPreflightToolError,
   getConfiguredToolDefinitions,
   probeClientFeatures,
@@ -458,7 +460,11 @@ export function createCliProgram(options: CreateCliProgramOptions = {}): Command
       const pluginDefs = listedCliEntries(config).flatMap((entry) =>
         entry.source === 'plugin' && entry.listing ? [{ name: entry.name, ...entry.listing }] : [],
       );
-      const definitions = [...getConfiguredToolDefinitions(config), ...pluginDefs];
+      let builtins = getConfiguredToolDefinitions(config);
+      if (config.denyActions.length > 0) {
+        builtins = filterToolsByAuthScope(builtins, 'unscoped', config.denyActions, createQueryDefinition(config));
+      }
+      const definitions = [...builtins, ...pluginDefs];
       if (!tool) {
         for (const definition of definitions) {
           console.log(`${definition.name.padEnd(14)} ${definition.description.split('\n')[0].trim()}`);

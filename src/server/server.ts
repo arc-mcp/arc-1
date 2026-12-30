@@ -800,8 +800,8 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     }
 
     const scopes = enforced ? [...(projection?.scopes ?? [])] : extra.authInfo?.scopes;
-    // Unauthenticated hyperfocused lists still need server-side deny rules.
-    if (scopes || (config.toolMode === 'hyperfocused' && config.denyActions.length > 0)) {
+    // Stdio has no caller scopes, but server deny rules still apply in both tool modes.
+    if (scopes || config.denyActions.length > 0) {
       tools = filterToolsByAuthScope(
         tools,
         scopes ?? 'unscoped',
