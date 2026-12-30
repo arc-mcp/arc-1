@@ -10,6 +10,8 @@ export const transportWriteActions = [
   'release_recursive',
 ] as const;
 export const attributeActions = ['add_attribute', 'modify_attribute'] as const;
+/** SAP 758 and 816 refuse a request number with a leading blank or in lowercase as unknown. */
+export const requestNumber = z.string().trim().toUpperCase().optional();
 export const attributeFields = {
   attribute: z
     .string()

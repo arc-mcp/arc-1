@@ -72,14 +72,14 @@ describe('single-target object transport ceiling', () => {
   });
 
   it.each(['onprem', 'btp'] as const)(
-    'trims the default batch request and item overrides on %s',
+    'normalizes the default batch request and item overrides on %s',
     async (systemType) => {
       const result = await handleToolCall(client, { ...config, systemType }, 'SAPWrite', {
         action: 'batch_create',
-        transport: ' DEVK900001 ',
+        transport: ' devk900001 ',
         package: 'ZDEV',
         objects: [
-          { type: 'CLAS', name: 'ZCL_FIRST', transport: ' DEVK900002 ' },
+          { type: 'CLAS', name: 'ZCL_FIRST', transport: ' devk900002 ' },
           { type: 'CLAS', name: 'ZCL_NEXT' },
         ],
       });
