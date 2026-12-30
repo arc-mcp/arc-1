@@ -10,6 +10,7 @@ import {
   prepareAtcExecution,
   runAtcWorklist,
 } from './atc.js';
+import { resolveClassLines } from './atc-class-lines.js';
 import { AdtApiError, AdtNetworkError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { canonicalHostRelativeAdtPath, encodeObjectNameSegment } from './path-safety.js';
@@ -238,6 +239,7 @@ export async function runAtcBatch(
       worklistId: run.worklistId,
     })),
   );
+  await resolveClassLines(http, safety, findings, execution.requestOptions);
   return {
     complete: incompleteReasons.length === 0 && runs.every((run) => run.complete),
     variant: execution.variant ?? null,

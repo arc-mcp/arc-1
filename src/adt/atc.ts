@@ -1,5 +1,6 @@
 /** ABAP Test Cockpit worklist execution and completeness-aware parsing. */
 
+import { resolveClassLines } from './atc-class-lines.js';
 import { AdtApiError, AdtNetworkError } from './errors.js';
 import type { AdtHttpClient, AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
@@ -210,7 +211,9 @@ export async function runAtcCheck(
   pollOptions: AtcPollOptions = {},
 ): Promise<AtcRunResult> {
   const execution = await prepareAtcExecution(http, safety, variant, pollOptions);
-  return runAtcWorklist(http, safety, [objectUrl], execution, false);
+  const result = await runAtcWorklist(http, safety, [objectUrl], execution, false);
+  await resolveClassLines(http, safety, result.findings, execution.requestOptions);
+  return result;
 }
 
 /** One request budget and variant binding shared by the initial and verification worklists. */
