@@ -1112,7 +1112,8 @@ export function appendAunitJunitDiagnostic(
   return `${withUpdatedOpening.slice(0, lastClosing.index)}${diagnostic}${withUpdatedOpening.slice(lastClosing.index)}`;
 }
 
-function isDeadlineFailure(error: unknown): boolean {
+/** Also true when SAP ends a request at its own HTTP limit (ICM `PROCTIMEOUT`: 500 "Connection Timed Out"). */
+export function isAunitDeadlineFailure(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if (error.name === 'TimeoutError' || /deadline was exceeded|timed out|\btimeout\b/i.test(error.message)) return true;
   return error instanceof AdtNetworkError && error.cause?.name === 'TimeoutError';
@@ -1128,7 +1129,7 @@ async function withinPublicAunitDeadline<T>(
   try {
     return await operation();
   } catch (error) {
-    if (!isDeadlineFailure(error)) throw error;
+    if (!isAunitDeadlineFailure(error)) throw error;
     throw new AunitIncompleteError(
       `ABAP Unit public run did not complete within its deadline (last status: ${status() || 'unknown'}).`,
       { elapsedMs: now() - started, polls: polls(), status: status() },
@@ -1222,9 +1223,9 @@ export async function runPublicAunit(
   let resultPath: string | undefined;
   let terminal = false;
   while (now() < deadline) {
-    const separator = runPath.includes('?') ? '&' : '?';
+    // Not withLongPolling=true: SAP_BASIS 816 then holds the request, and a request slot, for up to 5 minutes.
     const polled = await withinPublicAunitDeadline(
-      () => http.get(`${runPath}${separator}withLongPolling=true`, { Accept: RUN_STATUS_ACCEPT }, requestOptions()),
+      () => http.get(runPath, { Accept: RUN_STATUS_ACCEPT }, requestOptions()),
       now,
       started,
       () => polls,

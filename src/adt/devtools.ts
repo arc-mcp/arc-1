@@ -732,7 +732,8 @@ export async function runUnitTests(
     {
       Accept: 'application/vnd.sap.adt.abapunit.testruns.result.v2+xml',
     },
-    opts.requestOptions,
+    // SAP answers after the last test: only the caller's deadline (at most 3600 s) limits this request.
+    { ...opts.requestOptions, fetchTimeoutMs: 3_600_000 },
   );
 
   const result = parseAunitRunResult(resp.body);

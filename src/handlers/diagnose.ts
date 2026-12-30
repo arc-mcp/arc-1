@@ -13,6 +13,7 @@ import {
   aunitResultToJunit,
   DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS,
   findStaticAbapIncludes,
+  isAunitDeadlineFailure,
   probePublicAunit,
   reconcileAunitProgramSources,
   reconcileAunitSourceDeclarations,
@@ -57,7 +58,7 @@ import {
 } from '../adt/diagnostics.js';
 import { getDumpWithFeedFallback } from '../adt/dump-feed-detail.js';
 import { dayLimitedDumpListNote, feedUpdatedAt } from '../adt/dump-list-window.js';
-import { AdtApiError, AdtNetworkError } from '../adt/errors.js';
+import { AdtApiError } from '../adt/errors.js';
 import { detectAbapRelease } from '../adt/features.js';
 import { type FeedFilter, readDumpFeedSchema } from '../adt/feed-schema.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
@@ -109,13 +110,6 @@ function reserveAunitSourceRequests(budget: AunitEvidenceBudget, count = 1): Sou
   if (budget.remainingSourceRequests < count) throw new AunitSourceBudgetError();
   budget.remainingSourceRequests -= count;
   return { deadline: budget.deadline, signal: budget.signal };
-}
-
-function isAunitDeadlineFailure(error: unknown): boolean {
-  return (
-    error instanceof AdtNetworkError &&
-    (error.cause?.name === 'TimeoutError' || /deadline was exceeded|timed out|\btimeout\b/i.test(error.message))
-  );
 }
 
 interface AunitSourceTree {
@@ -562,16 +556,19 @@ async function runLegacyAunitForSelection(
       ? evidence.package.selection.objects.map((object) => object.uri)
       : [objectUrlForType(type, name)];
   if (objectUrls.length === 0) return emptyAunitRunResult(coverage);
+  const started = Date.now();
   try {
     return await runUnitTests(client.http, client.safety, objectUrls, {
       coverage,
       requestOptions: { deadline: budget.deadline, signal: budget.signal },
     });
   } catch (error) {
-    if (isAunitDeadlineFailure(error)) {
+    // Error pages differ: after 120 s, any 5xx means that SAP or a proxy gave up on the run before our deadline.
+    const gaveUp = error instanceof AdtApiError && error.isServerError && Date.now() - started > 120_000;
+    if (gaveUp || isAunitDeadlineFailure(error)) {
       return incompleteAunitRunResult(
         coverage,
-        'The ABAP Unit evidence deadline expired while executing the harmless legacy run.',
+        'The ABAP Unit evidence deadline expired while executing the harmless legacy run, or SAP ended it (PROCTIMEOUT).',
       );
     }
     throw error;
@@ -762,7 +759,8 @@ export async function handleSAPDiagnose(
             outcome = 'failed';
           } else if (native.summary.tests !== legacy.summary.tests) {
             outcome = 'incomplete';
-            incompleteReason = 'native_legacy_result_mismatch';
+            incompleteReason =
+              legacyEvidence.alerts[0]?.kind === 'deadline' ? 'timeout' : 'native_legacy_result_mismatch';
           } else if (
             legacy.outcome === 'incomplete' ||
             (native.summary.tests > 0 && native.summary.skipped === native.summary.tests)
