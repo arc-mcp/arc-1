@@ -75,5 +75,6 @@ export function pinnedMutationAllowed(tool: string, args: Record<string, unknown
     return false;
   const keys = singleTargetKeys(tool, config);
   if (Object.entries(args).some(([key, value]) => value !== undefined && !keys.has(key))) return false;
-  return args.preaudit !== false && transportsAllowed(args, config);
+  // Same parser as the tool schema, so "false" and 0 count as false here too.
+  return SAPActivateSchema.shape.preaudit.safeParse(args.preaudit).data !== false && transportsAllowed(args, config);
 }
