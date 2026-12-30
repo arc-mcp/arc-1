@@ -1004,9 +1004,11 @@ export async function stageRepo(
   repo: AbapGitRepo,
   user?: string,
   password?: string,
+  resolver?: PackageHierarchyResolver | null,
 ): Promise<AbapGitStaging> {
   checkOperation(safety, OperationType.Update, 'AbapGitStageRepo');
   checkGit(safety, 'stage');
+  await enforceRepoPackageAllowed(safety, repo.package, resolver, 'AbapGitStageRepo');
 
   const link = findRepoLink(repo, 'stage_link');
   const resp = await requestAbapGit(
