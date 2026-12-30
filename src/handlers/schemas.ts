@@ -822,7 +822,7 @@ export const SAPWriteSchema = z
     abstract: looseOptionalBoolean,
     description: z.string().optional(),
     package: z.string().optional(),
-    transport: z.string().optional(),
+    transport: z.string().trim().optional(),
     // Required for FUNC create (the parent function-group name); optional for FUNC
     // update/delete (auto-resolved via search). Also used by INCL to address a
     // FUGR structural include (see tools.ts description) — ignored for all other types.
@@ -940,7 +940,7 @@ export const SAPWriteSchemaBtp = z
     abstract: looseOptionalBoolean,
     description: z.string().optional(),
     package: z.string().optional(),
-    transport: z.string().optional(),
+    transport: z.string().trim().optional(),
     // Same as on-prem; FUGR/FUNC write is on-prem-only but harmless to expose here.
     group: z.string().optional(),
     dataType: z.string().optional(),

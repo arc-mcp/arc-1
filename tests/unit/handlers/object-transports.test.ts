@@ -71,6 +71,37 @@ describe('single-target object transport ceiling', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each(['onprem', 'btp'] as const)(
+    'trims the default batch request and item overrides on %s',
+    async (systemType) => {
+      const result = await handleToolCall(client, { ...config, systemType }, 'SAPWrite', {
+        action: 'batch_create',
+        transport: ' DEVK900001 ',
+        package: 'ZDEV',
+        objects: [
+          { type: 'CLAS', name: 'ZCL_FIRST', transport: ' DEVK900002 ' },
+          { type: 'CLAS', name: 'ZCL_NEXT' },
+        ],
+      });
+      const createIds = writes()
+        .filter((url) => url.pathname.endsWith('/oo/classes'))
+        .map((url) => url.searchParams.get('corrNr'));
+      expect(createIds, result.content[1]?.text ?? result.content[0]?.text).toEqual(['DEVK900002', 'DEVK900001']);
+      expect(result.isError).toBeUndefined();
+    },
+  );
+
+  it('refuses a padded off-list batch default before creating an entry with an explicit request', async () => {
+    const result = await handleToolCall(client, config, 'SAPWrite', {
+      action: 'batch_create',
+      transport: ' QASK900001 ',
+      package: 'ZDEV',
+      objects: [{ ...program('ZFIRST'), transport: ALLOWED }, program('ZNEXT')],
+    });
+    expect(result.content[0].text).toContain(OFF_LIST);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('creates nothing when the create preflight finds an off-list request', async () => {
     answer(LOCKED);
     const objects = [{ ...program('ZFIRST'), transport: ALLOWED }, program('ZNEXT')];
