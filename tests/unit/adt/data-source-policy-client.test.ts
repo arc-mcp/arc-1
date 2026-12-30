@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdtApiError } from '../../../src/adt/errors.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
+import { requestContext } from '../../../src/server/context.js';
 import { logger } from '../../../src/server/logger.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 
@@ -385,11 +386,45 @@ describe('catalog replacement policy through the real client', () => {
     expect(appPosts()).toHaveLength(0);
   });
 
-  it('keeps active DDLS reads out of the caller result budget', async () => {
+  it('counts repository search and CDS graph bytes together before reading active DDLS', async () => {
     catalogBody = replacement;
-    activeDdlBody = `define view DEMO_CDS_SUMDIST as select from SCARR { key CARRID } // ${'x'.repeat(50_000)}`;
-    await expect(client(['USR02'], 51_000).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
+    // The graph alone fits exactly. The earlier search makes the policy responses exceed the limit.
+    graphBody = graph.padEnd(10_000);
+    await expect(client(['USR02'], 10_000).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_LINEAGE_UNRESOLVED',
+    });
+    expect(mockFetch.mock.calls.at(-1)?.[0]).toContain('/graphdata');
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it.each(['/informationsystem/search', '/graphdata'])('observes cancellation before sending %s', async (endpoint) => {
+    catalogBody = replacement;
+    const c = client();
+    const controller = new AbortController();
+    const get = c.http.get.bind(c.http);
+    vi.spyOn(c.http, 'get').mockImplementation((path, headers, options) => {
+      if (path.includes(endpoint)) controller.abort();
+      return get(path, headers, options);
+    });
+    const query = requestContext.run({ requestId: 'policy-test', signal: controller.signal }, () =>
+      c.runTableQuery('DEMO_SUMDIST'),
+    );
+    await expect(query).rejects.toMatchObject({ code: 'DATA_LINEAGE_UNRESOLVED' });
+    expect(controller.signal.aborted).toBe(true);
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes(endpoint))).toBe(false);
+    expect(appPosts()).toHaveLength(0);
+  });
+
+  it('keeps search, graph and active DDLS reads out of the caller result budget', async () => {
+    catalogBody = replacement;
+    // Exactly enough for the replacement, the equal-sized SCARR and SPFLI catalog responses and the data.
+    const resultBytes = Buffer.byteLength(replacement + catalog + catalog + data);
+    await expect(client(['USR02'], resultBytes).runTableQuery('DEMO_SUMDIST')).resolves.toBeDefined();
     expect(appPosts()).toHaveLength(1);
+    await expect(client(['USR02'], resultBytes - 1).runTableQuery('DEMO_SUMDIST')).rejects.toMatchObject({
+      code: 'DATA_RESPONSE_TOO_LARGE',
+      observedBytes: resultBytes,
+    });
   });
 
   it('counts catalog and application bytes in one cumulative budget', async () => {
