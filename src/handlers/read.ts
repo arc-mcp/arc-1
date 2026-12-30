@@ -216,8 +216,8 @@ function sourceVersionWarning(
   if (draftUnknown) {
     return `Note: The list of inactive objects could not be read, so it is not known whether an inactive draft exists. ${
       effectiveVersion === 'inactive'
-        ? 'If one exists, this is the draft; otherwise it is the active version.'
-        : "This is the active version; use version='inactive' to ask SAP for the draft."
+        ? 'SAP may return the active version if no draft exists.'
+        : "ARC-1 requested the active version. Use version='inactive' to ask SAP for the draft."
     }`;
   }
   if (effectiveVersion === 'active' && draft) {
@@ -866,7 +866,7 @@ async function handleSAPReadBase(
           propertiesError = err instanceof Error ? err.message : String(err);
         }
         const payload = {
-          ...(unknownDraftNote ? { warning: unknownDraftNote } : {}),
+          ...(draftUnknown ? { warning: versionWarning } : {}),
           source,
           signature: grouped,
           ...(properties?.processingType ? { processingType: properties.processingType } : {}),

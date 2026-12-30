@@ -10,8 +10,8 @@ const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 
 const UNKNOWN =
   'Note: The list of inactive objects could not be read, so it is not known whether an inactive draft exists.';
-const INACTIVE_NOTE = `${UNKNOWN} If one exists, this is the draft; otherwise it is the active version.`;
-const AUTO_NOTE = `${UNKNOWN} This is the active version; use version='inactive' to ask SAP for the draft.`;
+const INACTIVE_NOTE = `${UNKNOWN} SAP may return the active version if no draft exists.`;
+const AUTO_NOTE = `${UNKNOWN} ARC-1 requested the active version. Use version='inactive' to ask SAP for the draft.`;
 
 const classSource = (state: string) =>
   [
@@ -60,7 +60,7 @@ async function read(args: Record<string, unknown>, layer?: CachingLayer, perUser
     DEFAULT_CONFIG,
     'SAPRead',
     { type: 'CLAS', name: 'ZCL_DEMO', ...args },
-    undefined,
+    perUser ? { token: 'test', clientId: 'test', scopes: ['read'], extra: { sub: 'alice' } } : undefined,
     undefined,
     layer,
     perUser,
@@ -101,8 +101,11 @@ describe('SAPRead when the list of inactive objects cannot be read', () => {
   it.each([false, true])('asks again on the next read (per-user client: %s)', async (perUser) => {
     const layer = new CachingLayer(new MemoryCache());
     expect((await read({ version: 'auto' }, layer, perUser)).text).toContain(AUTO_NOTE);
-    serve(() => Promise.resolve(mockResponse(200, '<inactiveObjects/>')));
-    expect((await read({ version: 'auto' }, layer, perUser)).text).toBe(classSource('active'));
+    const draft =
+      '<inactiveObjects><entry><object><ref type="CLAS/OC" name="ZCL_DEMO"/></object></entry></inactiveObjects>';
+    serve(() => Promise.resolve(mockResponse(200, draft)));
+    expect((await read({ version: 'auto' }, layer, perUser)).text).toBe(classSource('draft'));
+    expect(layer.inactiveLists.getCached(perUser ? 'test:sub:alice' : 'admin')).toHaveLength(1);
   });
 
   it.each([
@@ -147,20 +150,30 @@ describe('SAPRead when the list of inactive objects cannot be read', () => {
     expect(text.endsWith(`\n\n${AUTO_NOTE}`)).toBe(true);
   });
 
-  it.each([
-    { grep: 'nowhere' },
-    { method: '*' },
-    { type: 'FUNC', name: 'Z_DEMO', group: 'ZDEMO', includeSignature: true },
-  ])('leaves results without a draft note alone for version="inactive" %#', async (args) => {
-    expect((await read({ ...args, version: 'inactive' })).text).not.toContain('Note:');
-  });
+  it.each([{ grep: 'nowhere' }, { method: '*' }])(
+    'leaves results without a draft note alone for version="inactive" %#',
+    async (args) => {
+      expect((await read({ ...args, version: 'inactive' })).text).not.toContain('Note:');
+    },
+  );
 
   it.each([
     { type: 'SRVB', name: 'ZDEMO' },
     { type: 'CLAS', name: 'ZCL_DEMO', method: 'run', methodView: 'signature' },
-    { type: 'FUNC', name: 'Z_DEMO', group: 'ZDEMO', includeSignature: true },
   ])('keeps JSON parseable: $type $name', async (args) => {
     expect(JSON.parse((await read({ ...args, version: 'auto' })).text).warning).toBe(AUTO_NOTE);
+  });
+
+  it.each([
+    { version: 'inactive', state: 'draft', warning: INACTIVE_NOTE },
+    { version: 'auto', state: 'active', warning: AUTO_NOTE },
+  ])('keeps the warning separate from FUNC source and signature for $version', async ({ version, state, warning }) => {
+    const { text } = await read({ type: 'FUNC', name: 'Z_DEMO', group: 'ZDEMO', includeSignature: true, version });
+    expect(JSON.parse(text)).toMatchObject({
+      warning,
+      source: `FUNCTION z_demo.\n  WRITE '${state}'.\nENDFUNCTION.`,
+      signature: { importing: [] },
+    });
   });
 
   it('keeps the KTD writable: the note follows the marker', async () => {

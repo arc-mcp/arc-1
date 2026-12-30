@@ -668,12 +668,12 @@ server-driven types follow the developer-view rules below.
 | `inactive` | Reads the user's draft directly. If no draft exists, SAP falls back to the active source and the response is prefixed with: *"No inactive draft exists for this object on the server. Returning the active version."* |
 | `auto` | Resolves client-side via the cached inactive-objects list: returns the draft if one exists, otherwise active. No warning is prefixed (the caller explicitly opted into "show me my view"). |
 
-If the list of inactive objects cannot be read, for example because the SAP user may not call
-`/sap/bc/adt/activation/inactiveobjects`, `inactive` still returns what SAP answers and `auto` reads
-the active version. Source from both then carries a note that it is not known whether an inactive
-draft exists. With `auto`, `grep` results, method lists and answers that a method, class include or
-line range is missing carry it too. JSON answers carry it as `warning`. `active` reads stay without a
-note.
+If the inactive object lookup fails, for example because SAP denies access to
+`/sap/bc/adt/activation/inactiveobjects`, `inactive` still requests the draft and `auto` requests
+the active version. Both flag the unknown draft status on returned source. `SRVB`, class method
+signatures and `FUNC` with `includeSignature=true` carry the note in the JSON `warning` field.
+With `auto`, `grep` results, method lists and reports of missing methods, class includes or line
+ranges also carry the note. The default `active` mode adds no note for a failed lookup.
 
 SMBC and server-driven types (such as DRTY, DESD, DTDC and UIAD) preserve their developer view when
 `version` is omitted or `auto`: SAP selects the draft when available, otherwise active. They bypass
