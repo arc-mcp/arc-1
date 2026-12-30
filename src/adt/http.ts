@@ -15,13 +15,7 @@ import { acceptFallback } from './accept-fallback.js';
 import { connectivityProxyResponse, prepareBoundedResponse, readResponseText } from './bounded-response.js';
 import { loadCookiesFromFile, parseCookieString } from './cookies.js';
 import { resolveAcceptType, resolveContentType } from './discovery.js';
-import {
-  AdtApiError,
-  AdtCsrfBootstrapError,
-  AdtNetworkError,
-  AdtResponseLimitError,
-  AdtSafetyError,
-} from './errors.js';
+import { AdtApiError, AdtCsrfBootstrapError, AdtNetworkError, AdtResponseLimitError } from './errors.js';
 import { createForwardProxyDispatcher, rethrowProxyConnectError } from './forward-proxy.js';
 import {
   type AdtRequestOptions,
@@ -37,7 +31,7 @@ import { prepareDataPreviewWireBody } from './http-wire-body.js';
 import { legacyContentHandlerFallback, rejectEmptyAdtHtmlResponse } from './legacy-content-handler.js';
 import { assertNoUrlDotSegments } from './path-safety.js';
 import { fetchWithAttemptBudget } from './request-attempt-budget.js';
-import { isPinnedTransportAllowed, type MultiTargetWritePolicy } from './safety.js';
+import { checkObjectTransport, type MultiTargetWritePolicy } from './safety.js';
 import { hasSecuritySessionCookie, SecuritySessionGate } from './security-session-gate.js';
 import type { Semaphore } from './semaphore.js';
 import { resolveSapUserAgent } from './user-agent.js';
@@ -166,6 +160,8 @@ export interface AdtHttpConfig {
    * Definitive rejections (401, a 403 carrying SAP's CSRF challenge, 406/415 negotiation) keep their single retry.
    */
   pinnedWrite?: MultiTargetWritePolicy;
+  /** SAP_ALLOWED_TRANSPORTS for every `corrNr` a single-target client sends (absent or empty = unrestricted). */
+  allowedTransports?: string[];
   /** Secret-free hook invoked for the final 401 returned to the caller. */
   onUnauthorized?: (context: { path: string; statusCode: 401 }) => void;
   /** Optional concurrency limiter shared across requests */
@@ -459,13 +455,12 @@ export class AdtHttpClient {
     extraHeaders?: Record<string, string>,
     options?: AdtRequestOptions,
   ): Promise<AdtResponse> {
-    const pinned = this.config.pinnedWrite;
-    if (pinned?.enabled && isModifyingMethod(method)) {
-      options = { ...options, retryTransientErrors: false };
+    if (isModifyingMethod(method)) {
+      const { pinnedWrite: multiTargetWrite, allowedTransports = [] } = this.config;
+      if (multiTargetWrite?.enabled) options = { ...options, retryTransientErrors: false };
       const query = path.indexOf('?');
-      const params = query < 0 ? [] : [...new URLSearchParams(path.slice(query + 1))];
-      if (params.some(([key, value]) => key.toLowerCase() === 'corrnr' && !isPinnedTransportAllowed(pinned, value)))
-        throw new AdtSafetyError('CTS request is not allowed by both server and destination transport policies.');
+      for (const [key, value] of new URLSearchParams(query < 0 ? '' : path.slice(query + 1)))
+        if (key.toLowerCase() === 'corrnr') checkObjectTransport({ multiTargetWrite, allowedTransports }, value);
     }
     throwIfRequestCancelled(options);
     const execute = async () => {

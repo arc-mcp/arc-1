@@ -13,7 +13,7 @@
  */
 
 import type { AdtHttpClient } from './http.js';
-import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr } from './xml-parser.js';
 
 /** Parameters for a change-package refactoring operation */
@@ -145,6 +145,7 @@ export async function changePackage(
 
   // Merge transport: explicit param > preview response > empty
   const effectiveTransport = params.transport || preview.transport || '';
+  for (const id of [params.transport, preview.transport]) if (id) checkObjectTransport(safety, id); // sent in the body
   const executeParams = { ...params, transport: effectiveTransport };
 
   // Step 2: Execute

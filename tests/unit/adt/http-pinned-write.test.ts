@@ -113,6 +113,21 @@ describe('pinned write barrier', () => {
     expect(sent('POST')).toHaveLength(0);
   });
 
+  it.each([
+    [['A4HK9*'], 'B4HK900001', false],
+    [['A4HK9*'], '*', false],
+    [['a4hk900001'], 'A4HK900001', true],
+    [['*'], 'B4HK900001', true],
+    [[], 'B4HK900001', true],
+  ])('single target: SAP_ALLOWED_TRANSPORTS %j with corrNr=%s is sent: %s', async (allowedTransports, id, ok) => {
+    mockFetch.mockImplementation(async () => mockResponse(200, '', { 'x-csrf-token': 'T' }));
+    const client = new AdtHttpClient({ baseUrl: 'http://sap:8000', username: 'u', password: 'p', allowedTransports });
+    const save = client.withStatefulSession((session) => session.put(`/sap/bc/adt/x?corrNr=${id}`, 'b', 'text/plain'));
+    if (ok) await save;
+    else await expect(save).rejects.toBeInstanceOf(AdtSafetyError);
+    expect(sent('PUT')).toHaveLength(ok ? 1 : 0);
+  });
+
   it('checks the request a lock returns before anything is saved, and unlocks on refusal', async () => {
     const safety = { ...defaultSafetyConfig(), allowWrites: true, multiTargetWrite: policy };
     const url = '/sap/bc/adt/programs/programs/ztest';

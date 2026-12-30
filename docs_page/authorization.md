@@ -329,6 +329,17 @@ Use this table to answer: "what must be true before this action can run?" For HT
 
 Why transport and Git rows list `write` plus the specialized scope: ARC-1's safety layer turns off all mutations for users without `write`. The specialized `transports` / `git` scopes decide who may use those write families after general write permission exists.
 
+`SAP_ALLOWED_TRANSPORTS` also covers the request a change is recorded in: ARC-1 refuses a write when
+the request named by the caller, found by the create check or holding the object's lock is not on the
+list. This applies to objects, packages, API release states and abapGit `clone` / `pull`, and does not
+need `SAP_ALLOW_TRANSPORT_WRITES`, which is only for managing transports. When SAP picks a request
+without naming it, ARC-1 cannot check it.
+
+With a restrictive list, `SAPManage.set_api_state` checks the transport object of the selected API
+contract. SAP can record a release in an existing request even when the caller names another one.
+A missing transport object, an inconclusive check or conflicting locks stop the update. An empty
+list or `*` skips this extra lookup.
+
 Transport mutation checklist:
 
 1. User has `write` scope.

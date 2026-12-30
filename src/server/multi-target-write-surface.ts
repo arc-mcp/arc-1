@@ -43,7 +43,7 @@ function actionOf(tool: string, args: Record<string, unknown>): unknown {
 }
 
 /** Caller-supplied CTS requests, wherever the tool schema carries them. */
-function requestedTransports(args: Record<string, unknown>): unknown[] {
+export function requestedTransports(args: Record<string, unknown>): unknown[] {
   const nested = Array.isArray(args.objects)
     ? args.objects.map((item) => (item as { transport?: unknown })?.transport)
     : [];

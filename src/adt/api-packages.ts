@@ -17,7 +17,7 @@ import { updateObject, withLockedMutation } from './crud.js';
 import { syntaxCheck } from './devtools.js';
 import { AdtApiError, AdtError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { escapeXmlAttr, getNestedArray, parseXml } from './xml-parser.js';
 
 export type ApiCatalogType = 'SOD1' | 'SOD2';
@@ -569,7 +569,9 @@ export async function deleteApiCatalogObject(
     );
   }
   const locking = record(record(checked.lockingTransport).lockingTransport);
-  const effectiveTransport = transport ?? (text(locking.trkorr) || undefined);
+  const lockedTransport = text(locking.trkorr) || undefined;
+  if (lockedTransport) checkObjectTransport(safety, lockedTransport); // sent in the body, not as corrNr
+  const effectiveTransport = transport ?? lockedTransport;
   const transportXml = effectiveTransport
     ? `<del:transportNumber>${escapeXmlAttr(effectiveTransport)}</del:transportNumber>`
     : '';

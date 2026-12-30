@@ -11,9 +11,9 @@
  */
 
 import { postCreate } from './create-request.js';
-import { AdtApiError, AdtSafetyError, extractExceptionType, isNotFoundError } from './errors.js';
+import { AdtApiError, extractExceptionType, isNotFoundError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
-import { checkOperation, isPinnedTransportAllowed, OperationType, type SafetyConfig } from './safety.js';
+import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { assertResultHash, assertSourceHash } from './source-precondition.js';
 import { readSource } from './source-read.js';
 /** Lock result from SAP */
@@ -65,15 +65,12 @@ export async function lockObject(
     );
   }
 
-  // Pinned writes: a save without corrNr is recorded in the request the object is locked in, so check it here.
-  const pinned = safety.multiTargetWrite;
-  if (pinned?.enabled && corrNr && !isPinnedTransportAllowed(pinned, corrNr)) {
-    try {
-      await unlockObject(http, objectUrl, lockHandle);
-    } catch {
-      // best effort; the refusal below is the result
-    }
-    throw new AdtSafetyError('CTS request is not allowed by both server and destination transport policies.');
+  // A save is recorded in the request the object is locked in, so check that request here.
+  try {
+    if (corrNr) checkObjectTransport(safety, corrNr);
+  } catch (refusal) {
+    await unlockObject(http, objectUrl, lockHandle).catch(() => undefined); // best-effort-cleanup
+    throw refusal;
   }
 
   return { lockHandle, corrNr, isLocal };

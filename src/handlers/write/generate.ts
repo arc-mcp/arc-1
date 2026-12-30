@@ -8,7 +8,7 @@
 import type { AdtClient } from '../../adt/client.js';
 import { normalizeAdtLanguage } from '../../adt/ddic-xml.js';
 import { AdtApiError, isNotFoundError } from '../../adt/errors.js';
-import { checkOperation, checkPackage, checkTransport, OperationType } from '../../adt/safety.js';
+import { checkOperation, checkPackage, OperationType } from '../../adt/safety.js';
 import {
   buildInput,
   findServiceGenerator,
@@ -192,7 +192,6 @@ export async function writeActionGenerate(
       if (name !== undefined && !isTableName(name)) return errorResult('Pass an exact table name in each table list.');
     }
   }
-  if (transport) checkTransport(client.safety, transport, 'GenerateObjects', false);
   await checkPackage(client.safety, packageName, client.getPackageHierarchyResolver());
 
   // 2. SAP-side target checks and the generator for this table.
