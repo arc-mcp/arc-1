@@ -172,8 +172,7 @@ export async function resolveVersionAndDraftInfo(
   }
 
   if (requestedVersion === 'auto') {
-    // Without the list, let SAP choose: version=inactive returns a draft or, where none exists, the active source.
-    return { effectiveVersion: draft || !inactiveObjects ? 'inactive' : 'active', draft, inactiveObjects };
+    return { effectiveVersion: draft ? 'inactive' : 'active', draft, inactiveObjects };
   }
   return { effectiveVersion: requestedVersion, draft, inactiveObjects };
 }
@@ -563,7 +562,13 @@ async function handleSAPReadBase(
     cacheSecurity,
   );
   extensionBase.version = effectiveVersion;
-  const versionWarning = sourceVersionWarning(effectiveVersion, draft);
+  // An empty list selects active normally. If the lookup failed, explain why auto selected active.
+  const autoNote =
+    requestedVersion === 'auto' && VERSIONED_SOURCE_READ_TYPES.has(type) && !inactiveObjects
+      ? "Note: The inactive object list is unavailable. ARC-1 selected the active version. Use version='inactive' to request a draft, which may be another user's."
+      : undefined;
+  const versionWarning = autoNote ?? sourceVersionWarning(effectiveVersion, draft);
+  const withAutoNote = (text: string): string => (autoNote ? `${text}\n\n${autoNote}` : text);
 
   // Helper: get source with cache support, returns cache hit status
   const cachedGet = async (
@@ -587,7 +592,7 @@ async function handleSAPReadBase(
   const cachedTextResult = (source: string, cacheHit: boolean, revalidated: boolean, warning?: string): ToolResult => {
     if (hasLineRange) {
       const range = readLineRange(source, Number(args.lineStart), Number(args.lineEnd));
-      if (range.invalidRange) return errorResult(range.output);
+      if (range.invalidRange) return errorResult(withAutoNote(range.output));
       const section = type === 'CLAS' ? `[${name} section=${String(args.include ?? 'main').toLowerCase()}]\n` : '';
       source = section + range.output;
     }
@@ -618,7 +623,9 @@ async function handleSAPReadBase(
   /** When args.grep is set, return only matching source lines (+context) instead of full source. */
   const grepText = (source: string, hint?: string): ToolResult => {
     const g = grepSource(source, String(args.grep));
-    return g.invalidPattern ? errorResult(g.output) : textResult(hint ? `${g.output}\n\n${hint}` : g.output);
+    return g.invalidPattern
+      ? errorResult(withAutoNote(g.output))
+      : textResult(withAutoNote(hint ? `${g.output}\n\n${hint}` : g.output));
   };
 
   // PROG/INCL expansion: every include follows the version rule of the requested object.
@@ -626,11 +633,12 @@ async function handleSAPReadBase(
     root: effectiveVersion,
     rootDraft: effectiveVersion === 'inactive' && draft !== undefined,
     include: includeVersions(
-      inactiveObjects ? requestedVersion : effectiveVersion,
+      requestedVersion,
       inactiveObjects,
       (include) => !cacheSecurity.isPerUserClient && cachingLayer?.wasRecentlyActivated('INCL', include) === true,
     ),
   };
+  const expandedNotes = { versionNote: versionWarning, grepNote: autoNote };
   const grepArg = args.grep ? String(args.grep) : undefined;
 
   // Structured ordinary reads: class metadata or a package listing envelope.
@@ -643,7 +651,7 @@ async function handleSAPReadBase(
   switch (type) {
     case 'PROG': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, { versionNote: versionWarning });
+        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, expandedNotes);
       }
       const { source, cacheHit, revalidated } = await cachedGet('PROG', name, effectiveVersion, (ifNoneMatch) =>
         client.getProgram(name, { ifNoneMatch, version: effectiveVersion }),
@@ -670,7 +678,9 @@ async function handleSAPReadBase(
           } catch (err) {
             if (isNotFoundError(err)) {
               return textResult(
-                `Include "${section}" is not available for class ${name}. Run grep without include= to search the full class source.`,
+                withAutoNote(
+                  `Include "${section}" is not available for class ${name}. Run grep without include= to search the full class source.`,
+                ),
               );
             }
             throw err;
@@ -689,8 +699,8 @@ async function handleSAPReadBase(
         const listing = listMethods(clasSource, name, abaplintVer);
         const g = grepSource(clasSource, String(args.grep), listing.success ? { methods: listing.methods } : undefined);
         return g.invalidPattern
-          ? errorResult(g.output)
-          : textResult(`[${name} section=${rawSection ?? 'main'}]\n${g.output}`);
+          ? errorResult(withAutoNote(g.output))
+          : textResult(withAutoNote(`[${name} section=${rawSection ?? 'main'}]\n${g.output}`));
       }
       // Structured format: return JSON with metadata + decomposed source
       if (args.format === 'structured') {
@@ -721,7 +731,9 @@ async function handleSAPReadBase(
           } catch (err) {
             if (isNotFoundError(err)) {
               return errorResult(
-                `Include "${resolvedInclude}" is not available for class ${name}, so method "${methodParam}" cannot be read from it.`,
+                withAutoNote(
+                  `Include "${resolvedInclude}" is not available for class ${name}, so method "${methodParam}" cannot be read from it.`,
+                ),
               );
             }
             throw err;
@@ -738,7 +750,7 @@ async function handleSAPReadBase(
         const abaplintVer = probedAbapRelease ? mapSapReleaseToAbaplintVersion(probedAbapRelease) : undefined;
         if (args.methodView === 'signature') {
           const result = extractOwnMethodSignature(methodSource, name, methodParam, abaplintVer);
-          if (!result.success) return errorResult(result.error);
+          if (!result.success) return errorResult(withAutoNote(result.error));
           const { success: _success, ...declaration } = result;
           return cachedJsonResult(
             toolJson({ className: name, scope: 'own-declaration', ...declaration }),
@@ -749,7 +761,7 @@ async function handleSAPReadBase(
         }
         if (methodParam === '*') {
           const listing = listMethods(methodSource, name, abaplintVer);
-          return (listing.success ? textResult : errorResult)(formatMethodListing(listing));
+          return (listing.success ? textResult : errorResult)(withAutoNote(formatMethodListing(listing)));
         }
         const extracted = extractMethod(methodSource, name, methodParam, abaplintVer);
         if (!extracted.success) {
@@ -758,7 +770,9 @@ async function handleSAPReadBase(
             requestedInclude === undefined && !resolvedInclude
               ? ' Methods of class-local classes live in an include: qualify the method as "lhc_x~method" (or "ltc_x~method" for testclasses), or pass include= explicitly.'
               : '';
-          return errorResult(`${extracted.error ?? `Method "${methodParam}" not found in ${name}.`}${location}${hint}`);
+          return errorResult(
+            withAutoNote(`${extracted.error ?? `Method "${methodParam}" not found in ${name}.`}${location}${hint}`),
+          );
         }
         return cachedTextResult(extracted.methodSource, false, false, versionWarning);
       }
@@ -781,7 +795,7 @@ async function handleSAPReadBase(
       } catch (err) {
         if (hasLineRange && isNotFoundError(err))
           return errorResult(
-            `No source found for CLAS ${name} include ${args.include}. Check the class name and include.`,
+            withAutoNote(`No source found for CLAS ${name} include ${args.include}. Check the class name and include.`),
           );
         throw err;
       }
@@ -871,7 +885,7 @@ async function handleSAPReadBase(
     }
     case 'INCL': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, { versionNote: versionWarning });
+        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, expandedNotes);
       }
       let read: Awaited<ReturnType<typeof cachedGet>>;
       try {
@@ -882,8 +896,7 @@ async function handleSAPReadBase(
         // Enhancement includes (`<implementation>=…=E`) are not served by /source/main on SAP_BASIS 750;
         // their revision feed still lists the active version. Drafts cannot be read from there.
         if (
-          requestedVersion === 'inactive' ||
-          (draft && effectiveVersion === 'inactive') ||
+          effectiveVersion === 'inactive' ||
           !isEnhancementIncludeName(name) ||
           !enhancementSourceUnavailable(error, getCachedFeatures()?.abapRelease)
         )
@@ -895,8 +908,9 @@ async function handleSAPReadBase(
         });
         if (!fallback) throw error;
         extensionBase.source = fallback.source;
-        const note = [versionWarning, describeEnhancementIncludeRevision(fallback)].filter(Boolean).join('\n');
-        if (args.grep) return grepText(fallback.source, note);
+        const provenance = describeEnhancementIncludeRevision(fallback);
+        const note = [versionWarning, provenance].filter(Boolean).join('\n');
+        if (args.grep) return grepText(fallback.source, autoNote ? provenance : note);
         return cachedTextResult(fallback.source, false, false, note);
       }
       const { source, cacheHit, revalidated } = read;
@@ -913,8 +927,10 @@ async function handleSAPReadBase(
       );
       if (ddlSource.trim() === '') {
         return textResult(
-          `DDLS ${name} exists in the object directory but has no source code stored. ` +
-            `The DDL source may need to be written via SAPWrite(action="create" or "update", type="DDLS", name="${name}", source="...").`,
+          withAutoNote(
+            `DDLS ${name} exists in the object directory but has no source code stored. ` +
+              `The DDL source may need to be written via SAPWrite(action="create" or "update", type="DDLS", name="${name}", source="...").`,
+          ),
         );
       }
       if ((args.include as string | undefined)?.toLowerCase() === 'elements') {

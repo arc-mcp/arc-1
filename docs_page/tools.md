@@ -657,8 +657,8 @@ for these resources. Metadata and source are separate reads, not an atomic snaps
 
 ### Active vs Inactive Source
 
-For ordinary ABAP/CDS source reads, `version` chooses between the activated source and the
-calling user's unactivated draft as follows. [ENHO](#enhancement-reads) and
+For ordinary ABAP/CDS source reads, `version` selects the activated source or an
+unactivated draft. [ENHO](#enhancement-reads) and
 [technical table settings](#technical-table-settings) have separate rules; SMBC and
 server-driven types follow the developer-view rules below.
 
@@ -666,7 +666,7 @@ server-driven types follow the developer-view rules below.
 |-----------|-----------|
 | `active` (default) | Reads the last activated source. If the user has an unactivated draft (created in Eclipse/SE80, not yet activated), the response is prefixed with a one-line note flagging the draft so the LLM knows there's a gap and can re-read with `version='inactive'` if appropriate. |
 | `inactive` | Asks SAP for the draft, which can be another user's. If no draft exists, SAP falls back to the active source. SAP does not say which of them it returned, so the response is prefixed with a note unless the draft is in the user's list of inactive objects. |
-| `auto` | Resolves client-side via the cached inactive-objects list: returns the draft if one exists, otherwise active. No warning is prefixed (the caller explicitly opted into "show me my view"). If the list cannot be read, `auto` works like `inactive`. |
+| `auto` | Reads your draft when the inactive object list shows one, otherwise the active version. If the list is unavailable, ARC-1 selects the active version and adds a note, including on search results and method lists. To request a draft directly, use `inactive`. |
 
 SMBC and server-driven types (such as DRTY, DESD, DTDC and UIAD) preserve their developer view when
 `version` is omitted or `auto`: SAP selects the draft when available, otherwise active. They bypass
@@ -683,8 +683,8 @@ plain read after `SAPWrite` returns the pending draft. Pass `active` to request 
 
 ```
 SAPRead(type="CLAS", name="ZCL_ORDER")                          — active source (default)
-SAPRead(type="CLAS", name="ZCL_ORDER", version="inactive")       — your draft
-SAPRead(type="CLAS", name="ZCL_ORDER", version="auto")           — draft if it exists, else active
+SAPRead(type="CLAS", name="ZCL_ORDER", version="inactive")       — request a draft, possibly another user’s
+SAPRead(type="CLAS", name="ZCL_ORDER", version="auto")           — your listed draft, otherwise active
 ```
 
 ### Cache Behaviour

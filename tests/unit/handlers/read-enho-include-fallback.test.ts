@@ -298,17 +298,22 @@ describe('SAPRead INCL on an enhancement include', () => {
     expect(result.content[0]?.text).toContain('the direct include read failed.');
   });
 
-  it('says once that the draft is unknown when the inactive list fails too', async () => {
-    setup();
+  it('preserves active revision provenance and extension discovery when the inactive list fails', async () => {
+    setup({ context: true });
     for (const grep of [undefined, 'INDTYP']) {
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
         type: 'INCL',
         name: include,
         version: 'auto',
         grep,
+        extensions: 'sources',
+        enhancementContext: { type: 'PROG', name: 'ZROOT' },
       });
       expect(result.isError, result.content[0]?.text).toBeUndefined();
-      expect(result.content[0]?.text.split('either the active version or an inactive draft')).toHaveLength(2);
+      const summary = JSON.parse(result.content[1]!.text.slice('[extensions] '.length));
+      expect(summary.root.version).toBe('active');
+      expect(summary.providers[0].status).toBe('returned');
+      expect(result.content[0]?.text.split('selected the active version')).toHaveLength(2);
       expect(result.content[0]?.text).toContain('Source read from active revision 00000');
     }
   });
