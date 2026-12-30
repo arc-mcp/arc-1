@@ -606,7 +606,7 @@ export function getToolDefinitions(
               'edit_method: replace a single method body — the token-cheap path for class edits. ' +
               (btp
                 ? ''
-                : 'PROG/INCL: edit_unit replaces a FORM/MODULE; add_unit appends one; edit_content (also TABL, FUNC) replaces one exact match and requires expectedSourceHash. ') +
+                : 'PROG/INCL: edit_unit replaces a FORM/MODULE; add_unit appends one; edit_content (also TABL, FUNC, CLAS) replaces one exact match and requires expectedSourceHash. ') +
               'batch_create: create and activate many objects in one call; order is preserved, so list dependencies first. ' +
               'Class surgery (CLAS, all on /source/main unless noted): edit_class_definition replaces the global DEFINITION block — or a class-local include when include= is set — and refuses a diff that would leave the class non-activatable; ' +
               'add_method inserts a METHODS clause plus an empty IMPL stub (abstract=true skips the stub); ' +
@@ -647,8 +647,7 @@ export function getToolDefinitions(
           include: {
             type: 'string',
             enum: SAPWRITE_INCLUDES,
-            description:
-              'SFPF update: include=layout uploads source as UTF-8 XDP. CLAS-ONLY includes: definitions, implementations, macros, testclasses for update / edit_method / edit_class_definition. edit_method auto-detects the include; whole-include updates can create a missing include (read version="inactive" before activation). Do NOT send include for other actions or types. OMIT it entirely for change_method_visibility and other /source/main operations.',
+            description: `SFPF update: include=layout uploads source as UTF-8 XDP. CLAS-ONLY includes: definitions, implementations, macros, testclasses for update / edit_method / edit_class_definition${btp ? '' : ' / edit_content'}. edit_method auto-detects the include; whole-include updates can create a missing include (read version="inactive" before activation). Do NOT send include for other actions or types. OMIT it entirely for change_method_visibility and other /source/main operations.`,
           },
           ...(btp
             ? { textPart: { type: 'string', enum: ['symbols'] } }
@@ -663,7 +662,9 @@ export function getToolDefinitions(
           method: {
             type: 'string',
             description:
-              'edit_method/edit_method_signature/delete_method/change_method_visibility: the method NAME (e.g. "get_name", "zif_order~process", "lhc_project~approve_project"). add_method: the full METHODS clause as ABAP source. Local-class methods auto-route by prefix (lhc_*/lcl_* → implementations, ltc_* → testclasses); use the qualified <localclass>~<method> form when a bare name is ambiguous.',
+              'edit_method/edit_method_signature/delete_method/change_method_visibility: the method NAME (e.g. "get_name", "zif_order~process", "lhc_project~approve_project"). add_method: the full METHODS clause as ABAP source. ' +
+              (btp ? '' : 'edit_content (CLAS): optional; matches only in this method of the given source. ') +
+              'Local-class methods auto-route by prefix (lhc_*/lcl_* → implementations, ltc_* → testclasses); use the qualified <localclass>~<method> form when a bare name is ambiguous.',
           },
           ...(btp
             ? {}

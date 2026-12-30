@@ -479,13 +479,14 @@ const ktdShortTextSchema = z.object({
 /**
  * Actions that may target a CLAS local include (CCDEF/CCIMP/macros/testclasses).
  *
- * `update` + `edit_method` operate on a single include body/method. `edit_class_definition`
+ * `update` + `edit_method` operate on a single include body/method; `edit_content` replaces one exact match
+ * in it (CLAS only; sapWriteIncludeError refuses other types). `edit_class_definition`
  * accepts include= to whole-replace a local include. The other three class-section
  * surgery actions (`add_method`, `edit_method_signature`, `delete_method`, issue #303)
  * are MAIN-only — they rely on the global-class `/objectstructure` line ranges, which
  * don't apply to a split CCDEF/CCIMP local class — so include= is rejected for them.
  */
-const SAPWRITE_INCLUDE_AWARE_ACTIONS = new Set(['update', 'edit_method', 'edit_class_definition']);
+const SAPWRITE_INCLUDE_AWARE_ACTIONS = new Set(['update', 'edit_method', 'edit_class_definition', 'edit_content']);
 
 function validateSapWriteInput(
   input: {
@@ -518,7 +519,8 @@ function validateSapWriteInput(
   }
   if (input.action === 'edit_content') {
     const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
-    if (!supportsEditContent(input.type ?? '')) fail('type', 'edit_content supports PROG, INCL, TABL or FUNC only.');
+    if (!supportsEditContent(input.type ?? ''))
+      fail('type', 'edit_content supports PROG, INCL, TABL, FUNC or CLAS only.');
     if (!input.oldContent) fail('oldContent', 'oldContent must be non-empty exact source text.');
     if (input.newContent === undefined)
       fail('newContent', 'newContent is required; an empty string deletes the matched text.');
@@ -536,7 +538,7 @@ function validateSapWriteInput(
         code: 'custom',
         path: ['include'],
         message:
-          'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition}; use one of them to change a class include. Without include, delete removes the WHOLE object and add_method/edit_method_signature/delete_method/change_method_visibility change the global class (/source/main).',
+          'SAPWrite include is only supported for action in {update, edit_method, edit_class_definition, edit_content}; use one of them to change a class include. Without include, delete removes the WHOLE object and add_method/edit_method_signature/delete_method/change_method_visibility change the global class (/source/main).',
       });
     }
 

@@ -1,4 +1,4 @@
-/** SAPWrite actions: locked text replacement (PROG/INCL/TABL/FUNC) and FORM/MODULE surgery (PROG/INCL). */
+/** SAPWrite actions: locked text replacement (PROG/INCL/TABL/FUNC; CLAS delegates) and FORM/MODULE surgery (PROG/INCL). */
 
 import { lockObject, unlockObject, updateSource } from '../../adt/crud.js';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
@@ -13,6 +13,7 @@ import { canonicalTablType } from '../object-types.js';
 import { runPreWriteSyntaxCheck } from '../pre-write-syntax-check.js';
 import { errorResult, type ToolResult, textResult } from '../shared.js';
 import { runPreWriteLint, runRapPreflightValidation } from '../write-helpers.js';
+import { writeActionEditContentClass } from './class-surgery.js';
 import type { SapWriteContext } from './context.js';
 import {
   checkPreviewCandidate,
@@ -43,6 +44,8 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
   const action = String(args.action);
   const adding = action === 'add_unit';
   const editingContent = action === 'edit_content';
+  // Classes keep their include selection, method scope and checks in the class-surgery path.
+  if (editingContent && type === 'CLAS') return writeActionEditContentClass(ctx);
   const unit = String(args.unit ?? '').trim();
   if (!editingContent && !unit) return errorResult(`"unit" is required for ${action} action.`);
   if (!editingContent && !source.trim()) {

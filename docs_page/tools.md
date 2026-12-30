@@ -803,9 +803,9 @@ the operation stops.
 | `expectedSourceHash` | string | For `edit_content` | Required for `edit_content`; optional otherwise. SHA-256 from `SAPRead(format="editable")`; rejects changed source under the SAP lock before an update or class/procedural edit. For other actions, omitted/null/blank disables cross-call protection. See [Source preconditions](#source-preconditions). |
 | `expectedResultHash` | string | No | `resultHash` from a source-write `dryRun`. Requires `expectedSourceHash` from the same preview. The write rebuilds the change under the SAP lock and refuses it, without a PUT, when the rebuilt bytes differ from the previewed ones (for example when class structure or function-group metadata changed). See [Preview a source change](#preview-a-source-change). |
 | `source` | string | No | ABAP source code. For `create`/`update`: full source body. For `edit_method`: new method body or a single complete `METHOD … ENDMETHOD.` block (same-line trailing `"` comments on `ENDMETHOD.` are preserved; mismatched names, partial/multi-block boundaries, and statements or comments outside the block are refused). For `edit_unit`/`add_unit`: the complete replacement/new `FORM … ENDFORM.` or `MODULE … ENDMODULE.` block. For `edit_class_definition` without `include=`: ONLY the new global `CLASS … DEFINITION … ENDCLASS.` block (~10–80 lines instead of full class). For `edit_class_definition` with `include=`: the FULL replacement body of that class-local include; for `include="testclasses"` this normally includes both local `CLASS ltc_* DEFINITION` and `CLASS ltc_* IMPLEMENTATION`. For `edit_method_signature`: ONLY the new METHODS clause for one method (~1–5 lines). Not used by `add_method`/`delete_method`/`change_method_visibility` — pass the method clause/name and target visibility via `method`/`visibility` instead. |
-| `include` | string | No | For CLAS write actions `update`, `edit_method`, and `edit_class_definition`: write a class-local include (`definitions`, `implementations`, `macros`, or `testclasses`) instead of `/source/main`. Omit this parameter for main class source updates. `add_method`/`edit_method_signature`/`delete_method`/`change_method_visibility` operate on the global class `/source/main` only, `delete` removes the whole object, and all of them reject `include=`. For `SFPF`, only `update` with `include="layout"` is supported. Include writes create an inactive draft; verify with `SAPRead(version="inactive")` until activation. NOTE: `edit_class_definition` with `include=` skips the symmetry refuse-policy (cross-include validation is not performed; rely on `SAPActivate` to catch breaks). **Auto-init:** whole-include writes (`update` and `edit_class_definition` with `include=`) create the target include automatically if it does not exist yet — notably `testclasses` (CCAU) on a freshly-created class. No separate init step or user-supplied lock handle is needed; the success message notes when ARC-1 initialized it. |
+| `include` | string | No | For CLAS write actions `update`, `edit_method`, `edit_class_definition`, and `edit_content`: write a class-local include (`definitions`, `implementations`, `macros`, or `testclasses`) instead of `/source/main`. Omit this parameter for main class source updates. `add_method`/`edit_method_signature`/`delete_method`/`change_method_visibility` operate on the global class `/source/main` only, `delete` removes the whole object, and all of them reject `include=`. For `SFPF`, only `update` with `include="layout"` is supported. Include writes create an inactive draft; verify with `SAPRead(version="inactive")` until activation. NOTE: `edit_class_definition` with `include=` skips the symmetry refuse-policy (cross-include validation is not performed; rely on `SAPActivate` to catch breaks). **Auto-init:** whole-include writes (`update` and `edit_class_definition` with `include=`) create the target include automatically if it does not exist yet — notably `testclasses` (CCAU) on a freshly-created class. No separate init step or user-supplied lock handle is needed; the success message notes when ARC-1 initialized it. |
 | `textPart` | string | No | For `edit_text_symbols`: which part of the textpool to write — `symbols` (default; the numbered `TEXT-nnn` literals), `selections` (a report's selection texts — the labels beside `PARAMETERS`/`SELECT-OPTIONS`), or `headings` (list header and column headers). A class has only `symbols`; `PROG` and `FUGR` have all three. On BTP, this action requires `type="CLAS"` and supports only `symbols` (or an omitted part). Read first with `SAPRead(type="CLAS", include="text_symbols")`. |
-| `method` | string | No | For `edit_method`/`edit_method_signature`/`delete_method`/`change_method_visibility`: method NAME (e.g., `"get_name"`, `"zif_order~process"`, `"lhc_project~approve_project"`). `edit_method` refuses a name that several local classes implement until it is qualified with the class (`"lcl_a~run"`, `"lcl_a~zif_x~run"`), and a source in which it cannot identify every `METHOD` and `ENDMETHOD`; repair that with `update`. For `add_method`: the full METHODS CLAUSE as ABAP source (e.g., `"METHODS greet IMPORTING who TYPE string RETURNING VALUE(r) TYPE string."`). |
+| `method` | string | No | For `edit_method`/`edit_method_signature`/`delete_method`/`change_method_visibility`: method NAME (e.g., `"get_name"`, `"zif_order~process"`, `"lhc_project~approve_project"`). `edit_method` refuses a name that several local classes implement until it is qualified with the class (`"lcl_a~run"`, `"lcl_a~zif_x~run"`), and a source in which it cannot identify every `METHOD` and `ENDMETHOD`; repair that with `update`. For `add_method`: the full METHODS CLAUSE as ABAP source (e.g., `"METHODS greet IMPORTING who TYPE string RETURNING VALUE(r) TYPE string."`). For CLAS `edit_content`: optional; `oldContent` must then match exactly once inside that METHOD...ENDMETHOD block. |
 | `unit` | string | No | For on-prem `edit_unit`/`add_unit`: existing/new case-insensitive FORM or MODULE name (for example `"PROCESS_ORDERS"` or `"STATUS_0100"`). |
 | `oldContent` | string | For `edit_content` | Non-empty exact text to replace; it must match once. Requires `expectedSourceHash` from an editable read. |
 | `newContent` | string | For `edit_content` | Replacement text; `""` deletes the match. |
@@ -1603,7 +1603,7 @@ two to verify a write.
 
 ### Replace a small piece of source text
 
-For on-prem programs, includes, function modules (`FUNC`) and DDIC tables/structures (`TABL`), read `format="editable"` first, then pass its `sourceHash`:
+For on-prem programs, includes, function modules (`FUNC`), classes (`CLAS`) and DDIC tables/structures (`TABL`), read `format="editable"` first, then pass its `sourceHash`:
 
 ```text
 SAPWrite(action="edit_content", type="PROG", name="ZREPORT",
@@ -1628,6 +1628,19 @@ SAP can change signature casing on save, even before activation. Emptying or rep
 the body can also change blank lines. After each save, use `SAPRead(format="editable")`
 to get the current source and hash before making another edit.
 Pass `group` or let ARC-1 resolve it from the function-module name.
+
+For `CLAS`, ARC-1 edits `/source/main`, or one local include when `include` is `definitions`,
+`implementations`, `macros` or `testclasses`; read the hash from that same source. Unlike
+`edit_method`, `include` is never derived from `method`. Pass `method` to search only that
+METHOD...ENDMETHOD block, so a short `oldContent` such as `CLEAR lv_value.` can stay short even
+when other methods contain it. Pre-write lint and the syntax check run only for `/source/main`,
+as for `edit_method`.
+
+```text
+SAPWrite(action="edit_content", type="CLAS", name="ZCL_ORDER", method="calculate",
+  oldContent="CLEAR lv_value.", newContent="lv_value = 1.",
+  expectedSourceHash="<sourceHash from the editable read>")
+```
 
 For structural includes such as `LZGROUPTOP`, edits and activation can find the function group
 from SAP search. Supply `group` when search cannot verify the owner; U01-style function-module

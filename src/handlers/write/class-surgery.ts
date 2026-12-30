@@ -22,7 +22,8 @@ import {
 import { safeUpdateClassInclude } from '../../adt/crud.js';
 import { isNotFoundError } from '../../adt/errors.js';
 import { mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
-import { spliceMethod } from '../../context/method-surgery.js';
+import { spliceContent } from '../../context/content-splice.js';
+import { extractMethod, spliceMethod } from '../../context/method-surgery.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import {
   CLASS_WRITE_INCLUDES,
@@ -130,6 +131,90 @@ export async function writeActionEditMethod(ctx: SapWriteContext): Promise<ToolR
     await edit.save(writeUrl, spliced.newSource, extras);
     const where = resolvedInclude ? ` (include: ${resolvedInclude})` : '';
     const msg = `Successfully updated method "${method}" in ${type} ${name}${where}.`;
+    return extras ? textResult(`${msg}\n\n${extras}`) : textResult(msg);
+  });
+}
+
+/**
+ * edit_content for CLAS: replace one exact match in /source/main or one local include.
+ * `method` narrows the search to that METHOD...ENDMETHOD block; text outside it is untouched.
+ */
+export async function writeActionEditContentClass(ctx: SapWriteContext): Promise<ToolResult> {
+  const { client, args, config, type, name, include, includeProvided, lintOverride, checkOverride, objectUrl, srcUrl } =
+    ctx;
+  if (includeProvided && !include) {
+    return errorResult(
+      `Invalid CLAS include "${String(args.include)}". Valid values: ${CLASS_WRITE_INCLUDES.join(', ')}.`,
+    );
+  }
+  const method = String(args.method ?? '').trim();
+  await enforcePackageUnlessDryRun(ctx);
+
+  return withClassEdit(ctx, async (edit) => {
+    const writeUrl = include ? classIncludeUrl(name, include) : srcUrl;
+    let currentSource: string;
+    try {
+      currentSource = await edit.read(writeUrl);
+    } catch (error) {
+      if (!include || !isNotFoundError(error)) throw error;
+      return errorResult(
+        `Include "${include}" does not exist in ${name}. Create it with SAPWrite(action="update", type="CLAS", name="${name}", include="${include}", source=...) before editing text in it.`,
+      );
+    }
+    const where = include ? `include "${include}"` : 'main source';
+
+    // Without a method, the whole source is the search range.
+    let start = 0;
+    let end = currentSource.length;
+    if (method) {
+      const probedAbapRelease = getCachedFeatures()?.abapRelease;
+      const abaplintVer = probedAbapRelease ? mapSapReleaseToAbaplintVersion(probedAbapRelease) : undefined;
+      const located = extractMethod(currentSource, name, method, abaplintVer);
+      if (!located.success) {
+        const detected = include ? undefined : detectLocalHandlerInclude(method);
+        const hint = detected ? ` Pass include="${detected}" to search that local include.` : '';
+        return errorResult(
+          `${located.error ?? `Method "${method}" not found.`} Searched ${where} of ${name}.${hint} No write was made.`,
+        );
+      }
+      // Line numbers are the same with CRLF or LF line ends; offsets come from the original text.
+      const lineStarts = [0];
+      for (let i = currentSource.indexOf('\n'); i >= 0; i = currentSource.indexOf('\n', i + 1)) lineStarts.push(i + 1);
+      start = lineStarts[located.startLine - 1] as number;
+      end = lineStarts[located.endLine] ?? currentSource.length;
+    }
+
+    const range = currentSource.slice(start, end);
+    const spliced = spliceContent(range, String(args.oldContent), String(args.newContent));
+    if (!spliced.success) {
+      const scope = method ? `method "${method}" in ${where}` : where;
+      return errorResult(`${spliced.error} Searched ${scope} of ${name}. No write was made.`);
+    }
+    const newSource = currentSource.slice(0, start) + spliced.newSource + currentSource.slice(end);
+
+    // Same parity as edit_method: lint and syntax check need the complete global class.
+    checkPreviewCandidate(args, newSource);
+    let lintWarnings: ReturnType<typeof runPreWriteLint> = { blocked: false } as ReturnType<typeof runPreWriteLint>;
+    let checkNotes = '';
+    if (!include) {
+      lintWarnings = runPreWriteLint(newSource, type, name, config, lintOverride);
+      if (lintWarnings.blocked) return lintWarnings.result!;
+      checkNotes = await runPreWriteSyntaxCheck(
+        { http: edit.http, safety: client.safety },
+        type,
+        newSource,
+        objectUrl,
+        config,
+        checkOverride,
+        isDryRun(args) ? previewReadOptions() : undefined,
+        ctx.preWriteCheck,
+      );
+    }
+
+    const extras = [lintWarnings.warnings, checkNotes].filter(Boolean).join('\n\n');
+    await edit.save(writeUrl, newSource, extras);
+    const suffix = include ? ` (include: ${include})` : '';
+    const msg = `Successfully ${args.newContent === '' ? 'removed' : 'replaced'} the matching text in ${type} ${name}${suffix}.`;
     return extras ? textResult(`${msg}\n\n${extras}`) : textResult(msg);
   });
 }

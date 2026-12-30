@@ -135,9 +135,11 @@ export function multiTargetInvocationDecision(
 // ponytail: the JSON schema has no per-action property map, so the guidance of excluded actions is listed here;
 // the pinned-surface test fails when tools.ts wording drifts.
 const EXCLUDED_GUIDANCE: ReadonlyArray<readonly [string, string]> = [
-  ['; edit_content (also TABL, FUNC) replaces one exact match and requires expectedSourceHash.', '.'],
+  ['; edit_content (also TABL, FUNC, CLAS) replaces one exact match and requires expectedSourceHash.', '.'],
   [' Optional language (DE) for create or texts-only update.', ''],
   ['Required for edit_content; otherwise optional', 'Optional'],
+  [' / edit_content. edit_method auto-detects', '. edit_method auto-detects'],
+  ['edit_content (CLAS): optional; matches only in this method of the given source. ', ''],
   [', add_unit and edit_content run', ' and add_unit run'],
   ['Whole RAP OData service for an existing table: action="generate", dryRun=true first. ', ''],
   [
