@@ -529,6 +529,27 @@ describe('createCachingLayer', () => {
 });
 
 describe('createServer request handlers', () => {
+  it('hides denied standard tools and actions in stdio while preserving allowed siblings', async () => {
+    const server = createServer({
+      ...DEFAULT_CONFIG,
+      allowWrites: true,
+      denyActions: ['SAPGit', 'SAPActivate.activate', 'SAPContext.deps'],
+    });
+    try {
+      const list = requestHandler(server, ListToolsRequestSchema.shape.method.value);
+      const { tools } = await list({ method: 'tools/list', params: {} }, {});
+      const actions = (name: string) =>
+        tools.find((tool: { name: string }) => tool.name === name).inputSchema.properties.action.enum;
+      expect(tools).not.toContainEqual(expect.objectContaining({ name: 'SAPGit' }));
+      expect(actions('SAPActivate')).not.toContain('activate');
+      expect(actions('SAPActivate')).toContain('publish_srvb');
+      expect(actions('SAPContext')).not.toContain('deps');
+      expect(actions('SAPContext')).toContain('usages');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('hides denied hyperfocused tools in stdio without requiring user scopes', async () => {
     const server = createServer({
       ...DEFAULT_CONFIG,
