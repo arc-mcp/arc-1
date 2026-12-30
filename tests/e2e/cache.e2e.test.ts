@@ -131,7 +131,7 @@ describe('E2E Cache Tests', () => {
       await callTool(client, 'SAPRead', { type: 'CLAS', name: 'CL_ABAP_CHAR_UTILITIES', version: 'inactive' }),
     );
 
-    expect(text).toContain('No inactive draft exists');
+    expect(text).toContain('either the active version or an inactive draft');
     expect(text).toContain('CL_ABAP_CHAR_UTILITIES');
   });
 

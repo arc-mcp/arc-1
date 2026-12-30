@@ -88,7 +88,7 @@ describeIf.each(['standard', 'hyperfocused'] as const)('BTP method reads (%s MCP
       ),
     );
     expect(declaration).toMatchObject({ className: CLASS, scope: 'own-declaration' });
-    expect(declaration.warning).toContain('No inactive draft exists');
+    expect(declaration.warning).toContain('either the active version or an inactive draft');
     expect(declaration.signature).toMatch(/CLASS-METHODS\s+create\b/i);
   });
 

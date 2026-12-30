@@ -191,7 +191,7 @@ describe('shared validation and source version', () => {
       version: 'inactive',
     });
     expect(result.isError).toBeUndefined();
-    expect(JSON.parse(result.content[0]!.text!).warning).toContain('No inactive draft exists');
+    expect(JSON.parse(result.content[0]!.text!).warning).toContain('either the active version or an inactive draft');
     expect(result.content[0]?.text).toContain('CLASS-METHODS create');
   });
 });

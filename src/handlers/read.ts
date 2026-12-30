@@ -136,20 +136,13 @@ export async function resolveVersionAndDraftInfo(
   name: string,
   requestedVersion: RequestedSourceVersion,
   cacheSecurity: CacheSecurityContext,
-): Promise<{
-  effectiveVersion: SourceVersion;
-  draft?: InactiveObject;
-  inactiveObjects?: InactiveObject[];
-  /** The caller asked for the draft (`inactive`/`auto`) and the list could not be read. */
-  draftUnknown?: boolean;
-}> {
+): Promise<{ effectiveVersion: SourceVersion; draft?: InactiveObject; inactiveObjects?: InactiveObject[] }> {
   if (!VERSIONED_SOURCE_READ_TYPES.has(type)) {
     return { effectiveVersion: requestedVersion === 'auto' ? 'active' : requestedVersion };
   }
 
   let draft: InactiveObject | undefined;
   let inactiveObjects: InactiveObject[] | undefined;
-  let draftUnknown = false;
   if (cachingLayer || requestedVersion !== 'active') {
     try {
       inactiveObjects = cachingLayer
@@ -160,7 +153,6 @@ export async function resolveVersionAndDraftInfo(
         (object) => inactiveTypeMatches(type, object.type) && object.name.toUpperCase() === upperName,
       );
     } catch (err) {
-      draftUnknown = requestedVersion !== 'active';
       logger.debug('Inactive object list unavailable while resolving source version', {
         type,
         name,
@@ -180,9 +172,10 @@ export async function resolveVersionAndDraftInfo(
   }
 
   if (requestedVersion === 'auto') {
-    return { effectiveVersion: draft ? 'inactive' : 'active', draft, inactiveObjects, draftUnknown };
+    // Without the list, let SAP choose: version=inactive returns a draft or, where none exists, the active source.
+    return { effectiveVersion: draft || !inactiveObjects ? 'inactive' : 'active', draft, inactiveObjects };
   }
-  return { effectiveVersion: requestedVersion, draft, inactiveObjects, draftUnknown };
+  return { effectiveVersion: requestedVersion, draft, inactiveObjects };
 }
 
 /**
@@ -208,25 +201,15 @@ function includeVersions(
   };
 }
 
-function sourceVersionWarning(
-  effectiveVersion: SourceVersion,
-  draft?: InactiveObject,
-  draftUnknown?: boolean,
-): string | undefined {
-  if (draftUnknown) {
-    return `Note: The list of inactive objects could not be read, so it is not known whether an inactive draft exists. ${
-      effectiveVersion === 'inactive'
-        ? 'SAP may return the active version if no draft exists.'
-        : "ARC-1 requested the active version. Use version='inactive' to ask SAP for the draft."
-    }`;
-  }
+function sourceVersionWarning(effectiveVersion: SourceVersion, draft?: InactiveObject): string | undefined {
   if (effectiveVersion === 'active' && draft) {
     const deletion = draft.deleted ? ' deletion' : '';
     const transport = draft.transport ? ` (in transport ${draft.transport})` : '';
     return `Note: You have an unactivated${deletion} draft of this object${transport}. The source below is the LAST ACTIVATED version. To work with your draft, activate it first via SAPActivate or re-run with version='inactive' to read it directly.`;
   }
   if (effectiveVersion === 'inactive' && !draft) {
-    return 'Note: No inactive draft exists for this object on the server. Returning the active version.';
+    // Another user's draft is not in the caller's list, so ARC-1 cannot tell which version SAP returned.
+    return "Note: Your list of inactive objects does not show this object or could not be read, so this is either the active version or an inactive draft, possibly another user's.";
   }
   return undefined;
 }
@@ -571,7 +554,7 @@ async function handleSAPReadBase(
     cachingLayer.invalidate(type, name, 'all');
   }
 
-  const { effectiveVersion, draft, inactiveObjects, draftUnknown } = await resolveVersionAndDraftInfo(
+  const { effectiveVersion, draft, inactiveObjects } = await resolveVersionAndDraftInfo(
     client,
     cachingLayer,
     type,
@@ -580,11 +563,7 @@ async function handleSAPReadBase(
     cacheSecurity,
   );
   extensionBase.version = effectiveVersion;
-  const versionWarning = sourceVersionWarning(effectiveVersion, draft, draftUnknown);
-  // Results without a draft note (grep, method list, …) still carry it when the active version was read:
-  // "no matches" there does not mean none in the draft.
-  const unknownDraftNote = draftUnknown && effectiveVersion === 'active' ? versionWarning : undefined;
-  const withUnknownDraft = (text: string): string => (unknownDraftNote ? `${text}\n\n${unknownDraftNote}` : text);
+  const versionWarning = sourceVersionWarning(effectiveVersion, draft);
 
   // Helper: get source with cache support, returns cache hit status
   const cachedGet = async (
@@ -608,7 +587,7 @@ async function handleSAPReadBase(
   const cachedTextResult = (source: string, cacheHit: boolean, revalidated: boolean, warning?: string): ToolResult => {
     if (hasLineRange) {
       const range = readLineRange(source, Number(args.lineStart), Number(args.lineEnd));
-      if (range.invalidRange) return errorResult(withUnknownDraft(range.output));
+      if (range.invalidRange) return errorResult(range.output);
       const section = type === 'CLAS' ? `[${name} section=${String(args.include ?? 'main').toLowerCase()}]\n` : '';
       source = section + range.output;
     }
@@ -639,9 +618,7 @@ async function handleSAPReadBase(
   /** When args.grep is set, return only matching source lines (+context) instead of full source. */
   const grepText = (source: string, hint?: string): ToolResult => {
     const g = grepSource(source, String(args.grep));
-    return g.invalidPattern
-      ? errorResult(withUnknownDraft(g.output))
-      : textResult(withUnknownDraft(hint ? `${g.output}\n\n${hint}` : g.output));
+    return g.invalidPattern ? errorResult(g.output) : textResult(hint ? `${g.output}\n\n${hint}` : g.output);
   };
 
   // PROG/INCL expansion: every include follows the version rule of the requested object.
@@ -649,12 +626,11 @@ async function handleSAPReadBase(
     root: effectiveVersion,
     rootDraft: effectiveVersion === 'inactive' && draft !== undefined,
     include: includeVersions(
-      requestedVersion,
+      inactiveObjects ? requestedVersion : effectiveVersion,
       inactiveObjects,
       (include) => !cacheSecurity.isPerUserClient && cachingLayer?.wasRecentlyActivated('INCL', include) === true,
     ),
   };
-  const expandedNotes = { versionNote: versionWarning, grepNote: unknownDraftNote };
   const grepArg = args.grep ? String(args.grep) : undefined;
 
   // Structured ordinary reads: class metadata or a package listing envelope.
@@ -667,7 +643,7 @@ async function handleSAPReadBase(
   switch (type) {
     case 'PROG': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, expandedNotes);
+        return readExpandedSource(client, 'PROG', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       const { source, cacheHit, revalidated } = await cachedGet('PROG', name, effectiveVersion, (ifNoneMatch) =>
         client.getProgram(name, { ifNoneMatch, version: effectiveVersion }),
@@ -694,9 +670,7 @@ async function handleSAPReadBase(
           } catch (err) {
             if (isNotFoundError(err)) {
               return textResult(
-                withUnknownDraft(
-                  `Include "${section}" is not available for class ${name}. Run grep without include= to search the full class source.`,
-                ),
+                `Include "${section}" is not available for class ${name}. Run grep without include= to search the full class source.`,
               );
             }
             throw err;
@@ -715,8 +689,8 @@ async function handleSAPReadBase(
         const listing = listMethods(clasSource, name, abaplintVer);
         const g = grepSource(clasSource, String(args.grep), listing.success ? { methods: listing.methods } : undefined);
         return g.invalidPattern
-          ? errorResult(withUnknownDraft(g.output))
-          : textResult(withUnknownDraft(`[${name} section=${rawSection ?? 'main'}]\n${g.output}`));
+          ? errorResult(g.output)
+          : textResult(`[${name} section=${rawSection ?? 'main'}]\n${g.output}`);
       }
       // Structured format: return JSON with metadata + decomposed source
       if (args.format === 'structured') {
@@ -747,9 +721,7 @@ async function handleSAPReadBase(
           } catch (err) {
             if (isNotFoundError(err)) {
               return errorResult(
-                withUnknownDraft(
-                  `Include "${resolvedInclude}" is not available for class ${name}, so method "${methodParam}" cannot be read from it.`,
-                ),
+                `Include "${resolvedInclude}" is not available for class ${name}, so method "${methodParam}" cannot be read from it.`,
               );
             }
             throw err;
@@ -766,7 +738,7 @@ async function handleSAPReadBase(
         const abaplintVer = probedAbapRelease ? mapSapReleaseToAbaplintVersion(probedAbapRelease) : undefined;
         if (args.methodView === 'signature') {
           const result = extractOwnMethodSignature(methodSource, name, methodParam, abaplintVer);
-          if (!result.success) return errorResult(withUnknownDraft(result.error));
+          if (!result.success) return errorResult(result.error);
           const { success: _success, ...declaration } = result;
           return cachedJsonResult(
             toolJson({ className: name, scope: 'own-declaration', ...declaration }),
@@ -777,7 +749,7 @@ async function handleSAPReadBase(
         }
         if (methodParam === '*') {
           const listing = listMethods(methodSource, name, abaplintVer);
-          return (listing.success ? textResult : errorResult)(withUnknownDraft(formatMethodListing(listing)));
+          return (listing.success ? textResult : errorResult)(formatMethodListing(listing));
         }
         const extracted = extractMethod(methodSource, name, methodParam, abaplintVer);
         if (!extracted.success) {
@@ -786,9 +758,7 @@ async function handleSAPReadBase(
             requestedInclude === undefined && !resolvedInclude
               ? ' Methods of class-local classes live in an include: qualify the method as "lhc_x~method" (or "ltc_x~method" for testclasses), or pass include= explicitly.'
               : '';
-          return errorResult(
-            withUnknownDraft(`${extracted.error ?? `Method "${methodParam}" not found in ${name}.`}${location}${hint}`),
-          );
+          return errorResult(`${extracted.error ?? `Method "${methodParam}" not found in ${name}.`}${location}${hint}`);
         }
         return cachedTextResult(extracted.methodSource, false, false, versionWarning);
       }
@@ -811,9 +781,7 @@ async function handleSAPReadBase(
       } catch (err) {
         if (hasLineRange && isNotFoundError(err))
           return errorResult(
-            withUnknownDraft(
-              `No source found for CLAS ${name} include ${args.include}. Check the class name and include.`,
-            ),
+            `No source found for CLAS ${name} include ${args.include}. Check the class name and include.`,
           );
         throw err;
       }
@@ -866,7 +834,7 @@ async function handleSAPReadBase(
           propertiesError = err instanceof Error ? err.message : String(err);
         }
         const payload = {
-          ...(draftUnknown ? { warning: versionWarning } : {}),
+          ...(versionWarning ? { warning: versionWarning } : {}),
           source,
           signature: grouped,
           ...(properties?.processingType ? { processingType: properties.processingType } : {}),
@@ -903,7 +871,7 @@ async function handleSAPReadBase(
     }
     case 'INCL': {
       if (args.expand_includes === true) {
-        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, expandedNotes);
+        return readExpandedSource(client, 'INCL', name, grepArg, expandedVersions, { versionNote: versionWarning });
       }
       let read: Awaited<ReturnType<typeof cachedGet>>;
       try {
@@ -914,7 +882,8 @@ async function handleSAPReadBase(
         // Enhancement includes (`<implementation>=…=E`) are not served by /source/main on SAP_BASIS 750;
         // their revision feed still lists the active version. Drafts cannot be read from there.
         if (
-          effectiveVersion === 'inactive' ||
+          requestedVersion === 'inactive' ||
+          (draft && effectiveVersion === 'inactive') ||
           !isEnhancementIncludeName(name) ||
           !enhancementSourceUnavailable(error, getCachedFeatures()?.abapRelease)
         )
@@ -926,9 +895,8 @@ async function handleSAPReadBase(
         });
         if (!fallback) throw error;
         extensionBase.source = fallback.source;
-        const provenance = describeEnhancementIncludeRevision(fallback);
-        const note = [versionWarning, provenance].filter(Boolean).join('\n');
-        if (args.grep) return grepText(fallback.source, draftUnknown ? provenance : note);
+        const note = [versionWarning, describeEnhancementIncludeRevision(fallback)].filter(Boolean).join('\n');
+        if (args.grep) return grepText(fallback.source, note);
         return cachedTextResult(fallback.source, false, false, note);
       }
       const { source, cacheHit, revalidated } = read;
@@ -945,10 +913,8 @@ async function handleSAPReadBase(
       );
       if (ddlSource.trim() === '') {
         return textResult(
-          withUnknownDraft(
-            `DDLS ${name} exists in the object directory but has no source code stored. ` +
-              `The DDL source may need to be written via SAPWrite(action="create" or "update", type="DDLS", name="${name}", source="...").`,
-          ),
+          `DDLS ${name} exists in the object directory but has no source code stored. ` +
+            `The DDL source may need to be written via SAPWrite(action="create" or "update", type="DDLS", name="${name}", source="...").`,
         );
       }
       if ((args.include as string | undefined)?.toLowerCase() === 'elements') {

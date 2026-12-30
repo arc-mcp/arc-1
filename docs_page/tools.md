@@ -665,15 +665,8 @@ server-driven types follow the developer-view rules below.
 | `version` | Behaviour |
 |-----------|-----------|
 | `active` (default) | Reads the last activated source. If the user has an unactivated draft (created in Eclipse/SE80, not yet activated), the response is prefixed with a one-line note flagging the draft so the LLM knows there's a gap and can re-read with `version='inactive'` if appropriate. |
-| `inactive` | Reads the user's draft directly. If no draft exists, SAP falls back to the active source and the response is prefixed with: *"No inactive draft exists for this object on the server. Returning the active version."* |
-| `auto` | Resolves client-side via the cached inactive-objects list: returns the draft if one exists, otherwise active. No warning is prefixed (the caller explicitly opted into "show me my view"). |
-
-If the inactive object lookup fails, for example because SAP denies access to
-`/sap/bc/adt/activation/inactiveobjects`, `inactive` still requests the draft and `auto` requests
-the active version. Both flag the unknown draft status on returned source. `SRVB`, class method
-signatures and `FUNC` with `includeSignature=true` carry the note in the JSON `warning` field.
-With `auto`, `grep` results, method lists and reports of missing methods, class includes or line
-ranges also carry the note. The default `active` mode adds no note for a failed lookup.
+| `inactive` | Asks SAP for the draft, which can be another user's. If no draft exists, SAP falls back to the active source. SAP does not say which of them it returned, so the response is prefixed with a note unless the draft is in the user's list of inactive objects. |
+| `auto` | Resolves client-side via the cached inactive-objects list: returns the draft if one exists, otherwise active. No warning is prefixed (the caller explicitly opted into "show me my view"). If the list cannot be read, `auto` works like `inactive`. |
 
 SMBC and server-driven types (such as DRTY, DESD, DTDC and UIAD) preserve their developer view when
 `version` is omitted or `auto`: SAP selects the draft when available, otherwise active. They bypass
