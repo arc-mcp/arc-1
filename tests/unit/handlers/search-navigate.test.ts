@@ -16,7 +16,9 @@ import { AdtClient, createClient, mockFetch } from './setup-undici-mock.js';
 // not load before setup-undici-mock has installed the mock.
 const { SDO_REGISTRY, SDO_TYPES } = await import('../../../src/adt/server-driven.js');
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
-const { resetCachedFeatures, setCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
+const { cacheFeatureEvidence, resetCachedFeatures, setCachedFeatures } = await import(
+  '../../../src/handlers/feature-cache.js'
+);
 const { handleSAPSearch, transliterateQuery, looksLikeFieldName } = await import('../../../src/handlers/search.js');
 
 function dataPreviewXml(column: string, values: string[]): string {
@@ -1278,6 +1280,77 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
       const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPGit', { action: 'list_repos' });
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toContain('Neither gCTS nor abapGit is available');
+    });
+
+    it.each([
+      ['gcts', { abapGit: false }, undefined],
+      ['abapgit', { gcts: false }, undefined],
+      ['gcts', {}, undefined],
+      ['abapgit', { gcts: true }, 'abapgit'],
+      ['abapgit', { abapGit: true }, undefined], // a confirmed backend wins over an unknown one
+    ])('calls %s when an earlier user could only confirm %j', async (expected, known, backend) => {
+      setCachedFeatures(Object.fromEntries(Object.entries(featuresOff(known)).filter(([id]) => id in known)));
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValueOnce(mockResponse(200, expected === 'gcts' ? gctsReposJson : abapGitReposXml));
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPGit', { action: 'list_repos', backend });
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]!.text).backend).toBe(expected);
+    });
+
+    it.each([
+      ['off', 'off', undefined],
+      ['off', 'auto', 'gcts'],
+      ['auto', 'off', 'abapgit'],
+    ] as const)(
+      'respects disabled backends with only source search cached (%s, %s, %s)',
+      async (featureGcts, featureAbapGit, backend) => {
+        cacheFeatureEvidence({ textSearch: { available: true } }, true);
+        const config = { ...DEFAULT_CONFIG, featureGcts, featureAbapGit };
+        const result = await handleToolCall(createClient(), config, 'SAPGit', { action: 'list_repos', backend });
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(result.isError).toBe(true);
+      },
+    );
+
+    it.each([
+      ['off', 'auto', 'abapgit'],
+      ['auto', 'off', 'gcts'],
+      ['auto', 'on', 'abapgit'],
+    ] as const)(
+      'selects an enabled backend with only source search cached (%s, %s, %s)',
+      async (featureGcts, featureAbapGit, expected) => {
+        cacheFeatureEvidence({ textSearch: { available: true } }, true);
+        const config = { ...DEFAULT_CONFIG, featureGcts, featureAbapGit };
+        mockFetch.mockResolvedValueOnce(mockResponse(200, expected === 'gcts' ? gctsReposJson : abapGitReposXml));
+        const result = await handleToolCall(createClient(), config, 'SAPGit', { action: 'list_repos' });
+        expect(JSON.parse(result.content[0]!.text).backend).toBe(expected);
+      },
+    );
+
+    it('refuses external_info on disabled abapGit even with Git writes enabled', async () => {
+      cacheFeatureEvidence({ textSearch: { available: true } }, true);
+      const result = await handleToolCall(
+        createClient(),
+        { ...DEFAULT_CONFIG, featureAbapGit: 'off', allowWrites: true, allowGitWrites: true },
+        'SAPGit',
+        {
+          action: 'external_info',
+          backend: 'abapgit',
+          url: 'https://example.test/repo.git',
+        },
+      );
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(result.isError).toBe(true);
+    });
+
+    it('propagates SAP denial on an unknown backend without trying the other one', async () => {
+      cacheFeatureEvidence({ textSearch: { available: true } }, true);
+      mockFetch.mockResolvedValueOnce(mockResponse(403, 'Forbidden'));
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPGit', { action: 'list_repos' });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('403');
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
     it('blocks write actions for read-only scoped users (requires git scope in v0.7)', async () => {

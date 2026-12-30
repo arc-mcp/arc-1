@@ -800,7 +800,7 @@ export function getToolRegistry(): ToolRegistry {
     }),
   );
   reg('SAPTransport', (ctx) => handleSAPTransport(ctx.client, ctx.args, ctx.config));
-  reg('SAPGit', (ctx) => handleSAPGit(ctx.client, ctx.args, ctx.authInfo));
+  reg('SAPGit', (ctx) => handleSAPGit(ctx.client, ctx.config, ctx.args));
   reg('SAPContext', (ctx) => handleSAPContext(ctx.client, ctx.args, ctx.cache, ctx.cacheSecurity));
   reg('SAPManage', (ctx) => handleSAPManage(ctx.client, ctx.config, ctx.args, ctx.cache, ctx.isPerUserClient));
   reg('SAP', async (ctx) => {
