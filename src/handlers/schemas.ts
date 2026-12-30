@@ -467,6 +467,10 @@ const ddicFixedValueSchema = z.object({
 /** batch_create has no preview; a stripped item-level dryRun would otherwise create the object. */
 const batchItemDryRunUsage = 'batch_create has no dryRun preview; remove dryRun from objects[]. No write was made.';
 const batchItemDryRun = looseOptionalBoolean.refine((v) => v !== true, batchItemDryRunUsage);
+// A batch creates whole objects. Stripping an item-level include would change the target.
+const batchItemInclude = z
+  .never('batch_create creates whole objects and does not support objects[].include.')
+  .optional();
 const functionProcessingTypeSchema = z.enum(FUNCTION_PROCESSING_TYPES);
 const functionUpdateTaskKindSchema = z.enum(FUNCTION_UPDATE_TASK_KINDS);
 const ktdShortTextSchema = z.object({
@@ -704,6 +708,7 @@ const batchObjectSchemaOnprem = z
     changeDocument: looseOptionalBoolean,
     ...batchMessageClassFields,
     dryRun: batchItemDryRun,
+    include: batchItemInclude,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),
@@ -761,6 +766,7 @@ const batchObjectSchemaBtp = z
     changeDocument: looseOptionalBoolean,
     ...batchMessageClassFields,
     dryRun: batchItemDryRun,
+    include: batchItemInclude,
     serviceDefinition: z.string().optional(),
     bindingType: z.string().optional(),
     odataVersion: z.enum(['V2', 'V4']).optional(),

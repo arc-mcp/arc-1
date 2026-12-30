@@ -332,20 +332,11 @@ export function normalizeTypeArgsForValidation(
       }
       // SAPWrite preserves TABL/DT and TABL/DS so the create path can route by subtype.
       const normType = cleaned.type === undefined ? undefined : normalizeWriteObjectType(String(cleaned.type ?? ''));
-      // Drop an inapplicable `include` ONLY when (a) the type has no writable include
-      // sub-resources (not CLAS/SFPF) AND (b) the value is one of the schema's advertised
-      // SAPWRITE_INCLUDES enum values (which strict-mode GPT/OpenAI callers sometimes
-      // fabricate as a placeholder on DDLS/PROG/DTEL/batch_create, issue #360).
-      // Non-enum values (e.g. `indexes` on TABL, `text_symbols` on PROG) are never
-      // fabricated by strict-mode enum fillers and indicate caller sub-resource intent,
-      // so keep them for Zod to reject instead of retargeting to the whole object.
-      // For CLAS and SFPF, `include` always selects a distinct sub-resource (CCDEF/CCIMP/
-      // macros/testclasses or XDP layout): preserve any non-empty value so
-      // validateSapWriteInput rejects unsupported combinations (delete, MAIN-only surgery,
-      // create, wrong include) upfront before any SAP call (null/"" are already stripped).
+      // Strict clients fill unused enum fields (#360). The batch target is objects[], never the
+      // top-level type. For single CLAS/SFPF writes, keep include so Zod can reject a wrong target.
+      // An unadvertised value may name another subresource and must also reach validation.
       if (
-        normType !== 'CLAS' &&
-        normType !== 'SFPF' &&
+        (action === 'batch_create' || (normType !== 'CLAS' && normType !== 'SFPF')) &&
         typeof cleaned.include === 'string' &&
         (SAPWRITE_INCLUDES as readonly string[]).includes(cleaned.include)
       ) {

@@ -53,10 +53,13 @@ describe('fabricated FUNC processing metadata does not block unrelated writes (i
   it('accepts a batch_create whose items carry fabricated metadata', async () => {
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
       action: 'batch_create',
+      type: 'CLAS',
+      include: 'definitions',
       objects: [
         {
           type: 'PROG',
           name: 'ZPLU664_P',
+          include: '   ',
           source: 'REPORT zplu664_p.',
           package: '$TMP',
           processingType: 'normal',
@@ -65,6 +68,8 @@ describe('fabricated FUNC processing metadata does not block unrelated writes (i
       ],
     });
     expect(result.content[0]?.text).not.toContain(POLLUTION_ERROR);
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]?.text).toContain('ZPLU664_P');
   });
 
   it('still refuses a batch FUNC item asking for update without a task kind', async () => {
@@ -81,6 +86,19 @@ describe('CLAS/SFPF include is never silently dropped into a global-object mutat
   beforeEach(() => {
     vi.resetAllMocks();
     mockFetch.mockResolvedValue(mockResponse(200, '', { 'x-csrf-token': 'mock-csrf-token' }));
+  });
+
+  it.each(['onprem', 'btp'] as const)('rejects an item include before any batch create (%s)', async (systemType) => {
+    const result = await handleToolCall(createClient(), { ...DEFAULT_CONFIG, systemType }, 'SAPWrite', {
+      action: 'batch_create',
+      objects: [
+        { type: 'CLAS', name: 'ZCL_FIRST', package: '$TMP' },
+        { type: 'CLAS/OC', name: 'ZCL_SECOND', package: '$TMP', include: 'testclasses' },
+      ],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('include');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('refuses CLAS delete with include= (including slash-form/lowercase type and BTP schema) before contacting SAP', async () => {
@@ -279,17 +297,16 @@ describe('CLAS/SFPF include is never silently dropped into a global-object mutat
     );
     const client = createClient();
     client.http.setDiscoveryMap(
-      new Map([['/sap/bc/adt/forms/sdo/sfpf', ['application/vnd.sap.adt.forms.sdo.sfpf.v1+xml']]]),
+      new Map([['/sap/bc/adt/formobjects/sfpf5f', ['application/vnd.sap.adt.blues.v1+xml']]]),
     );
-    const result = await handleSAPWrite(
-      client,
-      { action: 'update', type: 'SFPF', name: 'ZFORM_TRIM', include: ' layout ', source: 'not-json' },
-      DEFAULT_CONFIG,
-      undefined,
-      { isPerUserClient: false },
-    );
-    // Must enter the layout branch (refusing invalid XDP) rather than falling through to AFF JSON parsing.
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).not.toContain('must be valid AFF JSON');
+    await expect(
+      handleSAPWrite(
+        client,
+        { action: 'update', type: 'SFPF', name: 'ZFORM_TRIM', include: ' layout ', source: 'not-json' },
+        DEFAULT_CONFIG,
+        undefined,
+        { isPerUserClient: false },
+      ),
+    ).rejects.toThrow('Expected an XDP XML document');
   });
 });
