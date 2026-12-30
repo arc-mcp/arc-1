@@ -145,6 +145,24 @@ describe('text elements routing and safety', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['PROG', 'selections', undefined],
+    ['FUGR', 'headings', 'selections'],
+    ['PROG', 'text_symbols', 'headings'],
+  ])('refuses to clear a different %s text part when include=%s and textPart=%s', async (type, include, textPart) => {
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'edit_text_symbols',
+      type,
+      name: 'ZTEST',
+      include,
+      textPart,
+      source: '',
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('include');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it.each(['PROG', 'FUGR', 'CLAS'])('forwards an explicit empty %s symbols replacement', async (type) => {
     mockFetch.mockImplementation((url: string) =>
       Promise.resolve(

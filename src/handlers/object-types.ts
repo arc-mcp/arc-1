@@ -296,7 +296,6 @@ function dropInapplicableFunctionProcessing(obj: Record<string, unknown>, funcCr
 const INCLUDE_FREE_ACTIONS = new Set([
   'create',
   'batch_create',
-  'edit_text_symbols',
   'scaffold_rap_handlers',
   'generate_behavior_implementation',
 ]);
@@ -345,7 +344,11 @@ export function normalizeTypeArgsForValidation(
       // Everywhere else Zod must refuse a wrong one, because dropping it would widen the write to the whole object.
       const hasIncludes = normType === 'CLAS' || normType === 'SFPF';
       const isFiller = (SAPWRITE_INCLUDES as readonly unknown[]).includes(cleaned.include);
-      if (INCLUDE_FREE_ACTIONS.has(action) || (!hasIncludes && isFiller)) delete cleaned.include;
+      if (action === 'edit_text_symbols') {
+        // SAPRead selects the part with include. Never discard a conflicting selector when replacing a text pool.
+        const part = cleaned.include === 'text_symbols' ? 'symbols' : cleaned.include;
+        if (isFiller || part === (cleaned.textPart ?? 'symbols')) delete cleaned.include;
+      } else if (INCLUDE_FREE_ACTIONS.has(action) || (!hasIncludes && isFiller)) delete cleaned.include;
       dropInapplicableFunctionProcessing(cleaned, normType === 'FUNC' && action === 'create');
       return {
         ...cleaned,

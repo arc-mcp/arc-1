@@ -2054,6 +2054,15 @@ describe('normalizeTypeArgsForValidation include-drop + strip wiring (issue #360
     expect(drops('SFPF', 'create', 'layout')).toBe(true);
     expect(drops('CLAS', 'batch_create', 'definitions')).toBe(true);
     expect(drops('CLAS', 'edit_text_symbols', 'text_symbols')).toBe(true);
+    expect(drops('CLAS', 'edit_text_symbols', 'definitions')).toBe(true);
+    expect(
+      normalizeTypeArgsForValidation('SAPWrite', {
+        action: 'edit_text_symbols',
+        type: 'PROG',
+        textPart: 'selections',
+        include: 'selections',
+      }),
+    ).not.toHaveProperty('include');
     expect(drops('CLAS', 'scaffold_rap_handlers', 'definitions')).toBe(true);
     expect(drops('CLAS', 'generate_behavior_implementation', 'definitions')).toBe(true);
     // Types without includes: a value from the enum is filler, another one may name a real part.
