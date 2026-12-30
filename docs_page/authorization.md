@@ -567,9 +567,9 @@ direct intent calls are checked against the intent tool's rules.
 Deny rules for `SAPActivate.activate`, `SAPContext.deps` and `SAPQuery.sql` also apply when the
 caller omits the action and the tool uses its default.
 
-`SAPRead.diff` turns off the built-in version comparison and keeps ordinary reads. The option stays in the
-tool description, but calls are refused. It does not protect source code: users can still read both
-versions and compare them.
+`SAPRead.diff` disables the built-in version comparison while leaving ordinary reads available.
+Type-specific denials also apply to comparisons. Users who can read two versions separately can
+still compare them locally.
 
 Denying `SAPRead.INCL` also denies include expansion for PROG, INCL and FUGR reads, including
 FUGR `grep` (which implies expansion); plain FUGR metadata reads remain allowed.

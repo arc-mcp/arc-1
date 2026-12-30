@@ -434,6 +434,19 @@ describe('ACTION_POLICY runtime integration — type-level pruning in tool listi
     expect(dataActions).toContain('authorization_trace');
   });
 
+  it.each(['onprem', 'btp'] as const)('omits denied diff inputs from %s SAPRead listings', (systemType) => {
+    const config = { ...DEFAULT_CONFIG, systemType, denyActions: ['SAPRead.di*'] };
+    const tools = getToolDefinitions(config);
+    for (const listing of [tools, filterToolsByAuthScope(tools, ['read'], config.denyActions)]) {
+      const read = listing.find((tool) => tool.name === 'SAPRead')!;
+      expect(read.inputSchema.properties).toMatchObject({ type: { enum: expect.arrayContaining(['CLAS']) } });
+      for (const field of ['action', 'from', 'to', 'fromLabel', 'toLabel']) {
+        expect(read.inputSchema.properties).not.toHaveProperty(field);
+      }
+      expect(JSON.stringify(read)).not.toMatch(/\bdiff\b/i);
+    }
+  });
+
   it('SAPRead TABLE_CONTENTS type is pruned when user lacks data scope', () => {
     const tools = getToolDefinitions({
       ...DEFAULT_CONFIG,
