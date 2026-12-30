@@ -3,7 +3,6 @@
  * info).
  */
 
-import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import {
   checkRepo as abapGitCheckRepo,
   createBranch as abapGitCreateBranch,
@@ -32,6 +31,7 @@ import {
 } from '../adt/gcts.js';
 import type { AbapGitObject, AbapGitRepo, AbapGitStagingObject } from '../adt/types.js';
 import { getActionPolicy } from '../authz/policy.js';
+import type { ServerConfig } from '../server/types.js';
 import { getCachedFeatures } from './feature-cache.js';
 import { errorResult, type ToolResult, textResult, toolJson } from './shared.js';
 
@@ -122,15 +122,17 @@ function selectStagingObjects(objects: AbapGitStagingObject[], requested: unknow
   );
 }
 
-function resolveSapGitBackend(args: Record<string, unknown>): { backend?: SapGitBackend; error?: string } {
+function resolveSapGitBackend(
+  config: ServerConfig,
+  args: Record<string, unknown>,
+): { backend?: SapGitBackend; error?: string } {
   const forced = args.backend as SapGitBackend | undefined;
   const features = getCachedFeatures();
-  // A backend stays unknown when SAP denied its probe to an earlier user. Unless the other one is confirmed,
-  // let SAP decide for this user.
-  const hasGcts = features?.gcts?.available ?? (forced === 'gcts' || !features?.abapGit?.available);
-  const hasAbapGit = features?.abapGit?.available ?? (forced === 'abapgit' || !features?.gcts?.available);
+  // A lazy source search can populate the cache before feature detection. Always honor explicit toggles.
+  const gcts = config.featureGcts === 'auto' ? features?.gcts?.available : config.featureGcts === 'on';
+  const abapGit = config.featureAbapGit === 'auto' ? features?.abapGit?.available : config.featureAbapGit === 'on';
 
-  if (!features || (!hasGcts && !hasAbapGit)) {
+  if (!features || (gcts === false && abapGit === false)) {
     return {
       error:
         'Neither gCTS nor abapGit is available on this SAP system. Run SAPManage(action="probe") to refresh feature detection.',
@@ -138,12 +140,15 @@ function resolveSapGitBackend(args: Record<string, unknown>): { backend?: SapGit
   }
 
   if (forced) {
-    if (forced === 'gcts' && !hasGcts) return { error: 'gCTS backend is not available on this SAP system.' };
-    if (forced === 'abapgit' && !hasAbapGit) return { error: 'abapGit backend is not available on this SAP system.' };
+    if (forced === 'gcts' && gcts === false) return { error: 'gCTS backend is not available on this SAP system.' };
+    if (forced === 'abapgit' && abapGit === false)
+      return { error: 'abapGit backend is not available on this SAP system.' };
     return { backend: forced };
   }
 
-  return { backend: hasGcts ? 'gcts' : 'abapgit' };
+  // Prefer confirmed backends. If a previous user's probe was denied, let SAP decide for this caller.
+  if (gcts || abapGit) return { backend: gcts ? 'gcts' : 'abapgit' };
+  return { backend: gcts === false ? 'abapgit' : 'gcts' };
 }
 
 async function loadAbapGitRepo(client: AdtClient, repoId: string) {
@@ -159,8 +164,8 @@ async function loadAbapGitRepo(client: AdtClient, repoId: string) {
 
 export async function handleSAPGit(
   client: AdtClient,
+  config: ServerConfig,
   args: Record<string, unknown>,
-  _authInfo?: AuthInfo,
 ): Promise<ToolResult> {
   // Scope enforcement happens at handleToolCall level via ACTION_POLICY.
   // This handler only dispatches action logic.
@@ -169,7 +174,7 @@ export async function handleSAPGit(
     return errorResult(`Unknown SAPGit action: ${action}`);
   }
 
-  const resolved = resolveSapGitBackend(args);
+  const resolved = resolveSapGitBackend(config, args);
   if (!resolved.backend) {
     return errorResult(resolved.error ?? 'Unable to resolve SAPGit backend.');
   }

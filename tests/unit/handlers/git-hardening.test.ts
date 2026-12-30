@@ -4,6 +4,7 @@ import type { AdtHttpClient } from '../../../src/adt/http.js';
 import { unrestrictedSafetyConfig } from '../../../src/adt/safety.js';
 import { resetCachedFeatures, setCachedFeatures } from '../../../src/handlers/feature-cache.js';
 import { handleSAPGit } from '../../../src/handlers/git.js';
+import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { featuresOff } from './handler-test-config.js';
 
 const EMPTY_OBJECTS =
@@ -75,7 +76,7 @@ describe('SAPGit hardening', () => {
         { action: 'unlink', backend: 'gcts', repoId: 'R' },
       ]) {
         const fixture = client('{}', allowedPackages);
-        await expect(handleSAPGit(fixture.client, args)).rejects.toThrow(/VCS_NO_IMPORT/);
+        await expect(handleSAPGit(fixture.client, DEFAULT_CONFIG, args)).rejects.toThrow(/VCS_NO_IMPORT/);
         expect(fixture.http.get).not.toHaveBeenCalled();
         expect(fixture.http.post).not.toHaveBeenCalled();
         expect(fixture.http.put).not.toHaveBeenCalled();
@@ -87,7 +88,7 @@ describe('SAPGit hardening', () => {
   it('returns an incomplete ToolResult for an empty clone wrapper and redacts repository credentials', async () => {
     setCachedFeatures(featuresOff({ abapGit: true }));
     const fixture = client(EMPTY_OBJECTS);
-    const result = await handleSAPGit(fixture.client, {
+    const result = await handleSAPGit(fixture.client, DEFAULT_CONFIG, {
       action: 'clone',
       backend: 'abapgit',
       package: '$TMP',
@@ -105,7 +106,7 @@ describe('SAPGit hardening', () => {
   it('returns an incomplete ToolResult for an empty pull wrapper with modest readback evidence', async () => {
     setCachedFeatures(featuresOff({ abapGit: true }));
     const fixture = client(EMPTY_OBJECTS);
-    const result = await handleSAPGit(fixture.client, {
+    const result = await handleSAPGit(fixture.client, DEFAULT_CONFIG, {
       action: 'pull',
       backend: 'abapgit',
       repoId: '000000000001',
@@ -118,7 +119,7 @@ describe('SAPGit hardening', () => {
   it('labels non-empty S/W bridge rows as unverified evidence rather than complete import proof', async () => {
     setCachedFeatures(featuresOff({ abapGit: true }));
     const fixture = client(SUCCESS_OBJECTS);
-    const result = await handleSAPGit(fixture.client, {
+    const result = await handleSAPGit(fixture.client, DEFAULT_CONFIG, {
       action: 'pull',
       backend: 'abapgit',
       repoId: '000000000001',
@@ -133,7 +134,7 @@ describe('SAPGit hardening', () => {
     for (const allowedPackages of [['$TMP'], ['$*']]) {
       const fixture = client(SUCCESS_OBJECTS, allowedPackages);
       await expect(
-        handleSAPGit(fixture.client, {
+        handleSAPGit(fixture.client, DEFAULT_CONFIG, {
           action: 'pull',
           backend: 'abapgit',
           repoId: '000000000001',
@@ -143,7 +144,7 @@ describe('SAPGit hardening', () => {
     }
 
     const allowed = client(SUCCESS_OBJECTS, ['$TMP/**']);
-    const result = await handleSAPGit(allowed.client, {
+    const result = await handleSAPGit(allowed.client, DEFAULT_CONFIG, {
       action: 'pull',
       backend: 'abapgit',
       repoId: '000000000001',
@@ -164,7 +165,7 @@ describe('SAPGit hardening', () => {
 
     for (const args of actions) {
       const fixture = client(SUCCESS_OBJECTS, ['$TMP']);
-      await expect(handleSAPGit(fixture.client, args)).rejects.toThrow(/subtree grant|subpackages/);
+      await expect(handleSAPGit(fixture.client, DEFAULT_CONFIG, args)).rejects.toThrow(/subtree grant|subpackages/);
       expect(fixture.http.post).not.toHaveBeenCalled();
       expect(fixture.http.put).not.toHaveBeenCalled();
       expect(fixture.http.delete).not.toHaveBeenCalled();
@@ -180,7 +181,7 @@ describe('SAPGit hardening', () => {
         '{"config":[{"key":"CLIENT_VCS_AUTH_PWD","value":"config-secret"},{"key":"CLIENT_VCS_URI","value":"https://user:url-secret@example.com/r?token=query-secret","Authorization":"opaque-authorization-secret"}]}',
       ),
     );
-    const result = await handleSAPGit(fixture.client, { action: 'config', backend: 'gcts' });
+    const result = await handleSAPGit(fixture.client, DEFAULT_CONFIG, { action: 'config', backend: 'gcts' });
     expect(result.isError).toBeUndefined();
     expect(result.content[0]!.text).not.toContain('config-secret');
     expect(result.content[0]!.text).not.toContain('url-secret');
@@ -195,7 +196,7 @@ describe('SAPGit hardening', () => {
       .mockReset()
       .mockResolvedValueOnce(response(REPOS))
       .mockResolvedValueOnce(response(STAGING));
-    const result = await handleSAPGit(fixture.client, {
+    const result = await handleSAPGit(fixture.client, DEFAULT_CONFIG, {
       action: 'push',
       backend: 'abapgit',
       repoId: '000000000001',
@@ -213,7 +214,7 @@ describe('SAPGit hardening', () => {
     async (action) => {
       setCachedFeatures(featuresOff({ abapGit: true }));
       const fixture = client('', ['$TMP/**']);
-      const result = await handleSAPGit(fixture.client, {
+      const result = await handleSAPGit(fixture.client, DEFAULT_CONFIG, {
         action,
         backend: 'abapgit',
         repoId: '000000000001',
@@ -233,7 +234,7 @@ describe('SAPGit hardening', () => {
       .mockReset()
       .mockResolvedValueOnce(response(REPOS))
       .mockResolvedValueOnce(response(EMPTY_REPOS));
-    const verifiedResult = await handleSAPGit(verified.client, {
+    const verifiedResult = await handleSAPGit(verified.client, DEFAULT_CONFIG, {
       action: 'unlink',
       backend: 'abapgit',
       repoId: '000000000001',
@@ -242,7 +243,7 @@ describe('SAPGit hardening', () => {
     expect(verifiedResult.content[0]!.text).toContain('"verified":true');
 
     const mismatch = client('', ['$TMP/**']);
-    const mismatchResult = await handleSAPGit(mismatch.client, {
+    const mismatchResult = await handleSAPGit(mismatch.client, DEFAULT_CONFIG, {
       action: 'unlink',
       backend: 'abapgit',
       repoId: '000000000001',
@@ -255,7 +256,7 @@ describe('SAPGit hardening', () => {
       .mockReset()
       .mockResolvedValueOnce(response(REPOS))
       .mockRejectedValueOnce(new Error('readback unavailable'));
-    const uncertainResult = await handleSAPGit(uncertain.client, {
+    const uncertainResult = await handleSAPGit(uncertain.client, DEFAULT_CONFIG, {
       action: 'unlink',
       backend: 'abapgit',
       repoId: '000000000001',
