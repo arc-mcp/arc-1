@@ -95,14 +95,6 @@ function normalizePackageOverride(rawPackage: unknown, fallback: string): string
   return value || fallback;
 }
 
-function normalizeTransportOverride(rawTransport: unknown): string | undefined {
-  if (rawTransport === undefined || rawTransport === null) {
-    return undefined;
-  }
-  const value = String(rawTransport).trim();
-  return value || undefined;
-}
-
 function prepareFunctionModuleCreateSource(
   name: string,
   source: string | undefined,
@@ -971,7 +963,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       objectUrl,
       metadata,
       source,
-      transport: normalizeTransportOverride(obj.transport) ?? transport,
+      transport: (obj.transport as string | undefined) || transport,
       description: String(obj.description ?? name),
       metadataObject: isMetadataWriteType(type),
       // SAP creates only a shell for these types; the messages/metadata need a locked PUT.
