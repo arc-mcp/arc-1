@@ -9,7 +9,8 @@ import { listMethods } from '../context/method-surgery.js';
 import { getCurrentContext } from '../server/context.js';
 import { isActionDenied } from '../server/deny-actions.js';
 import type { AtcFinding } from './atc.js';
-import { AdtApiError, AdtNetworkError } from './errors.js';
+import { DataResponseBudget } from './data-result-context.js';
+import { AdtApiError, AdtNetworkError, AdtResponseLimitError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import type { RequestDeadlineOptions } from './http-deadline.js';
 import { encodeObjectNameSegment } from './path-safety.js';
@@ -19,6 +20,9 @@ import { readSource } from './source-read.js';
 const METHOD_LINK =
   /^\/sap\/bc\/adt\/oo\/classes\/([^/?#]+)\/source\/main(\?[^#]*)?#type=CLAS%2FOM;name=([^;]+);start=(\d+)(?:,\d+)?$/i;
 const PARALLEL_READS = 5;
+// SAP can return more findings than maximumVerdicts. Bound only the optional source lookups.
+const MAX_CLASSES = 100;
+const MAX_CLASS_BYTES = 2 * 1024 * 1024;
 
 type FindingLine = Pick<AtcFinding, 'line' | 'lineNote'>;
 type MethodLink = { className: string; method: string; start: number; active: boolean };
@@ -31,7 +35,9 @@ function parseMethodLink(uri: string): MethodLink | undefined {
           className: decodeURIComponent(className).toUpperCase(),
           method: decodeURIComponent(method).toUpperCase(),
           start: Number(start),
-          active: !/[?&]version=(?!active(?:&|$))/i.test(query),
+          active: [...new URLSearchParams(query)].every(
+            ([key, value]) => key.toLowerCase() !== 'version' || value.toLowerCase() === 'active',
+          ),
         }
       : undefined;
   } catch {
@@ -50,7 +56,8 @@ export function unresolvableMethodLine(uri: string, object?: Record<string, unkn
   if (!link) return undefined;
   const type = String(object?.['@_type'] ?? '').trim();
   const name = String(object?.['@_name'] ?? '').trim();
-  if (type && name && (!/^CLAS(?:\/|$)/i.test(type) || name.toUpperCase() !== link.className))
+  if (!type || !name) return unknownLine(link, 'the finding has no complete owner identity');
+  if (!/^CLAS(?:\/|$)/i.test(type) || name.toUpperCase() !== link.className)
     return unknownLine(link, `the finding belongs to ${type} ${name}`);
   return link.active ? undefined : unknownLine(link, 'the link does not lead to the active version');
 }
@@ -78,7 +85,13 @@ export async function resolveMethodLines(
   for (const finding of findings) {
     const link = finding.lineNote ? undefined : parseMethodLink(finding.uri);
     if (!link) continue;
-    if (!byClass.has(link.className)) byClass.set(link.className, []);
+    if (!byClass.has(link.className)) {
+      if (byClass.size >= MAX_CLASSES) {
+        Object.assign(finding, unknownLine(link, 'the class limit was reached'));
+        continue;
+      }
+      byClass.set(link.className, []);
+    }
     byClass.get(link.className)!.push({ finding, link });
   }
 
@@ -93,9 +106,11 @@ export async function resolveMethodLines(
     if (timedOut) return { source: '', failure: 'timeout' };
     try {
       const url = `/sap/bc/adt/oo/classes/${encodeObjectNameSegment(className)}/source/main?version=active`;
-      return { source: (await readSource(http, safety, url, request)).body };
+      const responseBudget = new DataResponseBudget(MAX_CLASS_BYTES, 'atc-class-source', true);
+      return { source: (await readSource(http, safety, url, { ...request, responseBudget })).body };
     } catch (error) {
       if (request.signal?.aborted) throw error;
+      if (error instanceof AdtResponseLimitError) return { source: '', failure: 'source size limit' };
       const isTimeout = error instanceof AdtNetworkError && error.isTimeout;
       timedOut ||= isTimeout;
       const reason = error instanceof AdtApiError ? `HTTP ${error.statusCode}` : (error as Error).name;
@@ -108,11 +123,14 @@ export async function resolveMethodLines(
     const batch = classes.slice(offset, offset + PARALLEL_READS);
     const results = await Promise.all(batch.map(([className]) => read(className)));
     for (const [index, { source, failure }] of results.entries()) {
-      await setImmediate(); // Parsing a class blocks the process; answer other requests in between.
+      if (!failure) await setImmediate(); // Yield before each synchronous parse.
+      request.signal?.throwIfAborted();
+      const expired = request.deadline !== undefined && Date.now() >= request.deadline;
+      const reason = failure ?? (expired ? 'timeout' : undefined);
       const [className, entries] = batch[index]!;
-      const { methods } = listMethods(source, className);
+      const methods = reason ? [] : listMethods(source, className).methods;
       for (const { finding, link } of entries) {
-        const result = failure ? unknownLine(link, `its source could not be read (${failure})`) : locate(link, methods);
+        const result = reason ? unknownLine(link, `its source could not be read (${reason})`) : locate(link, methods);
         Object.assign(finding, result);
       }
     }

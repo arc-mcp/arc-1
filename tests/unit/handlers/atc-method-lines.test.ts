@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtcFinding } from '../../../src/adt/atc.js';
 import { DEFAULT_CONFIG } from '../../../src/server/types.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
@@ -6,6 +6,7 @@ import { createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { requestContext } = await import('../../../src/server/context.js');
+const surgery = await import('../../../src/context/method-surgery.js');
 
 /** 6: zif_demo~process, 9: /ns/if_demo~act, 11: run, 15: ENDMETHOD of run. */
 const classSource = (name: string) =>
@@ -78,6 +79,7 @@ describe('SAPDiagnose atc findings that SAP links by class method', () => {
   beforeEach(() => {
     mockFetch.mockReset();
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it.each([
     ['default output', {}],
@@ -135,6 +137,21 @@ describe('SAPDiagnose atc findings that SAP links by class method', () => {
     expect(mostOpen).toBe(5);
   });
 
+  it('limits optional package reads even when SAP ignores maximumVerdicts', async () => {
+    const rows = Array.from({ length: 101 }, (_, i) => object(`ZCL_${i}`, [methodLink('RUN', 2, `ZCL_${i}`)]));
+    const { findings, classReads } = await runAtc(rows.join(''), { type: 'DEVC', name: 'ZDEMO' });
+    expect(classReads).toHaveLength(100);
+    expect(findings).toHaveLength(101);
+    expect(findings[100]).toMatchObject({ line: 0, lineNote: expect.stringContaining('class limit') });
+  });
+
+  it('keeps the finding when a class exceeds the source byte limit', async () => {
+    const { findings } = await runAtc(object('ZCL_A', [methodLink('RUN', 2)]), {}, (name) =>
+      mockResponse(200, classSource(name) + ' '.repeat(2 * 1024 * 1024)),
+    );
+    expect(findings[0]).toMatchObject({ line: 0, lineNote: expect.stringContaining('source size limit') });
+  });
+
   it('sends no further request for other links and leaves their line as it was', async () => {
     const { findings, classReads } = await runAtc(
       object('ZCL_A', [
@@ -164,6 +181,27 @@ describe('SAPDiagnose atc findings that SAP links by class method', () => {
     expect(classReads).toEqual([]);
   });
 
+  it.each(['type="CLAS"', 'name="ZCL_A"'])(
+    'does not read a class for an incomplete owner missing %s',
+    async (field) => {
+      const row = object('ZCL_A', [methodLink('RUN', 2)]).replace(field, '');
+      const { findings, classReads } = await runAtc(row, { resultFormat: 'structured' });
+      expect(classReads).toEqual([]);
+      expect(findings[0]).toMatchObject({ line: 0, lineNote: expect.stringContaining('owner') });
+    },
+  );
+
+  it.each([
+    ['%76ersion=inactive', 0],
+    ['version=active&amp;Version=inactive', 0],
+    ['version=active', 12],
+  ] as const)('checks the decoded version in %s', async (query, line) => {
+    const link = methodLink('RUN', 2).replace('#', `?${query}#`);
+    const { findings, classReads } = await runAtc(object('ZCL_A', [link]));
+    expect(findings[0]?.line).toBe(line);
+    expect(classReads).toHaveLength(line ? 1 : 0);
+  });
+
   it.each<[string, string, string, ClassAnswer]>([
     ['a refused read', methodLink('RUN', 3), 'its source could not be read (HTTP 403)', () => mockResponse(403, 'No')],
     [
@@ -190,11 +228,32 @@ describe('SAPDiagnose atc findings that SAP links by class method', () => {
   });
 
   it.each(['SAPRead.CLAS', 'SAP.read'])('reads no class when the server denies %s', async (denied) => {
+    const parse = vi.spyOn(surgery, 'listMethods');
     const client = createClient();
     client.safety.denyActions = [denied];
     const { findings, classReads } = await runAtc(object('ZCL_A', [methodLink('RUN', 3)]), {}, readClass, client);
     expect(findings[0]).toMatchObject({ line: 0, lineNote: expect.stringContaining('(denied by SAP_DENY_ACTIONS)') });
     expect(classReads).toEqual([]);
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it.each(['cancel', 'timeout'])('checks for %s between the last read and parsing', async (mode) => {
+    const parse = vi.spyOn(surgery, 'listMethods');
+    const controller = new AbortController();
+    const answer: ClassAnswer = (name, signal) => {
+      setImmediate(() => {
+        if (mode === 'cancel') controller.abort();
+        else vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+      });
+      return readClass(name, signal);
+    };
+    const { isError, findings } = await requestContext.run({ requestId: 'ATC-PARSE', signal: controller.signal }, () =>
+      runAtc(object('ZCL_A', [methodLink('RUN', 2)]), { timeoutSeconds: 10 }, answer),
+    );
+    expect(parse).not.toHaveBeenCalled();
+    expect(isError).toBe(mode === 'cancel');
+    if (mode === 'timeout')
+      expect(findings[0]).toMatchObject({ line: 0, lineNote: expect.stringContaining('timeout') });
   });
 
   const untilAborted: ClassAnswer = (_name, signal) =>

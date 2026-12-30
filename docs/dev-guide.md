@@ -836,7 +836,7 @@ Equality with worklist findings is deliberately not required.
 Evidence: [variant dossier](research/2026-08-19-atc-default-check-variant.md), [settlement dossier](research/2026-08-20-atc-completeness-polling.md), [issue #728 dossier](research/issues/728-atc-finding-stats-completeness.md).
 Live-verified on A4H/758 and NPL/750.
 
-**Method links:** ATC findings in class methods were seen as `#type=CLAS%2FOM;name=<METHOD>;start=<line in method>` on 758 and as `#start=<class line>` on 816. `src/adt/atc-method-lines.ts` turns the first form into class lines at the end of `runAtcCheck` and `runAtcBatch`, never into a guessed one (`line: 0` + `lineNote`). It uses `listMethods`, because `getClassStructure` leaves out interface methods. Class methods live-verified on 758 SP02; interface methods unit-tested only.
+**Method links:** ATC findings in class methods were seen as `#type=CLAS%2FOM;name=<METHOD>;start=<line in method>` on 758 and as `#start=<class line>` on 816. `src/adt/atc-method-lines.ts` turns the first form into class lines at the end of `runAtcCheck` and `runAtcBatch`, never into a guessed one (`line: 0` + `lineNote`). It uses `listMethods`, because `getClassStructure` leaves out interface methods. Resolve only active links with a matching owner. The 100-class and 2 MiB per-class limits apply to these optional reads, never to the list of findings. Class methods live-verified on 758 SP02; interface methods unit-tested only.
 
 ### ATC exemption proposal (`SAPDiagnose action=atc_exemption_proposal`)
 
