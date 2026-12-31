@@ -64,6 +64,7 @@ import { logger } from '../server/logger.js';
 import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
 import { boundedSourceResult } from './bounded-source-result.js';
+import { searchBspFolder } from './bsp-search.js';
 import {
   type CacheSecurityContext,
   inactiveListUserKey,
@@ -1345,7 +1346,10 @@ async function handleSAPReadBase(
       }
       const { appName, path } = resolveBspNameAndPath(name, args.include as string | undefined);
       const content = await client.getBspPathContent(appName, path);
-      return content.kind === 'folder' ? textResult(toolJson(content.nodes)) : textResult(content.content);
+      if (content.kind === 'file') return args.grep ? grepText(content.content) : textResult(content.content);
+      return args.grep
+        ? searchBspFolder(client, appName, content.nodes, String(args.grep))
+        : textResult(toolJson(content.nodes));
     }
     case 'BSP_DEPLOY': {
       const ui5repoFeature = getCachedFeatures()?.ui5repo;
