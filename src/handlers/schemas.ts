@@ -524,10 +524,12 @@ function validateSapWriteInput(
       fail('newContent', 'newContent is required; an empty string deletes the matched text.');
     if (input.oldContent === input.newContent) fail('newContent', 'oldContent and newContent must differ.');
   }
-  const preconditionError = sourcePreconditionError(input.type ?? '', input.action, input.expectedSourceHash);
-  if (preconditionError) ctx.addIssue({ code: 'custom', path: ['expectedSourceHash'], message: preconditionError });
-  const resultError = resultHashError(input);
-  if (resultError) ctx.addIssue({ code: 'custom', path: ['expectedResultHash'], message: resultError });
+  if (input.action !== 'edit_content' || supportsEditContent(input.type ?? '')) {
+    const preconditionError = sourcePreconditionError(input.type ?? '', input.action, input.expectedSourceHash);
+    if (preconditionError) ctx.addIssue({ code: 'custom', path: ['expectedSourceHash'], message: preconditionError });
+    const resultError = resultHashError(input);
+    if (resultError) ctx.addIssue({ code: 'custom', path: ['expectedResultHash'], message: resultError });
+  }
   // Treat empty/whitespace include as "not provided" — some MCP clients serialize
   // an omitted optional string as "" and shouldn't trip the include validation.
   if (input.include && input.include.trim() !== '') {

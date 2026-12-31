@@ -394,3 +394,25 @@ it.each(['write', 'unlock'] as const)('edit_content invalidates caches after a %
   expect(state.sends.filter((s) => s.url.searchParams.get('_action') === 'UNLOCK')).toHaveLength(1);
   expect(invalidate).toHaveBeenCalledWith('PROG', 'ZRACE', 'all');
 });
+
+it.each([
+  { label: 'INTF with valid hash', override: { type: 'INTF' } },
+  { label: 'DDLS with valid hash', override: { type: 'DDLS' } },
+  { label: 'omitted type with valid hash', override: { type: undefined } },
+  { label: 'INTF with omitted hash', override: { type: 'INTF', expectedSourceHash: undefined } },
+  {
+    label: 'INTF with expectedResultHash and omitted source hash',
+    override: { type: 'INTF', expectedSourceHash: undefined, expectedResultHash: 'a'.repeat(64) },
+  },
+])(
+  'edit_content on unsupported type ($label) reports only the type error without cascading hash errors',
+  async ({ override }) => {
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, ...override });
+    expect(result.isError).toBe(true);
+    const text = result.content[0]?.text ?? '';
+    expect(text).toContain('edit_content supports');
+    expect(text).not.toContain('expectedSourceHash');
+    expect(text).not.toContain('expectedResultHash');
+    expect(mockFetch).not.toHaveBeenCalled();
+  },
+);
