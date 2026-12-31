@@ -516,14 +516,23 @@ completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 [message-class case](https://github.com/arc-mcp/arc-1/issues/1261) with a retry hint.
 The [7.50 program retest](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-prog-inactive-package-lookup.md) verified
 that a `PROG` can have saved source while the default package metadata URL still returns 404.
-ARC-1 now uses native inactive metadata to verify the program package in this case.
+After an exact repository match, ARC-1 checks the object's own metadata with
+`?version=inactive` for both programs and classes.
+
+On 7.50 SP02 over direct HTTPS Basic, a fresh `$TMP` class reproduced the same cached
+404. The alternate read returned `CLAS/OC` with the expected name and package, first
+`inactive` and then `active` after activation. A rule excluding `$TMP` blocked the write.
+With `$TMP` allowed, updating both local includes, editing a method, activating and
+deleting worked while the original URL still returned 404. The alternate URL and
+repository search confirmed deletion.
+
 For a versionless `CLAS` test include miss, ARC-1 checks the parent include list before reading
 `?version=inactive`. On 7.50 SP02 this recovered the saved draft and the activated source
 while the first URL still returned 404. If both URLs have cached misses, the edit is refused.
 
 **Remaining gap.** A prior miss on the source URL itself can still delay a program source read.
 Other object families, including message classes, can still receive repeated metadata 404s.
-If both program metadata URLs have a cached miss, the package check still refuses the operation.
+If both metadata URLs for a program or class return 404, the package check still refuses the operation.
 
 **Resume with.** Qualify a native alternate read for a specific affected endpoint after a genuine
 miss. Verify the requested version and read back a saved object. Preserve fail-closed package

@@ -1,3 +1,4 @@
+import { XMLValidator } from 'fast-xml-parser';
 import type { AdtClient } from './client.js';
 import { AdtApiError } from './errors.js';
 import type { AdtResponse } from './http.js';
@@ -22,32 +23,40 @@ export async function readObjectPackage(
     response = await client.http.get(uri, headers, options);
   } catch (error) {
     if (!(error instanceof AdtApiError && error.notFoundMayBeReplayed)) throw error;
-    const encodedName = /^\/sap\/bc\/adt\/programs\/programs\/([^/?]+)$/.exec(uri)?.[1];
-    if (!encodedName) throw error;
+    const root = /^\/sap\/bc\/adt\/(programs\/programs|oo\/classes)\/([^/?]+)$/.exec(uri);
+    if (!root) throw error;
+    const isClass = root[1] === 'oo/classes';
+    const expectedType = isClass ? 'CLAS/OC' : 'PROG/P';
+    const expectedName = decodeURIComponent(root[2]!).toUpperCase();
 
-    // A genuinely absent program would leave a cached 404 at both URLs. Only try the
-    // inactive view once repository search confirms the program exists.
-    const expectedName = decodeURIComponent(encodedName).toUpperCase();
-    const matches = await client.searchObject(expectedName, 2, 'PROG/P', options).catch((searchError: unknown) => {
-      // Some SAP roles can maintain a program but cannot search the repository.
-      // Keep the original metadata error so those callers get the cache-expiry hint.
+    // A genuinely absent object would leave a cached 404 at both URLs. Only try the
+    // inactive view once repository search confirms the object exists.
+    const matches = await client.searchObject(expectedName, 2, expectedType, options).catch((searchError: unknown) => {
+      // Keep the cache-expiry hint for users who cannot search the repository.
       if (searchError instanceof AdtApiError && searchError.isForbidden) throw error;
       throw searchError;
     });
-    if (!matches.some((match) => match.objectType === 'PROG/P' && match.objectName.toUpperCase() === expectedName)) {
+    if (
+      !matches.some((match) => match.objectType === expectedType && match.objectName.toUpperCase() === expectedName)
+    ) {
       throw error;
     }
 
-    // Only the program's own metadata authorizes its package. After activation,
+    // Only the object's own metadata authorizes its package. After activation,
     // SAP can return the active metadata through the inactive view.
     const alternate = await client.http.get(`${uri}?version=inactive`, headers, options);
-    const program = parseXml(alternate.body).abapProgram as Record<string, unknown> | undefined;
-    const packageRef = program?.packageRef as Record<string, unknown> | undefined;
+    if (XMLValidator.validate(alternate.body) !== true) throw error;
+    const parsed = parseXml(alternate.body);
+    const rootName = isClass ? 'abapClass' : 'abapProgram';
+    // XMLValidator also accepts an extra self-closing root.
+    if (Object.keys(parsed).some((key) => key !== '?xml' && key !== rootName)) throw error;
+    const metadata = parsed[rootName] as Record<string, unknown> | undefined;
+    const packageRef = metadata?.packageRef as Record<string, unknown> | undefined;
     const pkg = packageRef?.['@_name'];
-    const name = program?.['@_name'];
-    const version = program?.['@_version'];
+    const name = metadata?.['@_name'];
+    const version = metadata?.['@_version'];
     if (
-      program?.['@_type'] !== 'PROG/P' ||
+      metadata?.['@_type'] !== expectedType ||
       typeof name !== 'string' ||
       name.toUpperCase() !== expectedName ||
       (version !== 'active' && version !== 'inactive') ||
