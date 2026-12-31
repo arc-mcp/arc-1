@@ -980,18 +980,19 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
   // ─── BTP-Specific: SRVB update path (B3) ──────────────
   // Service bindings have no /source/main — `update` is a full metadata-XML replace via the v2 content-type,
   // merging provided fields over the existing binding (serviceDefinition/bindingType/version preserved when
-  // not re-supplied). Live-verified on H01 919: create → update(description) → re-point SRVD → delete.
-  // (#522/#529 follow-up; cloud body is the same one #529 proved for SRVB create, PUT with the v2 type.)
+  // not re-supplied). SAP_BASIS 919 accepted a different SRVD. 921 SP04 refused it for the existing version.
   describe('BTP SRVB update path (B3)', () => {
     const writablePkg = process.env.TEST_BTP_PACKAGE;
     const base = '/sap/bc/adt/businessservices/bindings';
     (writablePkg ? it : it.skip)(
-      'create → update(description; merge keeps SRVD) → re-point SRVD → delete',
+      'updates the description and verifies whether the existing service version can change its SRVD',
       async () => {
         const pkg = writablePkg as string;
         const name = generateUniqueName('ZSB_ARC1_UPD');
         const objectUrl = `${base}/${name.toLowerCase()}`;
         const user = await client.getEffectiveUser();
+        const basis = (await client.getInstalledComponents()).find((component) => component.name === 'SAP_BASIS');
+        const immutableVersion = basis?.release === '921' && 'spLevel' in basis && basis.spLevel === '0004';
         let created = false;
         try {
           const createBody = buildCreateXml(
@@ -1012,7 +1013,7 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             createContentTypeForType('SRVB', true),
             undefined,
             undefined,
-            '919',
+            basis?.release,
             'btp',
             name,
           );
@@ -1031,13 +1032,13 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             body1,
             vendorContentTypeForType('SRVB'),
             undefined,
-            '919',
+            basis?.release,
           );
           const after1 = JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
           expect(after1.description).toBe('SRVB B3 UPDATED');
           expect(after1.serviceDefinition).toBe('ZSRVD_DUMMY'); // merge preserved the binding's SRVD
 
-          // update #2 — re-point the service definition.
+          // update #2 — request a different service definition for the same service version.
           const merged2 = await mergeMetadataWriteProperties(
             client,
             'SRVB',
@@ -1045,28 +1046,38 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             getMetadataWriteProperties({ serviceDefinition: 'ZSRVD_DUMMY2' }),
           );
           const body2 = buildCreateXml('SRVB', name, pkg, 'SRVB B3 UPDATED', merged2, 'EN', user, true);
-          await safeUpdateObject(
+          const update = safeUpdateObject(
             client.http,
             client.safety,
             objectUrl,
             body2,
             vendorContentTypeForType('SRVB'),
             undefined,
-            '919',
+            basis?.release,
           );
-          const after2 = JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
-          expect(after2.serviceDefinition).toBe('ZSRVD_DUMMY2');
+          if (immutableVersion) {
+            await expect(update).rejects.toSatisfy((error: unknown) => {
+              if (!(error instanceof AdtApiError) || error.statusCode !== 412) return false;
+              const [message] = AdtApiError.extractDdicDiagnostics(error.responseBody ?? '');
+              return message?.messageId === 'SDDIC_ADT_SRVB' && message.messageNumber === '045';
+            });
+            expect(JSON.parse((await client.getSrvb(name)).source)).toEqual(after1);
+          } else {
+            await update;
+            expect(JSON.parse((await client.getSrvb(name)).source)).toMatchObject({
+              description: after1.description,
+              serviceDefinition: 'ZSRVD_DUMMY2',
+            });
+          }
         } finally {
           if (created) {
-            // best-effort-cleanup
-            try {
-              await client.http.withStatefulSession(async (s) => {
-                const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', '919', 'btp');
-                await deleteObject(s, client.safety, objectUrl, lock.lockHandle, lock.corrNr || undefined);
-              });
-            } catch {
-              // leave the object; a follow-up run reuses a fresh unique name
-            }
+            await client.http.withStatefulSession(async (s) => {
+              const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', basis?.release, 'btp');
+              await deleteObject(s, client.safety, objectUrl, lock.lockHandle, lock.corrNr || undefined);
+            });
+            await expect(client.getSrvb(name, { suppressNotFoundLog: true })).rejects.toMatchObject({
+              statusCode: 404,
+            });
           }
         }
       },
