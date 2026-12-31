@@ -5,23 +5,38 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AdtClient } from '../src/adt/client.js';
+import { detectSystemType } from '../src/adt/features.js';
 import { createBearerTokenProvider, loadServiceKeyFile } from '../src/adt/oauth.js';
 import { defaultSafetyConfig } from '../src/adt/safety.js';
 import { initLogger } from '../src/server/logger.js';
 import { createServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG } from '../src/server/types.js';
 
-initLogger('text', 'info');
-const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || '');
-assert.equal(new URL(key.url).hostname, 'ddb3fc53-263c-4541-a5b1-58634e2e5d5a.abap.us10.hana.ondemand.com');
+// Keep OAuth URLs out of the smoke report and its stderr logs.
+initLogger('text', 'error');
+const keyFile = process.env.TEST_BTP_SERVICE_KEY_FILE;
+assert(keyFile, 'Supply TEST_BTP_SERVICE_KEY_FILE.');
+const key = loadServiceKeyFile(keyFile);
+for (const endpoint of [key.url, key.uaa.url]) {
+  const url = URL.parse(endpoint);
+  assert(
+    url?.protocol === 'https:' && !url.username && !url.password,
+    'Expected HTTPS endpoints without embedded credentials.',
+  );
+}
 const bearerTokenProvider = createBearerTokenProvider(key);
-await bearerTokenProvider();
 const sap = new AdtClient({
   baseUrl: key.url,
   client: key.abap?.sapClient || '100',
   bearerTokenProvider,
   safety: defaultSafetyConfig(),
 });
+const components = await bearerTokenProvider()
+  .then(() => sap.getInstalledComponents())
+  .catch(() => {
+    throw new Error('BTP login or component discovery failed.');
+  });
+assert(detectSystemType(components) === 'btp', 'Expected SAP_CLOUD before testing BTP DDIC extensions.');
 const server = createServer(
   { ...DEFAULT_CONFIG, url: key.url, client: key.abap?.sapClient || '100', systemType: 'btp', cacheMode: 'none' },
   { bearerTokenProvider, defaultHttp: sap.http },
@@ -48,7 +63,7 @@ try {
   rows.push({
     coreReads: 'passed',
     collections: system.collections.length,
-    components: await sap.getInstalledComponents(),
+    components,
   });
   const tools = await mcp.listTools();
   assert(tools.tools.find((t) => t.name === 'SAPRead')?.inputSchema.properties?.extensions);
