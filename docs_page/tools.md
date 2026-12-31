@@ -1362,7 +1362,8 @@ Consumers should inspect `isError` and parse the second block individually when 
 `scaffold_rap_handlers` derives required behavior-pool `METHODS ... FOR ...` signatures from an interface BDEF, computes missing signatures, and can optionally create missing local handler skeletons plus inject declarations and empty `METHOD ... ENDMETHOD` stubs into the behavior pool class:
 
 - Scans class sections from `source/main`, `includes/definitions`, and `includes/implementations`
-- In `autoApply=true`, creates missing `CLASS lhc_<alias> DEFINITION INHERITING FROM cl_abap_behavior_handler` shells in `includes/definitions` and matching implementation shells in `includes/implementations`
+- With `autoApply=true`, creates both the definition and implementation of each new `lhc_<alias>` handler in `includes/implementations` (CCIMP). Existing handlers are updated in place.
+- When enabled, pre-write lint checks a changed `source/main` before the first save. SAP checks local includes when you activate the class. Scaffolding alone does not activate it.
 - Supports dry-run listing (`autoApply=false`, default) and write-back mode (`autoApply=true`)
 - Helps recover from generic behavior-pool save errors by generating exact signatures for actions/determinations/validations/authorization handlers
 

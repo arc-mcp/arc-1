@@ -18,7 +18,7 @@ import {
 import { sharedReadCache } from '../cache-security.js';
 import { classIncludeUrl } from '../object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
-import { type PreWriteLintResult, runPreWriteLint } from '../write-helpers.js';
+import { runPreWriteLint } from '../write-helpers.js';
 import { withClassEdit } from './class-edit.js';
 import type { SapWriteContext } from './context.js';
 
@@ -150,16 +150,10 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
     const finalImplementationsSource = scaffoldPlan.sections.implementations;
     const { changed } = scaffoldPlan;
 
-    // Only lint /source/main; skip local class includes (definitions/implementations), matching
-    // update include= and class-surgery (edit_method / edit_class_definition). abaplint parses
-    // CLAS as a single global class file (.clas.abap) and rejects local include fragments (e.g.
-    // "Expected CLASSDEFINITION" / "Expected CLASSIMPLEMENTATION" / "Unexpected CLASSDEFINITION").
-    // Full-class activation is the authoritative syntax check for local includes.
-    let lintWarningsMain: PreWriteLintResult | undefined;
-    if (changed.main) {
-      lintWarningsMain = runPreWriteLint(finalMainSource, type, name, config, lintOverride);
-      if (lintWarningsMain.blocked) return lintWarningsMain.result!;
-    }
+    // abaplint expects a complete global class. As with edit_method, SAP checks local includes at activation.
+    const lint = changed.main ? runPreWriteLint(finalMainSource, type, name, config, lintOverride) : undefined;
+    if (lint?.blocked) return lint.result!;
+
     // The shared class lifecycle invalidates caches even after a partial save.
     if (changed.main) await save(srcUrl, finalMainSource);
     if (changed.definitions && finalDefinitionsSource) {
@@ -172,7 +166,7 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
       `Scaffolded ${scaffoldPlan.insertedSignatureCount} RAP handler signature(s) and ${scaffoldPlan.insertedImplementationStubCount} implementation stub(s) in ${type} ${name} from BDEF ${bdefName}. ` +
       `Auto-created ${scaffoldPlan.skeletons.createdDefinitions.length + scaffoldPlan.skeletons.createdImplementations.length} handler skeleton section(s). ` +
       `Updated section(s): ${scaffoldPlan.changedSections.join(', ')}.`;
-    const warnings = lintWarningsMain?.warnings;
+    const warnings = lint?.warnings;
     const details = toolJson({
       ...summary,
       applied: true,
