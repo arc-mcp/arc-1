@@ -1,0 +1,117 @@
+name: External PR review
+run-name: 'External PR #${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}'
+
+# Use only the default branch's workflow, even before a fork is approved for CI.
+# Never check out a ref, run PR code, restore caches or consume artifacts here.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  inventory:
+    # Filter by PR author, not the pusher. 13335743 is marianfoo, including personal forks.
+    if: >-
+      github.repository == 'arc-mcp/arc-1' &&
+      github.event.pull_request.head.repo.id &&
+      github.event.pull_request.head.repo.id != github.event.repository.id &&
+      github.event.pull_request.user.id != 13335743 &&
+      github.event.pull_request.author_association != 'MEMBER' &&
+      github.event.pull_request.author_association != 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Identify changes to inspect before checkout
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const params = { ...context.repo, pull_number: pr.number };
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 },
+              ({ data }) => data.map(({ filename, previous_filename, patch }) => ({
+                filename, previous_filename, opaque: !patch
+              })));
+            const { data: current } = await github.rest.pulls.get(params);
+            if (current.state !== 'open' || current.head.sha !== pr.head.sha ||
+                current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
+              return core.setFailed('PR closed or changed during inventory. Check the latest revision.');
+            }
+            if (files.length !== current.changed_files || new Set(files.map(f => f.filename)).size !== files.length) {
+              return core.setFailed('Incomplete file list. Inspect the full change separately before checkout.');
+            }
+
+            const lines = [
+              `## PR #${pr.number} at ${pr.head.sha}`,
+              `Base ${pr.base.sha} · ${files.length} changed files across ${current.commits} commits.`,
+              'Path hints only. A successful inventory gives no clearance to run code.',
+            ];
+            const before = context.payload.before;
+            if (/^[0-9a-f]{40}$/.test(before)) lines.push(`Previous head ${before}. Recheck the full diff and every new commit.`);
+            function report(label, matches) {
+              if (!matches.length) return;
+              // Never render raw Markdown, workflow commands or control characters from the PR.
+              const sample = matches.slice(0, 5).map(({ filename }) =>
+                /^[a-zA-Z0-9_./-]{1,120}$/.test(filename) ? '`' + filename + '`' : '(inspect path in GitHub)');
+              lines.push(`- **${label}** (${matches.length}) ${sample.join(', ')}`);
+            }
+            const matches = (file, re) => re.test(file.filename) || re.test(file.previous_filename ?? '');
+            const tooling = /(^|\/)(\.github|\.claude|\.agents|\.codex|\.cursor|\.vscode|skills|AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.worktreeinclude|\.mcp\.json)(\/|$)/i;
+            const execution = /(^|\/)(package(-lock)?\.json|\.npmrc|\.husky|\.git(modules|attributes|ignore|config)|scripts|bin|Dockerfile[^/]*)(\/|$)|\.config\.|\.(sh|ps1|py|lock)$/i;
+            const excluded = /(^|\/)(package-lock\.json|tsconfig\.json|dist\/.*|vendor\/.*)$|\.(lock|log|svg|min\.js|d\.ts)$/i;
+            report('Review instructions and tooling', files.filter(f => matches(f, tooling)));
+            report('Dependencies and execution', files.filter(f => matches(f, execution)));
+            report('SAP access and data handling', files.filter(f => matches(f, /^src\/(adt|authz|cache|handlers|server)\//i)));
+            report('Inspect separately for missing patches or Copilot exclusions',
+              files.filter(f => f.opaque || matches(f, excluded)));
+            const summary = lines.join('\n\n');
+            core.info(summary);
+            await core.summary.addRaw(summary).write();
+
+  copilot:
+    # Off until the owner opts into organization-billed bot requests.
+    needs: inventory
+    if: vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Request Copilot and verify the reviewed commit
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const params = { ...context.repo, pull_number: pr.number, headers: { 'X-GitHub-Api-Version': '2026-03-10' } };
+            let requested = false;
+            for (let attempt = 0; attempt < 30; attempt++) {
+              const reviews = await github.paginate(github.rest.pulls.listReviews, { ...params, per_page: 100 });
+              const { data: current } = await github.rest.pulls.get(params);
+              if (current.state !== 'open' || current.head.sha !== pr.head.sha ||
+                  current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
+                return core.setFailed('PR closed or changed. Check the run for the latest head.');
+              }
+              const review = reviews.find(r => r.is_copilot_code_review === true && r.commit_id === pr.head.sha &&
+                ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'].includes(r.state));
+              if (review) {
+                return core.notice(`Copilot reviewed ${pr.head.sha} (review ${review.id}). Inspect its findings before checkout.`);
+              }
+              if (!requested) {
+                try {
+                  await github.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review', params);
+                  requested = true;
+                } catch (error) {
+                  // A previous push can still be in review. Recheck the head and reviews before retrying.
+                  if (error.status !== 409) {
+                    const reason = error.response?.data?.failure_reason;
+                    const detail = /^[A-Z_]{1,80}$/.test(reason) ? reason : 'Check access and credits';
+                    return core.setFailed(`Copilot request failed (HTTP ${error.status ?? 'unknown'}). ${detail}.`);
+                  }
+                }
+              }
+              await new Promise(resolve => setTimeout(resolve, 20000));
+            }
+            core.setFailed('No completed Copilot review confirmed for this head. Check the PR before retrying.');
