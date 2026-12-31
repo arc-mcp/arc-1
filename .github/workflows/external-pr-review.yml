@@ -1,0 +1,193 @@
+name: External PR review
+run-name: 'External PR #${{ github.event.pull_request.number || inputs.number }} at ${{ github.event.pull_request.head.sha || ''manual'' }} base ${{ github.event.pull_request.base.sha || github.sha }}'
+
+# Use only the default branch's workflow, even before a fork is approved for CI.
+# Never check out a ref, run PR code, restore caches or consume artifacts here.
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Open external PR number to inventory
+        type: number
+        required: true
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  inventory:
+    # Filter by PR author, not the pusher. 13335743 is marianfoo, including personal forks.
+    if: >-
+      github.repository == 'arc-mcp/arc-1' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.pull_request.head.repo.id &&
+      github.event.pull_request.head.repo.id != github.event.repository.id &&
+      github.event.pull_request.user.id != 13335743 &&
+      github.event.pull_request.author_association != 'COLLABORATOR' &&
+      github.event.pull_request.author_association != 'MEMBER' &&
+      github.event.pull_request.author_association != 'OWNER'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read # Read individual commit diffs, no checkout.
+      pull-requests: read
+    steps:
+      - name: Identify changes to inspect before checkout
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request ?? (await github.rest.pulls.get({
+              ...context.repo, pull_number: Number(context.payload.inputs.number),
+            })).data;
+            if (pr.state !== 'open' || pr.base.ref !== 'main' || !pr.head.repo?.id ||
+                pr.head.repo.id === context.payload.repository.id || !pr.user?.id || pr.user.id === 13335743 ||
+                !pr.author_association || ['MEMBER', 'OWNER', 'COLLABORATOR'].includes(pr.author_association))
+              return core.notice('No open external PR to inspect.');
+            const params = { ...context.repo, pull_number: pr.number };
+            const repoUrl = 'https://github.com/arc-mcp/arc-1';
+            const guide = '.github/copilot-instructions.md';
+            // Treat patches strictly as data. Retain flags, never the source lines or matched values.
+            const hiddenPath = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+            function inspect({ filename, previous_filename, patch, additions, deletions, status, changes }) {
+              const renameOnly = status === 'renamed' && previous_filename && changes === 0 && !additions && !deletions;
+              const lines = patch?.split('\n') ?? [];
+              const added = lines.filter(line => line.startsWith('+'));
+              const missing = (additions != null && additions !== added.length) ||
+                (deletions != null && deletions !== lines.filter(line => line.startsWith('-')).length);
+              return {
+                filename, previous_filename, opaque: (!patch && !renameOnly) || missing,
+                hidden: added.some(line => /[\p{Cf}\p{Zl}\p{Zp}]/u.test(line)),
+                execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(|(?<![.\w])(?:exec|spawn)\s*\(/.test(line)),
+                access: added.some(line => /\b(process\.env\b|secrets(?:\.[a-z_]|[ \t]*\[)|fetch\(|node:(net|https?|dns|tls)\b)/i.test(line)),
+              };
+            }
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 },
+              ({ data }) => data.map(inspect));
+            const history = [];
+            if (pr.commits !== 1) {
+              const commits = await github.paginate(github.rest.pulls.listCommits, { ...params, per_page: 100 },
+                ({ data }) => data.map(c => c.sha));
+              // GitHub caps this list at 250 commits. Never silently sample, even for reverted changes.
+              for (const sha of commits) {
+                const item = { sha, merge: false, partial: true, files: [] };
+                history.push(item);
+                for (let page = 1; page <= 30; page++) {
+                  const { data, headers } = await github.rest.repos.getCommit({ ...context.repo, ref: sha, per_page: 100, page });
+                  item.merge ||= data.parents.length > 1;
+                  if (!data.files) break;
+                  item.files.push(...data.files.map(inspect));
+                  if (!headers.link?.includes('rel="next"')) {
+                    item.partial = item.files.length >= 3000;
+                    break;
+                  }
+                }
+              }
+            }
+            const { data: current } = await github.rest.pulls.get(params);
+            if (current.state === 'open' && current.head.sha !== pr.head.sha) {
+              core.notice('Superseded by another push. Check the latest head separately.');
+              return;
+            }
+            if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
+              return core.setFailed('PR closed or changed during inventory. Maintainers should check the latest revision. No action needed from the author.');
+            }
+            if (files.length !== current.changed_files || new Set(files.map(f => f.filename)).size !== files.length) {
+              return core.setFailed('Incomplete file list. Maintainers must inspect the full change before checkout. No action needed from the author.');
+            }
+
+            // Contributor advice comes from the trusted workflow, even when the head predates our guide.
+            // Never infer a defect, missing evidence or test result from a path.
+            const matches = (file, re) => re.test(file.filename) || re.test(file.previous_filename ?? '');
+            const reviewControls = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.github\/(copilot-instructions\.md|instructions|agents|skills|workflows\/copilot-setup-steps\.ya?ml)|\.(agents|claude)\/skills)(\/|$)/i;
+            const changesControls = files.some(f => matches(f, reviewControls));
+            const lines = [
+              '### Maintainer preflight',
+              '**Inventory only.** Check private review coverage separately. No code ran from this PR.',
+              `[Trusted criteria](${repoUrl}/blob/${context.sha}/${guide}) · Use the base rules even if the fork changes them.`,
+              'Inspect the full diff before running code. The following are hints from available patches.',
+            ];
+            if (changesControls) lines.push('**Review instructions or skills changed.** Verify these controls privately before any public review.');
+            const before = context.payload.before;
+            if (/^[0-9a-f]{40}$/.test(before))
+              lines.push(`[Changes since ${before}](${repoUrl}/compare/${before}..${pr.head.sha}) · Recheck earlier findings.`);
+            function report(label, matches) {
+              if (!matches.length) return;
+              // Never render raw Markdown, workflow commands or control characters from the PR.
+              const sample = matches.slice(0, 5).map(({ filename }) =>
+                /^[a-zA-Z0-9_./-]{1,120}$/.test(filename) ? '`' + filename + '`' : '(inspect path in GitHub)');
+              lines.push(`- **${label}** (${matches.length}) ${sample.join(', ')}`);
+            }
+            const tooling = /(^|\/)(\.github|\.claude|\.agents|\.codex|\.cursor|\.vscode|skills|AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.worktreeinclude|\.mcp\.json)(\/|$)/i;
+            const execution = /(^|\/)(package(-lock)?\.json|\.npmrc|\.husky|\.git(modules|attributes|ignore|config)|scripts|bin|Dockerfile[^/]*)(\/|$)|\.config\.|\.(sh|ps1|py|lock)$/i;
+            const excluded = /(^|\/)(package-lock\.json|tsconfig\.json|dist\/.*|vendor\/.*)$|\.(lock|log|svg|min\.js|d\.ts)$/i;
+            report('Invisible or control characters in current or previous paths', files.filter(f => matches(f, hiddenPath)));
+            report('Invisible or bidirectional characters added', files.filter(f => f.hidden));
+            report('Process, dynamic code or install markers added', files.filter(f => f.execution));
+            report('Environment, secret or network references added', files.filter(f => f.access));
+            report('Review instructions and tooling', files.filter(f => matches(f, tooling)));
+            report('Dependencies and execution (including CI scripts)', files.filter(f => matches(f, execution)));
+            report('SAP access and data handling', files.filter(f => matches(f, /^src\/(adt|authz|cache|context|handlers|server)\//i)));
+            report('Inspect separately for missing patches or review exclusions',
+              files.filter(f => f.opaque || matches(f, excluded)));
+
+            const incomplete = current.commits > 1 &&
+              (history.length !== current.commits || history.at(-1)?.sha !== pr.head.sha);
+            if (current.commits > 1) {
+              lines.push(`### [Commit history](${repoUrl}/pull/${pr.number}/commits) · ${history.length} of ${current.commits} inventoried`,
+                'Check removed changes too. Merge diffs can include upstream files.');
+              if (incomplete)
+                lines.push('**Partial history.** Inspect all remaining commits manually.');
+              for (const c of history) {
+                const label = (c.merge ? 'Merge ' : 'Commit ') + c.sha.slice(0, 12);
+                if (c.partial) lines.push(`**${label}** · Incomplete commit diff. Inspect all files manually.`);
+                report(label + ' · execution, tooling, data access, hidden characters or missing patches',
+                  c.files.filter(f => f.hidden || f.execution || f.access || f.opaque ||
+                    matches(f, hiddenPath) || matches(f, tooling) || matches(f, execution)));
+              }
+            }
+
+            lines.push('### Review handoff');
+            const count = re => files.filter(f => re.test(f.filename)).length;
+            lines.push(`Test files changed (no run evidence) · Unit ${count(/^tests\/unit\//)} · Integration/E2E ${count(/^tests\/(integration|e2e)\//)} · Fixtures ${count(/^tests\/fixtures\//)}`);
+            let authorTip;
+            const focus = (re, question, tip) => {
+              if (!files.some(f => matches(f, re))) return;
+              lines.push('- ' + question);
+              authorTip ??= tip;
+            };
+            focus(/^src\/(authz\/|adt\/(safety|transport)|handlers\/transport)/,
+              'Verify scopes, default-off gates, target restrictions and refused operations before SAP I/O.',
+              'For a permission or transport change, one useful example is a refused operation. Which state stays unchanged?');
+            focus(/^src\/handlers\/write\/create\./,
+              'Compare single and batch creates. What happens to dependent objects if a parent fails?',
+              'For a create, consider showing which requests are sent when SAP refuses the first write, including a batch if affected.');
+            focus(/^src\/(context\/.*surgery|handlers\/write\/(rap|.*surgery))/,
+              'Check exact edit boundaries, includes and stale versions. Which checks happen only at activation?',
+              'For a source edit, consider showing the exact target and the adjacent source that stays unchanged.');
+            focus(/^src\/handlers\/write[./-]/, 'Check real packages, locks and fail-fast behavior before each write. Verify partial failures and untouched data.');
+            focus(/^src\/(adt\/(http|discovery)|cache\/|server\/(http|server|per-user-))/,
+              'Trace per-user state, cold caches, authentication failures and retries. Could a write be repeated?',
+              'For a fallback or cache, consider showing the requests before and after the change, including a failure. Omit headers and credentials.');
+            focus(/^src\/handlers\/(tools|schemas|extension-)/,
+              'Compare public schema, validation and handlers. Do unsupported inputs still fail before SAP calls?',
+              'A useful validation example pairs one accepted input with a refused input and the message the caller sees.');
+            focus(/^src\/(adt\/(aunit|atc)|handlers\/diagnose)/,
+              'Check read limits, missing evidence and incomplete results. Can a failed run appear clean?',
+              'For diagnostic output, consider showing how callers distinguish a clean result from incomplete evidence.');
+            focus(/^(\.github\/workflows|scripts\/ci)\//,
+              'Which CI limits or skip rules changed? Verify the original guard still catches regressions.',
+              'For a CI change, a passing example and an example that should still fail help explain the guard.');
+            lines.push('Confirm need and simpler alternatives. Record file, line, impact and next test. Separate mocks from verified SAP behavior.');
+            const summary = [
+              `## PR #${pr.number} at ${pr.head.sha}`,
+              `Base ${pr.base.sha} · Files ${files.length} (+${current.additions}/-${current.deletions}) · Commits ${current.commits}`,
+              '### For the contributor',
+              authorTip ?? 'A small before-and-after example helps reviewers understand the intended behavior.',
+              `[Optional guidance](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md) · If covered already, no reply is needed. You can leave any unavailable live check to maintainers.`,
+              ...lines,
+            ].join('\n\n');
+            await core.summary.addRaw(summary).write();
+            if (incomplete || history.some(c => c.partial || c.files.some(f => f.opaque)) || files.some(f => f.opaque))
+              core.setFailed('Incomplete patches or history. Maintainers must inspect the gaps privately. No action needed from the author.');
