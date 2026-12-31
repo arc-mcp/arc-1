@@ -1,6 +1,6 @@
 /** Keep a class surgery's source, structure and write within one SAP lock. */
 
-import { lockObject, unlockObject, updateSource } from '../../adt/crud.js';
+import { lockObject, storedSourceHash, unlockObject, updateSource } from '../../adt/crud.js';
 import { AdtSafetyError } from '../../adt/errors.js';
 import type { AdtHttpClient } from '../../adt/http.js';
 import { checkOperation, OperationType } from '../../adt/safety.js';
@@ -9,6 +9,7 @@ import { readSource } from '../../adt/source-read.js';
 import type { ClassStructure } from '../../adt/types.js';
 import { parseClassStructure } from '../../adt/xml-parser.js';
 import { logger } from '../../server/logger.js';
+import { withNewSourceHash } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import type { ToolResult } from '../shared.js';
 import { assertClassMethodLayout } from '../write-helpers.js';
@@ -33,6 +34,7 @@ export async function withClassEdit(
   return client.http.withStatefulSession(async (session) => {
     const lock = await lockObject(session, client.safety, objectUrl, 'MODIFY', getCachedFeatures()?.abapRelease);
     let writeAttempted = false;
+    let newSourceHash: string | undefined;
     const read = async (url: string, checkSource = true) => {
       // SAP returns the editable draft (active when none exists). Both endpoints must use
       // this same selection under the lock; caches and inactive worklists can be stale.
@@ -41,7 +43,7 @@ export async function withClassEdit(
       return source;
     };
     try {
-      return await edit({
+      const result = await edit({
         http: session,
         read,
         async readMainAndStructure() {
@@ -62,8 +64,10 @@ export async function withClassEdit(
             lock.lockHandle,
             transport ?? (lock.corrNr || undefined),
           );
+          if (ctx.args.expectedSourceHash !== undefined) newSourceHash = await storedSourceHash(session, url);
         },
       });
+      return withNewSourceHash(result, newSourceHash);
     } finally {
       try {
         await unlockObject(session, objectUrl, lock.lockHandle);

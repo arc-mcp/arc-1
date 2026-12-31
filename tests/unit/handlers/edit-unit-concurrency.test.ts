@@ -320,7 +320,13 @@ it.each([false, true])('edit_content preserves the draft under lock (hyperfocuse
   expect(result.isError, JSON.stringify(result)).toBeUndefined();
   expect(state.source).toBe(external.replace(textArgs.oldContent, textArgs.newContent));
   const calls = state.sends.filter((s) => s.url.pathname.startsWith(objectPath));
-  expect(calls.map((s) => s.url.searchParams.get('_action') ?? s.method)).toEqual(['LOCK', 'GET', 'PUT', 'UNLOCK']);
+  expect(calls.map((s) => s.url.searchParams.get('_action') ?? s.method)).toEqual([
+    'LOCK',
+    'GET',
+    'PUT',
+    'GET',
+    'UNLOCK',
+  ]);
   expect(calls.every((s) => s.headers['X-sap-adt-sessiontype'] === 'stateful')).toBe(true);
   expect(calls[1]?.headers['Cache-Control']).toBe('no-cache');
 });

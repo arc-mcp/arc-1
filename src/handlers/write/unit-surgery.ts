@@ -1,13 +1,13 @@
 /** SAPWrite actions: locked text replacement (PROG/INCL/TABL/FUNC) and FORM/MODULE surgery (PROG/INCL). */
 
-import { lockObject, unlockObject, updateSource } from '../../adt/crud.js';
+import { lockObject, storedSourceHash, unlockObject, updateSource } from '../../adt/crud.js';
 import { ABAPLINT_MAX_RELEASE, mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
 import type { AdtHttpClient } from '../../adt/http.js';
 import { checkOperation, OperationType } from '../../adt/safety.js';
 import { assertResultHash, assertSourceHash } from '../../adt/source-precondition.js';
 import { spliceContent } from '../../context/content-splice.js';
 import { insertUnit, spliceUnit } from '../../context/unit-surgery.js';
-import { supportsEditContent } from '../editable-source.js';
+import { supportsEditContent, withNewSourceHash } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import { canonicalTablType } from '../object-types.js';
 import { runPreWriteSyntaxCheck } from '../pre-write-syntax-check.js';
@@ -145,7 +145,8 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
       // Read after locking, without source or inactive-list caches.
       const currentSource = (await session.get(srcUrl, { 'Cache-Control': 'no-cache' })).body;
       assertSourceHash(currentSource, expectedHash, srcUrl);
-      return await edit(session, currentSource, async (newSource) => {
+      let newSourceHash: string | undefined;
+      const result = await edit(session, currentSource, async (newSource) => {
         assertResultHash(newSource, args.expectedResultHash as string | undefined, srcUrl);
         writeAttempted = true;
         await updateSource(
@@ -156,7 +157,9 @@ export async function writeActionUnit(ctx: SapWriteContext): Promise<ToolResult>
           lock.lockHandle,
           transport ?? (lock.corrNr || undefined),
         );
+        if (expectedHash !== undefined) newSourceHash = await storedSourceHash(session, srcUrl);
       });
+      return withNewSourceHash(result, newSourceHash);
     } finally {
       // Surface failed unlocks: SAP may still hold the lock after a successful write.
       try {

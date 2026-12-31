@@ -23,6 +23,7 @@ import { safeUpdateClassInclude } from '../../adt/crud.js';
 import { isNotFoundError } from '../../adt/errors.js';
 import { mapSapReleaseToAbaplintVersion } from '../../adt/features.js';
 import { spliceMethod } from '../../context/method-surgery.js';
+import { withNewSourceHash } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import {
   CLASS_WRITE_INCLUDES,
@@ -178,8 +179,11 @@ export async function writeActionEditClassDefinition(ctx: SapWriteContext): Prom
     );
     invalidateWrittenObject(type, name);
     const initNote = initialized.initialized ? ` Initialised the ${include} include first.` : '';
-    return textResult(
-      `Successfully updated include ${include} of ${type} ${name}.${initNote} Active version unchanged until activation; read with SAPRead(version="inactive") to verify, then SAPActivate.`,
+    return withNewSourceHash(
+      textResult(
+        `Successfully updated include ${include} of ${type} ${name}.${initNote} Active version unchanged until activation; read with SAPRead(version="inactive") to verify, then SAPActivate.`,
+      ),
+      initialized.newSourceHash,
     );
   }
   return withClassEdit(ctx, async (edit) => {

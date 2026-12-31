@@ -258,7 +258,8 @@ it.each([
     (s) =>
       s.method === 'GET' && (s.url.pathname.endsWith('/objectstructure') || s.url.pathname.endsWith('/source/main')),
   );
-  expect(reads).toHaveLength(2);
+  // Source and structure, then the saved source for the new hash. The method is public already: nothing to save.
+  expect(reads).toHaveLength(edit.action === 'change_method_visibility' ? 2 : 3);
   expect(
     reads.every((s) => s.locked && s.headers['Cache-Control'] === 'no-cache' && !s.url.searchParams.has('version')),
   ).toBe(true);

@@ -65,6 +65,7 @@ function backend(options: { subtype?: 'TABL/DS' | 'TABL/DT'; drift?: boolean } =
   return state;
 }
 
+/** One read for the hash check, and after a successful write one for the new hash. */
 const lockedReads = (state: { calls: Call[] }) => state.calls.filter((c) => c.method === 'GET' && c.locked);
 const puts = (state: { calls: Call[] }) => state.calls.filter((c) => c.method === 'PUT');
 
@@ -106,7 +107,7 @@ it.each(['TABL', 'TABL/DS'])('updates %s when expectedSourceHash matches under t
   });
   expect(result.isError, result.content[0]!.text).toBeUndefined();
   expect(state.source).toBe(next);
-  expect(lockedReads(state).map((c) => c.url.pathname)).toEqual([`${state.objectPath}/source/main`]);
+  expect(lockedReads(state).map((c) => c.url.pathname)).toEqual(Array(2).fill(`${state.objectPath}/source/main`));
   expect(lockedReads(state)[0]!.headers['Cache-Control']).toBe('no-cache');
   expect(puts(state)).toHaveLength(1);
   expect(state.locked).toBe(false);
@@ -143,7 +144,7 @@ it('replaces one exact match in a TABL with edit_content', async () => {
   expect(result.isError, result.content[0]!.text).toBeUndefined();
   expect(result.content[0]!.text).toContain('Successfully replaced the matching text in TABL ZGUARD_S');
   expect(state.source).toBe(initial.replace('matnr : matnr;', 'matnr : matnr;\n  maktx : maktx;'));
-  expect(lockedReads(state).map((c) => c.url.pathname)).toEqual([`${state.objectPath}/source/main`]);
+  expect(lockedReads(state).map((c) => c.url.pathname)).toEqual(Array(2).fill(`${state.objectPath}/source/main`));
   expect(puts(state)).toHaveLength(1);
   expect(state.locked).toBe(false);
 });
@@ -225,7 +226,7 @@ it('updates TABL/DT with the editable hash and locks, re-reads and writes /ddic/
   const tableUrl = '/sap/bc/adt/ddic/tables/ZGUARD_S';
   const lock = state.calls.find((c) => c.url.searchParams.get('_action') === 'LOCK');
   expect(lock?.url.pathname).toBe(tableUrl);
-  expect(lockedReads(state).map((c) => c.url.pathname)).toEqual([`${tableUrl}/source/main`]);
+  expect(lockedReads(state).map((c) => c.url.pathname)).toEqual(Array(2).fill(`${tableUrl}/source/main`));
   expect(puts(state).map((c) => c.url.pathname)).toEqual([`${tableUrl}/source/main`]);
   expect(state.calls.some((c) => c.url.pathname.includes('/ddic/structures/'))).toBe(false);
   expect(state.source).toBe(next);
