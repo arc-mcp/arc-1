@@ -12,11 +12,13 @@ import {
 } from '../adt/extension-discovery.js';
 import { discoverSourcePlugins } from '../adt/source-plugin-discovery.js';
 import { getCurrentContext } from '../server/context.js';
+import { EXTENSION_READ_TYPES } from './extension-input.js';
 import { getCachedDiscovery, getCachedFeatures } from './feature-cache.js';
 import { detectLocalHandlerInclude } from './object-types.js';
 import type { ToolResult } from './shared.js';
 
-export const EXTENSION_READ_TYPES = new Set(['TABL', 'PROG', 'INCL', 'FUNC', 'FUGR', 'CLAS', 'INTF', 'BDEF']);
+export { EXTENSION_READ_TYPES };
+
 const SOURCE_PLUGIN_READ_TYPES = new Set(['PROG', 'INCL', 'FUNC', 'FUGR']);
 
 export function extensionReadMode(args: Record<string, unknown>): ExtensionMode {

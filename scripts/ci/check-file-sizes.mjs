@@ -45,7 +45,7 @@ const BUDGETS = {
   // SAPQuery action-dependent schemas now live in query-tool.ts; lower the ratchet after extraction.
   // +references packages/detail: keep two small parameter definitions beside SAPNavigate.
   'src/handlers/tools.ts': 1784,
-  'src/handlers/schemas.ts': 1659, // MSAG fields and checks live in message-class-input.ts.
+  'src/handlers/schemas.ts': 1656, // MSAG fields and checks live in message-class-input.ts.
   // +shared parseNamedItems relocated here from transport.ts (now used by ATC variants too) +
   // parseAtcSystemCheckVariant (FEAT-68 ATC variant listing) + parseFunctionModuleProperties and
   // the pre-7.52 projectexplorer function-group parser.

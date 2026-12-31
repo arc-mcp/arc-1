@@ -509,25 +509,24 @@ function validateSapWriteInput(
   ctx: z.RefinementCtx,
 ): void {
   validateMessageClassInput(input, ctx);
+  const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (input.type === 'TABL/DTT' && input.action !== 'update') {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['action'],
-      message: 'TABL/DTT supports update only; create or delete the parent TABL instead.',
-    });
+    fail('action', 'TABL/DTT supports update only; create or delete the parent TABL instead.');
   }
+  const unsupportedEdit = input.action === 'edit_content' && !supportsEditContent(input.type ?? '');
   if (input.action === 'edit_content') {
-    const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
-    if (!supportsEditContent(input.type ?? '')) fail('type', 'edit_content supports PROG, INCL, TABL or FUNC only.');
+    if (unsupportedEdit) fail('type', 'edit_content supports PROG, INCL, TABL or FUNC only.');
     if (!input.oldContent) fail('oldContent', 'oldContent must be non-empty exact source text.');
     if (input.newContent === undefined)
       fail('newContent', 'newContent is required; an empty string deletes the matched text.');
     if (input.oldContent === input.newContent) fail('newContent', 'oldContent and newContent must differ.');
   }
-  const preconditionError = sourcePreconditionError(input.type ?? '', input.action, input.expectedSourceHash);
-  if (preconditionError) ctx.addIssue({ code: 'custom', path: ['expectedSourceHash'], message: preconditionError });
-  const resultError = resultHashError(input);
-  if (resultError) ctx.addIssue({ code: 'custom', path: ['expectedResultHash'], message: resultError });
+  if (!unsupportedEdit) {
+    const preconditionError = sourcePreconditionError(input.type ?? '', input.action, input.expectedSourceHash);
+    if (preconditionError) fail('expectedSourceHash', preconditionError);
+    const resultError = resultHashError(input);
+    if (resultError) fail('expectedResultHash', resultError);
+  }
   // Treat empty/whitespace include as "not provided" — some MCP clients serialize
   // an omitted optional string as "" and shouldn't trip the include validation.
   if (input.include && input.include.trim() !== '') {
