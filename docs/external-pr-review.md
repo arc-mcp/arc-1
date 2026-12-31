@@ -69,6 +69,11 @@ setting expectations and acknowledging contributions.
 
 ## What runs on GitHub
 
+[For contributors](../CONTRIBUTING.md) · The run summary starts with one optional,
+path-based example. It makes no claim that your evidence is missing. If the example is already
+covered, no reply is needed. There is no separate bot reminder on every push. The "For maintainers"
+section of a Copilot review describes work for the project team.
+
 [External PR review](../.github/workflows/external-pr-review.yml) runs for forks targeting `main`
 on open (including drafts), reopen, new pushes and ready for review. It excludes same-repository
 PRs, members, owners and `marianfoo` even from a personal fork. The PR author determines eligibility
@@ -83,8 +88,11 @@ even when a maintainer pushes a fix. Each push produces one head, including a fo
   execution. Verify the check runs, skipped jobs and SAP evidence independently.
 - `contents: read` allows tree metadata and individual commit diffs. The job compares the
   ordinary instructions file on the head to the workflow revision by blob ID. Follow the
-  **Trusted criteria** link if they differ or the file is absent. A match cannot establish
-  which instructions ran or whether other files influenced the review.
+  **Trusted criteria** link if they differ or the file is absent. This workflow skips public
+  requests in either case, and for changes to recognized agent instructions, skills or Copilot
+  setup steps. Review those PRs privately with the trusted criteria. A match cannot establish
+  which instructions ran or whether other files influenced the review. The inventory and run
+  summary are public even if the request is skipped.
 - A cumulative diff can hide an earlier edit. For multi-commit PRs, the job also scans up to
   the last ten commits returned by the [PR commits API](https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request)
   (up to 100 files per commit). Inspect partial histories, truncated patches and any omitted
@@ -105,19 +113,21 @@ Leave the [branch-wide Copilot rule](https://docs.github.com/en/copilot/how-tos/
 off for fork-only automation. Personal auto-review settings are independent. Keep **Use custom
 instructions** on and Copilot approvals off. Disable unnecessary MCP access for reviews.
 
-1. With no opt-in, only the inventory runs. To test the instructions on one draft, request Copilot
-   in **Reviewers** or use `gh pr edit "$n" -R "$repo" --add-reviewer @copilot`. After a second
-   benign push, request another review and compare both commit IDs.
-   A manual request uses the requester's access and cannot verify bot eligibility.
-2. Before enabling automatic requests, verify organization access and a spending limit.
+1. **Merging enables requests for eligible future events.** Before merging, verify organization
+   access and a spending limit. Set the Actions repository variable `ARC1_EXTERNAL_COPILOT_REVIEW`
+   to `false` to pause requests. Unset or `true` enables them. Other values pause them.
    [Bot requests bill the organization](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review#code-review-usage-and-billing).
-   Contributors can trigger repeated requests. Set the Actions repository variable
-   `ARC1_EXTERNAL_COPILOT_REVIEW` to `true` only for that rollout. Set it to `false` to stop future requests.
-3. After merge, check an external draft and a second push. Only the optional job has `pull-requests: write`
+   Contributors can trigger repeated requests. An instruction match alone does not grant access.
+2. Existing PRs get no event just because this workflow lands. For older heads without the
+   guide, review privately. The next push that incorporates the current guide can qualify.
+   A manual request on your own test draft uses your access and cannot verify bot eligibility.
+3. After merge, check an eligible external draft and a second push. Only the gated job has `pull-requests: write`
    for the [Copilot API](https://docs.github.com/en/rest/pulls/copilot-code-review). Requests from this
    workflow [run serially](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
    for each PR and head SHA. Avoid concurrent manual requests. The job reuses a current review and
-   waits up to about ten minutes for a pending one. A stale run, timeout or denial requires
+   waits up to about ten minutes for a pending one. The API targets a PR number and does not
+   pin a commit. If the head moves between checking it and requesting review, a review can
+   start on the next head. Always verify its commit ID. A stale run, timeout or denial requires
    inspection. Verify access and credits on HTTP 422. Never add a personal token to work around denial.
    Check for a clear next step, justification and separation of author and maintainer tasks.
    Fill any gaps yourself. A submitted review only proves that GitHub recorded it for that head.

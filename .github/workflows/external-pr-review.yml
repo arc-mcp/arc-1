@@ -25,10 +25,14 @@ jobs:
     permissions:
       contents: read # Tree metadata and individual commit diffs, no checkout.
       pull-requests: read
+    # Once on main, review eligible heads unless the repository pauses requests.
     env:
-      REQUEST_COPILOT: ${{ vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true' }}
+      REQUEST_COPILOT: ${{ vars.ARC1_EXTERNAL_COPILOT_REVIEW == '' || vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true' }}
+    outputs:
+      request_copilot: ${{ steps.preflight.outputs.result }}
     steps:
       - name: Identify changes to inspect before checkout
+        id: preflight
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -48,7 +52,7 @@ jobs:
               if (file?.mode === '100644') return file.sha;
             }
             const trusted = await guidanceBlob(context.sha);
-            const matchesGuide = trusted && trusted === await guidanceBlob(pr.head.sha);
+            const matchesGuide = Boolean(trusted) && trusted === await guidanceBlob(pr.head.sha);
 
             // Treat patches strictly as data. Retain flags, never the source lines or matched values.
             const hiddenPath = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
@@ -86,17 +90,23 @@ jobs:
               return core.setFailed('Incomplete file list. Inspect the full change separately before checkout.');
             }
 
+            // Contributor advice comes from the trusted workflow, even when the head predates our guide.
+            // Never infer a defect, missing evidence or test result from a path.
+            const matches = (file, re) => re.test(file.filename) || re.test(file.previous_filename ?? '');
+            const reviewControls = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.github\/(instructions|agents|skills|workflows\/copilot-setup-steps\.ya?ml)|\.(agents|claude)\/skills)(\/|$)/i;
+            const changesControls = files.some(f => matches(f, reviewControls));
+            const requestCopilot = matchesGuide && !changesControls && process.env.REQUEST_COPILOT === 'true';
             const lines = [
-              `## PR #${pr.number} at ${pr.head.sha}`,
-              `Base ${pr.base.sha} · Files ${files.length} (+${current.additions}/-${current.deletions}) · Commits ${current.commits}`,
-              process.env.REQUEST_COPILOT === 'true'
+              '### Maintainer preflight',
+              requestCopilot
                 ? 'Copilot request enabled. Verify the separate review and its commit ID.'
-                : '**Automatic Copilot request off.** Check for a manual review of this head.',
+                : '**Automatic Copilot request off.** Review this head privately.',
               `[Trusted criteria](${repoUrl}/blob/${context.sha}/${guide}) · ` + (matchesGuide
                 ? 'Same instructions file on the head. This cannot confirm which guidance Copilot used.'
                 : '**Head instructions missing, different or unverified.** Apply the trusted criteria manually.'),
               'Inspect the full diff before running code. The following are hints from available patches.',
             ];
+            if (changesControls) lines.push('**Review instructions or skills changed.** Verify these controls privately before any public review.');
             const before = context.payload.before;
             if (/^[0-9a-f]{40}$/.test(before))
               lines.push(`[Changes since ${before}](${repoUrl}/compare/${before}..${pr.head.sha}) · Recheck earlier findings.`);
@@ -107,7 +117,6 @@ jobs:
                 /^[a-zA-Z0-9_./-]{1,120}$/.test(filename) ? '`' + filename + '`' : '(inspect path in GitHub)');
               lines.push(`- **${label}** (${matches.length}) ${sample.join(', ')}`);
             }
-            const matches = (file, re) => re.test(file.filename) || re.test(file.previous_filename ?? '');
             const tooling = /(^|\/)(\.github|\.claude|\.agents|\.codex|\.cursor|\.vscode|skills|AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.worktreeinclude|\.mcp\.json)(\/|$)/i;
             const execution = /(^|\/)(package(-lock)?\.json|\.npmrc|\.husky|\.git(modules|attributes|ignore|config)|scripts|bin|Dockerfile[^/]*)(\/|$)|\.config\.|\.(sh|ps1|py|lock)$/i;
             const excluded = /(^|\/)(package-lock\.json|tsconfig\.json|dist\/.*|vendor\/.*)$|\.(lock|log|svg|min\.js|d\.ts)$/i;
@@ -138,26 +147,51 @@ jobs:
             lines.push('### Review handoff');
             const count = re => files.filter(f => re.test(f.filename)).length;
             lines.push(`Test files changed (no run evidence) · Unit ${count(/^tests\/unit\//)} · Integration/E2E ${count(/^tests\/(integration|e2e)\//)} · Fixtures ${count(/^tests\/fixtures\//)}`);
-            const focus = (re, question) => {
-              if (files.some(f => matches(f, re))) lines.push('- ' + question);
+            let authorTip;
+            const focus = (re, question, tip) => {
+              if (!files.some(f => matches(f, re))) return;
+              lines.push('- ' + question);
+              authorTip ??= tip;
             };
-            focus(/^scripts\/ci\//, 'Which CI limits or skip rules changed? Verify the original guard still catches regressions.');
-            focus(/^src\/(authz\/|adt\/(safety|transport)|handlers\/transport)/, 'Verify scopes, default-off gates, target restrictions and refused operations before SAP I/O.');
-            focus(/^src\/(adt\/(http|discovery)|cache\/|server\/(http|server|per-user-))/, 'Trace per-user state, cold caches, authentication failures and retries. Could a write be repeated?');
+            focus(/^src\/(authz\/|adt\/(safety|transport)|handlers\/transport)/,
+              'Verify scopes, default-off gates, target restrictions and refused operations before SAP I/O.',
+              'For a permission or transport change, one useful example is a refused operation. Which state stays unchanged?');
+            focus(/^src\/handlers\/write\/create\./,
+              'Compare single and batch creates. What happens to dependent objects if a parent fails?',
+              'For a create, consider showing which requests are sent when SAP refuses the first write, including a batch if affected.');
+            focus(/^src\/(context\/.*surgery|handlers\/write\/(rap|.*surgery))/,
+              'Check exact edit boundaries, includes and stale versions. Which checks happen only at activation?',
+              'For a source edit, consider showing the exact target and the adjacent source that stays unchanged.');
             focus(/^src\/handlers\/write[./-]/, 'Check real packages, locks and fail-fast behavior before each write. Verify partial failures and untouched data.');
-            focus(/^src\/handlers\/write\/create\./, 'Compare single and batch creates. What happens to dependent objects if a parent fails?');
-            focus(/^src\/(context\/.*surgery|handlers\/write\/(rap|.*surgery))/, 'Check exact edit boundaries, includes and stale versions. Which checks happen only at activation?');
-            focus(/^src\/handlers\/(tools|schemas|extension-)/, 'Compare public schema, validation and handlers. Do unsupported inputs still fail before SAP calls?');
-            focus(/^src\/(adt\/(aunit|atc)|handlers\/diagnose)/, 'Check read limits, missing evidence and incomplete results. Can a failed run appear clean?');
+            focus(/^src\/(adt\/(http|discovery)|cache\/|server\/(http|server|per-user-))/,
+              'Trace per-user state, cold caches, authentication failures and retries. Could a write be repeated?',
+              'For a fallback or cache, consider showing the requests before and after the change, including a failure. Omit headers and credentials.');
+            focus(/^src\/handlers\/(tools|schemas|extension-)/,
+              'Compare public schema, validation and handlers. Do unsupported inputs still fail before SAP calls?',
+              'A useful validation example pairs one accepted input with a refused input and the message the caller sees.');
+            focus(/^src\/(adt\/(aunit|atc)|handlers\/diagnose)/,
+              'Check read limits, missing evidence and incomplete results. Can a failed run appear clean?',
+              'For diagnostic output, consider showing how callers distinguish a clean result from incomplete evidence.');
+            focus(/^(\.github\/workflows|scripts\/ci)\//,
+              'Which CI limits or skip rules changed? Verify the original guard still catches regressions.',
+              'For a CI change, a passing example and an example that should still fail help explain the guard.');
             lines.push('Confirm need and simpler alternatives. Record file, line, impact and next test. Separate mocks from verified SAP behavior.');
-            const summary = lines.join('\n\n');
+            const summary = [
+              `## PR #${pr.number} at ${pr.head.sha}`,
+              `Base ${pr.base.sha} · Files ${files.length} (+${current.additions}/-${current.deletions}) · Commits ${current.commits}`,
+              '### For the contributor',
+              authorTip ?? 'A small before-and-after example helps reviewers understand the intended behavior.',
+              `[Optional guidance](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md) · If covered already, no reply is needed. You can leave any unavailable live check to maintainers.`,
+              ...lines,
+            ].join('\n\n');
             core.info(summary);
             await core.summary.addRaw(summary).write();
+            return requestCopilot;
 
   copilot:
-    # Off until the owner opts into organization-billed bot requests.
+    # The read-only job must confirm a matching repository guide before any public request.
     needs: inventory
-    if: vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true'
+    if: needs.inventory.outputs.request_copilot == 'true'
     # A push and ready_for_review can target the same head. Let the first job
     # finish so the next sees its review before deciding whether to request one.
     concurrency:

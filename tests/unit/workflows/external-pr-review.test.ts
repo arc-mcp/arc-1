@@ -63,21 +63,24 @@ function fixture() {
 }
 
 describe('external PR review', () => {
-  it('only uses pinned inline API steps from the base, with write access confined to the opt-in job', () => {
+  it('only uses pinned inline API steps from the base, with write access confined to the gated job', () => {
     expect(workflow.on).toEqual({
       pull_request_target: { branches: ['main'], types: ['opened', 'reopened', 'synchronize', 'ready_for_review'] },
     });
     expect(workflow.permissions).toEqual({});
     expect(Object.keys(workflow.jobs)).toEqual(['inventory', 'copilot']);
     expect(inventory.permissions).toEqual({ 'pull-requests': 'read', contents: 'read' });
-    expect(inventory.env).toEqual({ REQUEST_COPILOT: `\${{ ${copilot.if} }}` });
+    expect(inventory.outputs).toEqual({ request_copilot: `\${{ steps.preflight.outputs.result }}` });
+    expect(inventory.steps[0].id).toBe('preflight');
     expect(copilot.needs).toBe('inventory');
-    expect(copilot.if).toBe("vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true'");
+    expect(copilot.if).toBe("needs.inventory.outputs.request_copilot == 'true'");
     expect(copilot.permissions).toEqual({ 'pull-requests': 'write' });
     for (const job of [inventory, copilot]) {
       expect(job.steps).toHaveLength(1);
       expect(job.steps[0].uses).toMatch(/^actions\/github-script@[a-f0-9]{40}$/);
-      expect(Object.keys(job.steps[0]).sort()).toEqual(['name', 'uses', 'with']);
+      expect(Object.keys(job.steps[0]).sort()).toEqual(
+        job === inventory ? ['id', 'name', 'uses', 'with'] : ['name', 'uses', 'with'],
+      );
       expect(Object.keys(job.steps[0].with)).toEqual(['script']);
       expect(job.steps[0].with.script).not.toMatch(
         /\$\{\{|secrets\.|require\s*\(|import\s*\(|downloadArtifact|checkout@/i,
@@ -133,8 +136,49 @@ describe('external PR review', () => {
     expect(core.setFailed).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['', true],
+    ['true', true],
+    ['false', false],
+    ['typo', false],
+  ])('respects the repository pause switch %j and requires a positive result', async (value, enabled) => {
+    const { paginate, env, run } = fixture();
+    const expression = inventory.env.REQUEST_COPILOT.slice(3, -2);
+    env.REQUEST_COPILOT = String(runInNewContext(expression, { vars: { ARC1_EXTERNAL_COPILOT_REVIEW: value } }));
+    paginate.mockImplementation(async (_endpoint, _options, map) =>
+      map({ data: [{ filename: 'readme.md', patch: '+text' }] }),
+    );
+    const result = await run(inventory);
+    expect(result).toBe(enabled);
+    const allowed = (output: string) =>
+      runInNewContext(copilot.if, { needs: { inventory: { outputs: { request_copilot: output } } } });
+    expect(allowed(JSON.stringify(result))).toBe(enabled);
+    expect(allowed('')).toBe(false);
+  });
+
+  it('withholds public requests when other review controls are changed or renamed', async () => {
+    const { paginate, env, run, core } = fixture();
+    env.REQUEST_COPILOT = 'true';
+    for (const filename of [
+      'src/AGENTS.md',
+      '.github/instructions/review.instructions.md',
+      '.github/skills/feedback/SKILL.md',
+      '.github/workflows/copilot-setup-steps.yml',
+      'CLAUDE.md',
+      'REVIEW.md',
+      'GEMINI.md',
+    ]) {
+      for (const file of [{ filename }, { filename: 'notes.md', previous_filename: filename }]) {
+        paginate.mockImplementation(async (_endpoint, _options, map) => map({ data: [{ ...file, patch: '+text' }] }));
+        expect(await run(inventory)).toBe(false);
+        expect(core.summary.addRaw.mock.lastCall?.[0]).toContain('Review instructions or skills changed');
+      }
+    }
+  });
+
   it('links trusted guidance and distinguishes an absent, replaced or symlinked head file from a matching blob', async () => {
     const { getTree, getCommit, paginate, core, run, env } = fixture();
+    env.REQUEST_COPILOT = 'true';
     paginate.mockImplementation(async (_endpoint, _options, map) =>
       map({ data: [{ filename: 'src/adt/http.ts', patch: '+change' }] }),
     );
@@ -149,15 +193,13 @@ describe('external PR review', () => {
         .mockResolvedValueOnce({ data: { tree: [{ path: 'copilot-instructions.md', mode: '100644', sha: 'guide' }] } })
         .mockResolvedValueOnce({ data: { tree: [{ path: '.github', type: 'tree', sha: 'fork-dir' }] } })
         .mockResolvedValueOnce({ data: { tree: mode ? [{ path: 'copilot-instructions.md', mode, sha }] : [] } });
-      await run(inventory);
+      const expected = mode === '100644' && sha === 'guide';
+      expect(await run(inventory)).toBe(expected);
       const summary = core.summary.addRaw.mock.lastCall?.[0];
       expect(summary).toContain('/blob/trusted/.github/copilot-instructions.md');
-      expect(summary).toContain(
-        mode === '100644' && sha === 'guide' ? 'Same instructions file' : 'Head instructions missing',
-      );
-      expect(summary).toContain(env.REQUEST_COPILOT === 'true' ? 'request enabled' : 'request off');
+      expect(summary).toContain(expected ? 'Same instructions file' : 'Head instructions missing');
+      expect(summary).toContain(expected ? 'request enabled' : 'request off');
       expect(summary).toContain('per-user state');
-      env.REQUEST_COPILOT = 'true';
     }
     expect(getTree).toHaveBeenCalledWith({ owner: 'arc-mcp', repo: 'arc-1', tree_sha: 'current' });
     expect(getCommit).not.toHaveBeenCalled();
@@ -189,6 +231,37 @@ describe('external PR review', () => {
     ])
       expect(summary).toContain(hint);
     expect(summary).toMatch(/missing patches.+create\.test\.ts/);
+  });
+
+  it.each([
+    ['src/authz/policy.ts', 'refused operation'],
+    ['src/handlers/write/create.ts', 'first write'],
+    ['src/handlers/write/class-surgery.ts', 'adjacent source'],
+    ['src/adt/http.ts', 'Omit headers'],
+    ['src/handlers/extension-input.ts', 'accepted input'],
+    ['src/adt/atc.ts', 'incomplete evidence'],
+    ['.github/workflows/test.yml', 'should still fail'],
+    ['docs/example.md', 'before-and-after'],
+  ])('offers one optional, trusted suggestion for %s without publishing a finding', async (path, suggestion) => {
+    const { getTree, pulls, paginate, core, request, run } = fixture();
+    getTree.mockResolvedValue({ data: { tree: [] } });
+    const data = [
+      { filename: 'renamed.txt', previous_filename: path, patch: '+privateText' },
+      { filename: 'untrusted::error::[link]', patch: '+eval(privateText)' },
+    ];
+    if (path.startsWith('src/')) data.push({ filename: 'scripts/ci/check-file-sizes.mjs', patch: '+privateText' });
+    pulls.get.mockResolvedValue({ data: { ...pr, changed_files: data.length } });
+    paginate.mockImplementation(async (_endpoint, _options, map) => map({ data }));
+    await run(inventory);
+    const [opening, maintainer] = core.summary.addRaw.mock.calls[0][0].split('### Maintainer preflight');
+    expect(opening).toContain('### For the contributor');
+    expect(opening).toContain(suggestion);
+    expect(opening).toContain('no reply is needed');
+    expect(opening).not.toMatch(/privateText|::error::|Please fix|dynamic code|Head instructions/);
+    if (path.startsWith('src/')) expect(opening).not.toContain('should still fail');
+    expect(maintainer).toContain('Head instructions missing');
+    expect(maintainer).toContain('dynamic code');
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('surfaces a reverted hook and merge-only files with partial history and per-commit limits visible', async () => {
