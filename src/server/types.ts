@@ -212,6 +212,8 @@ export interface ServerConfig {
   /** Absolute paths to extension plugins to load at startup (from ARC1_PLUGINS, CSV). Each contributes
    *  `Custom_*` tools via the ToolRegistry. Empty (default) = no plugins. NOT npm package names. */
   plugins: string[];
+  /** Extra XSUAA scope per `Custom_*` tool (ARC1_PLUGIN_TOOL_SCOPES), needed besides the declared one. */
+  pluginToolScopes: Record<string, string>;
   /** Opt-in: allow plugin tools to EXECUTE ABAP console classes and reports
    *  (`ctx.run.classRun` / `ctx.run.programRun`). Default false. Running arbitrary ABAP is a mutation
    *  vector, so it ALSO requires `allowWrites=true` and the tool must declare `write` scope. A
@@ -358,6 +360,7 @@ export const DEFAULT_CONFIG: ServerConfig = {
   toolMode: 'standard',
   schemaNullableOptionals: 'auto',
   plugins: [],
+  pluginToolScopes: {},
   allowPluginExecute: false,
   allowPluginRawWrites: false,
   lintBeforeWrite: true,

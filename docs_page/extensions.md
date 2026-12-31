@@ -341,9 +341,9 @@ writes, data preview, SQL — wait for the package-aware `ctx.write` surface and
 
 Key points:
 
-- **`custom` scopes are not supported.** Reuse the 7 built-in scopes — XSUAA scopes are deploy-time
-  static (`xs-security.json`), so reuse maps cleanly to existing roles. See
-  [Authorization & Roles](authorization.md).
+- **A plugin declares one of the 7 built-in scopes**, which map to the existing roles. See
+  [Authorization & Roles](authorization.md). A deployment can ask for one more scope per tool:
+  see [Give a tool to one group](#give-a-tool-to-one-group).
 - **Disable a plugin tool by name.** Add its exact name, such as `Custom_LaunchReport`, to
   `SAP_DENY_ACTIONS` to hide it from tool listings and block direct calls. Use the whole,
   case-sensitive name. After `Custom_`, deny rules accept one or more ASCII letters, digits,
@@ -363,6 +363,30 @@ Key points:
   the `opType`'s required scope (a tool can't claim `read` while declaring a write op, else it
   fails-fast at load). In v1 the *runtime* gates are `ctx.http`'s method + raw-write-opt-in checks and
   `ctx.run`'s own checks; `opType` is reused for v2's write gating.
+
+### Give a tool to one group
+
+With XSUAA sign-in, `ARC1_PLUGIN_TOOL_SCOPES` asks for one more scope per tool:
+
+```bash
+ARC1_PLUGIN_TOOL_SCOPES="Custom_AppLogRead=tool_support;Custom_SalesRead=tool_sales"
+```
+
+Add each scope and a role template for it to `xs-security.json`, then put the role into a role
+collection and assign that to users or map it to an identity-provider group:
+
+```json
+{ "name": "$XSAPPNAME.tool_support", "description": "Use Custom_AppLogRead" }
+{ "name": "MCPToolSupport", "description": "Support tools", "scope-references": ["$XSAPPNAME.tool_support"] }
+```
+
+- A caller needs the scope the tool declares **and** the extra one. Without both, the tool is missing
+  from `tools/list` and a direct call is refused and audited as `auth_scope_denied`.
+- `admin` does not imply the extra scope. API keys and OIDC tokens never carry it, so they cannot use
+  a mapped tool. Tools that are not mapped stay as they are.
+- ARC-1 refuses startup when a mapped tool is not loaded. It cannot see which scopes the XSUAA
+  instance defines: with a misspelled scope nobody gets the tool.
+- Users sign in again after a role change, because the token holds the scopes.
 
 ---
 
@@ -436,9 +460,9 @@ the plugin path.
 
 - **No hot-reload.** Plugins load once at startup; changing one means a redeploy / `cf restage`. The
   `apiVersion` integer is the compatibility fuse across ARC-1 upgrades.
-- **Adding a plugin needs NO XSUAA change.** Plugin tools reuse the 7 built-in scopes (no custom
-  scopes), so you do **not** touch `xs-security.json` or role collections to ship a new `Custom_*`
-  tool — a real operational win on BTP.
+- **Adding a plugin needs NO XSUAA change.** Plugin tools reuse the 7 built-in scopes, so you do
+  **not** touch `xs-security.json` or role collections to ship a new `Custom_*` tool — a real
+  operational win on BTP. Only a tool in `ARC1_PLUGIN_TOOL_SCOPES` needs a scope of its own.
 - **Per-user principal propagation still applies** — a plugin's `ctx` carries the per-user (PP) SAP
   client, so its calls run as the calling SAP user, same as built-in tools.
 - **Execution is per-deployment opt-in.** `SAP_ALLOW_PLUGIN_EXECUTE` / `SAP_ALLOW_WRITES` are server

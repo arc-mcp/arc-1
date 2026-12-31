@@ -55,6 +55,7 @@ import {
   OAUTH_LOGGED_OUT_PATH,
   withInvalidScopeSessionRecovery,
 } from './oauth-session-recovery.js';
+import { BUILTIN_SCOPES } from './plugin-tool-scopes.js';
 import { protectPrivateMcpResponse } from './private-mcp-response.js';
 import { VERSION } from './server.js';
 import { sanitizeClientAgent, validateTraceparent, validateTracestate } from './trace-context.js';
@@ -526,8 +527,10 @@ export async function startHttpServer(
     });
     // Inject ARC-1's scope-expansion policy + logger so the verifier emits the
     // same expanded AuthInfo.scopes ARC-1 produced before the extraction.
+    const pluginScopes = [...new Set(Object.values(config.pluginToolScopes))];
     const xsuaaVerifier = createXsuaaTokenVerifier(xsuaaCredentials, {
       expandScopes,
+      acceptedScopes: [...BUILTIN_SCOPES, ...pluginScopes],
       logger: authLibLogger,
       // Status and values of the per-user package grant; the gate reads the status first.
       ...(config.userPackageAuthorization === 'xsuaa-attribute'
@@ -765,7 +768,8 @@ export async function startHttpServer(
     // Reuse the prefix-aware base computed once near the top of this block.
     const basePath = oauthBasePath;
     const fullBase = oauthFullBase;
-    const scopesSupported = ['read', 'write', 'data', 'sql', 'transports', 'git', 'admin'];
+    // A client requests the scopes listed here, so a token carries a plugin scope only when it is listed.
+    const scopesSupported = [...BUILTIN_SCOPES, ...pluginScopes];
 
     if (basePath) {
       const customAuthMetadata = {
@@ -941,18 +945,11 @@ export async function startHttpServer(
 // ─── OIDC Verifier (package-backed) ─────────────────────────────────
 
 /**
- * ARC-1's recognised scope names — the `acceptedScopes` allowlist threaded into
- * the package's OIDC verifier so non-ARC-1 claims (e.g. Entra's `User.Read`) are
- * filtered out, exactly as ARC-1's removed inline `extractOidcScopes` did.
- */
-const KNOWN_SCOPES = ['read', 'write', 'data', 'sql', 'transports', 'git', 'admin'];
-
-/**
  * Build the package's OIDC verifier from `ServerConfig`, threading ARC-1's
  * historical contract so adopting it changes nothing observable except the two
  * intended hardening wins (pinned `algorithms` allowlist + no `sub` in the debug
  * log — both live inside the package now):
- *   - `acceptedScopes = KNOWN_SCOPES` (same filter as the old inline code),
+ *   - `acceptedScopes = BUILTIN_SCOPES`, so claims of other apps (e.g. Entra's `User.Read`) are filtered out,
  *   - `expandScopes` = ARC-1's policy expander (implied scopes: write⊇read, …),
  *   - `fallbackScopes: ['read']` = ARC-1's legacy default — a verified token with
  *     no scope claims, OR scope claims none of which are accepted, grants `['read']`
@@ -976,7 +973,7 @@ function buildPackageOidcVerifier(
   createOidcVerifier: typeof import('@arc-mcp/xsuaa-auth').createOidcVerifier,
 ): import('@arc-mcp/xsuaa-auth').Verifier {
   return createOidcVerifier(config.oidcIssuer as string, config.oidcAudience as string, {
-    acceptedScopes: KNOWN_SCOPES,
+    acceptedScopes: BUILTIN_SCOPES,
     expandScopes,
     fallbackScopes: ['read'],
     ...(config.oidcClockTolerance != null ? { clockToleranceSec: config.oidcClockTolerance } : {}),

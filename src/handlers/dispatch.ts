@@ -44,6 +44,7 @@ import { logger } from '../server/logger.js';
 import { type McpRateLimiter, resolveRateLimitUserKey } from '../server/mcp-rate-limit.js';
 import { multiTargetInvocationDecision } from '../server/multi-target-tools.js';
 import { requestedTransports } from '../server/multi-target-write-surface.js';
+import { missingPluginToolScope } from '../server/plugin-tool-scopes.js';
 import { formatClientInfo } from '../server/trace-context.js';
 import type { ServerConfig } from '../server/types.js';
 import { handleSAPActivate } from './activate.js';
@@ -1113,7 +1114,10 @@ export async function handleToolCall(
   const policy = getActionPolicy(toolName, actionOrType) ?? getToolRegistry().get(toolName)?.policy;
 
   if (authInfo && policy) {
-    if (!hasRequiredScope(authInfo, policy.scope)) {
+    const missingScope = hasRequiredScope(authInfo, policy.scope)
+      ? missingPluginToolScope(config.pluginToolScopes ?? {}, toolName, authInfo.scopes)
+      : policy.scope;
+    if (missingScope) {
       logger.emitAudit({
         timestamp: new Date().toISOString(),
         level: 'warn',
@@ -1125,14 +1129,14 @@ export async function handleToolCall(
         target: config.targetId,
         identity,
         tool: toolName,
-        requiredScope: policy.scope,
+        requiredScope: missingScope,
         availableScopes: authInfo.scopes,
       });
       const actionLabel = actionOrType
         ? `${toolName}(${toolName === 'SAPRead' ? 'type' : 'action'}="${actionOrType}")`
         : toolName;
       return errorResult(
-        `Insufficient scope: '${policy.scope}' required for ${actionLabel}. Your scopes: [${authInfo.scopes.join(', ')}]`,
+        `Insufficient scope: '${missingScope}' required for ${actionLabel}. Your scopes: [${authInfo.scopes.join(', ')}]`,
       );
     }
   }

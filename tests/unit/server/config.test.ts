@@ -874,6 +874,23 @@ describe('parseArgs', () => {
     expect(parseArgs(['--plugins', '/abs/flag.js']).plugins).toEqual(['/abs/flag.js']);
   });
 
+  it('parses ARC1_PLUGIN_TOOL_SCOPES and refuses what would not restrict the tool', () => {
+    expect(parseArgs([]).pluginToolScopes).toEqual({});
+    process.env.ARC1_PLUGIN_TOOL_SCOPES = ' Custom_Log=tool_support ; Custom_Sales=tool_sales;';
+    expect(() => parseArgs([])).toThrow('requires SAP_XSUAA_AUTH=true');
+    process.env.SAP_XSUAA_AUTH = 'true';
+    expect(parseArgs([]).pluginToolScopes).toEqual({ Custom_Log: 'tool_support', Custom_Sales: 'tool_sales' });
+    for (const [value, message] of [
+      ['Custom_Log', 'invalid entry'],
+      ['SAPRead=tool_support', 'invalid entry'],
+      ['Custom_Log=a b', 'invalid entry'],
+      ['Custom_Log=read', 'built-in scope'],
+      ['Custom_Log=a;Custom_Log=b', 'listed twice'],
+    ]) {
+      expect(() => parseArgs(['--plugin-tool-scopes', value])).toThrow(message);
+    }
+  });
+
   it('parses SAP_ALLOW_PLUGIN_EXECUTE=true; "false"/"" stay false (no coerce footgun)', () => {
     process.env.SAP_ALLOW_PLUGIN_EXECUTE = 'true';
     expect(parseArgs([]).allowPluginExecute).toBe(true);

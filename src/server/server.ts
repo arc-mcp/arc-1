@@ -78,6 +78,7 @@ import { MultiTargetSharedAuthState } from './multi-target-shared-auth-state.js'
 import { injectTargetSchema, multiTargetToolDefinitions, sapTargetsDefinition } from './multi-target-tools.js';
 import { type PerUserClient, PerUserTransportPool } from './per-user-transport.js';
 import { loadPlugins } from './plugin-loader.js';
+import { missingPluginToolScope, validatePluginToolScopes } from './plugin-tool-scopes.js';
 import { strictPpNonJwtError } from './pp-strict.js';
 import { createDataResultSemaphore, runtimeMemoryEnvelope } from './runtime-memory.js';
 import { loadSamlBearerIssuer, runSamlBearerToolCall } from './saml-bearer-client.js';
@@ -815,15 +816,12 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
         if (entry.source !== 'plugin' || !entry.listing) continue;
         if (isActionDenied(entry.name, undefined, config.denyActions)) continue;
         if (extra.authInfo && !hasRequiredScope(extra.authInfo.scopes, entry.policy.scope)) continue;
+        if (scopes && missingPluginToolScope(config.pluginToolScopes, entry.name, scopes)) continue;
         // Only filter when the system type is KNOWN and the tool declares a non-matching target.
         if (entry.availableOn && entry.availableOn !== 'all' && systemType && entry.availableOn !== systemType) {
           continue;
         }
-        tools.push({
-          name: entry.name,
-          description: entry.listing.description,
-          inputSchema: entry.listing.inputSchema,
-        });
+        tools.push({ name: entry.name, ...entry.listing });
       }
     }
 
@@ -1157,6 +1155,7 @@ export async function createAndStartServer(
     await loadPlugins(config.plugins, getToolRegistry());
   }
   validatePluginDenyActions(config.denyActions, getToolRegistry().list());
+  validatePluginToolScopes(config.pluginToolScopes, getToolRegistry().list());
 
   // Add file sink if configured
   if (config.logFile) {
