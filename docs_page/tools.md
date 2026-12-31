@@ -780,10 +780,10 @@ keep their separate behavior.
 > enhancement is installed on the SAP system. This is *not* SAP Note 2727890 (a separate
 > narrow bug). See [SAP trial setup → Writes fail with 423](sap-trial-setup.md) (423 troubleshooting section). S/4HANA (≥ 7.51) is unaffected.
 
-On SAP_BASIS 7.50, a cached 404 can hide the package of a newly created program or class.
-If repository search confirms the exact object, ARC-1 requests its metadata again with
-`?version=inactive`. SAP can return the active version after activation. Writes and activations
-still require a verified package when package restrictions apply.
+SAP_BASIS 7.50 can repeat a 404 for about a minute, even if the object has been created since. If this
+hides the package that ARC-1 has to check before a write or activation, ARC-1 reads the same metadata
+again at a URL that SAP has not answered before. If SAP does not return the package there either, the
+operation stops.
 
 **Parameters:**
 
