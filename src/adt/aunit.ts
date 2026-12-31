@@ -577,20 +577,6 @@ export function findSourceDeclaredAunitClasses(source: string): AunitSourceTestC
   return inspectSourceDeclaredAunitClasses(source).testClasses;
 }
 
-/** Static INCLUDE names used to expand program source before auditing test declarations. */
-export function findStaticAbapIncludes(source: string): string[] {
-  const names = new Set<string>();
-  for (const statement of abapStatements(source).statements) {
-    if (statement[0]?.toUpperCase() !== 'INCLUDE' || !statement[1] || statement[2] === ')') continue;
-    const name = statement[1].toUpperCase();
-    if (name === '(' || name === 'TYPE' || name === 'STRUCTURE') continue;
-    const trailing = statement.slice(2).map((token) => token.toUpperCase());
-    if (trailing.length > 0 && !(trailing.length === 2 && trailing[0] === 'IF' && trailing[1] === 'FOUND')) continue;
-    if (/^(?:[A-Z0-9_$%]+|\/[A-Z0-9_$%]+\/[A-Z0-9_$%]+)$/.test(name)) names.add(name);
-  }
-  return [...names];
-}
-
 function sourceClassKey(program: string | undefined, testClass: string, qualifyProgram: boolean): string {
   return `${qualifyProgram ? (program ?? '').toUpperCase() : ''}\u0000${testClass.toUpperCase()}`;
 }
