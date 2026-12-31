@@ -95,7 +95,7 @@ describe('SAPRead SRVB keeps JSON parseable with cache and draft notes', () => {
     const first = JSON.parse((await readSrvb(layer, args)).content[0]!.text);
     expect(first.name).toBe('ZUI_TRAVEL_O4');
     expect(first.cached).toBeUndefined();
-    if (testCase.warns) expect(first.warning).toContain('No inactive draft exists');
+    if (testCase.warns) expect(first.warning).toContain('either the active version or an inactive draft');
     else expect(first.warning).toBeUndefined();
 
     const second = JSON.parse((await readSrvb(layer, args)).content[0]!.text);
@@ -195,7 +195,7 @@ describe('SAPRead SRVB keeps JSON parseable with cache and draft notes', () => {
 
     const result = JSON.parse((await readSrvb(undefined, { version: 'inactive' })).content[0]!.text);
     expect(result.name).toBe('ZUI_TRAVEL_O4');
-    expect(result.warning).toContain('No inactive draft exists');
+    expect(result.warning).toContain('either the active version or an inactive draft');
     expect(result.cached).toBeUndefined();
   });
 });

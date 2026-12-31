@@ -157,16 +157,18 @@ export function getToolDefinitionOptions(config: ServerConfig, client?: Implemen
   return { nullableOptionals: resolveNullableOptionals(config, client) };
 }
 
+/** Everything SAP_DENY_ACTIONS forbids is already left out here; caller scopes are applied later. */
 export function getConfiguredToolDefinitions(
   config: ServerConfig,
   textSearchAvailable?: boolean,
   resolvedFeatures?: Parameters<typeof getToolDefinitions>[2],
   client?: Implementation,
 ): ToolDefinition[] {
-  return getToolDefinitions(config, textSearchAvailable, resolvedFeatures, {
+  const tools = getToolDefinitions(config, textSearchAvailable, resolvedFeatures, {
     ...getToolDefinitionOptions(config, client),
     discoveryMap: getCachedDiscovery(config.targetId ?? config.destinationName),
   });
+  return filterToolsByAuthScope(tools, 'unscoped', config.denyActions, createQueryDefinition(config, resolvedFeatures));
 }
 
 export { logAuthSummary } from './auth-summary.js';
@@ -800,14 +802,8 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     }
 
     const scopes = enforced ? [...(projection?.scopes ?? [])] : extra.authInfo?.scopes;
-    // Unauthenticated hyperfocused lists still need server-side deny rules.
-    if (scopes || (config.toolMode === 'hyperfocused' && config.denyActions.length > 0)) {
-      tools = filterToolsByAuthScope(
-        tools,
-        scopes ?? 'unscoped',
-        config.denyActions,
-        createQueryDefinition(config, features),
-      );
+    if (scopes) {
+      tools = filterToolsByAuthScope(tools, scopes, config.denyActions, createQueryDefinition(config, features));
     }
 
     // FEAT-61: append plugin (Custom_*) tools, gated identically to built-ins (deny-list + scope +

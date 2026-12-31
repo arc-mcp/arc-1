@@ -1250,7 +1250,9 @@ See [source preconditions](../docs_page/tools.md#source-preconditions).
 
 ### Modify inactive-draft source awareness
 
-`src/cache/inactive-list-cache.ts`, `src/handlers/read.ts`, `src/adt/client.ts`, `src/adt/xml-parser.ts`, `src/adt/types.ts`
+`src/cache/inactive-list-cache.ts`, `src/handlers/read.ts`, `src/adt/client.ts`, `src/adt/xml-parser.ts`, `src/adt/types.ts`;
+the list can fail and lacks other users' drafts, which `version=inactive` returns too (live on 758),
+so it never proves that no draft exists
 
 ### Change source caching
 

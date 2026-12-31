@@ -404,7 +404,7 @@ describe('SAPRead handler', () => {
         layer,
       );
 
-      expect(result.content[0]?.text).toContain('No inactive draft exists');
+      expect(result.content[0]?.text).toContain('either the active version or an inactive draft');
       expect(result.content[0]?.text).toContain('active source');
     });
 

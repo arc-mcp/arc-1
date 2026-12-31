@@ -12,7 +12,6 @@ import {
   aunitIncompleteToJunit,
   aunitResultToJunit,
   DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS,
-  findStaticAbapIncludes,
   isAunitDeadlineFailure,
   probePublicAunit,
   reconcileAunitProgramSources,
@@ -58,9 +57,10 @@ import {
 } from '../adt/diagnostics.js';
 import { getDumpWithFeedFallback } from '../adt/dump-feed-detail.js';
 import { dayLimitedDumpListNote, feedUpdatedAt } from '../adt/dump-list-window.js';
-import { AdtApiError } from '../adt/errors.js';
+import { AdtApiError, isNotFoundError } from '../adt/errors.js';
 import { detectAbapRelease } from '../adt/features.js';
 import { type FeedFilter, readDumpFeedSchema } from '../adt/feed-schema.js';
+import { findIncludeStatements } from '../adt/include-expansion.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
 import { isServerDrivenReadType } from '../adt/server-driven.js';
 import type {
@@ -228,6 +228,8 @@ async function readAunitSourceTree(
 
   const blocks = [...initialBlocks];
   const seen = new Set<string>();
+  /** Named by an INCLUDE without IF FOUND. */
+  const required = new Set<string>();
   let frontier: Array<{ source: string; depth: number }> = initialBlocks
     .filter((block) => block.status === 'present')
     .map((block) => ({ source: block.source, depth: 0 }));
@@ -237,7 +239,11 @@ async function readAunitSourceTree(
   while (frontier.length > 0) {
     const pending: Array<{ name: string; depth: number }> = [];
     for (const block of frontier) {
-      const includes = findStaticAbapIncludes(block.source);
+      const includes = findIncludeStatements(block.source).map(({ name, ifFound }) => {
+        const include = name.toUpperCase();
+        if (!ifFound) required.add(include);
+        return include;
+      });
       if (block.depth >= AUNIT_SOURCE_MAX_DEPTH && includes.some((include) => !seen.has(include))) {
         complete = false;
         incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit depth limit.';
@@ -258,13 +264,22 @@ async function readAunitSourceTree(
 
     const fetched = await Promise.allSettled(
       pending.map(async ({ name: include }) =>
-        client.getInclude(include, { ...reserveAunitSourceRequests(budget), version: 'active' }),
+        client.getInclude(include, {
+          ...reserveAunitSourceRequests(budget),
+          version: 'active',
+          suppressNotFoundLog: !required.has(include),
+        }),
       ),
     );
     const next: Array<{ source: string; depth: number }> = [];
     for (let index = 0; index < fetched.length; index += 1) {
+      const { name: include, depth } = pending[index]!;
       const response = fetched[index]!;
       if (response.status === 'rejected') {
+        if (isNotFoundError(response.reason)) {
+          blocks.push({ id: `INCL:${include}`, status: 'absent', source: '' });
+          continue;
+        }
         complete = false;
         incompleteReason =
           response.reason instanceof AunitSourceBudgetError
@@ -274,10 +289,15 @@ async function readAunitSourceTree(
               : 'One or more static ABAP INCLUDE sources could not be read from SAP.';
         continue;
       }
-      blocks.push(presentAunitSourceBlock(`INCL:${pending[index]!.name}`, response.value));
-      next.push({ source: response.value.source, depth: pending[index]!.depth });
+      blocks.push(presentAunitSourceBlock(`INCL:${include}`, response.value));
+      next.push({ source: response.value.source, depth });
     }
     frontier = next;
+  }
+  // Only now is it known whether another source requires an include that is missing.
+  if (blocks.some(({ id, status }) => status === 'absent' && required.has(id.replace('INCL:', '')))) {
+    complete = false;
+    incompleteReason = 'One or more static ABAP INCLUDE sources could not be read from SAP.';
   }
 
   return {

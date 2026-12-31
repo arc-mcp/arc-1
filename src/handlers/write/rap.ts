@@ -18,7 +18,7 @@ import {
 import { sharedReadCache } from '../cache-security.js';
 import { classIncludeUrl } from '../object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
-import { mergePreWriteWarnings, type PreWriteLintResult, runPreWriteLint } from '../write-helpers.js';
+import { runPreWriteLint } from '../write-helpers.js';
 import { withClassEdit } from './class-edit.js';
 import type { SapWriteContext } from './context.js';
 
@@ -150,22 +150,10 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
     const finalImplementationsSource = scaffoldPlan.sections.implementations;
     const { changed } = scaffoldPlan;
 
-    // Run lint for every section we are about to update; block before any write to avoid partial state.
-    let lintWarningsMain: PreWriteLintResult | undefined;
-    if (changed.main) {
-      lintWarningsMain = runPreWriteLint(finalMainSource, type, name, config, lintOverride);
-      if (lintWarningsMain.blocked) return lintWarningsMain.result!;
-    }
-    let lintWarningsDefinitions: PreWriteLintResult | undefined;
-    if (changed.definitions && finalDefinitionsSource) {
-      lintWarningsDefinitions = runPreWriteLint(finalDefinitionsSource, type, name, config, lintOverride);
-      if (lintWarningsDefinitions.blocked) return lintWarningsDefinitions.result!;
-    }
-    let lintWarningsImplementations: PreWriteLintResult | undefined;
-    if (changed.implementations && finalImplementationsSource) {
-      lintWarningsImplementations = runPreWriteLint(finalImplementationsSource, type, name, config, lintOverride);
-      if (lintWarningsImplementations.blocked) return lintWarningsImplementations.result!;
-    }
+    // abaplint expects a complete global class. As with edit_method, SAP checks local includes at activation.
+    const lint = changed.main ? runPreWriteLint(finalMainSource, type, name, config, lintOverride) : undefined;
+    if (lint?.blocked) return lint.result!;
+
     // The shared class lifecycle invalidates caches even after a partial save.
     if (changed.main) await save(srcUrl, finalMainSource);
     if (changed.definitions && finalDefinitionsSource) {
@@ -178,11 +166,7 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
       `Scaffolded ${scaffoldPlan.insertedSignatureCount} RAP handler signature(s) and ${scaffoldPlan.insertedImplementationStubCount} implementation stub(s) in ${type} ${name} from BDEF ${bdefName}. ` +
       `Auto-created ${scaffoldPlan.skeletons.createdDefinitions.length + scaffoldPlan.skeletons.createdImplementations.length} handler skeleton section(s). ` +
       `Updated section(s): ${scaffoldPlan.changedSections.join(', ')}.`;
-    const warnings = mergePreWriteWarnings(
-      lintWarningsMain?.warnings,
-      lintWarningsDefinitions?.warnings,
-      lintWarningsImplementations?.warnings,
-    );
+    const warnings = lint?.warnings;
     const details = toolJson({
       ...summary,
       applied: true,

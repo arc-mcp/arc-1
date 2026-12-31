@@ -101,6 +101,28 @@ describe('findIncludeStatements', () => {
     ]);
   });
 
+  it('reads escaped names, names with # and names before pragmas, but no dynamic include', () => {
+    const source = [
+      'INCLUDE !zesc.',
+      'INCLUDE: z#inc IF FOUND, !zesc2 IF FOUND ##P1 ##P2[A][B].',
+      'INCLUDE zinc ##NEEDED.',
+      'INCLUDE (lv_prog) ##NEEDED.',
+    ].join('\n');
+    expect(names(source)).toEqual(['zesc@1', 'z#inc@2?', 'zesc2@2?', 'zinc@3']);
+  });
+
+  it('keeps the original names and lines of dollar includes in a chain', () => {
+    expect(names('REPORT zr.\r\nINCLUDE: !/abc/z$top IF FOUND,\r\n  /abc/z_top, lsUuc$05.')).toEqual([
+      '/abc/z$top@2?',
+      '/abc/z_top@3',
+      'lsUuc$05@3',
+    ]);
+  });
+
+  it('uses the same columns as abaplint after a carriage return', () => {
+    expect(names('INCLUDE: \rZ_foo, Z$foo.')).toEqual(['Z_foo@1', 'Z$foo@1']);
+  });
+
   it('returns nothing for sources without the keyword', () => {
     expect(findIncludeStatements("REPORT zr.\nWRITE 'x'.")).toEqual([]);
   });

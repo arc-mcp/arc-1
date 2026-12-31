@@ -510,26 +510,24 @@ function validateSapWriteInput(
   ctx: z.RefinementCtx,
 ): void {
   validateMessageClassInput(input, ctx);
+  const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (input.type === 'TABL/DTT' && input.action !== 'update') {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['action'],
-      message: 'TABL/DTT supports update only; create or delete the parent TABL instead.',
-    });
+    fail('action', 'TABL/DTT supports update only; create or delete the parent TABL instead.');
   }
+  const unsupportedEdit = input.action === 'edit_content' && !supportsEditContent(input.type ?? '');
   if (input.action === 'edit_content') {
-    const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
-    if (!supportsEditContent(input.type ?? ''))
-      fail('type', 'edit_content supports PROG, INCL, TABL, FUNC or CLAS only.');
+    if (unsupportedEdit) fail('type', 'edit_content supports PROG, INCL, TABL, FUNC or CLAS only.');
     if (!input.oldContent) fail('oldContent', 'oldContent must be non-empty exact source text.');
     if (input.newContent === undefined)
       fail('newContent', 'newContent is required; an empty string deletes the matched text.');
     if (input.oldContent === input.newContent) fail('newContent', 'oldContent and newContent must differ.');
   }
-  const preconditionError = sourcePreconditionError(input.type ?? '', input.action, input.expectedSourceHash);
-  if (preconditionError) ctx.addIssue({ code: 'custom', path: ['expectedSourceHash'], message: preconditionError });
-  const resultError = resultHashError(input);
-  if (resultError) ctx.addIssue({ code: 'custom', path: ['expectedResultHash'], message: resultError });
+  if (!unsupportedEdit) {
+    const preconditionError = sourcePreconditionError(input.type ?? '', input.action, input.expectedSourceHash);
+    if (preconditionError) fail('expectedSourceHash', preconditionError);
+    const resultError = resultHashError(input);
+    if (resultError) fail('expectedResultHash', resultError);
+  }
   // Treat empty/whitespace include as "not provided" — some MCP clients serialize
   // an omitted optional string as "" and shouldn't trip the include validation.
   if (input.include && input.include.trim() !== '') {
@@ -676,7 +674,7 @@ const batchObjectSchemaOnprem = z
     source: z.string().optional(),
     description: z.string().optional(),
     package: z.string().optional(),
-    transport: z.string().optional(),
+    transport: Transport.requestNumber,
     group: z.string().optional(),
     dataType: z.string().optional(),
     rowType: z.string().optional(),
@@ -734,7 +732,7 @@ const batchObjectSchemaBtp = z
     source: z.string().optional(),
     description: z.string().optional(),
     package: z.string().optional(),
-    transport: z.string().optional(),
+    transport: Transport.requestNumber,
     dataType: z.string().optional(),
     rowType: z.string().optional(),
     rowTypeKind: z.enum(['builtin', 'structure']).optional(),
@@ -824,7 +822,7 @@ export const SAPWriteSchema = z
     abstract: looseOptionalBoolean,
     description: z.string().optional(),
     package: z.string().optional(),
-    transport: z.string().optional(),
+    transport: Transport.requestNumber,
     // Required for FUNC create (the parent function-group name); optional for FUNC
     // update/delete (auto-resolved via search). Also used by INCL to address a
     // FUGR structural include (see tools.ts description) — ignored for all other types.
@@ -942,7 +940,7 @@ export const SAPWriteSchemaBtp = z
     abstract: looseOptionalBoolean,
     description: z.string().optional(),
     package: z.string().optional(),
-    transport: z.string().optional(),
+    transport: Transport.requestNumber,
     // Same as on-prem; FUGR/FUNC write is on-prem-only but harmless to expose here.
     group: z.string().optional(),
     dataType: z.string().optional(),

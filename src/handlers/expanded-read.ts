@@ -40,7 +40,7 @@ export async function readExpandedSource(
   name: string,
   grep: string | undefined,
   versions: ExpandedReadVersions,
-  { versionNote, grepFollowup }: { versionNote?: string; grepFollowup?: string } = {},
+  { versionNote, grepNote, grepFollowup }: { versionNote?: string; grepNote?: string; grepFollowup?: string } = {},
 ): Promise<ToolResult> {
   // Each include is read like SAPRead type=INCL; the expansion must not bypass a denial of that read.
   if (isActionDenied('SAPRead', 'INCL', client.safety.denyActions ?? [])) {
@@ -63,7 +63,7 @@ export async function readExpandedSource(
   if (grep !== undefined) {
     // Each include on its own, so a line number counts within the include it names.
     const g = grepSourceBlocks(blocks, grep);
-    const output = notes ? `${g.output}\n\n${notes}` : g.output;
+    const output = [g.output, notes, grepNote].filter(Boolean).join('\n\n');
     return g.invalidPattern ? errorResult(output) : textResult(output);
   }
   const parts = blocks.map((block) => `=== ${block.name} ===\n${block.source}`);

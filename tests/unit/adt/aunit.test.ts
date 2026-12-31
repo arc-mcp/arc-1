@@ -7,7 +7,6 @@ import {
   aunitIncompleteToJunit,
   aunitResultToJunit,
   findSourceDeclaredAunitClasses,
-  findStaticAbapIncludes,
   parseAunitRunResult,
   parseNativeJunitSummary,
   probePublicAunit,
@@ -80,9 +79,6 @@ describe('ABAP Unit CI model', () => {
       { testClass: 'LTCL_SAFE', riskLevel: 'harmless', explicitRiskLevel: true },
     ]);
     expect(
-      findStaticAbapIncludes('INCLUDE zinc. INCLUDE TYPE ty_s. INCLUDE STRUCTURE mara. INCLUDE (lv_prog).'),
-    ).toEqual(['ZINC']);
-    expect(
       findSourceDeclaredAunitClasses(`
         REPORT zscan.
         DATA n TYPE i.
@@ -114,18 +110,6 @@ ENDCLASS.`;
     expect(findSourceDeclaredAunitClasses(source)).toEqual([
       { testClass: 'LTCL_REAL', riskLevel: 'critical', explicitRiskLevel: true },
     ]);
-  });
-
-  it('follows static INCLUDE statements with pragmas but rejects structural and dynamic forms', () => {
-    expect(
-      findStaticAbapIncludes(`
-        INCLUDE zinc ##NEEDED.
-        INCLUDE /arc/test_if_found IF FOUND ##P1 ##P2['ignored payload'].
-        INCLUDE zmulti ##P[A][B].
-        INCLUDE TYPE ty_s ##NEEDED.
-        INCLUDE STRUCTURE mara ##NEEDED.
-        INCLUDE (lv_prog) ##NEEDED.`),
-    ).toEqual(['ZINC', '/ARC/TEST_IF_FOUND', 'ZMULTI']);
   });
 
   it('marks concrete test inheritance from an uninspected superclass unavailable', () => {

@@ -80,6 +80,24 @@ afterEach(() => {
 });
 
 describe('CLI runtime', () => {
+  it.each(['standard', 'hyperfocused'] as const)('hides denied built-ins from the %s CLI listing', async (toolMode) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const deps = directDependencies(
+      resolved({ toolMode, denyActions: ['SAPGit', 'SAPContext.deps'], allowDataPreview: true }),
+    );
+    expect(await main(['tools'], deps)).toBe(0);
+    const output = log.mock.calls.map(([line]) => line).join('\n');
+    expect(output).not.toMatch(toolMode === 'standard' ? /^SAPGit\s/m : /\bgit\b/);
+    expect(output).toMatch(toolMode === 'standard' ? /^SAPQuery\s/m : /\bquery\b/);
+    if (toolMode === 'standard') {
+      expect(await main(['tools', 'SAPContext'], deps)).toBe(0);
+      const schema = JSON.parse(log.mock.calls.at(-1)![0]);
+      expect(schema.properties.action.enum).not.toContain('deps');
+      expect(schema.properties.action.enum).toContain('usages');
+    }
+    expect(deps.authPreflight).not.toHaveBeenCalled();
+  });
+
   it('advertises plugin tools only when their names are allowed and the tool mode supports them', async () => {
     const name = 'Custom_CliPreview';
     const { main } = await cliWithPlugin(name);

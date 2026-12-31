@@ -394,3 +394,28 @@ it.each(['write', 'unlock'] as const)('edit_content invalidates caches after a %
   expect(state.sends.filter((s) => s.url.searchParams.get('_action') === 'UNLOCK')).toHaveLength(1);
   expect(invalidate).toHaveBeenCalledWith('PROG', 'ZRACE', 'all');
 });
+
+it.each([
+  { type: 'INTF' },
+  { type: 'DDLS' },
+  { type: undefined },
+  { type: 'INTF', expectedSourceHash: undefined },
+  { type: 'INTF', expectedSourceHash: undefined, expectedResultHash: 'a'.repeat(64) },
+])('reports the unsupported edit_content type without cascading hash errors for %j', async (override) => {
+  const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, ...override });
+  expect(result.isError).toBe(true);
+  const text = result.content[0]?.text;
+  expect(text).toContain('edit_content supports');
+  expect(text).not.toContain('expectedSourceHash');
+  expect(text).not.toContain('expectedResultHash');
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+it.each(['expectedSourceHash', 'expectedResultHash'])(
+  'still validates %s for supported edit_content',
+  async (field) => {
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, [field]: 'invalid' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(field);
+    expect(mockFetch).not.toHaveBeenCalled();
+  },
+);

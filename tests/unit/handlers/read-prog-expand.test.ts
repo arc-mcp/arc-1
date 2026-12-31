@@ -185,6 +185,14 @@ describe('SAPRead PROG/INCL expand_includes', () => {
     expect(Object.values(versions()).every((version) => version === 'inactive')).toBe(true);
     expect(text).toContain('=== zdemo_report_f01 (ZDEMO_REPORT line 3, inactive draft) ===');
     expect(text).not.toContain('zdemo_report_top (ZDEMO_REPORT line 2, inactive draft)');
+
+    // Without a readable list, auto selects active for every include, even for grep.
+    vi.resetAllMocks();
+    serve();
+    ({ text } = await read({ expand_includes: true, version: 'auto', grep: 'ENQUEUE_EZDEMO' }));
+    expect(versions().zdemo_report_f01).toBe('active');
+    expect(Object.values(versions())).not.toContain('inactive');
+    expect(text).toContain('selected the active version');
   });
 
   it('refuses the expansion where SAPRead type=INCL is denied', async () => {

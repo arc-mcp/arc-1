@@ -1556,6 +1556,169 @@ ENDCLASS.`;
       expect(includeReads.every((url) => url.searchParams.get('version') === 'active')).toBe(true);
     });
 
+    describe('static ABAP Unit includes', () => {
+      const dangerous = `CLASS ltcl_dangerous DEFINITION FOR TESTING RISK LEVEL DANGEROUS.
+        METHODS mutates FOR TESTING.
+      ENDCLASS.`;
+
+      async function auditProgram(
+        includes: string,
+        responses: Record<string, string | number | ((afterRun: boolean) => string | number)>,
+        resultFormat: 'structured' | 'legacy' = 'structured',
+      ) {
+        const main = `REPORT zarc1_mixed.
+          ${includes}
+          CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
+            METHODS passes FOR TESTING.
+          ENDCLASS.`;
+        const before: string[] = [];
+        const after: string[] = [];
+        let ran = false;
+        mockFetch.mockImplementation(async (input, init) => {
+          const { pathname, searchParams } = new URL(String(input));
+          const method = init?.method ?? 'GET';
+          if (method === 'HEAD' && pathname === '/sap/bc/adt/core/discovery') {
+            return mockResponse(200, '', { 'x-csrf-token': 'T' });
+          }
+          if (method === 'POST' && pathname === '/sap/bc/adt/abapunit/testruns') {
+            ran = true;
+            return mockResponse(200, AUNIT_HARMLESS_ONLY);
+          }
+          if (method === 'GET' && searchParams.get('version') === 'active') {
+            if (pathname === '/sap/bc/adt/programs/programs/ZARC1_MIXED/source/main') return mockResponse(200, main);
+            const name = /^\/sap\/bc\/adt\/programs\/includes\/([^/]+)\/source\/main$/.exec(pathname)?.[1];
+            if (name) {
+              (ran ? after : before).push(name);
+              const response = responses[name];
+              const value = typeof response === 'function' ? response(ran) : response;
+              if (typeof value === 'string') return mockResponse(200, value);
+              if (typeof value === 'number') return mockResponse(value, 'unavailable');
+            }
+          }
+          throw new Error(`Unexpected ${method} ${input}`);
+        });
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
+          action: 'unittest',
+          type: 'PROG',
+          name: 'ZARC1_MIXED',
+          resultFormat,
+        });
+        expect(result.isError).toBeUndefined();
+        return { payload: JSON.parse(result.content[0]!.text), before, after };
+      }
+
+      it('reads encoded system includes and rechecks optional 404s after the run', async () => {
+        const { payload, before, after } = await auditProgram(
+          'INCLUDE <icon>. INCLUDE zmissing IF FOUND. INCLUDE: <symbol>, zmissing2 IF FOUND.',
+          { '%3CICON%3E': 'TYPE-POOLS: icon.', '%3CSYMBOL%3E': 'TYPE-POOLS: sym.', ZMISSING: 404, ZMISSING2: 404 },
+          'legacy',
+        );
+        expect(payload).toEqual([
+          expect.objectContaining({ testClass: 'LTCL_HARMLESS', testMethod: 'PASSES', status: 'passed' }),
+        ]);
+        expect(before).toEqual(['%3CICON%3E', 'ZMISSING', '%3CSYMBOL%3E', 'ZMISSING2']);
+        expect(after).toEqual(before);
+      });
+
+      it.each([
+        ['INCLUDE ztests IF FOUND.', 'ZTESTS'],
+        ['INCLUDE z#inc11 IF FOUND.', 'Z%23INC11'],
+        ['INCLUDE LSUUC$05.', 'LSUUC%2405'],
+        ['INCLUDE !Z$TESTS IF FOUND.', 'Z%24TESTS'],
+        ['INCLUDE: <icon>, ztests.', 'ZTESTS'],
+      ])('audits omitted tests in %s', async (source, name) => {
+        const { payload, before, after } = await auditProgram(source, {
+          '%3CICON%3E': 'TYPE-POOLS: icon.',
+          [name]: dangerous,
+        });
+        expect(before).toContain(name);
+        expect(after).toEqual(before);
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: {
+            status: 'verified',
+            omittedNonHarmlessTestClasses: [{ testClass: 'LTCL_DANGEROUS', riskLevel: 'dangerous' }],
+          },
+        });
+      });
+
+      it('keeps dollar and underscore names distinct even in a chain', async () => {
+        const { payload, before, after } = await auditProgram('INCLUDE: z_bar, z$bar IF FOUND.', {
+          Z_BAR: 'DATA a TYPE i.',
+          'Z%24BAR': dangerous,
+        });
+        expect(before).toEqual(['Z_BAR', 'Z%24BAR']);
+        expect(after).toEqual(before);
+        expect(payload.outcome).toBe('incomplete');
+      });
+
+      it('counts missing optional includes towards the 80-block source limit', async () => {
+        const names = Array.from({ length: 80 }, (_, i) => `ZOPT${i}`);
+        const { payload, before } = await auditProgram(
+          `INCLUDE: ${names.map((name) => `${name} IF FOUND`).join(', ')}.`,
+          Object.fromEntries(names.map((name) => [name, 404])),
+        );
+        expect(before).toHaveLength(79); // The main program is also a block.
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: { status: 'unavailable', reason: expect.stringContaining('block limit') },
+        });
+      });
+
+      it('does not request a sixth level of optional includes', async () => {
+        const { payload, before } = await auditProgram('INCLUDE z1.', {
+          Z1: 'INCLUDE z2.',
+          Z2: 'INCLUDE z3.',
+          Z3: 'INCLUDE z4.',
+          Z4: 'INCLUDE z5.',
+          Z5: 'INCLUDE z6 IF FOUND.',
+        });
+        expect(before).toEqual(['Z1', 'Z2', 'Z3', 'Z4', 'Z5']);
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: { status: 'unavailable', reason: expect.stringContaining('depth limit') },
+        });
+      });
+
+      it.each([403, 500])('keeps IF FOUND incomplete on HTTP %i', async (status) => {
+        const { payload, before } = await auditProgram('INCLUDE zopt IF FOUND.', { ZOPT: status });
+        expect(before).toContain('ZOPT');
+        expect(payload).toMatchObject({ outcome: 'incomplete', sourceSelectionEvidence: { status: 'unavailable' } });
+      });
+
+      it.each([
+        { change: 'created', initial: 404, final: dangerous },
+        { change: 'removed', initial: dangerous, final: 404 },
+      ])('rejects an optional include $change during the run', async ({ initial, final }) => {
+        const { payload, before, after } = await auditProgram('INCLUDE zopt IF FOUND.', {
+          ZOPT: (ran) => (ran ? final : initial),
+        });
+        expect(before).toEqual(['ZOPT']);
+        expect(after).toEqual(before);
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: {
+            status: 'unavailable',
+            reason: expect.stringContaining('changed while ABAP Unit evidence was being collected'),
+          },
+        });
+      });
+
+      it.each([
+        'INCLUDE zshared IF FOUND. INCLUDE zrequired.',
+        'INCLUDE: zoptional, zrequired.',
+        'INCLUDE: zrequired, zoptional.',
+      ])('requires the missing include when any branch needs it in %s', async (source) => {
+        const { payload, before } = await auditProgram(source, {
+          ZOPTIONAL: 'INCLUDE zshared IF FOUND.',
+          ZREQUIRED: 'INCLUDE zshared.',
+          ZSHARED: 404,
+        });
+        expect(before.filter((name) => name === 'ZSHARED')).toHaveLength(1);
+        expect(payload).toMatchObject({ outcome: 'incomplete', sourceSelectionEvidence: { status: 'unavailable' } });
+      });
+    });
+
     it('fails closed when a CLAS macros include declares an omitted test method', async () => {
       const testclasses = `CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
           METHODS passes FOR TESTING.

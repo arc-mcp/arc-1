@@ -11,6 +11,7 @@ import {
   unlockObject,
   updateObject,
 } from '../../adt/crud.js';
+import { upperCaseAscii } from '../../adt/data-source-name.js';
 import {
   formatKtdWriteReport,
   type KtdShortText,
@@ -93,14 +94,6 @@ function normalizePackageOverride(rawPackage: unknown, fallback: string): string
   }
   const value = String(rawPackage).trim();
   return value || fallback;
-}
-
-function normalizeTransportOverride(rawTransport: unknown): string | undefined {
-  if (rawTransport === undefined || rawTransport === null) {
-    return undefined;
-  }
-  const value = String(rawTransport).trim();
-  return value || undefined;
 }
 
 function prepareFunctionModuleCreateSource(
@@ -244,6 +237,22 @@ async function persistFunctionModuleProcessingMetadata(
   }
 }
 
+function assertFunctionGroupPackageMatch(
+  group: string,
+  actualPackage: string,
+  requestedPackage: unknown,
+  childType: 'FUNC' | 'INCL' = 'FUNC',
+): string {
+  const explicitPackage =
+    requestedPackage === undefined || requestedPackage === null ? undefined : String(requestedPackage).trim();
+  if (explicitPackage && explicitPackage.toUpperCase() !== actualPackage.toUpperCase()) {
+    throw new Error(
+      `${childType} inherits package "${actualPackage}" from parent function group "${group}"; requested package "${explicitPackage}" does not match.`,
+    );
+  }
+  return actualPackage;
+}
+
 async function resolveFunctionGroupCreatePackage(
   client: SapWriteContext['client'],
   group: string,
@@ -256,14 +265,7 @@ async function resolveFunctionGroupCreatePackage(
       `${childType} create blocked: ARC-1 could not determine the parent function group "${group}" package from ADT metadata.`,
     );
   }
-  const explicitPackage =
-    requestedPackage === undefined || requestedPackage === null ? undefined : String(requestedPackage).trim();
-  if (explicitPackage && explicitPackage.toUpperCase() !== actualPackage.toUpperCase()) {
-    throw new Error(
-      `${childType} inherits package "${actualPackage}" from parent function group "${group}"; requested package "${explicitPackage}" does not match.`,
-    );
-  }
-  return actualPackage;
+  return assertFunctionGroupPackageMatch(group, actualPackage, requestedPackage, childType);
 }
 
 function ttypPostCreateFailureHint(name: string): string {
@@ -968,10 +970,11 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       name,
       packageName,
       group,
+      parentPlanned: false,
       objectUrl,
       metadata,
       source,
-      transport: normalizeTransportOverride(obj.transport) ?? transport,
+      transport: (obj.transport as string | undefined) || transport,
       description: String(obj.description ?? name),
       metadataObject: isMetadataWriteType(type),
       // SAP creates only a shell for these types; the messages/metadata need a locked PUT.
@@ -1027,17 +1030,25 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       }
       const aff = validateAffHeader(plan.type, { description: plan.description, originalLanguage: 'en' });
       if (!aff.valid) errors.push(`AFF metadata validation failed:\n- ${(aff.errors ?? []).join('\n- ')}`);
-      if (plan.type === 'FUNC') {
-        const prepared = prepareFunctionModuleCreateSource(
-          plan.name,
-          plan.source,
-          plan.obj.parameters as FmParameter[] | undefined,
-          await resolveFmDescriptionLanguage(
-            client,
-            plan.group ?? '',
-            plan.obj.parameters as FmParameter[] | undefined,
-          ),
-        );
+      if (plan.type === 'FUNC' && plan.group) {
+        const group = upperCaseAscii(plan.group);
+        const parent = batchPlan.find((entry) => entry.type === 'FUGR' && upperCaseAscii(entry.name.trim()) === group);
+        if (parent) {
+          if (parent.result.index > plan.result.index) {
+            errors.push(
+              `FUNC ${plan.name} references function group "${parent.name}" created later in the batch (entry ${parent.result.index + 1}). Please list the FUGR before its FUNC entries.`,
+            );
+          }
+          // SAP does not know this group yet. Its planned package is safe because execution stops if its create fails.
+          plan.parentPlanned = true;
+          plan.packageName = assertFunctionGroupPackageMatch(parent.name, parent.packageName, plan.obj.package);
+          plan.result.packageName = plan.packageName;
+        }
+        const parameters = plan.obj.parameters as FmParameter[] | undefined;
+        const language = parent
+          ? normalizeAdtLanguage(config.language).toLowerCase()
+          : await resolveFmDescriptionLanguage(client, plan.group, parameters);
+        const prepared = prepareFunctionModuleCreateSource(plan.name, plan.source, parameters, language);
         plan.source = prepared.shouldWrite ? prepared.source : undefined;
         warnings.push(...prepared.warnings.map((warning) => `${plan.type} ${plan.name}: ${warning}`));
       }
@@ -1082,7 +1093,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   // Resolve FUNC's actual inherited package and enforce every package before mutations.
   for (const plan of batchPlan) {
     try {
-      if (plan.type === 'FUNC') {
+      if (plan.type === 'FUNC' && !plan.parentPlanned) {
         plan.packageName = await resolveFunctionGroupCreatePackage(client, plan.group!, plan.obj.package);
         plan.result.packageName = plan.packageName;
       }

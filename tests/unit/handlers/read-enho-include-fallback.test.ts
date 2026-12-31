@@ -230,6 +230,13 @@ describe('SAPRead INCL on an enhancement include', () => {
     expect(result.content[0]?.text).toContain('LAST ACTIVATED');
     expect(result.content[0]?.text).toContain('Source read from active revision 00000');
     expect(result.content[0]?.text).toContain('the direct include read failed.');
+
+    const draft = await handleToolCall(client, DEFAULT_CONFIG, 'SAPRead', {
+      type: 'INCL',
+      name: include,
+      version: 'auto',
+    });
+    expect(draft.isError, 'the active revision must not stand in for a known draft').toBe(true);
   });
   it('reuses fallback source for context-bound discovery without retrying its failed source route', async () => {
     const calls = setup({ context: true });
@@ -289,6 +296,26 @@ describe('SAPRead INCL on an enhancement include', () => {
     expect(result.content[0]?.text).toContain('BKNA1-INDTYP');
     expect(result.content[0]?.text).toContain('Source read from active revision 00000');
     expect(result.content[0]?.text).toContain('the direct include read failed.');
+  });
+
+  it('preserves active revision provenance and extension discovery when the inactive list fails', async () => {
+    setup({ context: true });
+    for (const grep of [undefined, 'INDTYP']) {
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', {
+        type: 'INCL',
+        name: include,
+        version: 'auto',
+        grep,
+        extensions: 'sources',
+        enhancementContext: { type: 'PROG', name: 'ZROOT' },
+      });
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      const summary = JSON.parse(result.content[1]!.text.slice('[extensions] '.length));
+      expect(summary.root.version).toBe('active');
+      expect(summary.providers[0].status).toBe('returned');
+      expect(result.content[0]?.text.split('selected the active version')).toHaveLength(2);
+      expect(result.content[0]?.text).toContain('Source read from active revision 00000');
+    }
   });
 
   it('leaves ordinary includes and inactive reads on the direct route', async () => {
