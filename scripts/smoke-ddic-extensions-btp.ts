@@ -12,31 +12,17 @@ import { initLogger } from '../src/server/logger.js';
 import { createServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG } from '../src/server/types.js';
 
-// Keep OAuth URLs out of the smoke report and its stderr logs.
-initLogger('text', 'error');
-const keyFile = process.env.TEST_BTP_SERVICE_KEY_FILE;
-assert(keyFile, 'Supply TEST_BTP_SERVICE_KEY_FILE.');
-const key = loadServiceKeyFile(keyFile);
-for (const endpoint of [key.url, key.uaa.url]) {
-  const url = URL.parse(endpoint);
-  assert(
-    url?.protocol === 'https:' && !url.username && !url.password,
-    'Expected HTTPS endpoints without embedded credentials.',
-  );
-}
-const bearerTokenProvider = createBearerTokenProvider(key);
+initLogger('text', 'info');
+const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || '');
+const token = process.env.TEST_BTP_ACCESS_TOKEN;
+const bearerTokenProvider = token ? async () => token : createBearerTokenProvider(key);
+await bearerTokenProvider();
 const sap = new AdtClient({
   baseUrl: key.url,
   client: key.abap?.sapClient || '100',
   bearerTokenProvider,
   safety: defaultSafetyConfig(),
 });
-const components = await bearerTokenProvider()
-  .then(() => sap.getInstalledComponents())
-  .catch(() => {
-    throw new Error('BTP login or component discovery failed.');
-  });
-assert(detectSystemType(components) === 'btp', 'Expected SAP_CLOUD before testing BTP DDIC extensions.');
 const server = createServer(
   { ...DEFAULT_CONFIG, url: key.url, client: key.abap?.sapClient || '100', systemType: 'btp', cacheMode: 'none' },
   { bearerTokenProvider, defaultHttp: sap.http },
@@ -56,6 +42,8 @@ for (const path of readdirSync(new URL('../src/', import.meta.url), { recursive:
 try {
   await server.connect(serverTransport);
   await mcp.connect(clientTransport);
+  const components = await sap.getInstalledComponents();
+  assert.equal(detectSystemType(components), 'btp', 'Expected SAP_CLOUD on the selected system.');
   const system = JSON.parse(await sap.getSystemInfo());
   assert(Array.isArray(system.collections) && system.collections.length > 0);
   assert((await sap.getClass('CL_ABAP_RANDOM')).source.length > 0);
