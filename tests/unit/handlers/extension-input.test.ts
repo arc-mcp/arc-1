@@ -22,76 +22,44 @@ describe('extension read inputs', () => {
       SAPReadSchema.safeParse({ type: 'INCL', enhancementContext: { ...context, uri: '/sap/bc/adt/other' } }).success,
     ).toBe(false);
   });
-  it('refuses modes for non-source reads, excluded families, diff and editable envelopes with specific messages', () => {
-    const cases: Array<{ args: Record<string, unknown>; expected: string }> = [
-      {
-        args: { type: 'DDLS', extensions: 'summary' },
-        expected: 'extensions requires a supported source read (TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF, BDEF).',
-      },
-      {
-        args: { type: 'TABLE_CONTENTS', extensions: 'summary' },
-        expected: 'extensions requires a supported source read (TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF, BDEF).',
-      },
-      {
-        args: { type: 'TABL', include: 'indexes', extensions: 'summary' },
-        expected: 'extensions is not supported with include="indexes"; omit extensions.',
-      },
-      {
-        args: { type: 'TABL', include: 'INDEXES', extensions: 'none' },
-        expected: 'extensions is not supported with include="indexes"; omit extensions.',
-      },
-      {
-        args: { type: 'CLAS', include: 'text_symbols', extensions: 'summary' },
-        expected: 'extensions is not supported with include="text_symbols"; omit extensions.',
-      },
-      {
-        args: { type: 'CLAS', include: 'TEXT_SYMBOLS', extensions: 'none' },
-        expected: 'extensions is not supported with include="text_symbols"; omit extensions.',
-      },
-      {
-        args: { type: 'TABL', action: 'diff', name: 'ZROOT', extensions: 'summary' },
-        expected: 'extensions is not supported with action="diff"; omit extensions.',
-      },
-      {
-        args: { type: 'CLAS', format: 'editable', extensions: 'summary' },
-        expected: 'extensions is not supported with format="editable"; omit extensions.',
-      },
-      {
-        args: { type: 'INCL', name: 'ZINCL', format: 'editable', extensions: 'none' },
-        expected: 'extensions is not supported with format="editable"; omit extensions.',
-      },
-      {
-        args: { type: 'PROG', name: 'ZPROG', format: 'editable', extensions: 'sources' },
-        expected: 'extensions is not supported with format="editable"; omit extensions.',
-      },
-    ];
-    for (const { args, expected } of cases) {
-      const result = SAPReadSchema.safeParse(args);
-      expect(result.success).toBe(false);
-      const extIssues = result.error!.issues.filter((i) => i.path.join('.') === 'extensions');
-      expect(extIssues.map((i) => i.message)).toEqual([expected]);
-    }
-  });
-  it('emits specific extension errors on the BTP schema too', () => {
-    for (const { args, expected } of [
-      {
-        args: { type: 'CLAS', format: 'editable', extensions: 'none' },
-        expected: 'extensions is not supported with format="editable"; omit extensions.',
-      },
-      {
-        args: { type: 'TABL', action: 'diff', name: 'ZROOT', extensions: 'summary' },
-        expected: 'extensions is not supported with action="diff"; omit extensions.',
-      },
-      {
-        args: { type: 'CLAS', include: 'text_symbols', extensions: 'summary' },
-        expected: 'extensions is not supported with include="text_symbols"; omit extensions.',
-      },
-    ]) {
-      const result = SAPReadSchemaBtp.safeParse(args);
-      expect(result.success).toBe(false);
-      const extIssues = result.error!.issues.filter((i) => i.path.join('.') === 'extensions');
-      expect(extIssues.map((i) => i.message)).toEqual([expected]);
-    }
+  it.each([SAPReadSchema, SAPReadSchemaBtp])(
+    'identifies the incompatible extension option on each schema',
+    (schema) => {
+      const unsupported =
+        'extensions requires a supported source read (TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF, BDEF).';
+      const cases = [
+        [{ type: 'DDLS' }, unsupported],
+        [{ type: 'TABLE_CONTENTS' }, unsupported],
+        [{ type: 'TABL', include: 'indexes' }, 'extensions is not supported with include="indexes"; omit extensions.'],
+        [{ type: 'TABL', include: 'INDEXES' }, 'extensions is not supported with include="indexes"; omit extensions.'],
+        [
+          { type: 'CLAS', include: 'text_symbols' },
+          'extensions is not supported with include="text_symbols"; omit extensions.',
+        ],
+        [
+          { type: 'CLAS', include: 'TEXT_SYMBOLS' },
+          'extensions is not supported with include="text_symbols"; omit extensions.',
+        ],
+        [{ type: 'TABL', action: 'diff' }, 'extensions is not supported with action="diff"; omit extensions.'],
+        [{ type: 'CLAS', format: 'editable' }, 'extensions is not supported with format="editable"; omit extensions.'],
+      ] as const;
+      for (const [args, expected] of cases) {
+        for (const extensions of ['none', 'summary', 'sources']) {
+          const input = { name: 'ZROOT', ...args, extensions };
+          const result = schema.safeParse(input);
+          expect(
+            result.error?.issues.filter((i) => i.path[0] === 'extensions').map((i) => i.message),
+            JSON.stringify(input),
+          ).toEqual([expected]);
+        }
+      }
+    },
+  );
+  it.each(['PROG', 'INCL'])('explains why editable %s reads must omit extensions', (type) => {
+    const result = SAPReadSchema.safeParse({ type, name: 'ZROOT', format: 'editable', extensions: 'none' });
+    expect(result.error?.issues).toMatchObject([
+      { path: ['extensions'], message: 'extensions is not supported with format="editable"; omit extensions.' },
+    ]);
   });
   it('defaults qualified full source reads to summary', () => {
     for (const type of ['TABL', 'PROG', 'INCL', 'FUNC', 'FUGR', 'CLAS', 'INTF', 'BDEF'])

@@ -396,23 +396,26 @@ it.each(['write', 'unlock'] as const)('edit_content invalidates caches after a %
 });
 
 it.each([
-  { label: 'INTF with valid hash', override: { type: 'INTF' } },
-  { label: 'DDLS with valid hash', override: { type: 'DDLS' } },
-  { label: 'omitted type with valid hash', override: { type: undefined } },
-  { label: 'INTF with omitted hash', override: { type: 'INTF', expectedSourceHash: undefined } },
-  {
-    label: 'INTF with expectedResultHash and omitted source hash',
-    override: { type: 'INTF', expectedSourceHash: undefined, expectedResultHash: 'a'.repeat(64) },
-  },
-])(
-  'edit_content on unsupported type ($label) reports only the type error without cascading hash errors',
-  async ({ override }) => {
-    const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, ...override });
+  { type: 'INTF' },
+  { type: 'DDLS' },
+  { type: undefined },
+  { type: 'INTF', expectedSourceHash: undefined },
+  { type: 'INTF', expectedSourceHash: undefined, expectedResultHash: 'a'.repeat(64) },
+])('reports the unsupported edit_content type without cascading hash errors for %j', async (override) => {
+  const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, ...override });
+  expect(result.isError).toBe(true);
+  const text = result.content[0]?.text;
+  expect(text).toContain('edit_content supports');
+  expect(text).not.toContain('expectedSourceHash');
+  expect(text).not.toContain('expectedResultHash');
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+it.each(['expectedSourceHash', 'expectedResultHash'])(
+  'still validates %s for supported edit_content',
+  async (field) => {
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', { ...textArgs, [field]: 'invalid' });
     expect(result.isError).toBe(true);
-    const text = result.content[0]?.text ?? '';
-    expect(text).toContain('edit_content supports');
-    expect(text).not.toContain('expectedSourceHash');
-    expect(text).not.toContain('expectedResultHash');
+    expect(result.content[0]?.text).toContain(field);
     expect(mockFetch).not.toHaveBeenCalled();
   },
 );

@@ -29,7 +29,6 @@ export const extensionReadProperties = {
 };
 
 export const EXTENSION_READ_TYPES = new Set(['TABL', 'PROG', 'INCL', 'FUNC', 'FUGR', 'CLAS', 'INTF', 'BDEF']);
-const UNSUPPORTED_EXTENSION_INCLUDES = new Set(['indexes', 'text_symbols']);
 
 export function validateExtensionReadInput(
   input: Record<string, unknown>,
@@ -39,16 +38,14 @@ export function validateExtensionReadInput(
     ctx.addIssue({ code: 'custom', path: ['enhancementContext'], message: 'enhancementContext requires type=INCL.' });
   if (input.extensions === undefined) return;
   const fail = (message: string) => ctx.addIssue({ code: 'custom', path: ['extensions'], message });
+  const include = typeof input.include === 'string' ? input.include.toLowerCase() : undefined;
   if (!EXTENSION_READ_TYPES.has(String(input.type))) {
-    fail('extensions requires a supported source read (TABL, PROG, INCL, FUNC, FUGR, CLAS, INTF, BDEF).');
+    fail(`extensions requires a supported source read (${[...EXTENSION_READ_TYPES].join(', ')}).`);
   } else if (input.format === 'editable') {
     fail('extensions is not supported with format="editable"; omit extensions.');
   } else if (input.action) {
     fail(`extensions is not supported with action="${String(input.action)}"; omit extensions.`);
-  } else {
-    const include = typeof input.include === 'string' ? input.include.toLowerCase() : '';
-    if (UNSUPPORTED_EXTENSION_INCLUDES.has(include)) {
-      fail(`extensions is not supported with include="${include}"; omit extensions.`);
-    }
+  } else if (include === 'indexes' || include === 'text_symbols') {
+    fail(`extensions is not supported with include="${include}"; omit extensions.`);
   }
 }
