@@ -16,11 +16,27 @@ const pr = {
   user: { id: 123 },
   author_association: 'CONTRIBUTOR',
   changed_files: 1,
-  commits: 2,
+  additions: 2,
+  deletions: 1,
+  commits: 1,
 };
 
 function fixture() {
-  const pulls = { get: vi.fn().mockResolvedValue({ data: pr }), listFiles: vi.fn(), listReviews: vi.fn() };
+  const pulls = {
+    get: vi.fn().mockResolvedValue({ data: pr }),
+    listFiles: vi.fn(),
+    listReviews: vi.fn(),
+    listCommits: vi.fn(),
+  };
+  const getTree = vi.fn().mockImplementation(({ tree_sha }) => ({
+    data: {
+      tree:
+        tree_sha === 'dir'
+          ? [{ path: 'copilot-instructions.md', mode: '100644', sha: 'guide' }]
+          : [{ path: '.github', type: 'tree', sha: 'dir' }],
+    },
+  }));
+  const getCommit = vi.fn();
   const request = vi.fn().mockResolvedValue({ status: 201 });
   const paginate = vi.fn().mockResolvedValue([]);
   const core = {
@@ -29,15 +45,21 @@ function fixture() {
     info: vi.fn(),
     summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() },
   };
-  const context = { repo: { owner: 'arc-mcp', repo: 'arc-1' }, payload: { pull_request: pr, before: 'b'.repeat(40) } };
+  const context = {
+    repo: { owner: 'arc-mcp', repo: 'arc-1' },
+    sha: 'trusted',
+    payload: { pull_request: { ...pr }, before: 'b'.repeat(40) },
+  };
+  const env = { REQUEST_COPILOT: 'false' };
   const run = (job: typeof inventory) =>
     runInNewContext(`(async () => { ${job.steps[0].with.script} })()`, {
       context,
-      github: { rest: { pulls }, request, paginate },
+      github: { rest: { pulls, git: { getTree }, repos: { getCommit } }, request, paginate },
+      process: { env },
       core,
       setTimeout: (resolve: () => void) => resolve(),
     });
-  return { pulls, request, paginate, core, run };
+  return { pulls, request, paginate, core, run, getTree, getCommit, context, env };
 }
 
 describe('external PR review', () => {
@@ -47,7 +69,8 @@ describe('external PR review', () => {
     });
     expect(workflow.permissions).toEqual({});
     expect(Object.keys(workflow.jobs)).toEqual(['inventory', 'copilot']);
-    expect(inventory.permissions).toEqual({ 'pull-requests': 'read' });
+    expect(inventory.permissions).toEqual({ 'pull-requests': 'read', contents: 'read' });
+    expect(inventory.env).toEqual({ REQUEST_COPILOT: `\${{ ${copilot.if} }}` });
     expect(copilot.needs).toBe('inventory');
     expect(copilot.if).toBe("vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true'");
     expect(copilot.permissions).toEqual({ 'pull-requests': 'write' });
@@ -96,7 +119,7 @@ describe('external PR review', () => {
     for (const hint of [
       'current',
       'base',
-      'b'.repeat(40),
+      `/compare/${'b'.repeat(40)}..current`,
       'Review instructions',
       'Dependencies',
       'SAP access',
@@ -108,6 +131,96 @@ describe('external PR review', () => {
     expect(summary).not.toMatch(/private patch|::error::|example.org/);
     expect(request).not.toHaveBeenCalled();
     expect(core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it('links trusted guidance and distinguishes an absent, replaced or symlinked head file from a matching blob', async () => {
+    const { getTree, getCommit, paginate, core, run, env } = fixture();
+    paginate.mockImplementation(async (_endpoint, _options, map) =>
+      map({ data: [{ filename: 'src/adt/http.ts', patch: '+change' }] }),
+    );
+    for (const [mode, sha] of [
+      ['100644', 'guide'],
+      ['100644', 'other'],
+      ['120000', 'guide'],
+      ['', ''],
+    ]) {
+      getTree
+        .mockResolvedValueOnce({ data: { tree: [{ path: '.github', type: 'tree', sha: 'trusted-dir' }] } })
+        .mockResolvedValueOnce({ data: { tree: [{ path: 'copilot-instructions.md', mode: '100644', sha: 'guide' }] } })
+        .mockResolvedValueOnce({ data: { tree: [{ path: '.github', type: 'tree', sha: 'fork-dir' }] } })
+        .mockResolvedValueOnce({ data: { tree: mode ? [{ path: 'copilot-instructions.md', mode, sha }] : [] } });
+      await run(inventory);
+      const summary = core.summary.addRaw.mock.lastCall?.[0];
+      expect(summary).toContain('/blob/trusted/.github/copilot-instructions.md');
+      expect(summary).toContain(
+        mode === '100644' && sha === 'guide' ? 'Same instructions file' : 'Head instructions missing',
+      );
+      expect(summary).toContain(env.REQUEST_COPILOT === 'true' ? 'request enabled' : 'request off');
+      expect(summary).toContain('per-user state');
+      env.REQUEST_COPILOT = 'true';
+    }
+    expect(getTree).toHaveBeenCalledWith({ owner: 'arc-mcp', repo: 'arc-1', tree_sha: 'current' });
+    expect(getCommit).not.toHaveBeenCalled();
+  });
+
+  it('separates changed test files from test results and flags partial patches and focused checks', async () => {
+    const { pulls, paginate, core, run } = fixture();
+    const data = [
+      'src/handlers/write/create.ts',
+      'src/handlers/schemas.ts',
+      'tests/unit/create.test.ts',
+      'tests/fixtures/example.json',
+      'scripts/ci/check-file-sizes.mjs',
+      'src/adt/atc.ts',
+      'src/authz/policy.ts',
+    ].map((filename) => ({ filename, patch: '+test', additions: 1, deletions: 0 }));
+    data[2]!.deletions = 1;
+    pulls.get.mockResolvedValue({ data: { ...pr, changed_files: data.length } });
+    paginate.mockImplementation(async (_endpoint, _options, map) => map({ data }));
+    await run(inventory);
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    for (const hint of [
+      'Unit 1 · Integration/E2E 0 · Fixtures 1',
+      'real packages',
+      'public schema',
+      'CI limits',
+      'incomplete results',
+      'target restrictions',
+    ])
+      expect(summary).toContain(hint);
+    expect(summary).toMatch(/missing patches.+create\.test\.ts/);
+  });
+
+  it('surfaces a reverted hook and merge-only files with partial history and per-commit limits visible', async () => {
+    const { context, pulls, getCommit, paginate, run, core } = fixture();
+    context.payload.pull_request.commits = 11;
+    pulls.get.mockResolvedValue({ data: context.payload.pull_request });
+    const commits = Array.from({ length: 10 }, (_, i) => ({ sha: `previous${i}` })).concat({ sha: 'current' });
+    paginate.mockImplementation(async (endpoint, _options, map) =>
+      map({ data: endpoint === pulls.listCommits ? commits : [{ filename: 'src/handlers/write.ts', patch: '+fix' }] }),
+    );
+    getCommit.mockImplementation(({ ref }) => ({
+      headers: ref === 'previous1' ? { link: 'another page' } : {},
+      data: {
+        parents: ref === 'current' ? [{}, {}] : [{}],
+        files:
+          ref === 'current'
+            ? [{ filename: 'app/package-lock.json' }]
+            : [
+                { filename: 'example.txt', patch: ref === 'previous1' ? '+eval(privateText)' : '+change' },
+                { filename: '::error::[bad]', patch: '+process.env.PRIVATE' },
+              ],
+      },
+    }));
+    await run(inventory);
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    expect(getCommit).toHaveBeenCalledTimes(10);
+    expect(summary).toContain('10 of 11 sampled');
+    expect(summary).toContain('Partial history');
+    expect(summary).toContain('Incomplete commit diff');
+    expect(summary).toMatch(/Commit previous1 .+example\.txt/);
+    expect(summary).toMatch(/Merge current .+package-lock\.json/);
+    expect(summary).not.toMatch(/PRIVATE|privateText|::error::/);
   });
 
   it('flags added execution and data access markers even outside known paths without exposing source', async () => {

@@ -23,7 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # Tree metadata and individual commit diffs, no checkout.
       pull-requests: read
+    env:
+      REQUEST_COPILOT: ${{ vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true' }}
     steps:
       - name: Identify changes to inspect before checkout
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -31,11 +34,30 @@ jobs:
           script: |
             const pr = context.payload.pull_request;
             const params = { ...context.repo, pull_number: pr.number };
+            const repoUrl = 'https://github.com/arc-mcp/arc-1';
+            const guide = '.github/copilot-instructions.md';
+            // Copilot sees the head's guidance. Compare ordinary files by blob ID without reading the instructions.
+            async function guidanceBlob(ref) {
+              const entry = async (tree_sha, name) => {
+                const { data } = await github.rest.git.getTree({ ...context.repo, tree_sha });
+                if (!data.truncated) return data.tree.find(item => item.path === name);
+              };
+              const dir = await entry(ref, '.github');
+              if (dir?.type !== 'tree') return;
+              const file = await entry(dir.sha, 'copilot-instructions.md');
+              if (file?.mode === '100644') return file.sha;
+            }
+            const trusted = await guidanceBlob(context.sha);
+            const matchesGuide = trusted && trusted === await guidanceBlob(pr.head.sha);
+
             // Treat patches strictly as data. Retain flags, never the source lines or matched values.
-            function inspect({ filename, previous_filename, patch }) {
-              const added = patch?.split('\n').filter(line => line.startsWith('+')) ?? [];
+            function inspect({ filename, previous_filename, patch, additions, deletions }) {
+              const lines = patch?.split('\n') ?? [];
+              const added = lines.filter(line => line.startsWith('+'));
+              const missing = (additions != null && additions !== added.length) ||
+                (deletions != null && deletions !== lines.filter(line => line.startsWith('-')).length);
               return {
-                filename, previous_filename, opaque: !patch,
+                filename, previous_filename, opaque: !patch || missing,
                 hidden: added.some(line => /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(line)),
                 execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(/.test(line)),
                 access: added.some(line => /\b(process\.env\b|secrets(?:\.[a-z_]|[ \t]*\[)|fetch\(|node:(net|https?|dns|tls)\b)/i.test(line)),
@@ -43,6 +65,17 @@ jobs:
             }
             const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 },
               ({ data }) => data.map(inspect));
+            const history = [];
+            if (pr.commits !== 1) {
+              const commits = await github.paginate(github.rest.pulls.listCommits, { ...params, per_page: 100 },
+                ({ data }) => data.map(c => c.sha));
+              // Bound work on untrusted histories. A later commit can remove an earlier execution hook.
+              for (const sha of commits.slice(-10)) {
+                const { data, headers } = await github.rest.repos.getCommit({ ...context.repo, ref: sha, per_page: 100 });
+                history.push({ sha, merge: data.parents.length > 1, partial: !data.files || !!headers.link,
+                  files: (data.files ?? []).map(inspect) });
+              }
+            }
             const { data: current } = await github.rest.pulls.get(params);
             if (current.state !== 'open' || current.head.sha !== pr.head.sha ||
                 current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
@@ -54,11 +87,18 @@ jobs:
 
             const lines = [
               `## PR #${pr.number} at ${pr.head.sha}`,
-              `Base ${pr.base.sha} · Files ${files.length} · Commits ${current.commits}`,
-              'Sample paths and hints from available patch lines only. Inspect the full diff before running code.',
+              `Base ${pr.base.sha} · Files ${files.length} (+${current.additions}/-${current.deletions}) · Commits ${current.commits}`,
+              process.env.REQUEST_COPILOT === 'true'
+                ? 'Copilot request enabled. Verify the separate review and its commit ID.'
+                : '**Automatic Copilot request off.** Check for a manual review of this head.',
+              `[Trusted criteria](${repoUrl}/blob/${context.sha}/${guide}) · ` + (matchesGuide
+                ? 'Same instructions file on the head. This cannot confirm which guidance Copilot used.'
+                : '**Head instructions missing, different or unverified.** Apply the trusted criteria manually.'),
+              'Inspect the full diff before running code. The following are hints from available patches.',
             ];
             const before = context.payload.before;
-            if (/^[0-9a-f]{40}$/.test(before)) lines.push(`Previous head ${before}. Recheck the full diff and every new commit.`);
+            if (/^[0-9a-f]{40}$/.test(before))
+              lines.push(`[Changes since ${before}](${repoUrl}/compare/${before}..${pr.head.sha}) · Recheck earlier findings.`);
             function report(label, matches) {
               if (!matches.length) return;
               // Never render raw Markdown, workflow commands or control characters from the PR.
@@ -74,10 +114,39 @@ jobs:
             report('Process, dynamic code or install markers added', files.filter(f => f.execution));
             report('Environment, secret or network references added', files.filter(f => f.access));
             report('Review instructions and tooling', files.filter(f => matches(f, tooling)));
-            report('Dependencies and execution', files.filter(f => matches(f, execution)));
-            report('SAP access and data handling', files.filter(f => matches(f, /^src\/(adt|authz|cache|handlers|server)\//i)));
+            report('Dependencies and execution (including CI scripts)', files.filter(f => matches(f, execution)));
+            report('SAP access and data handling', files.filter(f => matches(f, /^src\/(adt|authz|cache|context|handlers|server)\//i)));
             report('Inspect separately for missing patches or Copilot exclusions',
               files.filter(f => f.opaque || matches(f, excluded)));
+
+            if (current.commits > 1) {
+              lines.push(`### [Commit history](${repoUrl}/pull/${pr.number}/commits) · ${history.length} of ${current.commits} sampled`,
+                'Check removed changes too. Merge diffs can include upstream files.');
+              if (history.length !== current.commits || history.at(-1)?.sha !== pr.head.sha)
+                lines.push('**Partial history.** Inspect every unsampled commit manually.');
+              for (const c of history) {
+                const label = (c.merge ? 'Merge ' : 'Commit ') + c.sha.slice(0, 12);
+                if (c.partial) lines.push(`**${label}** · Incomplete commit diff. Inspect all files manually.`);
+                report(label + ' · execution, tooling, data access, hidden characters or missing patches',
+                  c.files.filter(f => f.hidden || f.execution || f.access || f.opaque || matches(f, tooling) || matches(f, execution)));
+              }
+            }
+
+            lines.push('### Review handoff');
+            const count = re => files.filter(f => re.test(f.filename)).length;
+            lines.push(`Test files changed (no run evidence) · Unit ${count(/^tests\/unit\//)} · Integration/E2E ${count(/^tests\/(integration|e2e)\//)} · Fixtures ${count(/^tests\/fixtures\//)}`);
+            const focus = (re, question) => {
+              if (files.some(f => matches(f, re))) lines.push('- ' + question);
+            };
+            focus(/^scripts\/ci\//, 'Which CI limits or skip rules changed? Verify the original guard still catches regressions.');
+            focus(/^src\/(authz\/|adt\/(safety|transport)|handlers\/transport)/, 'Verify scopes, default-off gates, target restrictions and refused operations before SAP I/O.');
+            focus(/^src\/(adt\/(http|discovery)|cache\/|server\/(http|server|per-user-))/, 'Trace per-user state, cold caches, authentication failures and retries. Could a write be repeated?');
+            focus(/^src\/handlers\/write[./-]/, 'Check real packages, locks and fail-fast behavior before each write. Verify partial failures and untouched data.');
+            focus(/^src\/handlers\/write\/create\./, 'Compare single and batch creates. What happens to dependent objects if a parent fails?');
+            focus(/^src\/(context\/.*surgery|handlers\/write\/(rap|.*surgery))/, 'Check exact edit boundaries, includes and stale versions. Which checks happen only at activation?');
+            focus(/^src\/handlers\/(tools|schemas|extension-)/, 'Compare public schema, validation and handlers. Do unsupported inputs still fail before SAP calls?');
+            focus(/^src\/(adt\/(aunit|atc)|handlers\/diagnose)/, 'Check read limits, missing evidence and incomplete results. Can a failed run appear clean?');
+            lines.push('Confirm need and simpler alternatives. Record file, line, impact and next test. Separate mocks from verified SAP behavior.');
             const summary = lines.join('\n\n');
             core.info(summary);
             await core.summary.addRaw(summary).write();
@@ -114,7 +183,7 @@ jobs:
                 ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'].includes(r.state));
               if (review) {
                 const url = `https://github.com/arc-mcp/arc-1/pull/${pr.number}#pullrequestreview-${review.id}`;
-                await core.summary.addRaw(`[Copilot review for ${pr.head.sha}](${url}) · Inspect the findings before checkout.`).write();
+                await core.summary.addRaw(`[Copilot review for ${pr.head.sha}](${url}) · Inspect the overview and inline comments. A submitted review can still require manual checks.`).write();
                 return core.notice(`Copilot reviewed ${pr.head.sha} (review ${review.id}).`);
               }
               if (!requested) {

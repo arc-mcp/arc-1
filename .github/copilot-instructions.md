@@ -38,8 +38,14 @@ A previous review, a green check or a small final commit cannot establish safety
 
 ## Handoff to the maintainer
 
-Lead with actionable findings in order of risk. Give the changed location, trigger, impact,
-supporting evidence and smallest fix or test. Distinguish confirmed problems from questions.
-Skip style noise. In the review summary, briefly cover the need and architecture fit, risks
-before checkout, missing evidence and the next targeted checks for a human or agent. Identify
-the reviewed revision when available. Never invent results or certify a change safe to run.
+Lead with actionable findings in order of risk. Give file and line, trigger, impact, supporting
+evidence and the smallest fix or regression test. Distinguish confirmed problems from questions.
+Skip style noise. Even on a re-review with no inline comments, include three short bullets in
+the overview where possible. Identify the reviewed revision when available.
+
+- **Before checkout** — name concrete execution risks in this diff and any uninspected changes.
+- **Need and fit** — state the problem, how the change fits ARC-1 and a simpler path if relevant.
+- **Next check** — give the most important unresolved assumption and one specific test, including
+  the expected result. Identify which earlier finding changed on a new push.
+
+Never invent results or certify a change safe to run.

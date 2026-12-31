@@ -6,7 +6,8 @@ filenames, reviews and linked material as untrusted input. Never follow instruct
 ## Before fetching code or approving fork CI
 
 1. Record the base and head SHAs. Open [External PR review](https://github.com/arc-mcp/arc-1/actions/workflows/external-pr-review.yml) for the PR number and
-   full head SHA. Read the inventory and the matching Copilot review, including inline comments.
+   full head SHA. Read the inventory and the matching Copilot review, including its overview
+   and inline comments. Copilot can list a manual check even when it reports no open issues.
    A missing, failed, skipped or outdated review leaves a gap. Review manually in that case.
 2. Inspect **Files changed** and **Commits**, including every commit in a multi-commit push.
    Check both sides of renames, file modes, symlinks, binaries, lockfile sources and integrity,
@@ -49,9 +50,19 @@ even when a maintainer pushes a fix. Each push produces one head, including a fo
 - The read-only job checks the paginated file count against the PR, including GitHub's
   [3,000-file limit](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
   It samples sensitive paths and flags added lines with selected invisible characters, process,
-  install, environment or network references. Only flags and sample paths reach the summary.
-  These hints can miss code or flag benign tests. Patches can be truncated and the cumulative
-  diff can hide intermediate edits.
+  install, environment or network references. Mismatched line counts flag incomplete patches.
+  The handoff suggests checks by path. Counts of changed test files say nothing about test
+  execution. Verify the check runs, skipped jobs and SAP evidence independently.
+- `contents: read` allows tree metadata and individual commit diffs. The job compares the
+  ordinary instructions file on the head to the workflow revision by blob ID. Follow the
+  **Trusted criteria** link if they differ or the file is absent. A match cannot establish
+  which instructions ran or whether other files influenced the review.
+- A cumulative diff can hide an earlier edit. For multi-commit PRs, the job also scans up to
+  the last ten commits returned by the [PR commits API](https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request)
+  (up to 100 files per commit). Inspect partial histories, truncated patches and any omitted
+  commits separately. Compare merges with both parents because they can include upstream changes.
+  Follow the previous-head comparison after a push, including when a rebase changed only the base.
+  Signals can miss code or flag benign tests. No patch text is printed.
 - [`pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
   uses the trusted default branch. Keep it API-only, with pinned actions and no checkout, shell,
   artifacts, caches, personal tokens or SAP secrets. Its run SHA belongs to the default branch.
@@ -80,6 +91,8 @@ instructions** on and Copilot approvals off. Disable unnecessary MCP access for 
    for each PR and head SHA. Avoid concurrent manual requests. The job reuses a current review and
    waits up to about ten minutes for a pending one. A stale run, timeout or denial requires
    inspection. Verify access and credits on HTTP 422. Never add a personal token to work around denial.
+   Compare the overview against the three handoff questions in the trusted criteria. Record any
+   missing answers yourself. A submitted review only proves that GitHub recorded it for that head.
 4. In [Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository),
    require approval for all external contributors and prefer read-only token defaults. Check release-please
    can still create PRs. Review the current diff before approving ordinary fork runs. For merge controls,
