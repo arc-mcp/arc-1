@@ -1,8 +1,37 @@
+import { XMLValidator } from 'fast-xml-parser';
 import type { AdtClient } from './client.js';
-import { AdtApiError, isNotFoundError } from './errors.js';
+import { AdtApiError, AdtSafetyError, isNotFoundError } from './errors.js';
 import type { AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { assertCanonicalAdtObjectUri } from './path-safety.js';
+import { parseXml } from './xml-parser.js';
+
+/** Only the requested, saved program's own package can authorize a write after a cached miss. */
+function verifiedProgramPackage(xml: string, expectedName: string): string {
+  const invalid = new AdtSafetyError('Cannot verify the package from the returned program metadata.');
+  if (XMLValidator.validate(xml) !== true) throw invalid;
+  const parsed = parseXml(xml);
+  const program = parsed.abapProgram as Record<string, unknown> | undefined;
+  const name = program?.['@_name'];
+  const version = program?.['@_version'];
+  const ref = program?.packageRef as Record<string, unknown> | undefined;
+  const pkg = ref?.['@_name'];
+  const container = program?.containerRef as Record<string, unknown> | undefined;
+  if (
+    Object.keys(parsed).some((key) => key !== '?xml' && key !== 'abapProgram') ||
+    program?.['@_type'] !== 'PROG/P' ||
+    typeof name !== 'string' ||
+    name.toUpperCase() !== expectedName.toUpperCase() ||
+    (version !== 'active' && version !== 'inactive') ||
+    typeof pkg !== 'string' ||
+    !pkg.trim() ||
+    (ref?.['@_packageName'] ?? pkg) !== pkg ||
+    Array.isArray(container) ||
+    (container?.['@_packageName'] ?? pkg) !== pkg
+  )
+    throw invalid;
+  return pkg;
+}
 
 /** Read the package from an existing ADT object's own metadata. */
 export async function readObjectPackage(
@@ -29,6 +58,8 @@ export async function readObjectPackage(
       error.notFoundMayBeReplayed = false; // SAP has just confirmed it.
       throw error;
     });
+    const program = /^\/sap\/bc\/adt\/programs\/programs\/([^/?]+)(?:\?|$)/i.exec(uri)?.[1];
+    if (program) return verifiedProgramPackage(response.body, decodeURIComponent(program));
   }
   const packageRefMatch = response.body.match(/adtcore:packageRef[^>]*adtcore:name="([^"]*)"/);
   if (packageRefMatch?.[1]) return packageRefMatch[1];
