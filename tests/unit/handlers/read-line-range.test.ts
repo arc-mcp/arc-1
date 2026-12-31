@@ -56,7 +56,7 @@ describe('line-range mode boundaries', () => {
       lineEnd: 2,
     });
     expect(result.isError).toBeUndefined();
-    expect(result.content[0]?.text).toContain('No inactive draft exists');
+    expect(result.content[0]?.text).toContain('either the active version or an inactive draft');
     expect(result.content[0]?.text).toContain('    2: WRITE 1.');
     expect(result.content[0]?.text).not.toContain('    2: Note:');
   });
