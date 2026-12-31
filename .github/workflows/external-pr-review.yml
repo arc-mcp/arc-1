@@ -50,13 +50,14 @@ jobs:
             const guide = '.github/copilot-instructions.md';
             // Treat patches strictly as data. Retain flags, never the source lines or matched values.
             const hiddenPath = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
-            function inspect({ filename, previous_filename, patch, additions, deletions }) {
+            function inspect({ filename, previous_filename, patch, additions, deletions, status, changes }) {
+              const renameOnly = status === 'renamed' && previous_filename && changes === 0 && !additions && !deletions;
               const lines = patch?.split('\n') ?? [];
               const added = lines.filter(line => line.startsWith('+'));
               const missing = (additions != null && additions !== added.length) ||
                 (deletions != null && deletions !== lines.filter(line => line.startsWith('-')).length);
               return {
-                filename, previous_filename, opaque: !patch || missing,
+                filename, previous_filename, opaque: (!patch && !renameOnly) || missing,
                 hidden: added.some(line => /[\p{Cf}\p{Zl}\p{Zp}]/u.test(line)),
                 execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(|(?<![.\w])(?:exec|spawn)\s*\(/.test(line)),
                 access: added.some(line => /\b(process\.env\b|secrets(?:\.[a-z_]|[ \t]*\[)|fetch\(|node:(net|https?|dns|tls)\b)/i.test(line)),
@@ -70,9 +71,18 @@ jobs:
                 ({ data }) => data.map(c => c.sha));
               // GitHub caps this list at 250 commits. Never silently sample, even for reverted changes.
               for (const sha of commits) {
-                const { data, headers } = await github.rest.repos.getCommit({ ...context.repo, ref: sha, per_page: 100 });
-                history.push({ sha, merge: data.parents.length > 1, partial: !data.files || !!headers.link,
-                  files: (data.files ?? []).map(inspect) });
+                const item = { sha, merge: false, partial: true, files: [] };
+                history.push(item);
+                for (let page = 1; page <= 30; page++) {
+                  const { data, headers } = await github.rest.repos.getCommit({ ...context.repo, ref: sha, per_page: 100, page });
+                  item.merge ||= data.parents.length > 1;
+                  if (!data.files) break;
+                  item.files.push(...data.files.map(inspect));
+                  if (!headers.link?.includes('rel="next"')) {
+                    item.partial = item.files.length >= 3000;
+                    break;
+                  }
+                }
               }
             }
             const { data: current } = await github.rest.pulls.get(params);
@@ -90,7 +100,7 @@ jobs:
             // Contributor advice comes from the trusted workflow, even when the head predates our guide.
             // Never infer a defect, missing evidence or test result from a path.
             const matches = (file, re) => re.test(file.filename) || re.test(file.previous_filename ?? '');
-            const reviewControls = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.github\/(instructions|agents|skills|workflows\/copilot-setup-steps\.ya?ml)|\.(agents|claude)\/skills)(\/|$)/i;
+            const reviewControls = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.github\/(copilot-instructions\.md|instructions|agents|skills|workflows\/copilot-setup-steps\.ya?ml)|\.(agents|claude)\/skills)(\/|$)/i;
             const changesControls = files.some(f => matches(f, reviewControls));
             const lines = [
               '### Maintainer preflight',

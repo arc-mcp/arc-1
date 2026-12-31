@@ -88,8 +88,8 @@ one head. A maintainer can also run the workflow manually on `main` for an exist
   and suggests additional checks by path. Every indicator needs human verification.
 - Every commit in a multi-commit PR gets its own inspection, including earlier changes that have
   since been reverted. The job reports incomplete coverage on [GitHub API limits](https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request)
-  such as more than 250 commits, 3,000 files across a PR or a second page of files within
-  one commit. A superseded head cannot establish coverage of its replacement. Check file modes,
+  such as more than 250 commits, missing PR files or a 3,000-file commit. Pure renames have no text diff.
+  Both paths still go through the inventory. A superseded head cannot establish coverage of its replacement. Check file modes,
   binary data, truncated diffs and merge commits separately.
 - A separate private process can read these public events, including multiple pushes between scans.
   It reviews immutable comparisons with the trusted criteria, isolated Copilot CLI and no model

@@ -231,16 +231,18 @@ describe('external PR review', () => {
       map({ data: endpoint === pulls.listCommits ? commits : [{ filename: 'src/handlers/write.ts', patch: '+fix' }] }),
     );
     getCommit.mockImplementation(({ ref }) => ({
-      headers: ref === 'previous0' ? { link: 'another page' } : {},
+      headers: {},
       data: {
         parents: ref === 'current' ? [{}, {}] : [{}],
         files:
-          ref === 'current'
-            ? [{ filename: 'app/package-lock.json' }]
-            : [
-                { filename: 'example.txt', patch: ref === 'previous0' ? '+eval(privateText)' : '+change' },
-                { filename: '::error::[bad]', patch: '+process.env.PRIVATE' },
-              ],
+          ref === 'previous2'
+            ? undefined
+            : ref === 'current'
+              ? [{ filename: 'app/package-lock.json' }]
+              : [
+                  { filename: 'example.txt', patch: ref === 'previous0' ? '+eval(privateText)' : '+change' },
+                  { filename: '::error::[bad]', patch: '+process.env.PRIVATE' },
+                ],
       },
     }));
     await run(inventory);
@@ -253,6 +255,37 @@ describe('external PR review', () => {
     expect(summary).toMatch(/Commit previous0 .+example\.txt/);
     expect(summary).toMatch(/Merge current .+package-lock\.json/);
     expect(summary).not.toMatch(/PRIVATE|privateText|::error::/);
+  });
+
+  it('follows commit pagination for merges and accepts exact renames without skipping either path', async () => {
+    const { context, pulls, getCommit, paginate, run, core } = fixture();
+    const rename = {
+      filename: 'notes.md',
+      previous_filename: '.vscode/tasks.json',
+      status: 'renamed',
+      changes: 0,
+      additions: 0,
+      deletions: 0,
+    };
+    context.payload.pull_request.commits = 2;
+    pulls.get.mockResolvedValue({ data: context.payload.pull_request });
+    paginate.mockImplementation(async (endpoint, _options, map) =>
+      map({ data: endpoint === pulls.listCommits ? [{ sha: 'first' }, { sha: 'current' }] : [rename] }),
+    );
+    getCommit.mockImplementation(({ ref, page }) => ({
+      headers: ref === 'current' && page === 1 ? { link: '<page2>; rel="next"' } : {},
+      data: {
+        parents: ref === 'current' ? [{}, {}] : [{}],
+        files: page === 1 ? [rename] : [{ filename: 'page2.txt', patch: '+process.env.example' }],
+      },
+    }));
+    await run(inventory);
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(getCommit).toHaveBeenCalledTimes(3);
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    expect(summary).toContain('Review instructions and tooling');
+    expect(summary).toContain('page2.txt');
+    expect(summary).not.toContain('Incomplete commit diff');
   });
 
   it('reports a truncated commit list as incomplete even if all returned patches are present', async () => {
