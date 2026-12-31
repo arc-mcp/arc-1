@@ -131,7 +131,9 @@ export type IncludeReader = (name: string, optional: boolean, request: AdtReques
 type StatementNode = {
   get(): unknown;
   getTokens(): Array<{ getStr(): string }>;
-  findFirstExpression(type: unknown): { concatTokens(): string; getFirstToken(): { getRow(): number } } | undefined;
+  findFirstExpression(
+    type: unknown,
+  ): { concatTokens(): string; getFirstToken(): { getRow(): number; getCol(): number } } | undefined;
 };
 
 const KEYWORD = 'INCLUDE';
@@ -231,24 +233,26 @@ function includeStatementRanges(lines: string[]): Array<[number, number]> {
 /** INCLUDE statements of an ABAP source in source order (type includes excluded). */
 export function findIncludeStatements(source: string): IncludeStatement[] {
   if (!/include/i.test(source)) return [];
-  const lines = source.replace(/\r\n/g, '\n').split('\n');
+  // The abaplint lexer strips all carriage returns before counting columns.
+  const lines = source.replaceAll('\r', '').split('\n');
   const ranges = includeStatementRanges(lines);
   const statements: IncludeStatement[] = [];
   for (let first = 0; first < ranges.length; first += PARSE_BLOCK_STATEMENTS) {
     const block = ranges.slice(first, first + PARSE_BLOCK_STATEMENTS);
     const offset = block[0]![0];
     const rows = new Array<string>(block.at(-1)![1] - offset + 1).fill('');
-    // SAP also accepts an escaped name (INCLUDE !zinc), abaplint does not.
-    for (const [from, to] of block)
-      for (let row = from; row <= to; row++) rows[row - offset] = lines[row]!.replaceAll('!', ' ');
-    statements.push(...parseIncludeStatements(rows.join('\n'), offset));
+    for (const [from, to] of block) for (let row = from; row <= to; row++) rows[row - offset] = lines[row]!;
+    statements.push(...parseIncludeStatements(rows, offset));
   }
   return statements;
 }
 
-/** abaplint's INCLUDE statements in `text`, with their lines moved down by `offset` rows. */
-function parseIncludeStatements(text: string, offset: number): IncludeStatement[] {
+/** abaplint's INCLUDE statements in `rows`, with their lines moved down by `offset` rows. */
+function parseIncludeStatements(rows: string[], offset: number): IncludeStatement[] {
   const registry = new Registry(getDefaultAbaplintConfig(DEFAULT_VERSION));
+  // SAP accepts escaped names (!zinc) and dollar signs (LSUUC$05). Mask both for abaplint
+  // without moving its tokens, then read the exact name from the original row.
+  const text = rows.join('\n').replaceAll('!', ' ').replaceAll('$', '_');
   registry.addFile(new MemoryFile('zarc1_include_scan.prog.abap', text));
   registry.parse();
   const statements: IncludeStatement[] = [];
@@ -261,9 +265,12 @@ function parseIncludeStatements(text: string, offset: number): IncludeStatement[
       const name = statement.findFirstExpression(Expressions.IncludeName);
       if (!name) continue;
       const words = statement.getTokens().map((token) => token.getStr().toUpperCase());
+      const token = name.getFirstToken();
+      const row = token.getRow();
+      const start = token.getCol() - 1;
       statements.push({
-        name: name.concatTokens(),
-        line: name.getFirstToken().getRow() + offset,
+        name: rows[row - 1]!.slice(start, start + name.concatTokens().length),
+        line: row + offset,
         ifFound: words.some((word, index) => word === 'IF' && words[index + 1] === 'FOUND'),
       });
     }

@@ -1623,6 +1623,8 @@ ENDCLASS.`;
       it.each([
         ['INCLUDE ztests IF FOUND.', 'ZTESTS'],
         ['INCLUDE z#inc11 IF FOUND.', 'Z%23INC11'],
+        ['INCLUDE LSUUC$05.', 'LSUUC%2405'],
+        ['INCLUDE !Z$TESTS IF FOUND.', 'Z%24TESTS'],
         ['INCLUDE: <icon>, ztests.', 'ZTESTS'],
       ])('audits omitted tests in %s', async (source, name) => {
         const { payload, before, after } = await auditProgram(source, {
@@ -1638,6 +1640,16 @@ ENDCLASS.`;
             omittedNonHarmlessTestClasses: [{ testClass: 'LTCL_DANGEROUS', riskLevel: 'dangerous' }],
           },
         });
+      });
+
+      it('keeps dollar and underscore names distinct even in a chain', async () => {
+        const { payload, before, after } = await auditProgram('INCLUDE: z_bar, z$bar IF FOUND.', {
+          Z_BAR: 'DATA a TYPE i.',
+          'Z%24BAR': dangerous,
+        });
+        expect(before).toEqual(['Z_BAR', 'Z%24BAR']);
+        expect(after).toEqual(before);
+        expect(payload.outcome).toBe('incomplete');
       });
 
       it('counts missing optional includes towards the 80-block source limit', async () => {
