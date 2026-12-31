@@ -75,8 +75,10 @@ instructions** on and Copilot approvals off. Disable unnecessary MCP access for 
    Contributors can trigger repeated requests. Set the Actions repository variable
    `ARC1_EXTERNAL_COPILOT_REVIEW` to `true` only for that rollout. Set it to `false` to stop future requests.
 3. After merge, check an external draft and a second push. Only the optional job has `pull-requests: write`
-   for the [Copilot API](https://docs.github.com/en/rest/pulls/copilot-code-review). It reuses a current
-   review and waits up to about ten minutes for a pending one. A stale run, timeout or denial requires
+   for the [Copilot API](https://docs.github.com/en/rest/pulls/copilot-code-review). Requests from this
+   workflow [run serially](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+   for each PR and head SHA. Avoid concurrent manual requests. The job reuses a current review and
+   waits up to about ten minutes for a pending one. A stale run, timeout or denial requires
    inspection. Verify access and credits on HTTP 422. Never add a personal token to work around denial.
 4. In [Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository),
    require approval for all external contributors and prefer read-only token defaults. Check release-please

@@ -86,6 +86,11 @@ jobs:
     # Off until the owner opts into organization-billed bot requests.
     needs: inventory
     if: vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true'
+    # A push and ready_for_review can target the same head. Let the first job
+    # finish so the next sees its review before deciding whether to request one.
+    concurrency:
+      group: external-copilot-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:

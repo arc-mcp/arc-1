@@ -164,6 +164,10 @@ describe('external PR review', () => {
 
   const reviewed = { id: 123, is_copilot_code_review: true, commit_id: 'current', state: 'COMMENTED' };
   it('reuses a submitted Copilot review of this head only', async () => {
+    expect(copilot.concurrency).toEqual({
+      group: 'external-copilot-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
+      'cancel-in-progress': false,
+    });
     const { paginate, core, run, request } = fixture();
     paginate.mockResolvedValue([reviewed]);
     await run(copilot);
