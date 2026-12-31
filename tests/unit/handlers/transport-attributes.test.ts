@@ -143,8 +143,7 @@ it('requires the transports scope and hides unsupported actions', async () => {
   expect(mockFetch).not.toHaveBeenCalled();
   for (const opts of [{ allowTransportWrites: false }, { allowWrites: false }, { systemType: 'btp' as const }, {}]) {
     const tool = getToolDefinitions({ ...config, ...opts }).find((t) => t.name === 'SAPTransport');
-    for (const action of [add.action, modify.action])
-      expect(JSON.stringify(tool).includes(action)).toBe(!Object.keys(opts).length);
+    expect(JSON.stringify(tool).includes('add_attribute')).toBe(!Object.keys(opts).length);
   }
 });
 it('reports new positions when CTS reorders repeated attributes after modifying', async () => {

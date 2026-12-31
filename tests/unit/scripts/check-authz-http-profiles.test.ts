@@ -1,41 +1,36 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { getToolDefinitions } from '../../../src/handlers/tools.js';
-import { API_KEY_PROFILES } from '../../../src/server/config.js';
-import { filterToolsByAuthScope } from '../../../src/server/tool-auth.js';
-import { DEFAULT_CONFIG } from '../../../src/server/types.js';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
+import { expect, it } from 'vitest';
+import { parseApiKeys } from '../../../src/server/config.js';
+import { startHttpServer } from '../../../src/server/http.js';
+import { createServer } from '../../../src/server/server.js';
+import { DEFAULT_CONFIG, type ServerConfig } from '../../../src/server/types.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+// The script is run by hand only, so its expected actions fell behind the server. Run it here over real HTTP.
+it.each(['auto', 'onprem', 'btp'] as const)('test:authz:http passes with SAP_SYSTEM_TYPE=%s', async (systemType) => {
+  const config: ServerConfig = {
+    ...DEFAULT_CONFIG,
+    systemType,
+    transport: 'http-streamable',
+    httpAddr: '127.0.0.1:0',
+    allowWrites: true,
+    allowTransportWrites: true,
+    allowDataPreview: true,
+    allowFreeSQL: true,
+    apiKeys: parseApiKeys(
+      'viewer-key-local:viewer,sql-key-local:viewer-sql,dev-key-local:developer,admin-key-local:admin',
+    ),
+  };
+  const server = await startHttpServer(() => createServer(config), config);
+  try {
+    if (!server.listening) await once(server, 'listening');
+    const ARC1_AUTHZ_MCP_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+    const env = { ...process.env, ARC1_AUTHZ_MCP_URL, SAP_SYSTEM_TYPE: systemType };
+    const { stdout } = await promisify(execFile)(process.execPath, ['scripts/check-authz-http-profiles.mjs'], { env });
+    expect(stdout.match(/^PASS [\w-]+:/gm)).toHaveLength(4);
+  } finally {
+    server.close();
+  }
 });
-
-it.each(['onprem', 'btp'] as const)(
-  'checks the four %s API-key manifests against the HTTP smoke test',
-  async (systemType) => {
-    vi.resetModules();
-    vi.stubEnv('SAP_SYSTEM_TYPE', systemType);
-    vi.stubEnv('ARC1_AUTHZ_VIEWER_KEY', 'viewer');
-    vi.stubEnv('ARC1_AUTHZ_SQL_KEY', 'viewer-sql');
-    vi.stubEnv('ARC1_AUTHZ_DEV_KEY', 'developer');
-    vi.stubEnv('ARC1_AUTHZ_ADMIN_KEY', 'admin');
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const definitions = getToolDefinitions({
-      ...DEFAULT_CONFIG,
-      systemType,
-      allowWrites: true,
-      allowTransportWrites: true,
-      allowDataPreview: true,
-      allowFreeSQL: true,
-    });
-    const listTools = vi.fn(async (_url: string, init: RequestInit) => {
-      const profile = new Headers(init.headers).get('authorization')?.slice('Bearer '.length);
-      if (!profile) throw new Error('Missing API key');
-      const tools = filterToolsByAuthScope(definitions, API_KEY_PROFILES[profile].scopes);
-      return Response.json({ result: { tools } });
-    });
-    vi.stubGlobal('fetch', listTools);
-    await import('../../../scripts/check-authz-http-profiles.mjs');
-    expect(listTools).toHaveBeenCalledTimes(4);
-  },
-);
