@@ -1556,286 +1556,154 @@ ENDCLASS.`;
       expect(includeReads.every((url) => url.searchParams.get('version') === 'active')).toBe(true);
     });
 
-    it('reads angle-bracket system includes with encoded names and treats 404 on IF FOUND as verified absence', async () => {
-      const mainSource = `REPORT zarc1_sysinc.
-        INCLUDE <icon>.
-        INCLUDE zarc1_missing IF FOUND.
-        INCLUDE: <symbol>, zarc1_missing2 IF FOUND.
-        CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
-          METHODS passes FOR TESTING.
-        ENDCLASS.`;
-      const requestedPaths: string[] = [];
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET') requestedPaths.push(parsed.pathname);
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_SYSINC/source/main') {
-          return Promise.resolve(mockResponse(200, mainSource, { etag: '"main-1"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/%3CICON%3E/source/main') {
-          return Promise.resolve(mockResponse(200, 'TYPE-POOLS: icon.', { etag: '"icon-1"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/%3CSYMBOL%3E/source/main') {
-          return Promise.resolve(mockResponse(200, 'TYPE-POOLS: sym.', { etag: '"sym-1"' }));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
-      });
-
-      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_SYSINC',
-      });
-
-      expect(result.isError).toBeUndefined();
-      expect(JSON.parse(result.content[0]?.text ?? '[]')).toEqual([
-        expect.objectContaining({ testClass: 'LTCL_HARMLESS', testMethod: 'PASSES', status: 'passed' }),
-      ]);
-      expect(
-        requestedPaths.filter((path) => path === '/sap/bc/adt/programs/includes/%3CICON%3E/source/main'),
-      ).toHaveLength(2);
-      expect(
-        requestedPaths.filter((path) => path === '/sap/bc/adt/programs/includes/%3CSYMBOL%3E/source/main'),
-      ).toHaveLength(2);
-      expect(requestedPaths).not.toContain('/sap/bc/adt/programs/includes/ICON/source/main');
-      expect(requestedPaths).not.toContain('/sap/bc/adt/programs/includes/SYMBOL/source/main');
-    });
-
-    it('still audits existing IF FOUND includes and fails closed on non-404 errors, mandatory 404s, or mid-run creation', async () => {
-      const existingIfFoundMain = `REPORT zarc1_opt_exists.
-        INCLUDE zarc1_opt_tests IF FOUND.
-        CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
-          METHODS passes FOR TESTING.
-        ENDCLASS.`;
-      const dangerousInclude = `CLASS ltcl_dangerous DEFINITION FOR TESTING RISK LEVEL DANGEROUS.
+    describe('static ABAP Unit includes', () => {
+      const dangerous = `CLASS ltcl_dangerous DEFINITION FOR TESTING RISK LEVEL DANGEROUS.
         METHODS mutates FOR TESTING.
       ENDCLASS.`;
 
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_OPT_EXISTS/source/main') {
-          return Promise.resolve(mockResponse(200, existingIfFoundMain, { etag: '"main"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_OPT_TESTS/source/main') {
-          return Promise.resolve(mockResponse(200, dangerousInclude, { etag: '"inc"' }));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
+      async function auditProgram(
+        includes: string,
+        responses: Record<string, string | number | ((afterRun: boolean) => string | number)>,
+        resultFormat: 'structured' | 'legacy' = 'structured',
+      ) {
+        const main = `REPORT zarc1_mixed.
+          ${includes}
+          CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
+            METHODS passes FOR TESTING.
+          ENDCLASS.`;
+        const before: string[] = [];
+        const after: string[] = [];
+        let ran = false;
+        mockFetch.mockImplementation(async (input, init) => {
+          const { pathname, searchParams } = new URL(String(input));
+          const method = init?.method ?? 'GET';
+          if (method === 'HEAD' && pathname === '/sap/bc/adt/core/discovery') {
+            return mockResponse(200, '', { 'x-csrf-token': 'T' });
+          }
+          if (method === 'POST' && pathname === '/sap/bc/adt/abapunit/testruns') {
+            ran = true;
+            return mockResponse(200, AUNIT_HARMLESS_ONLY);
+          }
+          if (method === 'GET' && searchParams.get('version') === 'active') {
+            if (pathname === '/sap/bc/adt/programs/programs/ZARC1_MIXED/source/main') return mockResponse(200, main);
+            const name = /^\/sap\/bc\/adt\/programs\/includes\/([^/]+)\/source\/main$/.exec(pathname)?.[1];
+            if (name) {
+              (ran ? after : before).push(name);
+              const response = responses[name];
+              const value = typeof response === 'function' ? response(ran) : response;
+              if (typeof value === 'string') return mockResponse(200, value);
+              if (typeof value === 'number') return mockResponse(value, 'unavailable');
+            }
+          }
+          throw new Error(`Unexpected ${method} ${input}`);
+        });
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
+          action: 'unittest',
+          type: 'PROG',
+          name: 'ZARC1_MIXED',
+          resultFormat,
+        });
+        expect(result.isError).toBeUndefined();
+        return { payload: JSON.parse(result.content[0]!.text), before, after };
+      }
+
+      it('reads encoded system includes and rechecks optional 404s after the run', async () => {
+        const { payload, before, after } = await auditProgram(
+          'INCLUDE <icon>. INCLUDE zmissing IF FOUND. INCLUDE: <symbol>, zmissing2 IF FOUND.',
+          { '%3CICON%3E': 'TYPE-POOLS: icon.', '%3CSYMBOL%3E': 'TYPE-POOLS: sym.', ZMISSING: 404, ZMISSING2: 404 },
+          'legacy',
+        );
+        expect(payload).toEqual([
+          expect.objectContaining({ testClass: 'LTCL_HARMLESS', testMethod: 'PASSES', status: 'passed' }),
+        ]);
+        expect(before).toEqual(['%3CICON%3E', 'ZMISSING', '%3CSYMBOL%3E', 'ZMISSING2']);
+        expect(after).toEqual(before);
       });
 
-      const existingRes = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_OPT_EXISTS',
-        resultFormat: 'structured',
-      });
-      expect(JSON.parse(existingRes.content[0]?.text ?? '{}')).toMatchObject({
-        outcome: 'incomplete',
-        sourceSelectionEvidence: {
-          status: 'verified',
-          omittedNonHarmlessTestClasses: [{ testClass: 'LTCL_DANGEROUS', riskLevel: 'dangerous' }],
-        },
-      });
-
-      // Non-404 (e.g. 403/500) on IF FOUND must remain incomplete.
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_OPT_403/source/main') {
-          return Promise.resolve(mockResponse(200, existingIfFoundMain, { etag: '"main"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_OPT_TESTS/source/main') {
-          return Promise.resolve(mockResponse(403, 'forbidden'));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
+      it.each([
+        ['INCLUDE ztests IF FOUND.', 'ZTESTS'],
+        ['INCLUDE z#inc11 IF FOUND.', 'Z%23INC11'],
+        ['INCLUDE: <icon>, ztests.', 'ZTESTS'],
+      ])('audits omitted tests in %s', async (source, name) => {
+        const { payload, before, after } = await auditProgram(source, {
+          '%3CICON%3E': 'TYPE-POOLS: icon.',
+          [name]: dangerous,
+        });
+        expect(before).toContain(name);
+        expect(after).toEqual(before);
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: {
+            status: 'verified',
+            omittedNonHarmlessTestClasses: [{ testClass: 'LTCL_DANGEROUS', riskLevel: 'dangerous' }],
+          },
+        });
       });
 
-      const forbiddenRes = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_OPT_403',
-        resultFormat: 'structured',
-      });
-      expect(JSON.parse(forbiddenRes.content[0]?.text ?? '{}')).toMatchObject({
-        outcome: 'incomplete',
-        sourceSelectionEvidence: { status: 'unavailable' },
-      });
-
-      // IF FOUND absent before run, then activated mid-run must fail snapshot verification.
-      let optReads = 0;
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_OPT_RACE/source/main') {
-          return Promise.resolve(mockResponse(200, existingIfFoundMain, { etag: '"main"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_OPT_TESTS/source/main') {
-          optReads += 1;
-          return optReads === 1
-            ? Promise.resolve(mockResponse(404, 'absent'))
-            : Promise.resolve(mockResponse(200, dangerousInclude, { etag: '"new"' }));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
+      it('counts missing optional includes towards the 80-block source limit', async () => {
+        const names = Array.from({ length: 80 }, (_, i) => `ZOPT${i}`);
+        const { payload, before } = await auditProgram(
+          `INCLUDE: ${names.map((name) => `${name} IF FOUND`).join(', ')}.`,
+          Object.fromEntries(names.map((name) => [name, 404])),
+        );
+        expect(before).toHaveLength(79); // The main program is also a block.
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: { status: 'unavailable', reason: expect.stringContaining('block limit') },
+        });
       });
 
-      const raceRes = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_OPT_RACE',
-        resultFormat: 'structured',
-      });
-      expect(JSON.parse(raceRes.content[0]?.text ?? '{}')).toMatchObject({
-        outcome: 'incomplete',
-        sourceSelectionEvidence: {
-          status: 'unavailable',
-          reason: expect.stringContaining('changed while ABAP Unit evidence was being collected'),
-        },
-      });
-
-      // An IF FOUND reference in root plus a mandatory reference in a child include must fail closed on 404.
-      const mixedMain = `REPORT zarc1_mixed_opt.
-        INCLUDE zarc1_both IF FOUND.
-        INCLUDE zarc1_child.
-        CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
-          METHODS passes FOR TESTING.
-        ENDCLASS.`;
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_MIXED_OPT/source/main') {
-          return Promise.resolve(mockResponse(200, mixedMain, { etag: '"main"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_CHILD/source/main') {
-          return Promise.resolve(mockResponse(200, 'INCLUDE zarc1_both.', { etag: '"child"' }));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
+      it('does not request a sixth level of optional includes', async () => {
+        const { payload, before } = await auditProgram('INCLUDE z1.', {
+          Z1: 'INCLUDE z2.',
+          Z2: 'INCLUDE z3.',
+          Z3: 'INCLUDE z4.',
+          Z4: 'INCLUDE z5.',
+          Z5: 'INCLUDE z6 IF FOUND.',
+        });
+        expect(before).toEqual(['Z1', 'Z2', 'Z3', 'Z4', 'Z5']);
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: { status: 'unavailable', reason: expect.stringContaining('depth limit') },
+        });
       });
 
-      const mixedRes = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_MIXED_OPT',
-        resultFormat: 'structured',
-      });
-      expect(JSON.parse(mixedRes.content[0]?.text ?? '{}')).toMatchObject({
-        outcome: 'incomplete',
-        sourceSelectionEvidence: { status: 'unavailable' },
+      it.each([403, 500])('keeps IF FOUND incomplete on HTTP %i', async (status) => {
+        const { payload, before } = await auditProgram('INCLUDE zopt IF FOUND.', { ZOPT: status });
+        expect(before).toContain('ZOPT');
+        expect(payload).toMatchObject({ outcome: 'incomplete', sourceSelectionEvidence: { status: 'unavailable' } });
       });
 
-      // Same-frontier siblings: one uses IF FOUND and a sibling requires the same missing include unconditionally.
-      const siblingMain = `REPORT zarc1_sibling_opt.
-        INCLUDE: zarc1_sib_a, zarc1_sib_b.
-        CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
-          METHODS passes FOR TESTING.
-        ENDCLASS.`;
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_SIBLING_OPT/source/main') {
-          return Promise.resolve(mockResponse(200, siblingMain, { etag: '"main"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_SIB_A/source/main') {
-          return Promise.resolve(mockResponse(200, 'INCLUDE zarc1_shared IF FOUND.', { etag: '"a"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_SIB_B/source/main') {
-          return Promise.resolve(mockResponse(200, 'INCLUDE zarc1_shared.', { etag: '"b"' }));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
+      it.each([
+        { change: 'created', initial: 404, final: dangerous },
+        { change: 'removed', initial: dangerous, final: 404 },
+      ])('rejects an optional include $change during the run', async ({ initial, final }) => {
+        const { payload, before, after } = await auditProgram('INCLUDE zopt IF FOUND.', {
+          ZOPT: (ran) => (ran ? final : initial),
+        });
+        expect(before).toEqual(['ZOPT']);
+        expect(after).toEqual(before);
+        expect(payload).toMatchObject({
+          outcome: 'incomplete',
+          sourceSelectionEvidence: {
+            status: 'unavailable',
+            reason: expect.stringContaining('changed while ABAP Unit evidence was being collected'),
+          },
+        });
       });
 
-      const siblingRes = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_SIBLING_OPT',
-        resultFormat: 'structured',
-      });
-      expect(JSON.parse(siblingRes.content[0]?.text ?? '{}')).toMatchObject({
-        outcome: 'incomplete',
-        sourceSelectionEvidence: { status: 'unavailable' },
-      });
-
-      // Chained INCLUDE: <icon>, zarc1_opt_tests still audits the chained include for omitted dangerous tests.
-      const chainedMain = `REPORT zarc1_chained.
-        INCLUDE: <icon>, zarc1_opt_tests.
-        CLASS ltcl_harmless DEFINITION FOR TESTING RISK LEVEL HARMLESS.
-          METHODS passes FOR TESTING.
-        ENDCLASS.`;
-      mockFetch.mockReset();
-      mockFetch.mockImplementation((url: string | URL, opts?: { method?: string }) => {
-        const method = opts?.method ?? 'GET';
-        const parsed = new URL(String(url));
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/programs/ZARC1_CHAINED/source/main') {
-          return Promise.resolve(mockResponse(200, chainedMain, { etag: '"main"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/%3CICON%3E/source/main') {
-          return Promise.resolve(mockResponse(200, 'TYPE-POOLS: icon.', { etag: '"icon"' }));
-        }
-        if (method === 'GET' && parsed.pathname === '/sap/bc/adt/programs/includes/ZARC1_OPT_TESTS/source/main') {
-          return Promise.resolve(mockResponse(200, dangerousInclude, { etag: '"inc"' }));
-        }
-        if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
-          return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
-        }
-        if (method === 'POST' && parsed.pathname === '/sap/bc/adt/abapunit/testruns') {
-          return Promise.resolve(mockResponse(200, AUNIT_HARMLESS_ONLY));
-        }
-        return Promise.resolve(mockResponse(404, 'not found'));
-      });
-
-      const chainedRes = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
-        action: 'unittest',
-        type: 'PROG',
-        name: 'ZARC1_CHAINED',
-        resultFormat: 'structured',
-      });
-      expect(JSON.parse(chainedRes.content[0]?.text ?? '{}')).toMatchObject({
-        outcome: 'incomplete',
-        sourceSelectionEvidence: {
-          status: 'verified',
-          omittedNonHarmlessTestClasses: [{ testClass: 'LTCL_DANGEROUS', riskLevel: 'dangerous' }],
-        },
+      it.each([
+        'INCLUDE zshared IF FOUND. INCLUDE zrequired.',
+        'INCLUDE: zoptional, zrequired.',
+        'INCLUDE: zrequired, zoptional.',
+      ])('requires the missing include when any branch needs it in %s', async (source) => {
+        const { payload, before } = await auditProgram(source, {
+          ZOPTIONAL: 'INCLUDE zshared IF FOUND.',
+          ZREQUIRED: 'INCLUDE zshared.',
+          ZSHARED: 404,
+        });
+        expect(before.filter((name) => name === 'ZSHARED')).toHaveLength(1);
+        expect(payload).toMatchObject({ outcome: 'incomplete', sourceSelectionEvidence: { status: 'unavailable' } });
       });
     });
 

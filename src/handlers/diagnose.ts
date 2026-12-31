@@ -5,7 +5,7 @@
 
 import { type AtcBatchObject, atcDdicObjectUrl, runAtcBatch } from '../adt/atc-batch.js';
 import { ATC_PROPOSAL_ACTION, readAtcExemptionProposal } from '../adt/atc-exemption-proposal.js';
-import type { AunitAlert, AunitProgramSource, AunitRunResult } from '../adt/aunit.js';
+import type { AunitAlert, AunitProgramSource, AunitRunResult, StaticAbapInclude } from '../adt/aunit.js';
 import {
   AunitIncompleteError,
   appendAunitJunitDiagnostic,
@@ -228,50 +228,42 @@ async function readAunitSourceTree(
 
   const blocks = [...initialBlocks];
   const seen = new Map<string, 'present' | 'absent' | 'failed'>();
-  let frontier: Array<{ source: string; depth: number }> = initialBlocks
-    .filter((block) => block.status === 'present')
-    .map((block) => ({ source: block.source, depth: 0 }));
+  let frontier = initialBlocks.filter((block) => block.status === 'present').map((block) => block.source);
   let complete = true;
   let incompleteReason: string | undefined;
 
-  while (frontier.length > 0) {
-    const pending: Array<{ name: string; ifFound: boolean; depth: number }> = [];
-    const pendingByName = new Map<string, { name: string; ifFound: boolean; depth: number }>();
-    for (const block of frontier) {
-      const includes = findStaticAbapIncludeStatements(block.source);
-      if (
-        block.depth >= AUNIT_SOURCE_MAX_DEPTH &&
-        includes.some((include) => !seen.has(include.name) && !pendingByName.has(include.name))
-      ) {
-        complete = false;
-        incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit depth limit.';
-        continue;
-      }
-      for (const include of includes) {
-        const resolved = seen.get(include.name);
-        if (resolved === 'present' || resolved === 'failed') continue;
-        if (resolved === 'absent') {
-          if (!include.ifFound) {
+  for (let depth = 0; frontier.length > 0; depth++) {
+    // All sources at this depth share a queue. A mandatory reference wins over IF FOUND,
+    // including when a shallower optional reference has already returned 404.
+    const queued = new Map<string, StaticAbapInclude>();
+    for (const source of frontier) {
+      for (const include of findStaticAbapIncludeStatements(source)) {
+        const { name, ifFound } = include;
+        if (seen.has(name)) {
+          if (!ifFound && seen.get(name) === 'absent') {
             complete = false;
             incompleteReason = 'One or more static ABAP INCLUDE sources could not be read from SAP.';
           }
           continue;
         }
-        const queued = pendingByName.get(include.name);
-        if (queued) {
-          queued.ifFound = queued.ifFound && include.ifFound;
+        if (queued.has(name)) {
+          if (!ifFound) queued.set(name, include);
           continue;
         }
-        if (blocks.length + pending.length >= AUNIT_SOURCE_MAX_BLOCKS) {
+        if (depth >= AUNIT_SOURCE_MAX_DEPTH) {
+          complete = false;
+          incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit depth limit.';
+          continue;
+        }
+        if (blocks.length + queued.size >= AUNIT_SOURCE_MAX_BLOCKS) {
           complete = false;
           incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit block limit.';
           continue;
         }
-        const entry = { name: include.name, ifFound: include.ifFound, depth: block.depth + 1 };
-        pending.push(entry);
-        pendingByName.set(include.name, entry);
+        queued.set(name, include);
       }
     }
+    const pending = [...queued.values()];
     if (pending.length === 0) break;
 
     const fetched = await Promise.allSettled(
@@ -283,7 +275,7 @@ async function readAunitSourceTree(
         }),
       ),
     );
-    const next: Array<{ source: string; depth: number }> = [];
+    const next: string[] = [];
     for (let index = 0; index < fetched.length; index += 1) {
       const entry = pending[index]!;
       const response = fetched[index]!;
@@ -305,7 +297,7 @@ async function readAunitSourceTree(
       }
       seen.set(entry.name, 'present');
       blocks.push(presentAunitSourceBlock(`INCL:${entry.name}`, response.value));
-      next.push({ source: response.value.source, depth: entry.depth });
+      next.push(response.value.source);
     }
     frontier = next;
   }

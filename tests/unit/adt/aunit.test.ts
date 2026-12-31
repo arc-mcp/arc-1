@@ -135,6 +135,7 @@ ENDCLASS.`;
       INCLUDE <icon>.
       INCLUDE <symbol> IF FOUND.
       INCLUDE: <cl_alv_control>, zopt IF FOUND, /ns/zreal, mv45ao0r_rv45a-kedatu_ausgabe.
+      INCLUDE: z#inc11 IF FOUND, /arc/z#part ##NEEDED.
       INCLUDE zmixed IF FOUND.
       INCLUDE zmixed.
       INCLUDE zrev.
@@ -142,10 +143,10 @@ ENDCLASS.`;
       INCLUDE TYPE: ty_a, ty_b.
       INCLUDE STRUCTURE: mara, marc.
       INCLUDE: TYPE ty_c, STRUCTURE vbak, (lv_dyn), zchained ##NEEDED.
-      INCLUDE < icon >.
-      INCLUDE <<icon>>.
-      INCLUDE <icon>IF FOUND.
-      INCLUDE <icon>extra.
+      INCLUDE < spaced >.
+      INCLUDE <<nested>>.
+      INCLUDE <joined>IF FOUND.
+      INCLUDE <suffix>extra.
       INCLUDE <>.
       INCLUDE <..>.
       INCLUDE </ns/bad>.
@@ -172,6 +173,8 @@ ENDCLASS.`;
       { name: 'ZOPT', ifFound: true },
       { name: '/NS/ZREAL', ifFound: false },
       { name: 'MV45AO0R_RV45A-KEDATU_AUSGABE', ifFound: false },
+      { name: 'Z#INC11', ifFound: true },
+      { name: '/ARC/Z#PART', ifFound: false },
       { name: 'ZMIXED', ifFound: false },
       { name: 'ZREV', ifFound: false },
       { name: 'ZCHAINED', ifFound: false },

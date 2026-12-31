@@ -400,21 +400,14 @@ function abapStatements(source: string): AbapStatementScan {
       index += 1;
       continue;
     }
-    if (char === '!' && /[A-Za-z_/$%]/.test(source[index + 1] ?? '')) {
-      index += 1;
-      continue;
-    }
-    if (char === '<') {
-      let end = index + 1;
-      while (end < source.length && /[A-Za-z0-9_/$%-]/.test(source[end]!)) end += 1;
-      const after = source[end + 1];
-      if (end > index + 1 && source[end] === '>' && (after === undefined || !/[A-Za-z0-9_/$%]/.test(after))) {
-        tokens.push(source.slice(index, end + 1));
-        index = end + 1;
-        continue;
+    // Keep an INCLUDE operand intact until validation. Dropping punctuation can change
+    // the repository object (<ICON> vs ICON). A single # belongs to a name, ## starts a pragma.
+    if (tokens[0] && /^include$/i.test(tokens[0]) && char !== ':' && char !== ',') {
+      const start = index++;
+      while (index < source.length && !/[\s.,:"'`|]/.test(source[index]!) && !source.startsWith('##', index)) {
+        index += 1;
       }
-      tokens.push(char);
-      index += 1;
+      tokens.push(source.slice(start, index).replace(/^!/, ''));
       continue;
     }
     if (/[A-Za-z_/$%]/.test(char)) {
@@ -424,7 +417,11 @@ function abapStatements(source: string): AbapStatementScan {
       tokens.push(source.slice(start, index));
       continue;
     }
-    tokens.push(char);
+    if (char === '(' || char === ')' || char === ':' || char === ',') {
+      tokens.push(char);
+      index += 1;
+      continue;
+    }
     index += 1;
   }
   if (tokens.length > 0) {
@@ -597,7 +594,7 @@ export function findSourceDeclaredAunitClasses(source: string): AunitSourceTestC
 
 const MAX_ABAP_INCLUDE_NAME_LENGTH = 40;
 const STATIC_ABAP_INCLUDE_NAME =
-  /^(?:<[A-Z0-9_$%]+(?:-[A-Z0-9_$%]+)*>|[A-Z_$%][A-Z0-9_$%]*(?:-[A-Z0-9_$%]+)*|\/[A-Z0-9_$%]+\/[A-Z0-9_$%]+(?:-[A-Z0-9_$%]+)*)$/;
+  /^(?:<[A-Z0-9_$%]+(?:-[A-Z0-9_$%]+)*>|[A-Z_$%#][A-Z0-9_$%#]*(?:-[A-Z0-9_$%#]+)*|\/[A-Z0-9_$%]+\/[A-Z0-9_$%#]+(?:-[A-Z0-9_$%#]+)*)$/;
 
 function splitChainedIncludeSegments(tokens: string[]): string[][] {
   const segments: string[][] = [[]];
@@ -616,9 +613,9 @@ export function findStaticAbapIncludeStatements(source: string): StaticAbapInclu
     // Only split on commas for `INCLUDE: a, b.` chains; `INCLUDE TYPE: a, b.` is a type include.
     const segments = statement[1] === ':' ? splitChainedIncludeSegments(statement.slice(2)) : [statement.slice(1)];
     for (const segment of segments) {
-      if (!segment[0] || segment[1] === ')') continue;
+      if (!segment[0]) continue;
       const name = segment[0].toUpperCase();
-      if (name === '(' || name === 'TYPE' || name === 'STRUCTURE') continue;
+      if (name === 'TYPE' || name === 'STRUCTURE') continue;
       const trailing = segment.slice(1).map((token) => token.toUpperCase());
       const ifFound = trailing.length === 2 && trailing[0] === 'IF' && trailing[1] === 'FOUND';
       if (trailing.length > 0 && !ifFound) continue;
