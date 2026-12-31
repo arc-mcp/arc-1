@@ -23,11 +23,12 @@ for (const target of ['onprem', 'btp'] as const) {
         const key = process.env.TEST_BTP_SERVICE_KEY
           ? parseServiceKey(process.env.TEST_BTP_SERVICE_KEY)
           : loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
+        const token = process.env.TEST_BTP_ACCESS_TOKEN;
         client = new AdtClient({
           baseUrl: key.url,
           client: key.abap?.sapClient || '100',
           language: 'EN',
-          bearerTokenProvider: createBearerTokenProvider(key),
+          bearerTokenProvider: token ? async () => token : createBearerTokenProvider(key),
         });
       }
       const release = (await client.getInstalledComponents()).find(

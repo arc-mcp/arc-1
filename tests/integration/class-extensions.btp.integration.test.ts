@@ -33,12 +33,13 @@ describeIf('BTP class extension public reads', () => {
     const key = process.env.TEST_BTP_SERVICE_KEY
       ? parseServiceKey(process.env.TEST_BTP_SERVICE_KEY)
       : loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
+    const token = process.env.TEST_BTP_ACCESS_TOKEN;
     client = new AdtClient({
       baseUrl: key.url,
       client: key.abap?.sapClient || '100',
       language: 'EN',
       safety: defaultSafetyConfig(),
-      bearerTokenProvider: createBearerTokenProvider(key),
+      bearerTokenProvider: token ? async () => token : createBearerTokenProvider(key),
     });
     const components = await client.getInstalledComponents();
     release = components.find((component) => component.name === 'SAP_BASIS')?.release;
