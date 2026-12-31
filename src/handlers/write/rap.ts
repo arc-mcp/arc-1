@@ -18,7 +18,7 @@ import {
 import { sharedReadCache } from '../cache-security.js';
 import { classIncludeUrl } from '../object-types.js';
 import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
-import { mergePreWriteWarnings, type PreWriteLintResult, runPreWriteLint } from '../write-helpers.js';
+import { type PreWriteLintResult, runPreWriteLint } from '../write-helpers.js';
 import { withClassEdit } from './class-edit.js';
 import type { SapWriteContext } from './context.js';
 
@@ -150,21 +150,15 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
     const finalImplementationsSource = scaffoldPlan.sections.implementations;
     const { changed } = scaffoldPlan;
 
-    // Run lint for every section we are about to update; block before any write to avoid partial state.
+    // Only lint /source/main; skip local class includes (definitions/implementations), matching
+    // update include= and class-surgery (edit_method / edit_class_definition). abaplint parses
+    // CLAS as a single global class file (.clas.abap) and rejects local include fragments (e.g.
+    // "Expected CLASSDEFINITION" / "Expected CLASSIMPLEMENTATION" / "Unexpected CLASSDEFINITION").
+    // Full-class activation is the authoritative syntax check for local includes.
     let lintWarningsMain: PreWriteLintResult | undefined;
     if (changed.main) {
       lintWarningsMain = runPreWriteLint(finalMainSource, type, name, config, lintOverride);
       if (lintWarningsMain.blocked) return lintWarningsMain.result!;
-    }
-    let lintWarningsDefinitions: PreWriteLintResult | undefined;
-    if (changed.definitions && finalDefinitionsSource) {
-      lintWarningsDefinitions = runPreWriteLint(finalDefinitionsSource, type, name, config, lintOverride);
-      if (lintWarningsDefinitions.blocked) return lintWarningsDefinitions.result!;
-    }
-    let lintWarningsImplementations: PreWriteLintResult | undefined;
-    if (changed.implementations && finalImplementationsSource) {
-      lintWarningsImplementations = runPreWriteLint(finalImplementationsSource, type, name, config, lintOverride);
-      if (lintWarningsImplementations.blocked) return lintWarningsImplementations.result!;
     }
     // The shared class lifecycle invalidates caches even after a partial save.
     if (changed.main) await save(srcUrl, finalMainSource);
@@ -178,11 +172,7 @@ export async function writeActionScaffoldRapHandlers(ctx: SapWriteContext): Prom
       `Scaffolded ${scaffoldPlan.insertedSignatureCount} RAP handler signature(s) and ${scaffoldPlan.insertedImplementationStubCount} implementation stub(s) in ${type} ${name} from BDEF ${bdefName}. ` +
       `Auto-created ${scaffoldPlan.skeletons.createdDefinitions.length + scaffoldPlan.skeletons.createdImplementations.length} handler skeleton section(s). ` +
       `Updated section(s): ${scaffoldPlan.changedSections.join(', ')}.`;
-    const warnings = mergePreWriteWarnings(
-      lintWarningsMain?.warnings,
-      lintWarningsDefinitions?.warnings,
-      lintWarningsImplementations?.warnings,
-    );
+    const warnings = lintWarningsMain?.warnings;
     const details = toolJson({
       ...summary,
       applied: true,

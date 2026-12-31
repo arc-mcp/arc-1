@@ -1094,6 +1094,179 @@ ENDCLASS.`;
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toContain('bdefName');
     });
+
+    function mockScaffoldAutoApplyFlow(opts: {
+      className?: string;
+      bdefName?: string;
+      bdef?: string;
+      main?: string;
+      definitions?: string;
+      implementations?: string;
+    }) {
+      const className = opts.className ?? 'ZBP_I_TRAVELREQ';
+      const bdefName = opts.bdefName ?? 'ZI_TRAVELREQ';
+      const encodedClass = encodeURIComponent(className);
+      const encodedBdef = encodeURIComponent(bdefName);
+      const calls: Array<{ method: string; url: string; body?: string }> = [];
+      mockFetch.mockReset();
+      mockFetch.mockImplementation((url: string | URL, init?: { method?: string; body?: string | Buffer | null }) => {
+        const method = init?.method ?? 'GET';
+        const urlStr = String(url);
+        calls.push({ method, url: urlStr, body: typeof init?.body === 'string' ? init.body : undefined });
+        if (method === 'GET' && urlStr.endsWith(`/sap/bc/adt/oo/classes/${encodedClass}`)) {
+          return Promise.resolve(
+            mockResponse(
+              200,
+              `<class:abapClass xmlns:class="http://www.sap.com/adt/classlib" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="${className}"><adtcore:packageRef adtcore:name="$TMP"/></class:abapClass>`,
+              { 'x-csrf-token': 'T' },
+            ),
+          );
+        }
+        if (method === 'GET' && urlStr.includes(`/sap/bc/adt/oo/classes/${encodedClass}/source/main`)) {
+          return Promise.resolve(mockResponse(200, opts.main ?? classMainSource, { 'x-csrf-token': 'T' }));
+        }
+        if (method === 'GET' && urlStr.includes(`/sap/bc/adt/oo/classes/${encodedClass}/includes/definitions`)) {
+          return opts.definitions !== undefined
+            ? Promise.resolve(mockResponse(200, opts.definitions, { 'x-csrf-token': 'T' }))
+            : Promise.reject(new AdtApiError('Not found', 404, urlStr));
+        }
+        if (method === 'GET' && urlStr.includes(`/sap/bc/adt/oo/classes/${encodedClass}/includes/implementations`)) {
+          return opts.implementations !== undefined
+            ? Promise.resolve(mockResponse(200, opts.implementations, { 'x-csrf-token': 'T' }))
+            : Promise.reject(new AdtApiError('Not found', 404, urlStr));
+        }
+        if (method === 'GET' && urlStr.includes(`/sap/bc/adt/bo/behaviordefinitions/${encodedBdef}/source/main`)) {
+          return Promise.resolve(mockResponse(200, opts.bdef ?? bdefSource, { 'x-csrf-token': 'T' }));
+        }
+        if (method === 'POST' && urlStr.includes('_action=LOCK')) {
+          return Promise.resolve(
+            mockResponse(
+              200,
+              '<asx:abap><asx:values><DATA><LOCK_HANDLE>LH1</LOCK_HANDLE><CORRNR></CORRNR><IS_LOCAL>X</IS_LOCAL></DATA></asx:values></asx:abap>',
+              { 'x-csrf-token': 'T' },
+            ),
+          );
+        }
+        return Promise.resolve(mockResponse(200, '<ok/>', { 'x-csrf-token': 'T' }));
+      });
+      return calls;
+    }
+
+    it('autoApply skips global-class pre-write lint on definitions and implementations includes by default', async () => {
+      const calls = mockScaffoldAutoApplyFlow({
+        definitions: classDefinitionsSource,
+        implementations: 'CLASS lhc_travel IMPLEMENTATION.\nENDCLASS.',
+      });
+
+      // Omit lintBeforeWrite so DEFAULT_CONFIG.lintBeforeWrite (true) is active.
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+        action: 'scaffold_rap_handlers',
+        type: 'CLAS',
+        name: 'ZBP_I_TRAVELREQ',
+        bdefName: 'ZI_TRAVELREQ',
+        autoApply: true,
+      });
+
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      const defPut = calls.find((c) => c.method === 'PUT' && c.url.includes('/includes/definitions'));
+      const implPut = calls.find((c) => c.method === 'PUT' && c.url.includes('/includes/implementations'));
+      expect(defPut?.body).toContain('METHODS recalculatetotalcost FOR MODIFY');
+      expect(implPut?.body).toContain('METHOD recalculatetotalcost.');
+    });
+
+    it('autoApply skips global-class pre-write lint when only implementations include changes', async () => {
+      const completeDefinitions = `CLASS lhc_travel DEFINITION INHERITING FROM cl_abap_behavior_handler.
+  PRIVATE SECTION.
+    METHODS submitforapproval FOR MODIFY
+      IMPORTING keys FOR ACTION Travel~SubmitForApproval RESULT result.
+    METHODS recalculatetotalcost FOR MODIFY
+      IMPORTING keys FOR ACTION Travel~RecalculateTotalCost RESULT result.
+    METHODS get_instance_authorizations FOR INSTANCE AUTHORIZATION
+      IMPORTING keys REQUEST requested_authorizations FOR Travel RESULT result.
+ENDCLASS.`;
+      const calls = mockScaffoldAutoApplyFlow({
+        definitions: completeDefinitions,
+        implementations: 'CLASS lhc_travel IMPLEMENTATION.\nENDCLASS.',
+      });
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+        action: 'scaffold_rap_handlers',
+        type: 'CLAS',
+        name: 'ZBP_I_TRAVELREQ',
+        bdefName: 'ZI_TRAVELREQ',
+        autoApply: true,
+      });
+
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      expect(calls.find((c) => c.method === 'PUT' && c.url.includes('/includes/definitions'))).toBeUndefined();
+      const implPut = calls.find((c) => c.method === 'PUT' && c.url.includes('/includes/implementations'));
+      expect(implPut?.body).toContain('METHOD submitforapproval.');
+      expect(implPut?.body).toContain('METHOD recalculatetotalcost.');
+    });
+
+    it('autoApply skips global-class pre-write lint for multi-entity CCIMP skeletons and namespaced pools', async () => {
+      const multiEntityBdef = `managed implementation in class /NS/BP_TRAVEL unique;
+define behavior for /NS/I_TRAVEL alias Travel
+{
+  action acceptTravel result [1] $self;
+}
+define behavior for /NS/I_BOOKING alias Booking
+{
+  action cancelBooking result [1] $self;
+}`;
+      const calls = mockScaffoldAutoApplyFlow({
+        className: '/NS/BP_TRAVEL',
+        bdefName: '/NS/I_TRAVEL',
+        bdef: multiEntityBdef,
+        main: 'CLASS /ns/bp_travel DEFINITION PUBLIC ABSTRACT FINAL FOR BEHAVIOR OF /ns/i_travel.\nENDCLASS.\nCLASS /ns/bp_travel IMPLEMENTATION.\nENDCLASS.',
+        definitions: '*"* local definitions',
+        implementations: '*"* local implementations',
+      });
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+        action: 'scaffold_rap_handlers',
+        type: 'CLAS',
+        name: '/NS/BP_TRAVEL',
+        bdefName: '/NS/I_TRAVEL',
+        autoApply: true,
+      });
+
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      const implPut = calls.find(
+        (c) =>
+          c.method === 'PUT' && c.url.includes('/sap/bc/adt/oo/classes/%2FNS%2FBP_TRAVEL/includes/implementations'),
+      );
+      expect(implPut?.body).toContain('CLASS lhc_travel DEFINITION INHERITING FROM cl_abap_behavior_handler.');
+      expect(implPut?.body).toContain('CLASS lhc_booking DEFINITION INHERITING FROM cl_abap_behavior_handler.');
+    });
+
+    it('autoApply still enforces pre-write lint on /source/main and blocks before writing any section', async () => {
+      const brokenMainWithHandler = `CLASS zbp_i_travelreq DEFINITION PUBLIC ABSTRACT FINAL FOR BEHAVIOR OF zi_travelreq.
+ENDCLASS.
+CLASS zbp_i_travelreq IMPLEMENTATION.
+  INVALID SYNTAX HERE.
+ENDCLASS.
+CLASS lhc_travel DEFINITION INHERITING FROM cl_abap_behavior_handler.
+  PRIVATE SECTION.
+ENDCLASS.`;
+      const calls = mockScaffoldAutoApplyFlow({
+        main: brokenMainWithHandler,
+        implementations: 'CLASS lhc_travel IMPLEMENTATION.\nENDCLASS.',
+      });
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+        action: 'scaffold_rap_handlers',
+        type: 'CLAS',
+        name: 'ZBP_I_TRAVELREQ',
+        bdefName: 'ZI_TRAVELREQ',
+        autoApply: true,
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('Pre-write lint check failed for CLAS ZBP_I_TRAVELREQ');
+      expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
+      expect(calls.filter((c) => c.method === 'POST' && c.url.includes('_action=UNLOCK'))).toHaveLength(1);
+    });
   });
 
   describe('SAPWrite generate_behavior_implementation (PR-C)', () => {
