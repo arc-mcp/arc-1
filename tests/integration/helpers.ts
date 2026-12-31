@@ -60,14 +60,10 @@ export function hasBtpCredentials(): boolean {
  */
 export function getBtpConnection() {
   const inline = process.env.TEST_BTP_SERVICE_KEY;
-  const file = process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '';
-  // An inline key from .env must never silently redirect a write suite away from the selected file.
-  if (inline && file) {
-    throw new Error(
-      'Choose either TEST_BTP_SERVICE_KEY or a service key file (TEST_BTP_SERVICE_KEY_FILE or SAP_BTP_SERVICE_KEY_FILE). Check .env too.',
-    );
-  }
-  const key = inline ? parseServiceKey(inline) : loadServiceKeyFile(file);
+  const file = process.env.TEST_BTP_SERVICE_KEY_FILE;
+  // One of them may come from .env, and some suites write: never guess the system.
+  if (inline && file) throw new Error('Set TEST_BTP_SERVICE_KEY or TEST_BTP_SERVICE_KEY_FILE, not both (check .env).');
+  const key = inline ? parseServiceKey(inline) : loadServiceKeyFile(file || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
   const token = process.env.TEST_BTP_ACCESS_TOKEN;
   return {
     baseUrl: key.url,

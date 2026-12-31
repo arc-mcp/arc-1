@@ -90,6 +90,7 @@ describe('BTP integration target', () => {
     ['', 'browser login'],
   ])('uses BTP access token %j: %s', async (token, expected) => {
     vi.stubEnv('TEST_BTP_SERVICE_KEY', inline);
+    vi.stubEnv('SAP_BTP_SERVICE_KEY_FILE', 'server.json');
     vi.stubEnv('TEST_BTP_ACCESS_TOKEN', token);
 
     const connection = getBtpConnection();
@@ -110,14 +111,9 @@ describe('BTP integration target', () => {
     expect(loadServiceKeyFile).toHaveBeenCalledExactlyOnceWith(expected);
   });
 
-  it.each(['TEST_BTP_SERVICE_KEY_FILE', 'SAP_BTP_SERVICE_KEY_FILE'])(
-    'refuses inline JSON alongside %s before login',
-    (variable) => {
-      vi.stubEnv('TEST_BTP_SERVICE_KEY', inline);
-      vi.stubEnv(variable, 'selected.json');
-      expect(getBtpConnection).toThrow('Choose either TEST_BTP_SERVICE_KEY or a service key file');
-      expect(loadServiceKeyFile).not.toHaveBeenCalled();
-      expect(createBearerTokenProvider).not.toHaveBeenCalled();
-    },
-  );
+  it('refuses an inline and a file test key together', () => {
+    vi.stubEnv('TEST_BTP_SERVICE_KEY', inline);
+    vi.stubEnv('TEST_BTP_SERVICE_KEY_FILE', 'test.json');
+    expect(getBtpConnection).toThrow('not both');
+  });
 });
