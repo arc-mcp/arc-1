@@ -1,4 +1,5 @@
 /** Opt-in end-to-end tests on a named-user BTP tenant. See docs/dev-guide.md. */
+
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
@@ -12,6 +13,7 @@ import { defaultSafetyConfig } from '../../src/adt/safety.js';
 import { startHttpServer } from '../../src/server/http.js';
 import { createServer } from '../../src/server/server.js';
 import { DEFAULT_CONFIG, type ServerConfig } from '../../src/server/types.js';
+import { validateBtpTestKey } from '../helpers/btp-test-key.js';
 import { type Fixture, IamFixtures } from './iam-btp-fixtures.js';
 import { withIamProcesses } from './iam-btp-processes.js';
 
@@ -73,7 +75,7 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
     pkg = process.env.TEST_BTP_IAM_PACKAGE ?? '';
     other = process.env.TEST_BTP_IAM_OTHER_PACKAGE ?? '';
     if (!pkg || !other || pkg === other) throw new Error('Provide two distinct project-owned local IAM test packages.');
-    const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE ?? '');
+    const key = validateBtpTestKey(loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE ?? ''));
     if (process.env.TEST_BTP_IAM_ISOLATED_HOST !== new URL(key.url).host)
       throw new Error(
         'This suite makes SAP publish every unpublished catalog of the system. If nobody else works there, set TEST_BTP_IAM_ISOLATED_HOST to the host in the service key.',
