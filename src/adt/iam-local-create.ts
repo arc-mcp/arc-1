@@ -47,9 +47,7 @@ async function requireQualifiedRelease(client: AdtClient) {
   parseIamResponseXml(response.body, 'the installed SAP components');
   const installed = parseInstalledComponents(response.body);
   if (
-    !installed.some(
-      (c) => c.name === 'SAP_BASIS' && c.release === '921' && (c.spLevel === '0003' || c.spLevel === '0004'),
-    ) ||
+    !installed.some((c) => c.name === 'SAP_BASIS' && c.release === '921' && ['0003', '0004'].includes(c.spLevel)) ||
     !installed.some((c) => c.name === 'SAP_CLOUD') ||
     installed.some((c) => c.name === 'SAP_ABA' || c.name.startsWith('S4'))
   )

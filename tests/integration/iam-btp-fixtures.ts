@@ -5,7 +5,7 @@ import { deleteObject, lockObject, unlockObject } from '../../src/adt/crud.js';
 import { AdtApiError, extractExceptionType } from '../../src/adt/errors.js';
 import type { AdtHttpClient } from '../../src/adt/http.js';
 import { getSystemInformationUser } from '../../src/adt/system-information.js';
-import { parseInstalledComponents, parseXml } from '../../src/adt/xml-parser.js';
+import { parseXml } from '../../src/adt/xml-parser.js';
 
 export type IamType = 'SIA1' | 'SIA6' | 'SIA7';
 export interface Fixture {
@@ -42,17 +42,6 @@ export class IamFixtures {
   async preflight() {
     this.user = (await getSystemInformationUser(this.sap.http, this.sap.safety)) ?? '';
     assert(this.user, 'Expected a named SAP author');
-    const components = parseInstalledComponents(
-      (await this.sap.http.get('/sap/bc/adt/system/components', { Accept: 'application/atom+xml;type=feed' })).body,
-    );
-    assert(
-      components.some(
-        (c) => c.name === 'SAP_BASIS' && c.release === '921' && (c.spLevel === '0003' || c.spLevel === '0004'),
-      ) &&
-        components.some((c) => c.name === 'SAP_CLOUD') &&
-        !components.some((c) => c.name === 'SAP_ABA' || c.name.startsWith('S4')),
-      'Expected the qualified BTP ABAP Environment release',
-    );
     for (const name of this.packages) {
       assert(/^[ZY][A-Z0-9_]{0,29}$/.test(name), 'Expected an exact customer fixture package');
       const body = (
@@ -162,30 +151,32 @@ export class IamFixtures {
   }
 
   async cleanup() {
+    const failures: unknown[] = [];
     // All links precede all parents, including names with an uncertain create outcome.
-    for (const type of ['SIA7', 'SIA1', 'SIA6']) {
-      for (const f of this.reserved.filter((f) => f.type === type)) {
-        const stored = await this.read(f);
-        if (!stored) continue;
-        await this.locked(f, async (session, handle, current) => {
-          if (type === 'SIA1')
-            assert.deepEqual(await this.members(f, session), [], 'Unexpected membership during cleanup');
-          if (type === 'SIA7') {
-            for (const [kind, id] of [
-              ['SIA1', current.content.businessCatalogID],
-              ['SIA6', current.content.appID],
-            ] as const) {
-              assert(
-                this.reserved.some((parent) => parent.type === kind && parent.name === id),
-                'Assignment refers outside this run',
-              );
-            }
-          }
-          await deleteObject(session, this.sap.safety, path(f), handle);
-        });
-        assert.equal(await this.read(f), null, `Cleanup did not remove ${f.name}`);
-      }
-    }
+    for (const type of ['SIA7', 'SIA1', 'SIA6'])
+      for (const f of this.reserved.filter((f) => f.type === type)) await this.remove(f).catch((e) => failures.push(e));
+    if (failures.length) throw new AggregateError(failures, 'Some disposable IAM fixtures remain');
     this.reserved.length = 0;
+  }
+
+  private async remove(f: Fixture) {
+    if (!(await this.read(f))) return;
+    await this.locked(f, async (session, handle, current) => {
+      if (f.type === 'SIA1')
+        assert.deepEqual(await this.members(f, session), [], 'Unexpected membership during cleanup');
+      if (f.type === 'SIA7') {
+        for (const [kind, id] of [
+          ['SIA1', current.content.businessCatalogID],
+          ['SIA6', current.content.appID],
+        ] as const) {
+          assert(
+            this.reserved.some((parent) => parent.type === kind && parent.name === id),
+            'Assignment refers outside this run',
+          );
+        }
+      }
+      await deleteObject(session, this.sap.safety, path(f), handle);
+    });
+    assert.equal(await this.read(f), null, `Cleanup did not remove ${f.name}`);
   }
 }

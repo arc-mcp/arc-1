@@ -5,7 +5,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
 import { createBearerTokenProvider, loadServiceKeyFile } from '../../src/adt/oauth.js';
 import { defaultSafetyConfig } from '../../src/adt/safety.js';
@@ -122,9 +122,6 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
         new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${credential}` } } }),
       );
   }, 160_000);
-  afterEach(async () => {
-    await fixtures?.cleanup();
-  }, 240_000);
   afterAll(async () => {
     try {
       await fixtures?.cleanup();
@@ -136,6 +133,23 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
           await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
       }
     }
+  }, 240_000);
+
+  // First, because SAP publishes every catalog of the system soon after any catalog is published or deleted.
+  // The explicit publication waits for that run. No later test deletes a catalog, so theirs stay unpublished.
+  it('refuses an assignment to a published catalog', async () => {
+    const n = nonce(),
+      app = await fixtures.reserve('SIA6', `${n}_EXT`),
+      cat = await fixtures.reserve('SIA1', `${n}_BC`),
+      link = await fixtures.reserve('SIA7', `${n}_BC_0001`);
+    for (const f of [app, cat])
+      await success(author, 'SAPWrite', writeArgs(f, pkg, { description: 'ARC-1 disposable IAM test' }));
+    await fixtures.publishEmpty(cat);
+    const published = await response(author, 'SAPWrite', writeArgs(link, pkg, ids(cat, app)));
+    expect(published.error).toBe(true);
+    expect(published.text).toMatch(/unpublished status/i);
+    expect(await fixtures.read(link)).toBeNull();
+    expect(await fixtures.members(cat)).toEqual([]);
   }, 240_000);
 
   it('creates two links and preserves both triples across independent readers', async () => {
@@ -258,7 +272,7 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
     );
   }, 360_000);
 
-  it('denies viewer writes, cross-package links, native lock contention and publication-state changes', async () => {
+  it('denies viewer writes, cross-package links and native lock contention', async () => {
     const n = nonce(),
       app = await fixtures.reserve('SIA6', `${n}_EXT`),
       cat = await fixtures.reserve('SIA1', `${n}_BC`);
@@ -296,11 +310,5 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
     });
     // The failed app lock must release the catalog lock before another session can acquire it.
     await fixtures.locked(cat, async () => expect(await fixtures.members(cat)).toEqual([]));
-    await fixtures.publishEmpty(cat);
-    const published = await response(author, 'SAPWrite', args);
-    expect(published.error).toBe(true);
-    expect(published.text).toMatch(/unpublished status/i);
-    expect(await fixtures.read(link)).toBeNull();
-    expect(await fixtures.members(cat)).toEqual([]);
   }, 360_000);
 });
