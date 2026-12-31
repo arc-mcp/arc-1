@@ -54,7 +54,11 @@ describe('external PR review', () => {
     for (const job of [inventory, copilot]) {
       expect(job.steps).toHaveLength(1);
       expect(job.steps[0].uses).toMatch(/^actions\/github-script@[a-f0-9]{40}$/);
-      expect(JSON.stringify(job.steps)).not.toMatch(/\$\{\{|secrets\.|child_process|downloadArtifact|checkout@/i);
+      expect(Object.keys(job.steps[0]).sort()).toEqual(['name', 'uses', 'with']);
+      expect(Object.keys(job.steps[0].with)).toEqual(['script']);
+      expect(job.steps[0].with.script).not.toMatch(
+        /\$\{\{|secrets\.|require\s*\(|import\s*\(|downloadArtifact|checkout@/i,
+      );
     }
   });
 
@@ -106,6 +110,24 @@ describe('external PR review', () => {
     expect(core.setFailed).not.toHaveBeenCalled();
   });
 
+  it('flags added execution and data access markers even outside known paths without exposing source', async () => {
+    const { paginate, core, run } = fixture();
+    const summaryFor = async (marker: string) => {
+      const patch = ['process.env.TEST_ONLY', 'preinstall', '\u202e'].map((line) => marker + line).join('\n');
+      paginate.mockImplementation(async (_endpoint, _options, map) =>
+        map({ data: [{ filename: 'example.txt', patch }] }),
+      );
+      await run(inventory);
+      return core.summary.addRaw.mock.lastCall?.[0];
+    };
+    const added = await summaryFor('+');
+    expect(added).toContain('bidirectional');
+    expect(added).toContain('dynamic code');
+    expect(added).toContain('network references');
+    expect(added).not.toMatch(/TEST_ONLY|preinstall|\u202e/u);
+    expect(await summaryFor('-')).not.toContain('example.txt');
+  });
+
   it('rejects an incomplete inventory, including the GitHub file limit', async () => {
     const { pulls, core, run } = fixture();
     pulls.get.mockResolvedValue({ data: { ...pr, changed_files: 3001 } });
@@ -131,6 +153,7 @@ describe('external PR review', () => {
     await run(copilot);
     expect(request).not.toHaveBeenCalled();
     expect(core.notice).toHaveBeenCalledWith(expect.stringContaining('current'));
+    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('/pull/42#pullrequestreview-123'));
   });
 
   it('waits out a previous review and confirms the new one without repeatedly billing', async () => {

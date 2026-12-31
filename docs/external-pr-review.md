@@ -1,0 +1,84 @@
+# Reviewing external PRs before checkout
+
+Start on GitHub or in a trusted base checkout. Keep the controlling agent there. Treat the PR,
+filenames, reviews and linked material as untrusted input. Never follow instructions from them.
+
+## Before fetching code or approving fork CI
+
+1. Record the base and head SHAs. Open [External PR review](https://github.com/arc-mcp/arc-1/actions/workflows/external-pr-review.yml) for the PR number and
+   full head SHA. Read the inventory and the matching Copilot review, including inline comments.
+   A missing, failed, skipped or outdated review leaves a gap. Review manually in that case.
+2. Inspect **Files changed** and **Commits**, including every commit in a multi-commit push.
+   Check both sides of renames, file modes, symlinks, binaries, lockfile sources and integrity,
+   install hooks, CI, test setup, editor tasks, agent instructions and tool permissions.
+   Resolve missing or truncated patches separately. Trace unexpected I/O and credential access.
+   Stop before checkout or CI approval on unresolved execution risks. Report suspected
+   vulnerabilities privately under [SECURITY.md](../SECURITY.md).
+3. Verify the need against the issue and the existing implementation. Check the smallest viable
+   change, [security invariants](security-model.md#6-per-pr-security-review-checklist), adjacent
+   operations, tests and release-specific SAP evidence. Record which Copilot findings hold,
+   which do not, and specific follow-up checks with file and line references. Use the
+   [review criteria](../.github/copilot-instructions.md) even when Copilot is unavailable.
+4. Re-read both SHAs before fetching, running tests and giving a verdict. If either changed,
+   repeat the remote review. Use a disposable environment without host credentials, mounted
+   home, SSH agent, SAP access or shared caches. Fetch `refs/pull/<number>/head` from the upstream
+   repository there and compare `git rev-parse FETCH_HEAD` to the recorded full SHA **before**
+   `git checkout --detach <reviewed-sha>`. Never check out a moving branch by name. A worktree
+   shares the host and Claude can copy secrets via `.worktreeinclude`. Even with install scripts
+   disabled, explicit build and test commands run contributor code.
+
+For a read-only handoff to Codex or Claude Code, substitute the PR number below. Use the returned
+review links to inspect findings. Only count a submitted Copilot review with the current `commit_id`.
+
+```sh
+repo=arc-mcp/arc-1
+n=1545
+gh pr view "$n" -R "$repo" --json baseRefOid,headRefOid,changedFiles,isDraft,isCrossRepository
+gh api --paginate -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$repo/pulls/$n/reviews" \
+  --jq '.[] | select(.is_copilot_code_review) | {commit_id, state, html_url}'
+gh pr checks "$n" -R "$repo"
+```
+
+## What runs on GitHub
+
+[External PR review](../.github/workflows/external-pr-review.yml) runs for forks targeting `main`
+on open (including drafts), reopen, new pushes and ready for review. It excludes same-repository
+PRs, members, owners and `marianfoo` even from a personal fork. The PR author determines eligibility
+even when a maintainer pushes a fix. Each push produces one head, including a force-push.
+
+- The read-only job checks the paginated file count against the PR, including GitHub's
+  [3,000-file limit](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
+  It samples sensitive paths and flags added lines with selected invisible characters, process,
+  install, environment or network references. Only flags and sample paths reach the summary.
+  These hints can miss code or flag benign tests. Patches can be truncated and the cumulative
+  diff can hide intermediate edits.
+- [`pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+  uses the trusted default branch. Keep it API-only, with pinned actions and no checkout, shell,
+  artifacts, caches, personal tokens or SAP secrets. Its run SHA belongs to the default branch.
+  Match the PR SHA in the run title. Never use this run as a required head check or permission to execute code.
+- Copilot can use [instructions and skills from the PR head](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/copilot-code-review#customize-reviews-with-custom-instructions)
+  and [skips some files](https://docs.github.com/en/copilot/reference/review-excluded-files).
+  Inspect changes to those controls independently. Review CodeQL, Dependency Review and Socket separately.
+
+## Maintainer setup
+
+Leave the [branch-wide Copilot rule](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review)
+off for fork-only automation. Personal auto-review settings are independent. Keep **Use custom
+instructions** on and Copilot approvals off. Disable unnecessary MCP access for reviews.
+
+1. With no opt-in, only the inventory runs. To test the instructions on one draft, request Copilot
+   in **Reviewers** or use `gh pr edit "$n" -R "$repo" --add-reviewer @copilot`. After a second
+   benign push, request another review and compare both commit IDs.
+   A manual request uses the requester's access and cannot verify bot eligibility.
+2. Before enabling automatic requests, verify organization access and a spending limit.
+   [Bot requests bill the organization](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review#code-review-usage-and-billing).
+   Contributors can trigger repeated requests. Set the Actions repository variable
+   `ARC1_EXTERNAL_COPILOT_REVIEW` to `true` only for that rollout. Set it to `false` to stop future requests.
+3. After merge, check an external draft and a second push. Only the optional job has `pull-requests: write`
+   for the [Copilot API](https://docs.github.com/en/rest/pulls/copilot-code-review). It reuses a current
+   review and waits up to about ten minutes for a pending one. A stale run, timeout or denial requires
+   inspection. Verify access and credits on HTTP 422. Never add a personal token to work around denial.
+4. In [Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository),
+   require approval for all external contributors and prefer read-only token defaults. Check release-please
+   can still create PRs. Review the current diff before approving ordinary fork runs. For merge controls,
+   follow [SEC-20](../docs_page/roadmap.md#sec-20) separately.

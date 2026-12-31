@@ -31,10 +31,18 @@ jobs:
           script: |
             const pr = context.payload.pull_request;
             const params = { ...context.repo, pull_number: pr.number };
+            // Treat patches strictly as data. Retain flags, never the source lines or matched values.
+            function inspect({ filename, previous_filename, patch }) {
+              const added = patch?.split('\n').filter(line => line.startsWith('+')) ?? [];
+              return {
+                filename, previous_filename, opaque: !patch,
+                hidden: added.some(line => /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(line)),
+                execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(/.test(line)),
+                access: added.some(line => /\b(process\.env|secrets[.\[]|fetch\(|node:(net|http|https|dns|tls)\b)/.test(line)),
+              };
+            }
             const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 },
-              ({ data }) => data.map(({ filename, previous_filename, patch }) => ({
-                filename, previous_filename, opaque: !patch
-              })));
+              ({ data }) => data.map(inspect));
             const { data: current } = await github.rest.pulls.get(params);
             if (current.state !== 'open' || current.head.sha !== pr.head.sha ||
                 current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
@@ -46,8 +54,8 @@ jobs:
 
             const lines = [
               `## PR #${pr.number} at ${pr.head.sha}`,
-              `Base ${pr.base.sha} · ${files.length} changed files across ${current.commits} commits.`,
-              'Path hints only. A successful inventory gives no clearance to run code.',
+              `Base ${pr.base.sha} · Files ${files.length} · Commits ${current.commits}`,
+              'Sample paths and hints from available patch lines only. Inspect the full diff before running code.',
             ];
             const before = context.payload.before;
             if (/^[0-9a-f]{40}$/.test(before)) lines.push(`Previous head ${before}. Recheck the full diff and every new commit.`);
@@ -62,6 +70,9 @@ jobs:
             const tooling = /(^|\/)(\.github|\.claude|\.agents|\.codex|\.cursor|\.vscode|skills|AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.worktreeinclude|\.mcp\.json)(\/|$)/i;
             const execution = /(^|\/)(package(-lock)?\.json|\.npmrc|\.husky|\.git(modules|attributes|ignore|config)|scripts|bin|Dockerfile[^/]*)(\/|$)|\.config\.|\.(sh|ps1|py|lock)$/i;
             const excluded = /(^|\/)(package-lock\.json|tsconfig\.json|dist\/.*|vendor\/.*)$|\.(lock|log|svg|min\.js|d\.ts)$/i;
+            report('Invisible or bidirectional characters added', files.filter(f => f.hidden));
+            report('Process, dynamic code or install markers added', files.filter(f => f.execution));
+            report('Environment, secret or network references added', files.filter(f => f.access));
             report('Review instructions and tooling', files.filter(f => matches(f, tooling)));
             report('Dependencies and execution', files.filter(f => matches(f, execution)));
             report('SAP access and data handling', files.filter(f => matches(f, /^src\/(adt|authz|cache|handlers|server)\//i)));
@@ -97,7 +108,9 @@ jobs:
               const review = reviews.find(r => r.is_copilot_code_review === true && r.commit_id === pr.head.sha &&
                 ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'].includes(r.state));
               if (review) {
-                return core.notice(`Copilot reviewed ${pr.head.sha} (review ${review.id}). Inspect its findings before checkout.`);
+                const url = `https://github.com/arc-mcp/arc-1/pull/${pr.number}#pullrequestreview-${review.id}`;
+                await core.summary.addRaw(`[Copilot review for ${pr.head.sha}](${url}) · Inspect the findings before checkout.`).write();
+                return core.notice(`Copilot reviewed ${pr.head.sha} (review ${review.id}).`);
               }
               if (!requested) {
                 try {
