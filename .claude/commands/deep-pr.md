@@ -94,7 +94,7 @@ Consider running **`/security-review`** on the checked-out diff for an independe
 
 1. **Write the dossier** — record the reviewed SHAs, Copilot findings confirmed or rejected, remaining gaps, independent tests and `file:line` evidence in **`docs/research/pull-requests/<n>-<short-slug>.md`**. Recheck the PR head before giving a verdict. Keep sensitive details out of the public record.
 2. **Verdict** — one of **APPROVE** / **REQUEST CHANGES** / **COMMENT**, with a one-paragraph rationale grounded in the evidence above.
-3. **Paste-able review** — a fenced markdown block the user can paste into the GitHub review: a summary, then findings as `**file:line** — finding + suggested change`, ordered blocking-first. Be specific and kind to the external contributor; cite the contract / Note / release that backs each point.
+3. **Paste-able review** — follow [author feedback](../../docs/external-pr-review.md#give-the-author-a-useful-next-step) in a fenced Markdown block. Credit a concrete improvement, distinguish confirmed fixes from questions and optional simplifications, and keep maintainer checks separate. Cite file, line, impact and the smallest test. Never paste private security details or repeat resolved requests.
 4. **Hand back, don't act** — present the verdict and suggested review. Never post, approve, merge or push to the fork. Dispose of the isolated environment when done.
 
 ---

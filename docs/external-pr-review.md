@@ -40,6 +40,33 @@ gh api --paginate -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$repo/pulls/$n/re
 gh pr checks "$n" -R "$repo"
 ```
 
+## Give the author a useful next step
+
+Read the current diff and the author's evidence first. The overview can be the only place
+Copilot reports a concern. Verify each claim against the base. Keep private security concerns
+out of reviews, summaries and public logs. Follow [SECURITY.md](../SECURITY.md).
+
+Lead with one thing worth keeping. For each distinct point, link the changed line, explain
+who is affected and why, then give a small next step. Use these labels only when applicable.
+
+| Intent | Example feedback |
+| --- | --- |
+| **Please fix** | The single-object guard preserves the selected include. The batch path still drops it, so a change can reach the main source. Could you reuse that guard for batch items and add a test expecting zero writes for an unsupported selector? |
+| **Question** | The trace shows that SAP accepted the request. Did a fresh read return the same description? A redacted result and the tested build and SAP release would help. If you have no access, describe the case and leave the live check to a maintainer. |
+| **Optional** | The existing include parser already handles chains. Reusing it here would keep search and audit consistent. The new tests are useful either way. |
+
+These are examples, never stock findings. Make the smallest useful request. Skip already
+answered questions. If only maintainer work remains, say so. An unavailable SAP system, pending
+CI approval or a missing test on another release does not by itself require a contributor fix.
+For a new public API, ask where scope was agreed. Reproduced bug fixes can go straight to a PR.
+If work overlaps another PR, link it, acknowledge the useful part and leave scope and credit
+decisions to the maintainer. On a new head, say what was resolved and identify what still matters.
+
+This follows the [Google review guide](https://google.github.io/eng-practices/review/reviewer/comments.html)
+on specific feedback and rationale, [Conventional Comments](https://conventionalcomments.org/)
+on intent labels and the [Open Source Guides](https://opensource.guide/best-practices/) on
+setting expectations and acknowledging contributions.
+
 ## What runs on GitHub
 
 [External PR review](../.github/workflows/external-pr-review.yml) runs for forks targeting `main`
@@ -92,8 +119,8 @@ instructions** on and Copilot approvals off. Disable unnecessary MCP access for 
    for each PR and head SHA. Avoid concurrent manual requests. The job reuses a current review and
    waits up to about ten minutes for a pending one. A stale run, timeout or denial requires
    inspection. Verify access and credits on HTTP 422. Never add a personal token to work around denial.
-   Compare the overview against the three handoff questions in the trusted criteria. Record any
-   missing answers yourself. A submitted review only proves that GitHub recorded it for that head.
+   Check for a clear next step, justification and separation of author and maintainer tasks.
+   Fill any gaps yourself. A submitted review only proves that GitHub recorded it for that head.
 4. In [Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository),
    require approval for all external contributors and prefer read-only token defaults. Check release-please
    can still create PRs. Review the current diff before approving ordinary fork runs. For merge controls,
