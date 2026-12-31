@@ -111,6 +111,13 @@ describe('BTP integration target', () => {
     expect(loadServiceKeyFile).toHaveBeenCalledExactlyOnceWith(expected);
   });
 
+  it.each(['', 'preset'])('refuses an HTTP destination before login or token reuse (%#)', (token) => {
+    vi.stubEnv('TEST_BTP_ACCESS_TOKEN', token);
+    vi.stubEnv('TEST_BTP_SERVICE_KEY', JSON.stringify({ url: 'http://abap.example', uaa }));
+    expect(getBtpConnection).toThrow('HTTPS');
+    expect(createBearerTokenProvider).not.toHaveBeenCalled();
+  });
+
   it('refuses an inline and a file test key together', () => {
     vi.stubEnv('TEST_BTP_SERVICE_KEY', inline);
     vi.stubEnv('TEST_BTP_SERVICE_KEY_FILE', 'test.json');
