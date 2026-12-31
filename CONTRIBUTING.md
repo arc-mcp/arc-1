@@ -9,3 +9,12 @@ In brief:
 - **PRs:** one behavior, small, with tests and updated docs. State which SAP releases you tested.
 - **Issues:** use the forms, one problem per issue, with the tool call, the error and exact versions. Issues are public: replace credentials, host names, customer source and business data with placeholders.
 - **Security reports** go through [SECURITY.md](SECURITY.md), not a public issue.
+
+## What to expect on a fork PR
+
+When you open a PR into `main`, even as a draft, or push an update, our
+[review workflow](docs/external-pr-review.md#what-runs-on-github) may request a public Copilot review.
+The example in the Actions summary is optional. If you have covered it, no reply is needed.
+Copilot can be wrong. If you disagree, a short explanation or a test helps us check the finding.
+Leave “For maintainers”, CI approvals and any SAP checks you cannot run to us.
+Never post raw traces, credentials or customer data.

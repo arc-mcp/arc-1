@@ -76,7 +76,9 @@ section of a Copilot review describes work for the project team.
 
 [External PR review](../.github/workflows/external-pr-review.yml) runs for forks targeting `main`
 on open (including drafts), reopen, new pushes and ready for review. It excludes same-repository
-PRs, members, owners and `marianfoo` even from a personal fork. The PR author determines eligibility
+PRs, members, owners, repository collaborators and `marianfoo` even from a personal fork.
+This filter uses GitHub's reported author association and the maintainer's account ID.
+The PR author determines eligibility
 even when a maintainer pushes a fix. Each push produces one head, including a force-push.
 
 - The read-only job checks the paginated file count against the PR, including GitHub's
@@ -125,10 +127,12 @@ instructions** on and Copilot approvals off. Disable unnecessary MCP access for 
    for the [Copilot API](https://docs.github.com/en/rest/pulls/copilot-code-review). Requests from this
    workflow [run serially](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
    for each PR and head SHA. Avoid concurrent manual requests. The job reuses a current review and
-   waits up to about ten minutes for a pending one. The API targets a PR number and does not
+   shares a ten-minute polling window between a pending review and the new one. The API targets a PR number and does not
    pin a commit. If the head moves between checking it and requesting review, a review can
-   start on the next head. Always verify its commit ID. A stale run, timeout or denial requires
-   inspection. Verify access and credits on HTTP 422. Never add a personal token to work around denial.
+   start on the next head. Always verify its commit ID. A superseded run stops with a notice.
+   A changed base or timeout requires a fresh check. HTTP 403 or 422 produces a warning for
+   maintainers. A successful job can therefore have **no confirmed review**. Review privately
+   and check access and credits. Never add a personal token to work around denial.
    Check for a clear next step, justification and separation of author and maintainer tasks.
    Fill any gaps yourself. A submitted review only proves that GitHub recorded it for that head.
 4. In [Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository),

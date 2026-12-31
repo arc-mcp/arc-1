@@ -42,6 +42,7 @@ function fixture() {
   const core = {
     setFailed: vi.fn(),
     notice: vi.fn(),
+    warning: vi.fn(),
     info: vi.fn(),
     summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() },
   };
@@ -88,7 +89,7 @@ describe('external PR review', () => {
     }
   });
 
-  it('follows the author and fork across pushes, including drafts and repeat contributors', () => {
+  it('filters fork authors across pushes, including drafts and repeat contributors (simulated expressions)', () => {
     const eligible = (overrides: object) =>
       runInNewContext(inventory.if, {
         github: {
@@ -99,6 +100,8 @@ describe('external PR review', () => {
       });
     expect(eligible({ draft: true })).toBe(true);
     expect(eligible({ author_association: 'FIRST_TIME_CONTRIBUTOR' })).toBe(true);
+    expect(eligible({ author_association: 'NONE' })).toBe(true);
+    expect(eligible({ author_association: 'COLLABORATOR' })).toBe(false);
     expect(eligible({ head: { repo: { id: 1 } } })).toBe(false);
     expect(eligible({ user: { id: 13335743 } })).toBe(false);
     expect(eligible({ author_association: 'MEMBER' })).toBe(false);
@@ -343,6 +346,18 @@ describe('external PR review', () => {
     expect(await summaryFor('-')).not.toContain('example.txt');
   });
 
+  it('flags added invisible text and direct process calls without printing source', async () => {
+    const { paginate, core, run } = fixture();
+    paginate.mockImplementation(async (_endpoint, _options, map) =>
+      map({ data: [{ filename: 'changes.txt', patch: '+a\u2060b\n+spawn(privateArgument)' }] }),
+    );
+    await run(inventory);
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    expect(summary).toContain('bidirectional');
+    expect(summary).toContain('dynamic code');
+    expect(summary).not.toMatch(/privateArgument|\u2060/u);
+  });
+
   it('distinguishes workflow secret references from prose ending with "secrets."', async () => {
     const { paginate, pulls, core, run } = fixture();
     const data = [
@@ -367,14 +382,27 @@ describe('external PR review', () => {
     expect(core.summary.write).not.toHaveBeenCalled();
   });
 
-  it('refuses to publish an inventory for a changed base or head', async () => {
-    for (const change of [{ base: { ref: 'main', sha: 'different' } }, { head: { sha: 'different' } }]) {
-      const { pulls, core, run } = fixture();
+  it('refuses to publish an inventory or request a review for a changed base or closed PR', async () => {
+    for (const change of [{ base: { ref: 'main', sha: 'different' } }, { state: 'closed' }]) {
+      const { pulls, core, run, request } = fixture();
       pulls.get.mockResolvedValue({ data: { ...pr, ...change } });
       await run(inventory);
+      await run(copilot);
+      expect(core.setFailed).toHaveBeenCalledTimes(2);
       expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('changed'));
       expect(core.summary.write).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
     }
+  });
+
+  it('stops a superseded inventory without publishing it or enabling the request job', async () => {
+    const { pulls, core, run, env } = fixture();
+    env.REQUEST_COPILOT = 'true';
+    pulls.get.mockResolvedValue({ data: { ...pr, head: { sha: 'new' } } });
+    expect(await run(inventory)).toBe(false);
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.notice).toHaveBeenCalledWith(expect.stringContaining('Superseded'));
+    expect(core.summary.write).not.toHaveBeenCalled();
   });
 
   const reviewed = { id: 123, is_copilot_code_review: true, commit_id: 'current', state: 'COMMENTED' };
@@ -409,19 +437,35 @@ describe('external PR review', () => {
     expect(core.setFailed).not.toHaveBeenCalled();
   });
 
-  it('stops if the head changes while waiting', async () => {
+  it('stops without blaming the author if a push supersedes a pending review', async () => {
     const { pulls, request, run, core } = fixture();
     pulls.get.mockResolvedValueOnce({ data: pr }).mockResolvedValue({ data: { ...pr, head: { sha: 'new' } } });
     request.mockRejectedValueOnce({ status: 409 });
     await run(copilot);
     expect(request).toHaveBeenCalledOnce();
-    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('changed'));
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.notice).toHaveBeenCalledWith(expect.stringContaining('Superseded'));
+    expect(core.summary.write).not.toHaveBeenCalled();
   });
 
-  it('fails visibly on missing entitlement or a pending review that never arrives', async () => {
-    for (const status of [422, 201]) {
+  it.each([403, 422])('directs access problems (%i) to maintainers without leaking a response', async (status) => {
+    const { request, core, run } = fixture();
+    request.mockRejectedValueOnce({ status, response: { data: { failure_reason: 'private information' } } });
+    await run(copilot);
+    expect(request).toHaveBeenCalledOnce();
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('No Copilot review confirmed'));
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    expect(summary).toContain('Maintainers');
+    expect(summary).toContain('No action needed from the author');
+    expect(summary).not.toContain('private information');
+    expect(core.notice).not.toHaveBeenCalled();
+    expect(core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it('fails visibly on unexpected errors or a pending review that never arrives', async () => {
+    for (const status of [500, 201]) {
       const { request, core, run } = fixture();
-      if (status === 422) request.mockRejectedValueOnce({ status });
+      if (status === 500) request.mockRejectedValueOnce({ status });
       await run(copilot);
       expect(request).toHaveBeenCalledOnce();
       expect(core.setFailed).toHaveBeenCalledOnce();

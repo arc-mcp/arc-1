@@ -18,6 +18,7 @@ jobs:
       github.event.pull_request.head.repo.id &&
       github.event.pull_request.head.repo.id != github.event.repository.id &&
       github.event.pull_request.user.id != 13335743 &&
+      github.event.pull_request.author_association != 'COLLABORATOR' &&
       github.event.pull_request.author_association != 'MEMBER' &&
       github.event.pull_request.author_association != 'OWNER'
     runs-on: ubuntu-latest
@@ -63,8 +64,8 @@ jobs:
                 (deletions != null && deletions !== lines.filter(line => line.startsWith('-')).length);
               return {
                 filename, previous_filename, opaque: !patch || missing,
-                hidden: added.some(line => /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(line)),
-                execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(/.test(line)),
+                hidden: added.some(line => /[\p{Cf}\p{Zl}\p{Zp}]/u.test(line)),
+                execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(|(?<![.\w])(?:exec|spawn)\s*\(/.test(line)),
                 access: added.some(line => /\b(process\.env\b|secrets(?:\.[a-z_]|[ \t]*\[)|fetch\(|node:(net|https?|dns|tls)\b)/i.test(line)),
               };
             }
@@ -82,8 +83,11 @@ jobs:
               }
             }
             const { data: current } = await github.rest.pulls.get(params);
-            if (current.state !== 'open' || current.head.sha !== pr.head.sha ||
-                current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
+            if (current.state === 'open' && current.head.sha !== pr.head.sha) {
+              core.notice('Superseded by another push. Check the latest head separately.');
+              return false;
+            }
+            if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
               return core.setFailed('PR closed or changed during inventory. Check the latest revision.');
             }
             if (files.length !== current.changed_files || new Set(files.map(f => f.filename)).size !== files.length) {
@@ -212,8 +216,9 @@ jobs:
             for (let attempt = 0; attempt < 30; attempt++) {
               const reviews = await github.paginate(github.rest.pulls.listReviews, { ...params, per_page: 100 });
               const { data: current } = await github.rest.pulls.get(params);
-              if (current.state !== 'open' || current.head.sha !== pr.head.sha ||
-                  current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
+              if (current.state === 'open' && current.head.sha !== pr.head.sha)
+                return core.notice('Superseded by another push. Check the latest head separately.');
+              if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
                 return core.setFailed('PR closed or changed. Check the run for the latest head.');
               }
               const review = reviews.find(r => r.is_copilot_code_review === true && r.commit_id === pr.head.sha &&
@@ -232,6 +237,12 @@ jobs:
                   if (error.status !== 409) {
                     const reason = error.response?.data?.failure_reason;
                     const detail = /^[A-Z_]{1,80}$/.test(reason) ? reason : 'Check access and credits';
+                    if (error.status === 403 || error.status === 422) {
+                      const gap = `No Copilot review confirmed for ${pr.head.sha} (HTTP ${error.status}).`;
+                      core.warning(`${gap} ${detail}. Maintainers must review privately.`);
+                      await core.summary.addRaw(`**${gap}** Maintainers must review privately and check organization access and credits. No action needed from the author.`).write();
+                      return;
+                    }
                     return core.setFailed(`Copilot request failed (HTTP ${error.status ?? 'unknown'}). ${detail}.`);
                   }
                 }
