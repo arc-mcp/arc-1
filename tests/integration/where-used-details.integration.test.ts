@@ -39,14 +39,25 @@ describe('where-used filters and snippets — persistent read contract (#1057)',
     );
     expect(objects.references).toContainEqual(expect.objectContaining({ name: consumer }));
     const detailed = await call({ ...args, packages: ['$TMP'], detail: 'snippets' });
-    expect(detailed.usageDetails.usages).toContainEqual(
-      expect.objectContaining({
-        object: consumer,
-        component: 'ZIF_ARC1_TEST~DO_SOMETHING',
-        line: 1,
-        snippet: expect.stringMatching(/zif_arc1_test/i),
-      }),
+    const method = detailed.usageDetails.usages.find(
+      (usage: { object: string; component?: string }) =>
+        usage.object === consumer && usage.component === 'ZIF_ARC1_TEST~DO_SOMETHING',
     );
+    expect(method?.snippet).toMatch(/zif_arc1_test/i);
+    if (method.line === undefined) {
+      // 750 SP02 can return the declaration with match columns but no start/end coordinates.
+      const basis = (await client.getInstalledComponents()).find((c) => c.name === 'SAP_BASIS');
+      expect(basis).toMatchObject({ release: '750', spLevel: '0002' });
+      expect(decodeURIComponent(method.uri)).toMatch(/#type=CLAS\/OM;name=ZIF_ARC1_TEST~DO_SOMETHING$/i);
+      expect(method).toMatchObject({
+        packageName: '$TMP',
+        column: 9,
+        matches: '9-22,accessUnknown,gradeDirect;23-35,accessUnknown,gradeComponent',
+        snippet: '  METHOD zif_arc1_test~do_something.',
+      });
+    } else {
+      expect(method.line).toBe(1);
+    }
     expect(detailed.warning).toBeUndefined();
     expect(detailed.usageDetails.identifiersExpanded).toBeGreaterThan(0);
     expect(detailed.usageDetails.identifiersWithoutUsages).toBe(0);

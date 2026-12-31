@@ -134,6 +134,13 @@ it.each(['positions', 'snippets'])(
     expect(JSON.stringify(output)).not.toContain('objectIdentifier');
   },
 );
+it('uses the native match column without inventing a line when the method URI has no start', async () => {
+  setup({ hasScope: false, snippetXml: snippet().replace(';start=2', '') });
+  const result = await navigate({ detail: 'snippets', objectType: 'CLAS', packages: ['$TMP'] });
+  const [usage] = JSON.parse(result.content[0]!.text!).usageDetails.usages;
+  expect(usage).toMatchObject({ component: 'CALCULATE', column: 10, snippet: 'result = root=>marker.' });
+  expect(usage).not.toHaveProperty('line');
+});
 it('reports nonexpandable entries and absent snippet capability without guessing source matches', async () => {
   setup({ hasSnippets: false });
   const output = JSON.parse((await navigate({ detail: 'snippets' })).content[0]!.text!);
