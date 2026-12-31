@@ -64,7 +64,7 @@ function echoToken(raw: string): string {
  * `A-Z0-9_/$` silently accept non-ASCII input. The ASCII gate above already rejects those inputs, so
  * this mapping is defence in depth: it stays correct even if the checks are ever reordered.
  */
-function upperCaseAscii(value: string): string {
+export function upperCaseAscii(value: string): string {
   let out = '';
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
