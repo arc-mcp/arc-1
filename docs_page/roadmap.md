@@ -515,7 +515,7 @@ completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 [#1266](https://github.com/arc-mcp/arc-1/pull/1266) closed the reported
 [message-class case](https://github.com/arc-mcp/arc-1/issues/1261) with a retry hint.
 An unused query parameter with a new value makes the URL new, so SAP answers from the current state.
-The package check for writes and activations now reads this way after such a 404
+The package check now retries this way for object roots ARC-1 can identify by path
 ([#1553](https://github.com/arc-mcp/arc-1/pull/1553)). On 7.50 SP02 it found the package of new `CLAS`,
 `INTF`, `PROG`, `INCL`, `MSAG`, `DTEL` and `FUGR` objects while the original URL still returned 404.
 For a versionless `CLAS` test include miss, ARC-1 checks the parent include list before reading
