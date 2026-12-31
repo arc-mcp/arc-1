@@ -814,24 +814,28 @@ export function getToolDefinitions(
               required: ['kind', 'name'],
             },
           },
-          serviceDefinition: { type: 'string', description: 'SRVB: service definition name (SRVD) to bind to' },
+          serviceDefinition: {
+            type: 'string',
+            description: 'SRVB: SRVD name. Update requires one stored service version.',
+          },
           bindingType: {
             type: 'string',
-            description:
-              'SRVB: binding type — human-readable values like "ODataV4-UI", "OData V2 - Web API" are auto-normalized (sets odataVersion + category).',
+            description: 'SRVB create only. "ODataV4-UI" or "OData V2 - Web API" sets odataVersion and category.',
           },
           odataVersion: {
             type: 'string',
             enum: ['V2', 'V4'],
-            description: 'SRVB: OData protocol version (default: V2). Overrides version inferred from bindingType.',
+            description: 'SRVB: OData protocol version. Overrides bindingType on create (default V2).',
           },
           category: {
             type: 'string',
             enum: ['0', '1'],
-            description:
-              'SRVB: binding category (0=UI, 1=Web API; default: 0). Overrides category inferred from bindingType.',
+            description: 'SRVB: OData category (0=UI, 1=Web API). Overrides bindingType on create (default 0).',
           },
-          version: { type: 'string', description: 'SRVB: service version number (default: 0001)' },
+          version: {
+            type: 'string',
+            description: 'SRVB: service version (create default 0001). Must exist on update.',
+          },
           lintBeforeWrite: {
             type: 'boolean',
             description:

@@ -130,6 +130,7 @@ describe('metadata updates preserve edits committed before the lock', () => {
   const srvb = cases.find((row) => row.type === 'SRVB')!;
   const second = '<srvb:content srvb:version="0002"><srvb:serviceDefinition adtcore:name="ZSECOND"/></srvb:content>';
   const twoVersions = { ...srvb, xml: srvb.xml.replace('</srvb:services>', `${second}</srvb:services>`) };
+  const sql = { ...srvb, xml: srvb.xml.replace('srvb:type="ODATA"', 'srvb:type="SQL"') };
   const updateSrvb = (patch: Record<string, unknown>) =>
     handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
       action: 'update',
@@ -137,6 +138,25 @@ describe('metadata updates preserve edits committed before the lock', () => {
       name: srvb.name,
       ...patch,
     });
+
+  it.each([{}, { description: 'Updated' }])(
+    'refuses bindingType on SRVB updates before SAP I/O (%#)',
+    async (patch) => {
+      const calls = sap(srvb);
+      const result = await updateSrvb({ bindingType: 'ODataV2-UI', ...patch });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('bindingType');
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('updates only the SQL binding description when the service version matches', async () => {
+    const calls = sap(sql);
+    expect((await updateSrvb({ description: 'Updated', version: '0001' })).isError).toBeUndefined();
+    expect(calls.find((c) => c.method === 'PUT')?.body).toBe(
+      sql.xml.replace('Service Binding Travel Draft Scenario', 'Updated'),
+    );
+  });
 
   it.each([srvb, twoVersions])('SRVB update returns every stored value it does not change', async (row) => {
     const calls = sap(row);
@@ -155,7 +175,14 @@ describe('metadata updates preserve edits committed before the lock', () => {
   it.each([
     ['a definition for one of two versions', twoVersions, { serviceDefinition: 'ZNEW' }],
     ['a version that is not stored', srvb, { version: '0002', serviceDefinition: 'ZNEW' }],
-    ['a binding type alone', srvb, { bindingType: 'ODataV2-UI' }],
+    ['an OData version as the service version', srvb, { version: 'V4', serviceDefinition: 'ZNEW' }],
+    ['an OData protocol on a SQL binding', sql, { odataVersion: 'V2' }],
+    ['an OData category on a SQL binding', sql, { category: '1' }],
+    [
+      'a second service version with no definition',
+      { ...twoVersions, xml: twoVersions.xml.replace('<srvb:serviceDefinition adtcore:name="ZSECOND"/>', '') },
+      { serviceDefinition: 'ZNEW' },
+    ],
   ] as const)('SRVB update refuses %s and releases its lock', async (_, row, patch) => {
     const calls = sap(row);
     const result = await updateSrvb(patch);

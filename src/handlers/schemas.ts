@@ -499,6 +499,7 @@ function validateSapWriteInput(
     language?: string;
     messages?: unknown[];
     description?: string;
+    bindingType?: string;
     oldContent?: string;
     newContent?: string;
     expectedSourceHash?: string;
@@ -510,6 +511,9 @@ function validateSapWriteInput(
 ): void {
   validateMessageClassInput(input, ctx);
   const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (input.type === 'SRVB' && input.action === 'update' && input.bindingType !== undefined) {
+    fail('bindingType', 'SRVB supports bindingType only on create. Omit it on update.');
+  }
   if (input.type === 'TABL/DTT' && input.action !== 'update') {
     fail('action', 'TABL/DTT supports update only; create or delete the parent TABL instead.');
   }
@@ -547,11 +551,7 @@ function validateSapWriteInput(
 
   if (input.shortTexts !== undefined && input.shortTexts.length > 0) {
     if (input.type !== 'SKTD') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['shortTexts'],
-        message: 'shortTexts is only supported for type="SKTD" (alias "KTD").',
-      });
+      fail('shortTexts', 'shortTexts is only supported for type="SKTD" (alias "KTD").');
     }
     if (input.action !== 'update' && input.action !== 'create') {
       ctx.addIssue({

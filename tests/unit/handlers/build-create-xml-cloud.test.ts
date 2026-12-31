@@ -107,9 +107,7 @@ describe('buildCreateXml — cloud mode (G-3)', () => {
       expect(xml).toContain('adtcore:abapLanguageVersion="cloudDevelopment"');
     });
 
-    it('SRVB cloud body preserves the serviceDefinition ref through cloudify (B3 — update reuses this body)', () => {
-      // SRVB update is a full metadata-XML replace that reuses this exact builder; cloudify must drop the
-      // owner attrs but keep the <srvb:serviceDefinition> ref intact, or an update would orphan the binding.
+    it('SRVB cloud create preserves the serviceDefinition reference', () => {
       const xml = buildCreateXml(
         'SRVB',
         'ZSB_X',

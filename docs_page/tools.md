@@ -942,11 +942,13 @@ invalid node edit can briefly take a lock but never writes.
 
 #### Service binding updates
 
-An `SRVB` update can change `description`, `serviceDefinition`, `category` and `odataVersion`; `bindingType`
-applies to `create` only. Everything else goes back to SAP as stored, including the service name and further
-services or versions. ARC-1 refuses to change `serviceDefinition` when the binding stores more than one version,
-and it cannot add or renumber versions. Use ADT for both. SAP_BASIS 921 SP04 (BTP) also refuses another
-`serviceDefinition` for a single stored version.
+An `SRVB` update can change `description` and, on OData bindings, `category` and `odataVersion` (V2 or V4).
+Omit `bindingType` on update. It is only valid on create. ARC-1 preserves other stored values, including the
+service name and further services or versions.
+
+If supplied, `version` must match a stored service version such as `0001`. ARC-1 can change `serviceDefinition`
+only for a binding with one service version. SAP_BASIS 921 SP04 (BTP) refuses even that change. Use ADT to
+add or renumber versions.
 
 #### Table type updates
 

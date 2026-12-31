@@ -100,17 +100,9 @@ export function parseServiceInfoDocument(
   return { published: true, serviceUrl, entitySets: parseEntitySets(service) };
 }
 
-/** Reads the binding, then the service information of each service version it declares. */
-export async function getServiceBindingInfo(
-  http: AdtHttpClient,
-  safety: SafetyConfig,
-  name: string,
-): Promise<ServiceBindingInfo> {
-  checkOperation(safety, OperationType.Read, 'GetServiceBindingInfo');
-  const response = await http.get(`/sap/bc/adt/businessservices/bindings/${encodeURIComponent(name)}`, {
-    Accept: BINDING_ACCEPT,
-  });
-  const parsed = parseXml(response.body);
+/** SAP stores the protocol version on binding and the service versions on services/content. */
+export function parseServiceBindingInfo(xml: string, name: string): ServiceBindingInfo {
+  const parsed = parseXml(xml);
   const binding = nodes(parsed.serviceBinding)[0];
   const details = nodes(binding?.binding)[0];
   const bindingType = attribute(details, 'type');
@@ -124,20 +116,33 @@ export async function getServiceBindingInfo(
     })),
   );
 
-  const info: ServiceBindingInfo = {
+  return {
     name: attribute(binding, 'name') || name,
     bindingType,
     odataVersion,
     bindingCategory: bindingCategory(attribute(details, 'category')),
     services: declared,
   };
-  const collection = bindingType === 'ODATA' ? INFO_COLLECTIONS[odataVersion] : undefined;
+}
+
+/** Reads the binding, then the service information of each service version it declares. */
+export async function getServiceBindingInfo(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  name: string,
+): Promise<ServiceBindingInfo> {
+  checkOperation(safety, OperationType.Read, 'GetServiceBindingInfo');
+  const response = await http.get(`/sap/bc/adt/businessservices/bindings/${encodeURIComponent(name)}`, {
+    Accept: BINDING_ACCEPT,
+  });
+  const info = parseServiceBindingInfo(response.body, name);
+  const collection = info.bindingType === 'ODATA' ? INFO_COLLECTIONS[info.odataVersion] : undefined;
   if (!collection) {
     return { ...info, note: 'Service information is available only for OData V2 and V4 bindings.' };
   }
 
   const services: ServiceVersionInfo[] = [];
-  for (const service of declared) {
+  for (const service of info.services) {
     const query = new URLSearchParams({
       servicename: service.serviceName,
       serviceversion: service.serviceVersion,
