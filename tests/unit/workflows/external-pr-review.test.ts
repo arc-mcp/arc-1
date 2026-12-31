@@ -128,6 +128,22 @@ describe('external PR review', () => {
     expect(await summaryFor('-')).not.toContain('example.txt');
   });
 
+  it('distinguishes workflow secret references from prose ending with "secrets."', async () => {
+    const { paginate, pulls, core, run } = fixture();
+    const data = [
+      { filename: 'guide.md', patch: '+Never copy secrets. Keep them private.' },
+      { filename: 'dotted.yml', patch: '+env: secrets.EXAMPLE_VALUE' },
+      { filename: 'indexed.yml', patch: "+env: secrets['EXAMPLE_VALUE']" },
+    ];
+    pulls.get.mockResolvedValue({ data: { ...pr, changed_files: data.length } });
+    paginate.mockImplementation(async (_endpoint, _options, map) => map({ data }));
+    await run(inventory);
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    expect(summary).toContain('dotted.yml');
+    expect(summary).toContain('indexed.yml');
+    expect(summary).not.toMatch(/guide\.md|EXAMPLE_VALUE/);
+  });
+
   it('rejects an incomplete inventory, including the GitHub file limit', async () => {
     const { pulls, core, run } = fixture();
     pulls.get.mockResolvedValue({ data: { ...pr, changed_files: 3001 } });

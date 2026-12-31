@@ -38,7 +38,7 @@ jobs:
                 filename, previous_filename, opaque: !patch,
                 hidden: added.some(line => /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(line)),
                 execution: added.some(line => /\b(child_process|execSync|spawnSync|eval|preinstall|postinstall|hasInstallScript)\b|new Function\(/.test(line)),
-                access: added.some(line => /\b(process\.env|secrets[.\[]|fetch\(|node:(net|http|https|dns|tls)\b)/.test(line)),
+                access: added.some(line => /\b(process\.env\b|secrets(?:\.[a-z_]|[ \t]*\[)|fetch\(|node:(net|https?|dns|tls)\b)/i.test(line)),
               };
             }
             const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 },
