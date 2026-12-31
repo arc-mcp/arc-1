@@ -59,8 +59,8 @@ function sap(
 beforeEach(() => vi.resetAllMocks());
 
 describe('SAPWrite local IAM business catalog create', () => {
-  it('creates a new catalog and verifies its active definition', async () => {
-    const posts = sap();
+  it.each(['0003', '0004'])('creates and verifies a catalog on SAP_BASIS 921 support package %s', async (sp) => {
+    const posts = sap({ installed: components.replace('0003', sp) });
     const r = await handleToolCall(createClient(), config, 'SAPWrite', args);
     expect(r.isError, r.content[0]?.text).toBeUndefined();
     expect(JSON.parse(r.content[0]!.text)).toEqual({ type: 'SIA1', name, package: pkg });
@@ -75,6 +75,9 @@ describe('SAPWrite local IAM business catalog create', () => {
     { notFoundBody: '<exception><type id="ExceptionResourceNotAvailable"/></exception>' },
     { existing: 200 },
     { installed: components.replace('0003', '0002') },
+    { installed: components.replace('0003', '0005') },
+    { installed: components.replace('0003', '') },
+    { installed: components.replace('921;SAPK;0003', '922;SAPK;0004') },
     { installed: components.replace('SAP_CLOUD', 'SAP_ABA') },
     { pkg: pack.replace('recordChanges="false"', 'recordChanges="true"') },
     { pkg: pack.replace('ZLOCAL', 'OTHER') },

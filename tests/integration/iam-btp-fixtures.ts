@@ -46,7 +46,9 @@ export class IamFixtures {
       (await this.sap.http.get('/sap/bc/adt/system/components', { Accept: 'application/atom+xml;type=feed' })).body,
     );
     assert(
-      components.some((c) => c.name === 'SAP_BASIS' && c.release === '921' && c.spLevel === '0003') &&
+      components.some(
+        (c) => c.name === 'SAP_BASIS' && c.release === '921' && (c.spLevel === '0003' || c.spLevel === '0004'),
+      ) &&
         components.some((c) => c.name === 'SAP_CLOUD') &&
         !components.some((c) => c.name === 'SAP_ABA' || c.name.startsWith('S4')),
       'Expected the qualified BTP ABAP Environment release',
