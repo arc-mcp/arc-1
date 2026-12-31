@@ -781,9 +781,9 @@ keep their separate behavior.
 > narrow bug). See [SAP trial setup → Writes fail with 423](sap-trial-setup.md) (423 troubleshooting section). S/4HANA (≥ 7.51) is unaffected.
 
 SAP_BASIS 7.50 can repeat a 404 for about a minute, even if the object has been created since. If this
-hides the package before a write or activation, ARC-1 retries once at a fresh URL for object types
-it can identify by path. The response must match the requested object and show a saved version with
-a single package. If ARC-1 cannot verify the package, the operation stops.
+hides the package that ARC-1 has to check before a write or activation, ARC-1 reads the same metadata
+again at a URL that SAP has not answered before. If SAP does not return the package there either, the
+operation stops.
 
 **Parameters:**
 

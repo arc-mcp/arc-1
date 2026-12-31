@@ -1,7 +1,7 @@
 # Program package lookup after a cached 404 on SAP_BASIS 7.50
 
 > Superseded by [#1553](https://github.com/arc-mcp/arc-1/pull/1553): the package check now repeats the metadata read
-> at a new URL for known object roots. It verifies the returned object's identity and package directly.
+> at a new URL for every object type. It no longer uses the repository search and inactive metadata described here.
 
 ## Native contract
 
