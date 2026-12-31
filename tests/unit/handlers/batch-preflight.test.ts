@@ -511,430 +511,206 @@ describe('batch preflight and persisted outcomes', () => {
   });
 
   describe('same-batch FUGR and child FUNC preflight', () => {
-    const clientWithPackages = (allowedPackages: string[]) =>
-      createClient().withSafety({ ...unrestrictedSafetyConfig(), allowedPackages });
+    const groups = '/sap/bc/adt/functions/groups';
+    const parent = { type: 'FUGR', name: 'ZFG_BATCH' };
+    const child = { type: 'FUNC', name: 'ZFM_BATCH', group: parent.name };
+    const parameter = { kind: 'importing', name: 'IV_TEXT', type: 'STRING', description: 'Input text' };
+    const transport = 'A4HK900001';
+    const pinned = {
+      enabled: true,
+      target: 'DEV/400',
+      allowedTransports: [transport],
+      serverAllowedTransports: [transport],
+    };
 
-    function fugrGets(groupPath = '/sap/bc/adt/functions/groups/zfg_batch') {
+    function requests(method: string, path: string) {
       return mockFetch.mock.calls.filter(
-        ([url, options]) => (options?.method ?? 'GET') === 'GET' && new URL(String(url)).pathname === groupPath,
+        ([url, options]) => (options?.method ?? 'GET') === method && new URL(String(url)).pathname === path,
       );
     }
 
-    it('creates a FUGR and child FUNC in one batch without querying SAP for the not-yet-created group', async () => {
-      mockFetch.mockImplementation((url, options) => {
-        const path = new URL(String(url)).pathname;
-        if ((options?.method ?? 'GET') === 'GET' && path === '/sap/bc/adt/functions/groups/zfg_batch') {
-          return Promise.resolve(mockResponse(404, 'Not Found', { 'x-csrf-token': 'T' }));
-        }
-        return Promise.resolve(ok());
-      });
-      const result = await handleToolCall(clientWithPackages(['$TMP', 'ZPKG']), config, 'SAPWrite', {
-        action: 'batch_create',
-        package: '$TMP',
-        objects: [
-          { type: 'FUGR', name: 'ZFG_BATCH', package: 'ZPKG', transport: 'A4HK900001' },
-          {
-            type: 'FUNC',
-            name: 'ZFM_BATCH',
-            group: 'ZFG_BATCH',
-            transport: 'A4HK900001',
-            source: 'FUNCTION zfm_batch.\nENDFUNCTION.',
-          },
-        ],
-      });
-      expect(result.isError).toBeUndefined();
-      expect(fugrGets()).toHaveLength(0);
-      expect(result.content[0].text).toContain('ZFG_BATCH (FUGR) ✓ [ZPKG]');
-      expect(result.content[0].text).toContain('ZFM_BATCH (FUNC) ✓ [ZPKG]');
-      const fugrPost = mockFetch.mock.calls.find(
-        ([url, options]) =>
-          options?.method === 'POST' && new URL(String(url)).pathname === '/sap/bc/adt/functions/groups',
-      );
-      const funcPost = mockFetch.mock.calls.find(
-        ([url, options]) =>
-          options?.method === 'POST' &&
-          new URL(String(url)).pathname === '/sap/bc/adt/functions/groups/zfg_batch/fmodules',
-      );
-      expect(fugrPost).toBeDefined();
-      expect(funcPost).toBeDefined();
-    });
-
-    it('supports slash-form FUGR/F + FUGR/FF and top-level group inheritance', async () => {
+    it('passes the parent package and canonical name through slash aliases and a top-level group', async () => {
       const result = await run(
         [
-          { type: 'FUGR/F', name: 'ZFG_SLASH' },
-          { type: 'FUGR/FF', name: 'ZFM_SLASH' },
+          { type: 'FUGR/F', name: '/NS/ZFG_NS', package: 'ZPKG' },
+          { type: 'FUGR/FF', name: '/NS/ZFM_NS', package: 'zpkg' },
         ],
-        { group: 'ZFG_SLASH' },
+        { group: '/ns/zfg_ns', transport },
       );
       expect(result.isError).toBeUndefined();
-      expect(fugrGets('/sap/bc/adt/functions/groups/zfg_slash')).toHaveLength(0);
+      expect(result.content[0].text).toContain('/NS/ZFM_NS (FUNC) ✓ [ZPKG]');
+      expect(requests('GET', `${groups}/%2Fns%2Fzfg_ns`)).toHaveLength(0);
+      const posts = requests('POST', `${groups}/%2Fns%2Fzfg_ns/fmodules`);
+      expect(posts[0][1].body).toContain('adtcore:name="/NS/ZFG_NS"');
     });
 
-    it('matches planned FUGR case-insensitively including namespaced names', async () => {
-      const result = await run([
-        { type: 'FUGR', name: '/NS/ZFG_NS', package: '$TMP' },
-        { type: 'FUNC', name: '/NS/ZFM_NS', group: '/ns/zfg_ns', package: '$tmp' },
-      ]);
+    it.each([
+      ['DE', 'de'],
+      ['', 'en'],
+    ])('uses the parent original language (%s) for parameter descriptions', async (language, expected) => {
+      const result = await run([parent, { ...child, parameters: [parameter] }], {}, undefined, { language });
       expect(result.isError).toBeUndefined();
-      expect(fugrGets('/sap/bc/adt/functions/groups/%2Fns%2Fzfg_ns')).toHaveLength(0);
-      const funcPost = mockFetch.mock.calls.find(
-        ([url, options]) =>
-          options?.method === 'POST' &&
-          new URL(String(url)).pathname === '/sap/bc/adt/functions/groups/%2Fns%2Fzfg_ns/fmodules',
-      );
-      expect(String(funcPost?.[1]?.body ?? '')).toContain('adtcore:name="/NS/ZFG_NS"');
+      expect(requests('GET', `${groups}/zfg_batch`)).toHaveLength(0);
+      const writes = requests('PUT', `${groups}/zfg_batch/fmodules/zfm_batch/source/main`);
+      expect(writes[0][1].body).toContain(`<p class="shorttext synchronized" lang="${expected}">Input text</p>`);
     });
 
-    it('inherits configured FUGR original language for FUNC parameter descriptions without SAP GET', async () => {
-      const result = await run(
-        [
-          { type: 'FUGR', name: 'ZFG_LANG' },
-          {
-            type: 'FUNC',
-            name: 'ZFM_LANG',
-            group: 'ZFG_LANG',
-            parameters: [{ kind: 'importing', name: 'IV_TEXT', type: 'STRING', description: 'Input text' }],
-          },
-        ],
+    it('requires a two-letter language only for parameter descriptions', async () => {
+      const invalid = { language: 'ENGLISH' };
+      const rejected = await run([parent, { ...child, parameters: [parameter] }], {}, undefined, invalid);
+      expect(rejected.isError).toBe(true);
+      expect(rejected.content[0].text).toContain('original language');
+      expect(mockFetch).not.toHaveBeenCalled();
+      const accepted = await run(
+        [parent, { ...child, parameters: [{ ...parameter, description: undefined }] }],
         {},
         undefined,
-        { language: 'DE' },
+        invalid,
       );
-      expect(result.isError).toBeUndefined();
-      expect(fugrGets('/sap/bc/adt/functions/groups/zfg_lang')).toHaveLength(0);
-      const sourcePut = mockFetch.mock.calls.find(
-        ([url, options]) =>
-          options?.method === 'PUT' &&
-          new URL(String(url)).pathname === '/sap/bc/adt/functions/groups/zfg_lang/fmodules/zfm_lang/source/main',
-      );
-      expect(String(sourcePut?.[1]?.body ?? '')).toContain(
-        '<p class="shorttext synchronized" lang="de">Input text</p>',
-      );
+      expect(accepted.isError).toBeUndefined();
     });
 
-    it('rejects FUNC parameter descriptions when configured language is not a two-letter code', async () => {
-      const result = await run(
-        [
-          { type: 'FUGR', name: 'ZFG_BADLANG' },
-          {
-            type: 'FUNC',
-            name: 'ZFM_BADLANG',
-            group: 'ZFG_BADLANG',
-            parameters: [{ kind: 'importing', name: 'IV_TEXT', type: 'STRING', description: 'Input text' }],
-          },
-        ],
-        {},
-        undefined,
-        { language: 'ENGLISH' },
-      );
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('original language');
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('rejects a FUNC that precedes its planned FUGR with an ordering error and zero SAP calls', async () => {
-      const result = await run([
-        {
-          type: 'FUNC',
-          name: 'ZFM_EARLY',
-          group: 'ZFG_LATE',
-          parameters: [{ kind: 'importing', name: 'IV_IN', type: 'STRING', description: 'Desc' }],
-        },
-        { type: 'FUGR', name: 'ZFG_LATE' },
-      ]);
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('list the FUGR before its FUNC entries');
-      expect(mockFetch).not.toHaveBeenCalled();
-      const { batch } = JSON.parse(result.content[1].text);
-      expect(batch).toMatchObject({ phase: 'preflight', created: 0, failed: 1, skipped: 1 });
-      expect(batch.results[0].failedPhase).toBe('preflight');
-    });
-
-    it('rejects an explicit FUNC package mismatch against the planned FUGR even under minimalErrors', async () => {
-      const result = await handleToolCall(
-        clientWithPackages(['$TMP', 'ZOTHER']),
-        { ...config, minimalErrors: true },
-        'SAPWrite',
-        {
-          action: 'batch_create',
-          objects: [
-            { type: 'FUGR', name: 'ZFG_PKG', package: '$TMP' },
-            { type: 'FUNC', name: 'ZFM_PKG', group: 'ZFG_PKG', package: 'ZOTHER' },
-          ],
-        },
-      );
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('inherits package "$TMP"');
-      expect(result.content[0].text).toContain('requested package "ZOTHER" does not match');
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('enforces package allowlist on both planned FUGR and inherited FUNC before mutation', async () => {
-      const result = await handleToolCall(clientWithPackages(['$TMP']), config, 'SAPWrite', {
-        action: 'batch_create',
+    it.each([
+      {
         objects: [
-          { type: 'FUGR', name: 'ZFG_DENIED', package: 'ZFORBIDDEN' },
-          { type: 'FUNC', name: 'ZFM_DENIED', group: 'ZFG_DENIED' },
+          { ...child, name: 'ZFM_OLD', group: 'ZFG_OLD', parameters: [parameter] },
+          { ...child, parameters: [parameter] },
+          parent,
         ],
+        detail: 'list the FUGR before its FUNC entries',
+      },
+      { objects: [parent, { ...parent, type: 'FUGR/F' }, child], detail: 'Duplicate object' },
+      { objects: [{ ...parent, name: 'Zfg_Batch' }, child], detail: 'uppercase' },
+      { objects: [parent, { ...child, group: undefined }], detail: 'requires "group"' },
+      { objects: [parent, { ...child, package: 'ZOTHER' }], detail: 'requested package "ZOTHER" does not match' },
+    ])(
+      'rejects invalid local input before SAP reads even with minimal errors ($detail)',
+      async ({ objects, detail }) => {
+        const result = await run(objects, {}, undefined, { minimalErrors: true });
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain(detail);
+        expect(JSON.parse(result.content[1].text).batch).toMatchObject({ phase: 'preflight', created: 0, failed: 1 });
+        expect(mockFetch).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([false, true])('enforces package rules on both entries (pinned=%s)', async (isPinned) => {
+      const client = createClient().withSafety({
+        ...unrestrictedSafetyConfig(),
+        allowedPackages: isPinned ? ['*'] : ['$TMP'],
+        multiTargetWrite: isPinned ? { ...pinned, allowedPackages: ['$TMP'] } : undefined,
+      });
+      const result = await handleToolCall(client, config, 'SAPWrite', {
+        action: 'batch_create',
+        transport,
+        objects: [{ ...parent, package: 'ZFORBIDDEN' }, child],
       });
       expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[1].text).batch).toMatchObject({ phase: 'preflight', created: 0, failed: 2 });
       expect(mockFetch).not.toHaveBeenCalled();
-      const { batch } = JSON.parse(result.content[1].text);
-      expect(batch).toMatchObject({ phase: 'preflight', created: 0, failed: 2 });
     });
 
-    it('skips child FUNC when planned FUGR create fails on SAP under restricted allowlist', async () => {
-      mockFetch.mockImplementation((url, options) => {
-        if (options?.method === 'POST' && new URL(String(url)).pathname === '/sap/bc/adt/functions/groups') {
-          return Promise.resolve(mockResponse(409, 'Function group already exists', { 'x-csrf-token': 'T' }));
-        }
-        return Promise.resolve(ok());
-      });
-      const result = await handleToolCall(clientWithPackages(['$TMP']), config, 'SAPWrite', {
+    it('never sends a child create if SAP refuses to create the parent', async () => {
+      mockFetch.mockImplementation((url, options) =>
+        Promise.resolve(
+          options?.method === 'POST' && new URL(String(url)).pathname === groups
+            ? mockResponse(409, 'Function group already exists')
+            : ok(),
+        ),
+      );
+      const client = createClient().withSafety({ ...unrestrictedSafetyConfig(), allowedPackages: ['$TMP'] });
+      const result = await handleToolCall(client, config, 'SAPWrite', {
         action: 'batch_create',
-        objects: [
-          { type: 'FUGR', name: 'ZFG_EXISTS', package: '$TMP' },
-          { type: 'FUNC', name: 'ZFM_SKIPPED', group: 'ZFG_EXISTS' },
-        ],
+        objects: [parent, child],
       });
       expect(result.isError).toBe(true);
       const { batch } = JSON.parse(result.content[1].text);
       expect(batch.results[0]).toMatchObject({ status: 'failed', failedPhase: 'create' });
       expect(batch.results[1]).toMatchObject({ status: 'skipped', creation: 'not_attempted' });
-      expect(mockFetch.mock.calls.some(([url]) => new URL(String(url)).pathname.includes('/fmodules'))).toBe(false);
+      expect(requests('POST', `${groups}/zfg_batch/fmodules`)).toHaveLength(0);
     });
 
-    it('rejects duplicate FUGR entries in preflight without querying SAP for child FUNC', async () => {
-      const result = await run([
-        { type: 'FUGR', name: 'ZFG_DUP', package: '$TMP' },
-        { type: 'FUGR', name: 'ZFG_DUP', package: '$TMP' },
-        { type: 'FUNC', name: 'ZFM_DUP', group: 'ZFG_DUP' },
-      ]);
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('Duplicate object');
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('probes the planned FUGR URI for transport preflight when only FUGR carries an explicit transport', async () => {
-      let checkedUri = '';
-      mockFetch.mockImplementation((url, options) => {
-        if (new URL(String(url)).pathname.includes('/cts/transportchecks')) {
-          checkedUri = String(options?.body ?? '');
-          return Promise.resolve(
-            mockResponse(
-              200,
-              '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><RESULT>S</RESULT><RECORDING>X</RECORDING><DEVCLASS>ZPKG</DEVCLASS><OPERATION>I</OPERATION></DATA></asx:values></asx:abap>',
-              { 'x-csrf-token': 'T' },
-            ),
-          );
-        }
-        return Promise.resolve(ok());
-      });
-      const result = await handleToolCall(clientWithPackages(['ZPKG']), config, 'SAPWrite', {
-        action: 'batch_create',
-        objects: [
-          { type: 'FUGR', name: 'ZFG_TR', package: 'ZPKG', transport: 'A4HK900001' },
-          { type: 'FUNC', name: 'ZFM_TR', group: 'ZFG_TR' },
-        ],
-      });
-      expect(result.isError).toBe(true);
-      expect(checkedUri).toContain('<URI>/sap/bc/adt/functions/groups/ZFG_TR</URI>');
-      expect(checkedUri).not.toContain('/fmodules/');
-      expect(result.content[0].text).toContain('requires a transport number');
-    });
-
-    it('handles mixed batches with both a planned FUGR and an existing SAP FUGR', async () => {
-      mockFetch.mockImplementation((url, options) => {
-        const path = new URL(String(url)).pathname;
-        if ((options?.method ?? 'GET') === 'GET' && path === '/sap/bc/adt/functions/groups/zfg_existing') {
-          return Promise.resolve(
-            mockResponse(
-              200,
-              '<group:abapFunctionGroup xmlns:adtcore="http://www.sap.com/adt/core" adtcore:masterLanguage="EN"><adtcore:packageRef adtcore:name="$TMP"/></group:abapFunctionGroup>',
-              { 'x-csrf-token': 'T' },
-            ),
-          );
-        }
-        if ((options?.method ?? 'GET') === 'GET' && path === '/sap/bc/adt/functions/groups/zfg_new') {
-          return Promise.resolve(mockResponse(404, 'Not Found', { 'x-csrf-token': 'T' }));
-        }
-        return Promise.resolve(ok());
-      });
-      const result = await run([
-        { type: 'FUGR', name: 'ZFG_NEW' },
-        { type: 'FUNC', name: 'ZFM_NEW', group: 'ZFG_NEW' },
-        { type: 'FUNC', name: 'ZFM_OLD', group: 'ZFG_EXISTING' },
-      ]);
-      expect(result.isError).toBeUndefined();
-      expect(fugrGets('/sap/bc/adt/functions/groups/zfg_new')).toHaveLength(0);
-      expect(fugrGets('/sap/bc/adt/functions/groups/zfg_existing')).toHaveLength(1);
-    });
-
-    it('supports multiple FUNC entries under one planned FUGR with activateAtEnd=true', async () => {
-      let activationBody = '';
-      mockFetch.mockImplementation((url, options) => {
-        if (options?.method === 'POST' && new URL(String(url)).pathname === '/sap/bc/adt/activation') {
-          activationBody = String(options.body ?? '');
-        }
-        return Promise.resolve(ok());
-      });
-      const result = await run(
-        [
-          { type: 'FUGR', name: 'ZFG_MULTI' },
-          { type: 'FUNC', name: 'ZFM_MULTI_1', group: 'ZFG_MULTI' },
-          { type: 'FUNC', name: 'ZFM_MULTI_2', group: 'ZFG_MULTI' },
-        ],
-        { activateAtEnd: true },
-      );
-      expect(result.isError).toBeUndefined();
-      expect(fugrGets('/sap/bc/adt/functions/groups/zfg_multi')).toHaveLength(0);
-      expect(activationBody).toContain('ZFG_MULTI');
-      expect(activationBody).toContain('ZFM_MULTI_1');
-      expect(activationBody).toContain('ZFM_MULTI_2');
-    });
-
-    it('activates FUGR before each child FUNC in order when activateAtEnd is false', async () => {
-      const activationBodies: string[] = [];
-      mockFetch.mockImplementation((url, options) => {
-        if (options?.method === 'POST' && new URL(String(url)).pathname === '/sap/bc/adt/activation') {
-          activationBodies.push(String(options.body ?? ''));
-        }
-        return Promise.resolve(ok());
-      });
-      const result = await run([
-        { type: 'FUGR', name: 'ZFG_SEQ' },
-        { type: 'FUNC', name: 'ZFM_SEQ_1', group: 'ZFG_SEQ' },
-        { type: 'FUNC', name: 'ZFM_SEQ_2', group: 'ZFG_SEQ' },
-      ]);
-      expect(result.isError).toBeUndefined();
-      expect(activationBodies).toHaveLength(3);
-      expect(activationBodies[0]).toContain('ZFG_SEQ');
-      expect(activationBodies[1]).toContain('ZFM_SEQ_1');
-      expect(activationBodies[2]).toContain('ZFM_SEQ_2');
-    });
-
-    it('rejects mixed-case FUGR name without querying SAP for child FUNC', async () => {
-      const result = await run([
-        { type: 'FUGR', name: 'Zfg_Bad' },
-        { type: 'FUNC', name: 'ZFM_BAD', group: 'ZFG_BAD' },
-      ]);
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('uppercase');
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('still requires explicit group on FUNC even when a FUGR is present in the same batch', async () => {
-      const result = await run([
-        { type: 'FUGR', name: 'ZFG_ONLY' },
-        { type: 'FUNC', name: 'ZFM_NOGRP' },
-      ]);
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('requires "group"');
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('allows non-two-letter configured language when FUNC parameters omit descriptions, and defaults blank language to en', async () => {
-      const noDesc = await run(
-        [
-          { type: 'FUGR', name: 'ZFG_NODESC' },
-          {
-            type: 'FUNC',
-            name: 'ZFM_NODESC',
-            group: 'ZFG_NODESC',
-            parameters: [{ kind: 'importing', name: 'IV_IN', type: 'STRING' }],
-          },
-        ],
-        {},
-        undefined,
-        { language: 'ENGLISH' },
-      );
-      expect(noDesc.isError).toBeUndefined();
-
-      mockFetch.mockClear();
-      const blankLang = await run(
-        [
-          { type: 'FUGR', name: 'ZFG_DEFAULT_LANG' },
-          {
-            type: 'FUNC',
-            name: 'ZFM_DEFAULT_LANG',
-            group: 'ZFG_DEFAULT_LANG',
-            parameters: [{ kind: 'importing', name: 'IV_IN', type: 'STRING', description: 'Fallback EN' }],
-          },
-        ],
-        {},
-        undefined,
-        { language: '' },
-      );
-      expect(blankLang.isError).toBeUndefined();
-      const sourcePut = mockFetch.mock.calls.find(
-        ([url, options]) =>
-          options?.method === 'PUT' &&
-          new URL(String(url)).pathname ===
-            '/sap/bc/adt/functions/groups/zfg_default_lang/fmodules/zfm_default_lang/source/main',
-      );
-      expect(String(sourcePut?.[1]?.body ?? '')).toContain(
-        '<p class="shorttext synchronized" lang="en">Fallback EN</p>',
-      );
-    });
-
-    it('enforces pinned multi-target package and CTS policy on same-batch FUGR + FUNC', async () => {
-      const pinnedClient = createClient().withSafety({
-        ...unrestrictedSafetyConfig(),
-        allowedPackages: ['$TMP', 'ZPKG'],
-        multiTargetWrite: {
-          enabled: true,
-          target: 'DEV/400',
-          allowedPackages: ['$TMP'],
-          allowedTransports: ['A4HK900001'],
-          serverAllowedTransports: ['A4HK900001'],
-        },
-      });
-      const deniedPkg = await handleToolCall(pinnedClient, config, 'SAPWrite', {
-        action: 'batch_create',
-        objects: [
-          { type: 'FUGR', name: 'ZFG_PIN_DENY', package: 'ZPKG', transport: 'A4HK900001' },
-          { type: 'FUNC', name: 'ZFM_PIN_DENY', group: 'ZFG_PIN_DENY', transport: 'A4HK900001' },
-        ],
-      });
-      expect(deniedPkg.isError).toBe(true);
-      expect(mockFetch).not.toHaveBeenCalled();
-
-      let checkedUri = '';
-      mockFetch.mockImplementation((url, options) => {
-        if (new URL(String(url)).pathname.includes('/cts/transportchecks')) {
-          checkedUri = String(options?.body ?? '');
-          return Promise.resolve(
-            mockResponse(
-              200,
-              '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><RESULT>S</RESULT><RECORDING>X</RECORDING><DEVCLASS>ZPKG</DEVCLASS><OPERATION>I</OPERATION></DATA></asx:values></asx:abap>',
-              { 'x-csrf-token': 'T' },
-            ),
-          );
-        }
-        return Promise.resolve(ok());
-      });
-      const pinnedZpkg = createClient().withSafety({
+    it.each([false, true])('probes the group URI when only the child needs CTS (pinned=%s)', async (isPinned) => {
+      const client = createClient().withSafety({
         ...unrestrictedSafetyConfig(),
         allowedPackages: ['ZPKG'],
-        multiTargetWrite: {
-          enabled: true,
-          target: 'DEV/400',
-          allowedPackages: ['ZPKG'],
-          allowedTransports: ['A4HK900001'],
-          serverAllowedTransports: ['A4HK900001'],
-        },
+        multiTargetWrite: isPinned ? { ...pinned, allowedPackages: ['ZPKG'] } : undefined,
       });
-      const deniedCts = await handleToolCall(pinnedZpkg, config, 'SAPWrite', {
+      mockFetch.mockImplementation((url) =>
+        Promise.resolve(
+          new URL(String(url)).pathname.includes('/cts/transportchecks')
+            ? mockResponse(
+                200,
+                '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><RESULT>S</RESULT><RECORDING>X</RECORDING><DEVCLASS>ZPKG</DEVCLASS><OPERATION>I</OPERATION></DATA></asx:values></asx:abap>',
+              )
+            : ok(),
+        ),
+      );
+      const result = await handleToolCall(client, config, 'SAPWrite', {
+        action: 'batch_create',
+        objects: [{ ...parent, package: 'ZPKG', transport }, child],
+      });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('requires a transport number');
+      const checks = mockFetch.mock.calls.filter(([url]) =>
+        new URL(String(url)).pathname.includes('/cts/transportchecks'),
+      );
+      expect(checks).toHaveLength(1);
+      expect(checks[0][1].body).toContain('<URI>/sap/bc/adt/functions/groups/ZFG_BATCH</URI>');
+      expect(requests('POST', groups)).toHaveLength(0);
+    });
+
+    it('resolves both language and package from SAP for an existing group in a mixed batch', async () => {
+      const path = `${groups}/zfg_old`;
+      mockFetch.mockImplementation((url, options) =>
+        Promise.resolve(
+          (options?.method ?? 'GET') === 'GET' && new URL(String(url)).pathname === path
+            ? mockResponse(
+                200,
+                '<group:abapFunctionGroup xmlns:adtcore="http://www.sap.com/adt/core" adtcore:masterLanguage="FR"><adtcore:packageRef adtcore:name="$ZOLD"/></group:abapFunctionGroup>',
+              )
+            : ok(),
+        ),
+      );
+      const result = await run([
+        parent,
+        child,
+        { ...child, name: 'ZFM_OLD', group: 'ZFG_OLD', parameters: [parameter] },
+      ]);
+      expect(result.isError).toBeUndefined();
+      expect(requests('GET', `${groups}/zfg_batch`)).toHaveLength(0);
+      expect(result.content[0].text).toContain('ZFM_OLD (FUNC) ✓ [$ZOLD]');
+      expect(requests('PUT', `${path}/fmodules/zfm_old/source/main`)[0][1].body).toContain('lang="fr"');
+    });
+
+    it('does not fold a distinct non-ASCII group into a planned parent or expose SAP package details', async () => {
+      const client = createClient();
+      const resolve = vi.spyOn(client, 'resolveObjectPackage').mockResolvedValue('ZPRIVATE');
+      const result = await handleToolCall(client, { ...config, minimalErrors: true }, 'SAPWrite', {
         action: 'batch_create',
         objects: [
-          { type: 'FUGR', name: 'ZFG_PIN_TR', package: 'ZPKG', transport: 'A4HK900001' },
-          { type: 'FUNC', name: 'ZFM_PIN_TR', group: 'ZFG_PIN_TR' },
+          { ...parent, name: 'ZFG_SS' },
+          { ...child, group: 'ZFG_ß', package: '$TMP' },
         ],
       });
-      expect(deniedCts.isError).toBe(true);
-      expect(checkedUri).toContain('<URI>/sap/bc/adt/functions/groups/ZFG_PIN_TR</URI>');
-      expect(deniedCts.content[0].text).toContain('requires a transport number');
+      expect(resolve).toHaveBeenCalledWith(`${groups}/zfg_%C3%9F`);
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).not.toContain('ZPRIVATE');
+      expect(mockFetch).not.toHaveBeenCalled();
     });
+
+    it.each([false, true])(
+      'creates multiple children and preserves activation order (activateAtEnd=%s)',
+      async (activateAtEnd) => {
+        const objects = [parent, child, { ...child, name: 'ZFM_SECOND' }];
+        const result = await run(objects, { activateAtEnd });
+        expect(result.isError).toBeUndefined();
+        expect(requests('GET', `${groups}/zfg_batch`)).toHaveLength(0);
+        const activations = requests('POST', '/sap/bc/adt/activation');
+        expect(activations).toHaveLength(activateAtEnd ? 1 : 3);
+        for (const [index, obj] of objects.entries())
+          expect(activations[activateAtEnd ? 0 : index][1].body).toContain(obj.name);
+      },
+    );
   });
 });
