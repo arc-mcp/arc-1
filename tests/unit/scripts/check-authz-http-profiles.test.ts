@@ -27,7 +27,7 @@ it.each(['auto', 'onprem', 'btp'] as const)('test:authz:http passes with SAP_SYS
   try {
     if (!server.listening) await once(server, 'listening');
     const ARC1_AUTHZ_MCP_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
-    const env = { ...process.env, ARC1_AUTHZ_MCP_URL, SAP_SYSTEM_TYPE: systemType };
+    const env = { ARC1_AUTHZ_MCP_URL, SAP_SYSTEM_TYPE: systemType };
     const { stdout } = await promisify(execFile)(process.execPath, ['scripts/check-authz-http-profiles.mjs'], { env });
     expect(stdout.match(/^PASS [\w-]+:/gm)).toHaveLength(4);
   } finally {
