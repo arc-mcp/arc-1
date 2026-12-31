@@ -60,6 +60,7 @@ import {
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { expectSapFailureClass } from '../helpers/expected-error.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
+import { assertSrvbRepoint } from '../helpers/srvb-update-assertions.js';
 import { generateUniqueName } from './crud-harness.js';
 import { hasBtpCredentials } from './helpers.js';
 
@@ -986,11 +987,14 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
     const writablePkg = process.env.TEST_BTP_PACKAGE;
     const base = '/sap/bc/adt/businessservices/bindings';
     (writablePkg ? it : it.skip)(
-      'create → update(description; merge keeps SRVD) → SAP refuses another SRVD → delete',
+      'updates a single-version binding and verifies the SAP result of requesting another SRVD',
       async () => {
         const pkg = writablePkg as string;
         const name = generateUniqueName('ZSB_ARC1_UPD');
         const objectUrl = `${base}/${name.toLowerCase()}`;
+        const release = (await client.getInstalledComponents()).find((c) => c.name === 'SAP_BASIS')?.release;
+        if (!release) throw new Error('SAP_BASIS is required to verify the SRVB update contract.');
+        const readBinding = async () => JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
         const user = await client.getEffectiveUser();
         let created = false;
         try {
@@ -1012,7 +1016,7 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             createContentTypeForType('SRVB', true),
             undefined,
             undefined,
-            '919',
+            release,
             'btp',
             name,
           );
@@ -1031,18 +1035,19 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             body1,
             vendorContentTypeForType('SRVB'),
             undefined,
-            '919',
+            release,
           );
-          const after1 = JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
+          const after1 = await readBinding();
           expect(after1.description).toBe('SRVB B3 UPDATED');
           expect(after1.serviceDefinition).toBe('ZSRVD_DUMMY'); // merge preserved the binding's SRVD
 
-          // update #2 — SAP refuses another SRVD for this service version (SDDIC_ADT_SRVB 045) and keeps the binding.
+          // update #2 — request another SRVD for the existing version.
+          const nextDefinition = 'ZSRVD_DUMMY2';
           const merged2 = await mergeMetadataWriteProperties(
             client,
             'SRVB',
             name,
-            getMetadataWriteProperties({ serviceDefinition: 'ZSRVD_DUMMY2' }),
+            getMetadataWriteProperties({ serviceDefinition: nextDefinition }),
           );
           const body2 = buildCreateXml('SRVB', name, pkg, 'SRVB B3 UPDATED', merged2, 'EN', user, true);
           const repoint = safeUpdateObject(
@@ -1052,15 +1057,13 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             body2,
             vendorContentTypeForType('SRVB'),
             undefined,
-            '919',
+            release,
           );
-          // Check SAP's reason, not only the status: a stale If-Match is a 412 too.
-          await expect(repoint).rejects.toThrow('Service definition cannot be modified for existing versions');
-          expect(JSON.parse((await client.getSrvb(name)).source)).toEqual(after1);
+          await assertSrvbRepoint(release, repoint, after1, nextDefinition, readBinding);
         } finally {
           if (created) {
             await client.http.withStatefulSession(async (s) => {
-              const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', '919', 'btp');
+              const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', release, 'btp');
               await deleteObject(s, client.safety, objectUrl, lock.lockHandle, lock.corrNr || undefined);
             });
             await expect(client.getSrvb(name)).rejects.toMatchObject({ statusCode: 404 });

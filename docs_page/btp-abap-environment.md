@@ -220,7 +220,7 @@ the on-premise `adtcore:masterSystem` / `adtcore:responsible` and adds
 | Object family | Status |
 |---|---|
 | CLAS, INTF, DDIC (DOMA, DTEL, TABL, MSAG) | Live-verified |
-| RAP stack — BDEF, SRVD, SRVB create | Live-verified; SRVB `update` too (a full metadata replace merged over the existing binding, so a description-only edit keeps the bound `serviceDefinition`). SAP refuses another `serviceDefinition` for an existing service version (`SDDIC_ADT_SRVB 045`, seen on 921 SP04; 919 accepted it): delete and recreate the binding |
+| RAP stack — BDEF, SRVD, SRVB create | Live-verified. For a single-version binding, a description-only SRVB `update` preserves its `serviceDefinition`. SAP_BASIS 921 SP04 refused a different definition for the same version (HTTP 412, `SDDIC_ADT_SRVB 045`). SAP_BASIS 919 accepted the change. |
 | Server-driven objects (DESD, DTSC, CSNM, EVTB, EVTO, COTA) | Live-verified; their minimal `blue:blueSource` body carries no owner/system attributes by construction |
 | DSFD, DTDC, DRTY | Registered and `btp`-capable, but live-verified only on on-premise 7.58 / 8.16; discovery-gated like every server-driven type |
 | APLO, SAJC, SAJT | Live-tested create/read/update/delete on 920; APLO saves active immediately, SAJC/SAJT require activation. Catalog deletion can return “Publishing in process”; inspect and retry after publishing finishes. One earlier APLO 403 `S_ABPLNGVS` was not reproduced on fresh objects. A deleted catalog left a `SUSH` directory entry in one `ZLOCAL` package, preventing package deletion; a supported SAP repair remains unconfirmed. See the [evidence and cleanup limits](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-09-28-aplo-sajc-sajt-adt-contract.md). |
