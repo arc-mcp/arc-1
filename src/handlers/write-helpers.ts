@@ -118,8 +118,9 @@ export const SKTD_V2_CONTENT_TYPE = 'application/vnd.sap.adt.sktdv2+xml';
 // Table type (TTYP) create/read — verified live on a4h 758 + 816 (POST → 201).
 const TABLETYPE_CONTENT_TYPE = 'application/vnd.sap.adt.tabletype.v1+xml';
 // Function group + function module content types — verified live on a4h S/4HANA 2023
-// (issue #250). FUGR uses the v3 group envelope; FUNC uses the unversioned fmodule envelope.
-const FUNCTION_GROUP_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v3+xml';
+// (issue #250). FUGR uses v2: SAP_BASIS 754 refuses v3 with HTTP 400, and 758/816 still accept v2.
+// v3 only adds abapLanguageVersion, which ARC-1 does not send. FUNC uses the unversioned envelope.
+const FUNCTION_GROUP_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v2+xml';
 const FUNCTION_MODULE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fmodules+xml';
 // FUGR structural include create. The unversioned type is refused by SAP with an explicit
 // "Supported Media Types: …fincludes.v2+xml" — verified on npl 7.50 and a4h 758.
@@ -855,7 +856,7 @@ function buildCreateXmlBody(
     }
     case 'FUGR':
       // Function group create envelope. POSTed to /sap/bc/adt/functions/groups
-      // with Content-Type: application/vnd.sap.adt.functions.groups.v3+xml.
+      // with Content-Type: application/vnd.sap.adt.functions.groups.v2+xml.
       // Verified live on a4h S/4HANA 2023 (issue #250).
       return `<?xml version="1.0" encoding="UTF-8"?>
 <group:abapFunctionGroup xmlns:group="http://www.sap.com/adt/functions/groups" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${escapeXmlAttr(description)}" adtcore:language="${masterLanguage}" adtcore:name="${escapeXmlAttr(name)}" adtcore:type="FUGR/F" adtcore:masterLanguage="${masterLanguage}">
