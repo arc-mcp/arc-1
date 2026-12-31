@@ -19,7 +19,6 @@ import {
   rewriteKtdDocument,
 } from '../../adt/ddic-xml.js';
 import { ACTIVATION_NOT_EXECUTED, activate, activateBatch } from '../../adt/devtools.js';
-import { fetchDiscoveryDocument, resolveDiscoveryTypes } from '../../adt/discovery.js';
 import { badiContainerXml, hasBadiImplementations } from '../../adt/enhancement-impl.js';
 import { AdtApiError, type AdtError, AdtSafetyError } from '../../adt/errors.js';
 import { type FmParameter, findFmHeader, spliceFmSignature } from '../../adt/fm-signature.js';
@@ -60,6 +59,7 @@ import {
   DOMA_WRITE_UNAVAILABLE_HINT,
   ENHO_WRITE_UNAVAILABLE_HINT,
   ENQU_WRITE_UNAVAILABLE_HINT,
+  functionGroupCreateContentType,
   getMetadataWriteProperties,
   isMetadataWriteType,
   mergePreWriteWarnings,
@@ -87,29 +87,6 @@ import { verifySavedMessages } from './message-class.js';
 import { postCreateError } from './post-create-error.js';
 
 const FUNCTION_MODULE_MEDIA_TYPE = /^application\/vnd\.sap\.adt\.functions\.fmodules(?:\.v\d+)?\+xml\b/i;
-
-/**
- * Resolve advertised media types for the FUGR collection, falling back to a request-local
- * discovery fetch when startup discovery has not populated `client.http` (for example under
- * single-target principal propagation or before startup probing completes).
- */
-async function resolveFunctionGroupDiscoveryTypes(
-  client: SapWriteContext['client'],
-  createUrl: string,
-  batchDiscovery?: { map?: Map<string, string[]> },
-): Promise<readonly string[] | undefined> {
-  if (client.http.hasDiscoveryData()) {
-    return client.http.discoveryAcceptsFor(createUrl);
-  }
-  if (batchDiscovery?.map) {
-    return resolveDiscoveryTypes(batchDiscovery.map, createUrl);
-  }
-  // Keep the discovery result request-local so shared state never crosses per-user identities.
-  checkOperation(client.safety, OperationType.Read, 'FetchDiscovery');
-  const { map } = await fetchDiscoveryDocument(client.http);
-  if (batchDiscovery) batchDiscovery.map = map;
-  return resolveDiscoveryTypes(map, createUrl);
-}
 
 function normalizePackageOverride(rawPackage: unknown, fallback: string): string {
   if (rawPackage === undefined || rawPackage === null) {
@@ -773,15 +750,10 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
 
   // Step 1: Create the object (metadata only)
   const createUrl = objectUrl.replace(/\/[^/]+$/, ''); // parent collection URL
-  // DOMA/DTEL/BDEF require vendor-specific content types; all other types use
-  // 'application/*' — the wildcard lets the SAP server resolve the correct
-  // handler (matching how ADT Eclipse and abap-adt-api send requests).
-  const contentType = createContentTypeForType(
-    type,
-    cloud,
-    type === 'INCL' && String(args.group ?? '').trim() !== '',
-    type === 'FUGR' ? await resolveFunctionGroupDiscoveryTypes(client, createUrl) : undefined,
-  );
+  const contentType =
+    type === 'FUGR'
+      ? await functionGroupCreateContentType(client)
+      : createContentTypeForType(type, cloud, type === 'INCL' && String(args.group ?? '').trim() !== '');
   const needsPackageParam = type === 'BDEF' || type === 'TABL' || type === 'TABL/DT' || type === 'TABL/DS';
   let result: string;
   try {
@@ -990,7 +962,6 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       packageName,
       group,
       objectUrl,
-      createUrl: objectUrl.replace(/\/[^/]+$/, ''),
       metadata,
       source,
       transport: (obj.transport as string | undefined) || transport,
@@ -1140,8 +1111,8 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   const systemType = resolveWriteSystemType(config, client);
   const cloud = systemType === 'btp';
   const responsible = config.username || (await client.getEffectiveUser());
+  let groupContentType: string | undefined;
   const transportLookupCache = new Map<string, Awaited<ReturnType<typeof getTransport>>>();
-  const batchDiscovery: { map?: Map<string, string[]> } = {};
   for (const plan of batchPlan) {
     try {
       if (plan.type === 'MSAG' && plan.transport) {
@@ -1173,21 +1144,21 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
         responsible,
         cloud,
       );
-      plan.contentType = createContentTypeForType(
-        plan.type,
-        cloud,
-        false,
-        plan.type === 'FUGR'
-          ? await resolveFunctionGroupDiscoveryTypes(client, plan.createUrl, batchDiscovery)
-          : undefined,
-      );
+      if (plan.type === 'FUGR') {
+        groupContentType ??= await functionGroupCreateContentType(client);
+        plan.contentType = groupContentType;
+      } else {
+        plan.contentType = createContentTypeForType(plan.type, cloud);
+      }
     } catch (err) {
-      // Construction errors are local input diagnostics, except the ENHO spot read, which is a SAP response.
+      // Construction errors are local input diagnostics, except the ENHO spot and FUGR discovery reads.
       failBatchEntry(
         plan.result,
         'preflight',
         batchFailureMessage(err, err instanceof AdtApiError && config.minimalErrors),
       );
+      // A rejected login must not be retried for the next entry.
+      if (err instanceof AdtApiError && err.statusCode === 401) return report(true);
     }
   }
   if (results.some((entry) => entry.status === 'failed')) return report(true);
@@ -1203,7 +1174,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
         await createObject(
           client.http,
           client.safety,
-          plan.createUrl,
+          plan.objectUrl.replace(/\/[^/]+$/, ''),
           plan.type === 'ENHO' ? badiContainerXml(plan.body) : plan.body,
           plan.contentType,
           plan.transport,

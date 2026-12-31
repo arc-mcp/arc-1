@@ -1,348 +1,134 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG as BASE_CONFIG, type ServerConfig } from '../../../src/server/types.js';
-import { mockResponse } from '../../helpers/mock-fetch.js';
+import { DEFAULT_CONFIG } from '../../../src/server/types.js';
+import { isDiscoveryRequest, mockResponse } from '../../helpers/mock-fetch.js';
 import { createClient, mockFetch } from './setup-undici-mock.js';
 
-const { resolveDiscoveryTypes } = await import('../../../src/adt/discovery.js');
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { getCachedDiscovery, resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
-const { createContentTypeForType } = await import('../../../src/handlers/write-helpers.js');
 
-const FUGR_COLLECTION = '/sap/bc/adt/functions/groups';
-const FUGR_V2 = 'application/vnd.sap.adt.functions.groups.v2+xml';
-const FUGR_V3 = 'application/vnd.sap.adt.functions.groups.v3+xml';
-const DISCOVERY_V2_XML = `<?xml version="1.0" encoding="utf-8"?>
-<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:atom="http://www.w3.org/2005/Atom">
-  <app:workspace>
-    <atom:title>ABAP Development</atom:title>
-    <app:collection href="/sap/bc/adt/functions/groups">
-      <atom:title>Function Groups</atom:title>
-      <app:accept>application/vnd.sap.adt.functions.groups.v2+xml</app:accept>
-    </app:collection>
-  </app:workspace>
-</app:service>`;
+const collection = '/sap/bc/adt/functions/groups';
+const v1 = 'application/vnd.sap.adt.functions.groups.v1+xml';
+const v2 = 'application/vnd.sap.adt.functions.groups.v2+xml';
+const v3 = 'application/vnd.sap.adt.functions.groups.v3+xml';
+const config = { ...DEFAULT_CONFIG, allowWrites: true, allowedPackages: ['$TMP'] };
+const group = { type: 'FUGR', name: '/TEST/FG', description: 'Namespaced group' };
+const single = { action: 'create', package: '$TMP', ...group };
+const batch = { action: 'batch_create', package: '$TMP', objects: [group, { ...group, name: 'ZFG2' }] };
 
-const WRITE_CONFIG: ServerConfig = {
-  ...BASE_CONFIG,
-  allowWrites: true,
-  allowedPackages: ['$TMP'],
-};
-
-interface CapturedCall {
-  method: string;
-  url: string;
-  contentType?: string;
-  body?: string;
-}
-
-function captureFetch(
-  options: { postResponse?: () => ReturnType<typeof mockResponse>; discoveryXml?: string } = {},
-): CapturedCall[] {
-  const { postResponse = () => mockResponse(201, '', { 'x-csrf-token': 'T' }), discoveryXml } = options;
-  const calls: CapturedCall[] = [];
-  mockFetch.mockImplementation((url: string | URL, init?: RequestInit) => {
-    const urlStr = String(url);
-    const method = (init?.method ?? 'GET').toUpperCase();
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    calls.push({
-      method,
-      url: urlStr,
-      contentType: headers['Content-Type'] ?? headers['content-type'],
-      body: typeof init?.body === 'string' ? init.body : undefined,
-    });
-    if (method === 'HEAD') {
-      return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+function mockSap(discoveryStatus = 200, createStatus = 201) {
+  const posts: { contentType: string | null; body: string }[] = [];
+  let discoveryGets = 0;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (init.method === 'HEAD') return mockResponse(200, '', { 'x-csrf-token': 'T' });
+    if (init.method === 'GET' && isDiscoveryRequest(url)) {
+      discoveryGets++;
+      const xml = `<app:service xmlns:app="http://www.w3.org/2007/app"><app:workspace>
+        <app:collection href="${collection}/"><app:accept>${v2}</app:accept></app:collection>
+      </app:workspace></app:service>`;
+      return mockResponse(discoveryStatus, discoveryStatus === 200 ? xml : '');
     }
-    if (method === 'GET' && /\/sap\/bc\/adt\/discovery(?:\?|$)/.test(urlStr)) {
-      return Promise.resolve(
-        mockResponse(discoveryXml ? 200 : 404, discoveryXml ?? '', { 'content-type': 'application/atomsvc+xml' }),
+    if (init.method === 'POST' && new URL(url).pathname === collection) {
+      posts.push({ contentType: new Headers(init.headers).get('content-type'), body: String(init.body) });
+      return mockResponse(
+        createStatus,
+        createStatus === 400
+          ? '<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><namespace id="com.sap.adt"/><type id="ExceptionInvalidData"/><message lang="EN">Data is invalid and could not be converted</message></exc:exception>'
+          : '',
       );
     }
-    if (method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(urlStr)) {
-      return Promise.resolve(postResponse());
-    }
-    return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+    if (init.method === 'POST' && new URL(url).pathname === '/sap/bc/adt/activation') return mockResponse(200, '');
+    throw new Error(`Unexpected ${init.method} ${url}`);
   });
-  return calls;
+  return { posts, discoveryGets: () => discoveryGets };
 }
 
-describe('FUGR create Content-Type negotiation', () => {
+describe('FUGR create Content-Type', () => {
   beforeEach(() => {
     mockFetch.mockReset();
     resetCachedFeatures();
   });
 
-  describe('createContentTypeForType (FUGR)', () => {
-    it('defaults to v3+xml when discovery is unavailable or empty', () => {
-      expect(createContentTypeForType('FUGR')).toBe(FUGR_V3);
-      expect(createContentTypeForType('FUGR', false, false, [])).toBe(FUGR_V3);
-    });
-
-    it('uses v2+xml when discovery advertises only v2+xml (SAP_BASIS 754)', () => {
-      expect(createContentTypeForType('FUGR', false, false, [FUGR_V2])).toBe(FUGR_V2);
-    });
-
-    it('strips media-type parameters and matches case-insensitively', () => {
-      expect(
-        createContentTypeForType('FUGR', false, false, [
-          'APPLICATION/VND.SAP.ADT.FUNCTIONS.GROUPS.V2+XML; charset=utf-8',
-        ]),
-      ).toBe(FUGR_V2);
-    });
-
-    it('prefers v3+xml when discovery advertises multiple versions including v3+xml', () => {
-      expect(
-        createContentTypeForType('FUGR', false, false, ['application/vnd.sap.adt.functions.groups.v1+xml', FUGR_V3]),
-      ).toBe(FUGR_V3);
-      expect(createContentTypeForType('FUGR', false, false, [FUGR_V2, FUGR_V3])).toBe(FUGR_V3);
-      expect(
-        createContentTypeForType('FUGR', false, false, [FUGR_V3, 'application/vnd.sap.adt.functions.groups.v4+xml']),
-      ).toBe(FUGR_V3);
-    });
-
-    it('selects v2+xml when discovery advertises v1 and v2 without v3', () => {
-      expect(
-        createContentTypeForType('FUGR', false, false, ['application/vnd.sap.adt.functions.groups.v1+xml', FUGR_V2]),
-      ).toBe(FUGR_V2);
-    });
-
-    it('keeps default v3+xml when discovery advertises only unverified or generic types', () => {
-      expect(createContentTypeForType('FUGR', false, false, ['application/xml', 'text/html'])).toBe(FUGR_V3);
-      expect(createContentTypeForType('FUGR', false, false, ['application/vnd.sap.adt.functions.groups.v1+xml'])).toBe(
-        FUGR_V3,
-      );
-    });
+  it.each([
+    { types: [v2], expected: v2 },
+    { types: [v1, v2], expected: v2 },
+    { types: [`${v2.toUpperCase()}; charset=utf-8`], expected: v2 },
+    { types: [v2, v3], expected: v3 },
+    { types: [v3, v2], expected: v3 },
+    { types: [v1, v3], expected: v3 },
+    { types: [v1], expected: v3 },
+    { types: ['application/xml', 'text/html'], expected: v3 },
+    { types: [], expected: v3 },
+  ])('uses $expected for advertised $types', async ({ types, expected }) => {
+    const { posts, discoveryGets } = mockSap();
+    const client = createClient();
+    client.http.setDiscoveryMap(new Map([[collection, types]]));
+    const result = await handleToolCall(client, config, 'SAPWrite', single);
+    expect(result.isError).toBeUndefined();
+    expect(discoveryGets()).toBe(0);
+    expect(posts).toEqual([{ contentType: expected, body: expect.stringContaining('adtcore:name="/TEST/FG"') }]);
+    expect(posts[0]?.body).toContain('<group:abapFunctionGroup');
   });
 
-  describe('resolveDiscoveryTypes & AdtHttpClient.discoveryAcceptsFor', () => {
-    it('returns all advertised types for exact and shallow paths, and undefined for deep sub-resources', () => {
-      const map = new Map<string, string[]>([
-        [FUGR_COLLECTION, ['application/vnd.sap.adt.functions.groups.v1+xml', FUGR_V3]],
-      ]);
-      expect(resolveDiscoveryTypes(map, FUGR_COLLECTION)).toEqual([
-        'application/vnd.sap.adt.functions.groups.v1+xml',
-        FUGR_V3,
-      ]);
-      expect(resolveDiscoveryTypes(map, `${FUGR_COLLECTION}/zfg1`)).toEqual([
-        'application/vnd.sap.adt.functions.groups.v1+xml',
-        FUGR_V3,
-      ]);
-      expect(resolveDiscoveryTypes(map, `${FUGR_COLLECTION}/zfg1/source/main`)).toBeUndefined();
-      expect(resolveDiscoveryTypes(map, `${FUGR_COLLECTION}/?corrNr=DEVK900001`)).toEqual([
-        'application/vnd.sap.adt.functions.groups.v1+xml',
-        FUGR_V3,
-      ]);
-      expect(resolveDiscoveryTypes(new Map([[FUGR_COLLECTION, []]]), FUGR_COLLECTION)).toBeUndefined();
-
-      const client = createClient();
-      expect(client.http.discoveryAcceptsFor(FUGR_COLLECTION)).toBeUndefined();
-      client.http.setDiscoveryMap(map);
-      expect(client.http.discoveryAcceptsFor(FUGR_COLLECTION)).toEqual([
-        'application/vnd.sap.adt.functions.groups.v1+xml',
-        FUGR_V3,
-      ]);
-    });
+  it('ignores a parent collection type even if the group collection is empty', async () => {
+    const { posts } = mockSap();
+    const client = createClient();
+    client.http.setDiscoveryMap(
+      new Map([
+        ['/sap/bc/adt/functions', [v2]],
+        [collection, []],
+      ]),
+    );
+    const result = await handleToolCall(client, config, 'SAPWrite', single);
+    expect(result.isError).toBeUndefined();
+    expect(posts.map((p) => p.contentType)).toEqual([v3]);
   });
 
-  describe('SAPWrite create & batch_create', () => {
-    it('sends v2+xml on single FUGR create when discovery advertises only v2+xml', async () => {
-      const calls = captureFetch();
-      const client = createClient();
-      client.http.setDiscoveryMap(new Map([[FUGR_COLLECTION, [FUGR_V2]]]));
+  it.each([
+    { types: [v2], expected: v2 },
+    { types: [v2, v3], expected: v3 },
+  ])('uses cached $types across a batch', async ({ types, expected }) => {
+    const { posts, discoveryGets } = mockSap();
+    const client = createClient();
+    client.http.setDiscoveryMap(new Map([[collection, types]]));
+    const result = await handleToolCall(client, config, 'SAPWrite', batch);
+    expect(result.isError).toBeUndefined();
+    expect(discoveryGets()).toBe(0);
+    expect(posts.map((p) => p.contentType)).toEqual([expected, expected]);
+    expect(posts[0]?.body).toContain('adtcore:name="/TEST/FG"');
+  });
 
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'create',
-        type: 'FUGR',
-        name: 'ZTEST_FG_V2',
-        package: '$TMP',
-        description: 'v2 fg',
-      });
+  it.each([single, batch])('fetches discovery once for $action without mutating shared caches', async (args) => {
+    const { posts, discoveryGets } = mockSap();
+    const client = createClient();
+    const result = await handleToolCall(client, config, 'SAPWrite', args);
+    expect(result.isError).toBeUndefined();
+    expect(discoveryGets()).toBe(1);
+    expect(posts.map((p) => p.contentType)).toEqual(args.action === 'create' ? [v2] : [v2, v2]);
+    expect(client.http.hasDiscoveryData()).toBe(false);
+    expect(getCachedDiscovery().size).toBe(0);
+  });
 
-      expect(result.isError).toBeUndefined();
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V2);
-      expect(posts[0]?.body).toContain('<group:abapFunctionGroup');
-      expect(posts[0]?.body).toContain('adtcore:name="ZTEST_FG_V2"');
-    });
+  it('keeps v3 if discovery is unavailable, including for the next group in the same batch', async () => {
+    const { posts, discoveryGets } = mockSap(404);
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', batch);
+    expect(result.isError).toBeUndefined();
+    expect(discoveryGets()).toBe(1);
+    expect(posts.map((p) => p.contentType)).toEqual([v3, v3]);
+  });
 
-    it('sends v2+xml for namespaced /NS/ FUGR names when discovery advertises only v2+xml', async () => {
-      const calls = captureFetch();
-      const client = createClient();
-      client.http.setDiscoveryMap(new Map([[FUGR_COLLECTION, [FUGR_V2]]]));
+  it.each([single, batch])('stops $action after a rejected login during cold discovery', async (args) => {
+    const { posts, discoveryGets } = mockSap(401);
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', args);
+    expect(discoveryGets()).toBe(2); // Initial request and the HTTP client's one session reset.
+    expect(posts).toEqual([]);
+    expect(result.isError).toBe(true);
+  });
 
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'create',
-        type: 'FUGR',
-        name: '/TEST/FG_V2',
-        package: '$TMP',
-        description: 'namespaced v2 fg',
-      });
-
-      expect(result.isError).toBeUndefined();
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V2);
-      expect(posts[0]?.body).toContain('adtcore:name="/TEST/FG_V2"');
-    });
-
-    it('preserves v3+xml on single FUGR create when discovery lists [v1+xml, v3+xml]', async () => {
-      const calls = captureFetch();
-      const client = createClient();
-      client.http.setDiscoveryMap(
-        new Map([[FUGR_COLLECTION, ['application/vnd.sap.adt.functions.groups.v1+xml', FUGR_V3]]]),
-      );
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'create',
-        type: 'FUGR',
-        name: 'ZTEST_FG_V3',
-        package: '$TMP',
-        description: 'v3 fg',
-      });
-
-      expect(result.isError).toBeUndefined();
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V3);
-    });
-
-    it('sends v2+xml on batch_create FUGR when discovery advertises only v2+xml', async () => {
-      const calls = captureFetch();
-      const client = createClient();
-      client.http.setDiscoveryMap(new Map([[FUGR_COLLECTION, [FUGR_V2]]]));
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'batch_create',
-        package: '$TMP',
-        objects: [
-          {
-            type: 'FUGR',
-            name: 'ZTEST_BATCH_FG',
-            description: 'batch v2 fg',
-          },
-        ],
-      });
-
-      expect(result.isError).toBeUndefined();
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V2);
-    });
-
-    it('sends v2+xml for namespaced /NS/ FUGR names in batch_create', async () => {
-      const calls = captureFetch();
-      const client = createClient();
-      client.http.setDiscoveryMap(new Map([[FUGR_COLLECTION, [FUGR_V2]]]));
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'batch_create',
-        package: '$TMP',
-        objects: [
-          {
-            type: 'FUGR',
-            name: '/TEST/BATCH_FG',
-            description: 'namespaced batch v2 fg',
-          },
-        ],
-      });
-
-      expect(result.isError).toBeUndefined();
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V2);
-      expect(posts[0]?.body).toContain('adtcore:name="/TEST/BATCH_FG"');
-    });
-
-    it('fetches discovery request-locally when cold on single FUGR create without mutating shared cache', async () => {
-      const calls = captureFetch({ discoveryXml: DISCOVERY_V2_XML });
-      const client = createClient();
-      expect(client.http.hasDiscoveryData()).toBe(false);
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'create',
-        type: 'FUGR',
-        name: 'ZTEST_FG_COLD',
-        package: '$TMP',
-        description: 'cold discovery fg',
-      });
-
-      expect(result.isError).toBeUndefined();
-      const discoveryGets = calls.filter((c) => c.method === 'GET' && /\/sap\/bc\/adt\/discovery(?:\?|$)/.test(c.url));
-      expect(discoveryGets).toHaveLength(1);
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V2);
-      expect(client.http.hasDiscoveryData()).toBe(false);
-      expect(getCachedDiscovery().size).toBe(0);
-    });
-
-    it('fetches discovery at most once across multiple FUGRs in batch_create when cold', async () => {
-      const calls = captureFetch({ discoveryXml: DISCOVERY_V2_XML });
-      const client = createClient();
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'batch_create',
-        package: '$TMP',
-        objects: [
-          { type: 'FUGR', name: 'ZTEST_COLD_FG1', description: 'cold batch 1' },
-          { type: 'FUGR', name: 'ZTEST_COLD_FG2', description: 'cold batch 2' },
-        ],
-      });
-
-      expect(result.isError).toBeUndefined();
-      const discoveryGets = calls.filter((c) => c.method === 'GET' && /\/sap\/bc\/adt\/discovery(?:\?|$)/.test(c.url));
-      expect(discoveryGets).toHaveLength(1);
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(2);
-      expect(posts.every((p) => p.contentType === FUGR_V2)).toBe(true);
-      expect(client.http.hasDiscoveryData()).toBe(false);
-      expect(getCachedDiscovery().size).toBe(0);
-    });
-
-    it('preserves v3+xml on batch_create FUGR when discovery lists [v1+xml, v3+xml]', async () => {
-      const calls = captureFetch();
-      const client = createClient();
-      client.http.setDiscoveryMap(
-        new Map([[FUGR_COLLECTION, ['application/vnd.sap.adt.functions.groups.v1+xml', FUGR_V3]]]),
-      );
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'batch_create',
-        package: '$TMP',
-        objects: [
-          {
-            type: 'FUGR',
-            name: 'ZTEST_BATCH_FG3',
-            description: 'batch v3 fg',
-          },
-        ],
-      });
-
-      expect(result.isError).toBeUndefined();
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-      expect(posts[0]?.contentType).toBe(FUGR_V3);
-    });
-
-    it('does not blindly retry HTTP 400 ExceptionInvalidData on FUGR create', async () => {
-      const errorXml =
-        '<?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><namespace id="com.sap.adt"/><type id="ExceptionInvalidData"/><message lang="EN">Data is invalid and could not be converted</message></exc:exception>';
-      const calls = captureFetch({ postResponse: () => mockResponse(400, errorXml) });
-      const client = createClient();
-
-      const result = await handleToolCall(client, WRITE_CONFIG, 'SAPWrite', {
-        action: 'create',
-        type: 'FUGR',
-        name: 'ZTEST_FG_ERR',
-        package: '$TMP',
-        description: 'invalid data error',
-      });
-
-      expect(result.isError).toBe(true);
-      expect(result.content[0]?.text).toContain('Data is invalid and could not be converted');
-      const posts = calls.filter((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(posts).toHaveLength(1);
-    });
+  it('never retries a rejected create with a different version on HTTP 400', async () => {
+    const { posts } = mockSap(200, 400);
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', single);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('Data is invalid and could not be converted');
+    expect(posts.map((p) => p.contentType)).toEqual([v2]);
   });
 });

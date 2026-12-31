@@ -68,18 +68,17 @@ export function prefersLegacyTablSource(discoveryMap: ReadonlyMap<string, string
 
 /** Resolve best matching Accept type for a request path. */
 export function resolveAcceptType(discoveryMap: DiscoveryMap, path: string): string | undefined {
-  const types = resolveDiscoveryTypes(discoveryMap, path);
+  const types = resolveTypesForPath(discoveryMap, path);
   return types?.[0];
 }
 
 /** Resolve best matching Content-Type for a request path. */
 export function resolveContentType(discoveryMap: DiscoveryMap, path: string): string | undefined {
-  const types = resolveDiscoveryTypes(discoveryMap, path);
+  const types = resolveTypesForPath(discoveryMap, path);
   return types?.[0];
 }
 
-/** Resolve all matching media types advertised for a request path. */
-export function resolveDiscoveryTypes(discoveryMap: DiscoveryMap, rawPath: string): readonly string[] | undefined {
+function resolveTypesForPath(discoveryMap: DiscoveryMap, rawPath: string): string[] | undefined {
   if (discoveryMap.size === 0) return undefined;
 
   const path = normalizeRequestPath(rawPath);

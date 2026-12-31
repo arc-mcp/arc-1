@@ -14,7 +14,7 @@ import { traceHeaders } from '../server/trace-context.js';
 import { acceptFallback } from './accept-fallback.js';
 import { connectivityProxyResponse, prepareBoundedResponse, readResponseText } from './bounded-response.js';
 import { loadCookiesFromFile, parseCookieString } from './cookies.js';
-import { resolveAcceptType, resolveContentType, resolveDiscoveryTypes } from './discovery.js';
+import { resolveAcceptType, resolveContentType } from './discovery.js';
 import { AdtApiError, AdtCsrfBootstrapError, AdtNetworkError, AdtResponseLimitError } from './errors.js';
 import { createForwardProxyDispatcher, rethrowProxyConnectError } from './forward-proxy.js';
 import {
@@ -201,15 +201,10 @@ export class AdtHttpClient {
   private reuseStatefulProxyClient = false;
   private config: AdtHttpConfig;
   /**
-   * Cookie jar — stores Set-Cookie headers from responses and sends them back.
-   *
-   * SAP ties CSRF tokens to session cookies (SAP_SESSIONID_*).
-   * Without cookie persistence, CSRF-protected requests (POST/PUT/DELETE) fail with 403.
-   * This was the root cause of integration test failures: token was fetched via HEAD,
-   * but the subsequent POST didn't include the session cookie, so SAP rejected it.
-   *
-   * Design: simple Map<name, value> — we don't need full cookie jar semantics
-   * (domain, path, expiry) because all requests go to the same SAP host.
+   * SAP binds CSRF tokens to session cookies (SAP_SESSIONID_*). Preserve Set-Cookie from the
+   * token fetch for subsequent writes, or SAP returns 403 even with the correct token.
+   * All requests use one SAP host, so a name-to-value map suffices without domain, path
+   * or expiry tracking.
    */
   private cookieJar: Map<string, string> = new Map();
   /** Security sessions opened by stateful clones also belong to this request-local client. */
@@ -269,9 +264,9 @@ export class AdtHttpClient {
     return resolveAcceptType(this.discoveryMap, path);
   }
 
-  /** All Accept media types ADT discovery advertises for a collection path, or undefined. */
+  /** Exact collection only. A parent collection's media types cannot establish support for a create. */
   discoveryAcceptsFor(path: string): readonly string[] | undefined {
-    return resolveDiscoveryTypes(this.discoveryMap, path);
+    return this.discoveryMap.get(path);
   }
 
   /** Read-only access to the SAP-bound concurrency Semaphore (Layer 3).

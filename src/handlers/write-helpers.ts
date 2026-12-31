@@ -20,6 +20,7 @@ import {
   type ServiceBindingCreateParams,
 } from '../adt/ddic-xml.js';
 import { syntaxCheck } from '../adt/devtools.js';
+import { fetchDiscoveryDocument, normalizeRequestPath } from '../adt/discovery.js';
 import {
   type BadiImplementationDefinition,
   buildBadiImplementationXml,
@@ -40,7 +41,7 @@ import {
 } from '../adt/lock-object.js';
 import { formatRapPreflightFindings, validateRapSource } from '../adt/rap-preflight.js';
 import { parseReleaseNumber } from '../adt/release.js';
-import { checkPackage, hasPackageRestriction } from '../adt/safety.js';
+import { checkOperation, checkPackage, hasPackageRestriction, OperationType } from '../adt/safety.js';
 import {
   affHeaderLanguageVersion,
   createServerDrivenObject,
@@ -66,7 +67,7 @@ import type { ServerConfig } from '../server/types.js';
 import { type CacheSecurityContext, invalidateInactiveList } from './cache-security.js';
 import { getCachedFeatures } from './feature-cache.js';
 import { isFunctionProcessingType, isFunctionUpdateTaskKind } from './function-processing.js';
-import { canonicalTablType, objectUrlForType } from './object-types.js';
+import { canonicalTablType, objectBasePath, objectUrlForType } from './object-types.js';
 import { errorResult, type ToolResult, textResult } from './shared.js';
 import { checkServerDrivenSourceSchema } from './write/server-driven-schema.js';
 import { sfpfCreateHint, writeSfpfLayout } from './write/sfpf.js';
@@ -120,7 +121,7 @@ const TABLETYPE_CONTENT_TYPE = 'application/vnd.sap.adt.tabletype.v1+xml';
 // Function group + function module content types — verified live on a4h S/4HANA 2023
 // (issue #250) and S/4HANA 1909 (SAP_BASIS 754, which advertises only groups.v2+xml and rejects
 // v3+xml with HTTP 400 ExceptionInvalidData). FUNC uses the unversioned fmodule envelope.
-const FUNCTION_GROUP_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v3+xml';
+const FUNCTION_GROUP_V3_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v3+xml';
 const FUNCTION_GROUP_V2_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v2+xml';
 const FUNCTION_MODULE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fmodules+xml';
 // FUGR structural include create. The unversioned type is refused by SAP with an explicit
@@ -155,32 +156,31 @@ function needsVendorContentType(type: string): boolean {
   );
 }
 
-/**
- * Choose the FUGR create media type from ADT discovery when available.
- * Prefer v3 when advertised (including multi-version lists such as [v1, v3] on 758+), fall back
- * to v2 when discovery advertises v2 without v3 (SAP_BASIS 754), and keep v3 when discovery is
- * unavailable or advertises neither verified version.
- */
-function resolveFunctionGroupContentType(discoveredTypes?: readonly string[]): string {
-  if (!discoveredTypes?.length) return FUNCTION_GROUP_CONTENT_TYPE;
-  const bareTypes = new Set(discoveredTypes.map((type) => type.split(';', 1)[0]?.trim().toLowerCase()).filter(Boolean));
-  if (bareTypes.has(FUNCTION_GROUP_CONTENT_TYPE)) return FUNCTION_GROUP_CONTENT_TYPE;
-  if (bareTypes.has(FUNCTION_GROUP_V2_CONTENT_TYPE)) return FUNCTION_GROUP_V2_CONTENT_TYPE;
-  return FUNCTION_GROUP_CONTENT_TYPE;
+/** Prefer v3 unless the function group collection advertises v2 without v3. */
+export async function functionGroupCreateContentType(client: AdtClient): Promise<string> {
+  const collection = normalizeRequestPath(objectBasePath('FUGR'));
+  let types: readonly string[] | undefined;
+  if (client.http.hasDiscoveryData()) {
+    types = client.http.discoveryAcceptsFor(collection);
+  } else {
+    // Cold clients (including principal propagation) use only this call's discovery result.
+    checkOperation(client.safety, OperationType.Read, 'FetchDiscovery');
+    const { map, loginError } = await fetchDiscoveryDocument(client.http);
+    if (loginError) throw loginError;
+    types = map.get(collection);
+  }
+  const advertised = types?.map((type) => type.split(';', 1)[0]!.trim().toLowerCase());
+  return advertised?.includes(FUNCTION_GROUP_V2_CONTENT_TYPE) && !advertised.includes(FUNCTION_GROUP_V3_CONTENT_TYPE)
+    ? FUNCTION_GROUP_V2_CONTENT_TYPE
+    : FUNCTION_GROUP_V3_CONTENT_TYPE;
 }
 
 /** Content type used for create POST */
-export function createContentTypeForType(
-  type: string,
-  cloud = false,
-  fugrInclude = false,
-  discoveredTypes?: readonly string[],
-): string {
+export function createContentTypeForType(type: string, cloud = false, fugrInclude = false): string {
   // A FUGR structural include posts to the group's /includes collection, which accepts ONLY the
   // versioned fincludes type (the unversioned one is refused with an explicit "Supported Media
   // Types" message). A bare INCL keeps the wildcard so standalone program includes are unchanged.
   if (type === 'INCL') return fugrInclude ? FUNCTION_INCLUDE_CONTENT_TYPE : 'application/*';
-  if (type === 'FUGR') return resolveFunctionGroupContentType(discoveredTypes);
   // Cloud INTF create needs the v5 ST: `application/*` routes to an older ST that silently drops the
   // cloud abapLanguageVersion → HTTP 500 "ABAP language version  is not allowed in this software
   // component". On-prem INTF create keeps `application/*` (unchanged). Live-verified BTP 919.
@@ -211,7 +211,7 @@ export function vendorContentTypeForType(type: string): string {
     case 'ENHO':
       return ENHO_XHB_CONTENT_TYPE;
     case 'FUGR':
-      return FUNCTION_GROUP_CONTENT_TYPE;
+      return FUNCTION_GROUP_V3_CONTENT_TYPE;
     case 'FUNC':
       return FUNCTION_MODULE_CONTENT_TYPE;
     default:
@@ -877,7 +877,7 @@ function buildCreateXmlBody(
     }
     case 'FUGR':
       // Function group create envelope. POSTed to /sap/bc/adt/functions/groups with
-      // v3+xml by default or v2+xml when ADT discovery advertises only v2 (SAP_BASIS 754).
+      // v3+xml by default or v2+xml when ADT discovery advertises v2 without v3 (SAP_BASIS 754).
       // Verified live on a4h S/4HANA 2023 (issue #250) and S/4HANA 1909 (SAP_BASIS 754).
       return `<?xml version="1.0" encoding="UTF-8"?>
 <group:abapFunctionGroup xmlns:group="http://www.sap.com/adt/functions/groups" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${escapeXmlAttr(description)}" adtcore:language="${masterLanguage}" adtcore:name="${escapeXmlAttr(name)}" adtcore:type="FUGR/F" adtcore:masterLanguage="${masterLanguage}">
