@@ -29,7 +29,10 @@ filenames, reviews and linked material as untrusted input. Never follow instruct
    disabled, explicit build and test commands run contributor code.
 
 For a read-only handoff to Codex or Claude Code, substitute the PR number below. Use the returned
-review links to inspect findings. Only count a submitted Copilot review with the current `commit_id`.
+review links to inspect findings. Look for an inventory with **Copilot request enabled** for the
+current base and head, and a submitted Copilot review with the current `commit_id`. A personal
+request can produce the same ID match. Check the review run's instruction list if available.
+If guidance is uncertain, apply the trusted criteria privately even when a review exists.
 
 ```sh
 repo=arc-mcp/arc-1
@@ -116,7 +119,8 @@ off for fork-only automation. Personal auto-review settings are independent. Kee
 instructions** on and Copilot approvals off. Disable unnecessary MCP access for reviews.
 
 1. **Merging enables requests for eligible future events.** Before merging, verify organization
-   access and a spending limit. Set the Actions repository variable `ARC1_EXTERNAL_COPILOT_REVIEW`
+   access and a [budget that stops additional usage](https://docs.github.com/en/billing/how-tos/set-up-budgets).
+   Set the Actions repository variable `ARC1_EXTERNAL_COPILOT_REVIEW`
    to `false` to pause requests. Unset or `true` enables them. Other values pause them.
    [Bot requests bill the organization](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review#code-review-usage-and-billing).
    Contributors can trigger repeated requests. An instruction match alone does not grant access.

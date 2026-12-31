@@ -88,10 +88,10 @@ jobs:
               return false;
             }
             if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
-              return core.setFailed('PR closed or changed during inventory. Check the latest revision.');
+              return core.setFailed('PR closed or changed during inventory. Maintainers should check the latest revision. No action needed from the author.');
             }
             if (files.length !== current.changed_files || new Set(files.map(f => f.filename)).size !== files.length) {
-              return core.setFailed('Incomplete file list. Inspect the full change separately before checkout.');
+              return core.setFailed('Incomplete file list. Maintainers must inspect the full change before checkout. No action needed from the author.');
             }
 
             // Contributor advice comes from the trusted workflow, even when the head predates our guide.
@@ -219,13 +219,13 @@ jobs:
               if (current.state === 'open' && current.head.sha !== pr.head.sha)
                 return core.notice('Superseded by another push. Check the latest head separately.');
               if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
-                return core.setFailed('PR closed or changed. Check the run for the latest head.');
+                return core.setFailed('PR closed or changed. Maintainers should check the latest revision. No action needed from the author.');
               }
               const review = reviews.find(r => r.is_copilot_code_review === true && r.commit_id === pr.head.sha &&
                 ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'].includes(r.state));
               if (review) {
                 const url = `https://github.com/arc-mcp/arc-1/pull/${pr.number}#pullrequestreview-${review.id}`;
-                await core.summary.addRaw(`[Copilot review for ${pr.head.sha}](${url}) · Inspect the overview and inline comments. A submitted review can still require manual checks.`).write();
+                await core.summary.addRaw(`[Copilot review for ${pr.head.sha}](${url}) · Inspect the overview and inline comments. A matching commit does not prove which instructions ran.`).write();
                 return core.notice(`Copilot reviewed ${pr.head.sha} (review ${review.id}).`);
               }
               if (!requested) {
@@ -243,10 +243,10 @@ jobs:
                       await core.summary.addRaw(`**${gap}** Maintainers must review privately and check organization access and credits. No action needed from the author.`).write();
                       return;
                     }
-                    return core.setFailed(`Copilot request failed (HTTP ${error.status ?? 'unknown'}). ${detail}.`);
+                    return core.setFailed(`Copilot request failed (HTTP ${error.status ?? 'unknown'}). ${detail}. Maintainers must review privately. No action needed from the author.`);
                   }
                 }
               }
               await new Promise(resolve => setTimeout(resolve, 20000));
             }
-            core.setFailed('No completed Copilot review confirmed for this head. Check the PR before retrying.');
+            core.setFailed('No completed Copilot review confirmed for this head. Maintainers should check the PR before retrying. No action needed from the author.');

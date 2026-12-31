@@ -378,7 +378,9 @@ describe('external PR review', () => {
     const { pulls, core, run } = fixture();
     pulls.get.mockResolvedValue({ data: { ...pr, changed_files: 3001 } });
     await run(inventory);
-    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Incomplete'));
+    expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringMatching(/Incomplete.*Maintainers.*No action needed from the author/),
+    );
     expect(core.summary.write).not.toHaveBeenCalled();
   });
 
@@ -389,7 +391,8 @@ describe('external PR review', () => {
       await run(inventory);
       await run(copilot);
       expect(core.setFailed).toHaveBeenCalledTimes(2);
-      expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('changed'));
+      for (const [message] of core.setFailed.mock.calls)
+        expect(message).toMatch(/changed.*Maintainers.*No action needed from the author/);
       expect(core.summary.write).not.toHaveBeenCalled();
       expect(request).not.toHaveBeenCalled();
     }
@@ -417,6 +420,7 @@ describe('external PR review', () => {
     expect(request).not.toHaveBeenCalled();
     expect(core.notice).toHaveBeenCalledWith(expect.stringContaining('current'));
     expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('/pull/42#pullrequestreview-123'));
+    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('does not prove which instructions ran'));
   });
 
   it('waits out a previous review and confirms the new one without repeatedly billing', async () => {
@@ -463,12 +467,15 @@ describe('external PR review', () => {
   });
 
   it('fails visibly on unexpected errors or a pending review that never arrives', async () => {
-    for (const status of [500, 201]) {
+    for (const status of [404, 500, 201]) {
       const { request, core, run } = fixture();
-      if (status === 500) request.mockRejectedValueOnce({ status });
+      if (status !== 201) request.mockRejectedValueOnce({ status });
       await run(copilot);
       expect(request).toHaveBeenCalledOnce();
       expect(core.setFailed).toHaveBeenCalledOnce();
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringMatching(/Maintainers.*No action needed from the author/),
+      );
       expect(core.notice).not.toHaveBeenCalled();
     }
   });
