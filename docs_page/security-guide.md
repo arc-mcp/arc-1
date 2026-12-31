@@ -697,7 +697,7 @@ credentials in the record.
 | Trivy container scan — dev push | `.github/workflows/docker.yml` | non-gating; SARIF uploaded to Security tab |
 | Trivy container scan — scheduled | `.github/workflows/security-scan.yml` | fails the scheduled run on `HIGH` / `CRITICAL` for amd64 + arm64; SARIF uploaded. It builds a fresh image, so it says nothing about an image you already deployed |
 | Trivy container scan — release | `.github/workflows/release.yml` | scan and SARIF upload are non-gating; neither can strand the Docker artifact |
-| [External PR review](https://github.com/arc-mcp/arc-1/blob/main/docs/external-pr-review.md) | `.github/workflows/external-pr-review.yml` | inventories fork changes without checkout. Requests Copilot by default only for eligible heads with matching guidance and checks the reviewed commit |
+| [External PR review](https://github.com/arc-mcp/arc-1/blob/main/docs/external-pr-review.md) | `.github/workflows/external-pr-review.yml` | inventories external fork changes and commit history before checkout. Private analysis and human review are separate |
 | Explicit `GITHUB_TOKEN` permissions | all workflows, per workflow or per job | write scopes limited to release, publication, upload and gated review requests |
 | Third-party action SHA pinning | `googleapis/release-please-action`, `docker/*`, `aquasecurity/trivy-action` | mitigates the `tj-actions/changed-files` 2025 supply-chain compromise class; most GitHub-owned actions stay on version tags |
 | npm provenance | `.github/workflows/release.yml` (`npm publish --provenance`) | every release tarball is Sigstore-attested |

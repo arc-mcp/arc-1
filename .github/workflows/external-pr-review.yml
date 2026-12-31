@@ -1,9 +1,15 @@
 name: External PR review
-run-name: 'External PR #${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}'
+run-name: 'External PR #${{ github.event.pull_request.number || inputs.number }} at ${{ github.event.pull_request.head.sha || ''manual'' }} base ${{ github.event.pull_request.base.sha || github.sha }}'
 
 # Use only the default branch's workflow, even before a fork is approved for CI.
 # Never check out a ref, run PR code, restore caches or consume artifacts here.
 on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Open external PR number to inventory
+        type: number
+        required: true
   pull_request_target:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
@@ -15,46 +21,33 @@ jobs:
     # Filter by PR author, not the pusher. 13335743 is marianfoo, including personal forks.
     if: >-
       github.repository == 'arc-mcp/arc-1' &&
-      github.event.pull_request.head.repo.id &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.pull_request.head.repo.id &&
       github.event.pull_request.head.repo.id != github.event.repository.id &&
       github.event.pull_request.user.id != 13335743 &&
       github.event.pull_request.author_association != 'COLLABORATOR' &&
       github.event.pull_request.author_association != 'MEMBER' &&
-      github.event.pull_request.author_association != 'OWNER'
+      github.event.pull_request.author_association != 'OWNER'))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     permissions:
-      contents: read # Tree metadata and individual commit diffs, no checkout.
+      contents: read # Read individual commit diffs, no checkout.
       pull-requests: read
-    # Once on main, review eligible heads unless the repository pauses requests.
-    env:
-      REQUEST_COPILOT: ${{ vars.ARC1_EXTERNAL_COPILOT_REVIEW == '' || vars.ARC1_EXTERNAL_COPILOT_REVIEW == 'true' }}
-    outputs:
-      request_copilot: ${{ steps.preflight.outputs.result }}
     steps:
       - name: Identify changes to inspect before checkout
-        id: preflight
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const pr = context.payload.pull_request;
+            const pr = context.payload.pull_request ?? (await github.rest.pulls.get({
+              ...context.repo, pull_number: Number(context.payload.inputs.number),
+            })).data;
+            if (pr.state !== 'open' || pr.base.ref !== 'main' || !pr.head.repo?.id ||
+                pr.head.repo.id === context.payload.repository.id || !pr.user?.id || pr.user.id === 13335743 ||
+                !pr.author_association || ['MEMBER', 'OWNER', 'COLLABORATOR'].includes(pr.author_association))
+              return core.notice('No open external PR to inspect.');
             const params = { ...context.repo, pull_number: pr.number };
             const repoUrl = 'https://github.com/arc-mcp/arc-1';
             const guide = '.github/copilot-instructions.md';
-            // Copilot sees the head's guidance. Compare ordinary files by blob ID without reading the instructions.
-            async function guidanceBlob(ref) {
-              const entry = async (tree_sha, name) => {
-                const { data } = await github.rest.git.getTree({ ...context.repo, tree_sha });
-                if (!data.truncated) return data.tree.find(item => item.path === name);
-              };
-              const dir = await entry(ref, '.github');
-              if (dir?.type !== 'tree') return;
-              const file = await entry(dir.sha, 'copilot-instructions.md');
-              if (file?.mode === '100644') return file.sha;
-            }
-            const trusted = await guidanceBlob(context.sha);
-            const matchesGuide = Boolean(trusted) && trusted === await guidanceBlob(pr.head.sha);
-
             // Treat patches strictly as data. Retain flags, never the source lines or matched values.
             const hiddenPath = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
             function inspect({ filename, previous_filename, patch, additions, deletions }) {
@@ -75,8 +68,8 @@ jobs:
             if (pr.commits !== 1) {
               const commits = await github.paginate(github.rest.pulls.listCommits, { ...params, per_page: 100 },
                 ({ data }) => data.map(c => c.sha));
-              // Bound work on untrusted histories. A later commit can remove an earlier execution hook.
-              for (const sha of commits.slice(-10)) {
+              // GitHub caps this list at 250 commits. Never silently sample, even for reverted changes.
+              for (const sha of commits) {
                 const { data, headers } = await github.rest.repos.getCommit({ ...context.repo, ref: sha, per_page: 100 });
                 history.push({ sha, merge: data.parents.length > 1, partial: !data.files || !!headers.link,
                   files: (data.files ?? []).map(inspect) });
@@ -85,7 +78,7 @@ jobs:
             const { data: current } = await github.rest.pulls.get(params);
             if (current.state === 'open' && current.head.sha !== pr.head.sha) {
               core.notice('Superseded by another push. Check the latest head separately.');
-              return false;
+              return;
             }
             if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
               return core.setFailed('PR closed or changed during inventory. Maintainers should check the latest revision. No action needed from the author.');
@@ -99,15 +92,10 @@ jobs:
             const matches = (file, re) => re.test(file.filename) || re.test(file.previous_filename ?? '');
             const reviewControls = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.github\/(instructions|agents|skills|workflows\/copilot-setup-steps\.ya?ml)|\.(agents|claude)\/skills)(\/|$)/i;
             const changesControls = files.some(f => matches(f, reviewControls));
-            const requestCopilot = matchesGuide && !changesControls && process.env.REQUEST_COPILOT === 'true';
             const lines = [
               '### Maintainer preflight',
-              requestCopilot
-                ? 'Copilot request enabled. Verify the separate review and its commit ID.'
-                : '**Automatic Copilot request off.** Review this head privately.',
-              `[Trusted criteria](${repoUrl}/blob/${context.sha}/${guide}) · ` + (matchesGuide
-                ? 'Same instructions file on the head. This cannot confirm which guidance Copilot used.'
-                : '**Head instructions missing, different or unverified.** Apply the trusted criteria manually.'),
+              '**Inventory only.** Check private review coverage separately. No code ran from this PR.',
+              `[Trusted criteria](${repoUrl}/blob/${context.sha}/${guide}) · Use the base rules even if the fork changes them.`,
               'Inspect the full diff before running code. The following are hints from available patches.',
             ];
             if (changesControls) lines.push('**Review instructions or skills changed.** Verify these controls privately before any public review.');
@@ -131,14 +119,16 @@ jobs:
             report('Review instructions and tooling', files.filter(f => matches(f, tooling)));
             report('Dependencies and execution (including CI scripts)', files.filter(f => matches(f, execution)));
             report('SAP access and data handling', files.filter(f => matches(f, /^src\/(adt|authz|cache|context|handlers|server)\//i)));
-            report('Inspect separately for missing patches or Copilot exclusions',
+            report('Inspect separately for missing patches or review exclusions',
               files.filter(f => f.opaque || matches(f, excluded)));
 
+            const incomplete = current.commits > 1 &&
+              (history.length !== current.commits || history.at(-1)?.sha !== pr.head.sha);
             if (current.commits > 1) {
-              lines.push(`### [Commit history](${repoUrl}/pull/${pr.number}/commits) · ${history.length} of ${current.commits} sampled`,
+              lines.push(`### [Commit history](${repoUrl}/pull/${pr.number}/commits) · ${history.length} of ${current.commits} inventoried`,
                 'Check removed changes too. Merge diffs can include upstream files.');
-              if (history.length !== current.commits || history.at(-1)?.sha !== pr.head.sha)
-                lines.push('**Partial history.** Inspect every unsampled commit manually.');
+              if (incomplete)
+                lines.push('**Partial history.** Inspect all remaining commits manually.');
               for (const c of history) {
                 const label = (c.merge ? 'Merge ' : 'Commit ') + c.sha.slice(0, 12);
                 if (c.partial) lines.push(`**${label}** · Incomplete commit diff. Inspect all files manually.`);
@@ -188,65 +178,6 @@ jobs:
               `[Optional guidance](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md) · If covered already, no reply is needed. You can leave any unavailable live check to maintainers.`,
               ...lines,
             ].join('\n\n');
-            core.info(summary);
             await core.summary.addRaw(summary).write();
-            return requestCopilot;
-
-  copilot:
-    # The read-only job must confirm a matching repository guide before any public request.
-    needs: inventory
-    if: needs.inventory.outputs.request_copilot == 'true'
-    # A push and ready_for_review can target the same head. Let the first job
-    # finish so the next sees its review before deciding whether to request one.
-    concurrency:
-      group: external-copilot-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      pull-requests: write
-    steps:
-      - name: Request Copilot and verify the reviewed commit
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const pr = context.payload.pull_request;
-            const params = { ...context.repo, pull_number: pr.number, headers: { 'X-GitHub-Api-Version': '2026-03-10' } };
-            let requested = false;
-            for (let attempt = 0; attempt < 30; attempt++) {
-              const reviews = await github.paginate(github.rest.pulls.listReviews, { ...params, per_page: 100 });
-              const { data: current } = await github.rest.pulls.get(params);
-              if (current.state === 'open' && current.head.sha !== pr.head.sha)
-                return core.notice('Superseded by another push. Check the latest head separately.');
-              if (current.state !== 'open' || current.base.sha !== pr.base.sha || current.base.ref !== pr.base.ref) {
-                return core.setFailed('PR closed or changed. Maintainers should check the latest revision. No action needed from the author.');
-              }
-              const review = reviews.find(r => r.is_copilot_code_review === true && r.commit_id === pr.head.sha &&
-                ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'].includes(r.state));
-              if (review) {
-                const url = `https://github.com/arc-mcp/arc-1/pull/${pr.number}#pullrequestreview-${review.id}`;
-                await core.summary.addRaw(`[Copilot review for ${pr.head.sha}](${url}) · Inspect the overview and inline comments. A matching commit does not prove which instructions ran.`).write();
-                return core.notice(`Copilot reviewed ${pr.head.sha} (review ${review.id}).`);
-              }
-              if (!requested) {
-                try {
-                  await github.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review', params);
-                  requested = true;
-                } catch (error) {
-                  // A previous push can still be in review. Recheck the head and reviews before retrying.
-                  if (error.status !== 409) {
-                    const reason = error.response?.data?.failure_reason;
-                    const detail = /^[A-Z_]{1,80}$/.test(reason) ? reason : 'Check access and credits';
-                    if (error.status === 403 || error.status === 422) {
-                      const gap = `No Copilot review confirmed for ${pr.head.sha} (HTTP ${error.status}).`;
-                      core.warning(`${gap} ${detail}. Maintainers must review privately.`);
-                      await core.summary.addRaw(`**${gap}** Maintainers must review privately and check organization access and credits. No action needed from the author.`).write();
-                      return;
-                    }
-                    return core.setFailed(`Copilot request failed (HTTP ${error.status ?? 'unknown'}). ${detail}. Maintainers must review privately. No action needed from the author.`);
-                  }
-                }
-              }
-              await new Promise(resolve => setTimeout(resolve, 20000));
-            }
-            core.setFailed('No completed Copilot review confirmed for this head. Maintainers should check the PR before retrying. No action needed from the author.');
+            if (incomplete || history.some(c => c.partial || c.files.some(f => f.opaque)) || files.some(f => f.opaque))
+              core.setFailed('Incomplete patches or history. Maintainers must inspect the gaps privately. No action needed from the author.');
