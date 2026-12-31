@@ -35,6 +35,7 @@ Default assumptions:
 
 - URL: `http://127.0.0.1:19081/mcp` (override with `ARC1_AUTHZ_MCP_URL`)
 - Keys: `viewer-key-local`, `sql-key-local`, `dev-key-local`, `admin-key-local`
+- The smoke test expects an on-premise ABAP backend by default. For BTP ABAP Environment, run `SAP_SYSTEM_TYPE=btp npm run test:authz:http` so it checks that `add_attribute` and `modify_attribute` are absent.
 - Server ceiling: writes, data preview, SQL, and transport writes enabled; Git writes disabled
 
 The script checks the live MCP `tools/list` manifest for each key. It verifies that unauthorized tools/actions are hidden before any SAP mutation can be attempted:

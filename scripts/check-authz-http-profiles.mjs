@@ -19,6 +19,7 @@ const mcpUrl = process.env.ARC1_AUTHZ_MCP_URL ?? process.env.E2E_MCP_URL ?? 'htt
 
 const transportReadActions = ['list', 'get', 'diff', 'check', 'history', 'layers', 'targets'];
 const transportWriteActions = ['create', 'release', 'delete', 'remove_object', 'reassign', 'release_recursive'];
+if (process.env.SAP_SYSTEM_TYPE !== 'btp') transportWriteActions.push('add_attribute', 'modify_attribute');
 const gitReadActions = ['list_repos', 'whoami', 'config', 'branches', 'history', 'objects', 'check'];
 const gitWriteActions = [
   'external_info',
