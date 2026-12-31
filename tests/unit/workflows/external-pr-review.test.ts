@@ -223,6 +223,35 @@ describe('external PR review', () => {
     expect(summary).not.toMatch(/PRIVATE|privateText|::error::/);
   });
 
+  it('reports invisible characters in otherwise ordinary paths, rename sources and intermediate commits', async () => {
+    const { pulls, context, paginate, getCommit, core, run } = fixture();
+    const data = [
+      { filename: 'notes/re\u200bview.txt', patch: '+ordinary' },
+      { filename: 'readme.txt', previous_filename: 'notes/\u202eold.txt', patch: '+ordinary' },
+      { filename: 'normal.txt', patch: '+ordinary' },
+    ];
+    context.payload.pull_request.commits = 2;
+    pulls.get.mockResolvedValue({ data: { ...context.payload.pull_request, changed_files: data.length } });
+    paginate.mockImplementation(async (endpoint, _options, map) =>
+      map({ data: endpoint === pulls.listCommits ? [{ sha: 'first' }, { sha: 'current' }] : data }),
+    );
+    getCommit.mockImplementation(({ ref }) => ({
+      headers: {},
+      data: {
+        parents: [{}],
+        files:
+          ref === 'first' ? [{ filename: 'prior.txt', previous_filename: 'x\u2060.txt', patch: '+ordinary' }] : data,
+      },
+    }));
+    await run(inventory);
+    const summary = core.summary.addRaw.mock.calls[0][0];
+    expect(summary).toMatch(
+      /Invisible or control characters in current or previous paths.+\(2\).+inspect path in GitHub.+readme\.txt/,
+    );
+    expect(summary).toMatch(/Commit first .+prior\.txt/);
+    expect(summary).not.toMatch(/normal\.txt|ordinary|\u200b|\u202e|\u2060/u);
+  });
+
   it('flags added execution and data access markers even outside known paths without exposing source', async () => {
     const { paginate, core, run } = fixture();
     const summaryFor = async (marker: string) => {

@@ -49,7 +49,8 @@ even when a maintainer pushes a fix. Each push produces one head, including a fo
 
 - The read-only job checks the paginated file count against the PR, including GitHub's
   [3,000-file limit](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
-  It samples sensitive paths and flags added lines with selected invisible characters, process,
+  It checks current and previous paths for invisible or control characters, even in otherwise
+  ordinary files. It samples sensitive paths and flags added lines with selected invisible characters, process,
   install, environment or network references. Mismatched line counts flag incomplete patches.
   The handoff suggests checks by path. Counts of changed test files say nothing about test
   execution. Verify the check runs, skipped jobs and SAP evidence independently.

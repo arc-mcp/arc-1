@@ -51,6 +51,7 @@ jobs:
             const matchesGuide = trusted && trusted === await guidanceBlob(pr.head.sha);
 
             // Treat patches strictly as data. Retain flags, never the source lines or matched values.
+            const hiddenPath = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
             function inspect({ filename, previous_filename, patch, additions, deletions }) {
               const lines = patch?.split('\n') ?? [];
               const added = lines.filter(line => line.startsWith('+'));
@@ -110,6 +111,7 @@ jobs:
             const tooling = /(^|\/)(\.github|\.claude|\.agents|\.codex|\.cursor|\.vscode|skills|AGENTS\.md|CLAUDE\.md|GEMINI\.md|REVIEW\.md|\.worktreeinclude|\.mcp\.json)(\/|$)/i;
             const execution = /(^|\/)(package(-lock)?\.json|\.npmrc|\.husky|\.git(modules|attributes|ignore|config)|scripts|bin|Dockerfile[^/]*)(\/|$)|\.config\.|\.(sh|ps1|py|lock)$/i;
             const excluded = /(^|\/)(package-lock\.json|tsconfig\.json|dist\/.*|vendor\/.*)$|\.(lock|log|svg|min\.js|d\.ts)$/i;
+            report('Invisible or control characters in current or previous paths', files.filter(f => matches(f, hiddenPath)));
             report('Invisible or bidirectional characters added', files.filter(f => f.hidden));
             report('Process, dynamic code or install markers added', files.filter(f => f.execution));
             report('Environment, secret or network references added', files.filter(f => f.access));
@@ -128,7 +130,8 @@ jobs:
                 const label = (c.merge ? 'Merge ' : 'Commit ') + c.sha.slice(0, 12);
                 if (c.partial) lines.push(`**${label}** · Incomplete commit diff. Inspect all files manually.`);
                 report(label + ' · execution, tooling, data access, hidden characters or missing patches',
-                  c.files.filter(f => f.hidden || f.execution || f.access || f.opaque || matches(f, tooling) || matches(f, execution)));
+                  c.files.filter(f => f.hidden || f.execution || f.access || f.opaque ||
+                    matches(f, hiddenPath) || matches(f, tooling) || matches(f, execution)));
               }
             }
 
