@@ -118,7 +118,8 @@ describe('E2E fixture setup', () => {
     );
   });
 
-  it('accepts unchanged fixtures when active source matches and no inactive drafts remain', async () => {
+  it.each([false, true])('ignores extension summaries when comparing fixtures (source drift: %s)', async (drift) => {
+    const changes: string[] = [];
     const client = fakeClient((name, args) => {
       if (name === 'SAPSearch') {
         const fixture = fixtureFor(String(args.query));
@@ -129,16 +130,26 @@ describe('E2E fixture setup', () => {
       }
       if (name === 'SAPRead') {
         const fixture = fixtureFor(String(args.name));
-        return textResult(readFixture(fixture.fixture));
+        const source = readFixture(fixture.fixture);
+        const changed = drift && fixture.name === 'ZCL_ARC1_TEST' && !changes.includes('create ZCL_ARC1_TEST');
+        const result = textResult(changed ? `${source}\n" changed` : source);
+        if (fixture.type !== 'DDLS')
+          result.content.push({ type: 'text', text: '[extensions] {"applicability":"unknown"}' });
+        return result;
+      }
+      if (name === 'SAPWrite' || name === 'SAPActivate') {
+        changes.push(`${args.action ?? name} ${args.name}`);
+        return textResult('ok');
       }
       throw new Error(`Unexpected tool call: ${name}`);
     });
 
     const summary = await syncPersistentFixtures(client);
 
-    expect(summary.unchanged).toHaveLength(PERSISTENT_OBJECTS.length);
+    expect(changes).toEqual(drift ? ['delete ZCL_ARC1_TEST', 'create ZCL_ARC1_TEST', 'SAPActivate ZCL_ARC1_TEST'] : []);
+    expect(summary.unchanged).toHaveLength(PERSISTENT_OBJECTS.length - (drift ? 1 : 0));
     expect(summary.created).toEqual([]);
-    expect(summary.recreated).toEqual([]);
+    expect(summary.recreated).toEqual(drift ? ['CLAS ZCL_ARC1_TEST'] : []);
     expect(summary.skipped).toEqual([]);
   });
 
