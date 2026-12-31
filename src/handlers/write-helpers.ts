@@ -403,6 +403,13 @@ export async function mergeMetadataWriteProperties(
   if (type === 'SRVB') {
     const { source: existingRaw } = await client.getSrvb(name);
     const existing = JSON.parse(existingRaw) as Record<string, unknown>;
+    // The PUT replaces the full binding. The parser leaves these fields empty for
+    // multiple services or versions, so check the stored values before merging caller input.
+    if (!String(existing.serviceVersion ?? '').trim() || !String(existing.serviceDefinition ?? '').trim()) {
+      throw new Error(
+        'SRVB update requires exactly one service version with a service definition. Edit this binding in ADT.',
+      );
+    }
     return {
       _description: existing.description,
       _package: existing.package,

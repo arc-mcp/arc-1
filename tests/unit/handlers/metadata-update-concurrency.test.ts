@@ -127,6 +127,29 @@ describe('metadata updates preserve edits committed before the lock', () => {
     expect(client.http).toBe(originalHttp);
   });
 
+  const srvb = cases.find((row) => row.type === 'SRVB')!;
+  const secondVersion =
+    '<srvb:content srvb:version="0002"><srvb:serviceDefinition adtcore:name="ZSECOND"/></srvb:content>';
+  it.each([
+    ['two versions', secondVersion, {}],
+    ['two versions and explicit SRVD', secondVersion, srvb.patch],
+    ['two services', `</srvb:services><srvb:services srvb:name="ZOTHER">${secondVersion}`, srvb.patch],
+  ] as const)('refuses to replace a binding with %s and releases its lock', async (_, extra, patch) => {
+    const calls = sap({ ...srvb, xml: srvb.xml.replace('</srvb:services>', `${extra}</srvb:services>`) });
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'SRVB',
+      name: srvb.name,
+      description: 'New',
+      ...patch,
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('exactly one service version');
+    expect(calls.some((c) => c.method === 'GET' && c.locked)).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    expect(calls.some((c) => c.url.includes('_action=UNLOCK'))).toBe(true);
+  });
+
   it.each(cases)('$type reads and merges in the locked session', async (row) => {
     const calls = sap(row);
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {

@@ -915,7 +915,10 @@ Keep edits above the read-only metadata marker in a complete SAPRead result. For
 
 Metadata updates for DOMA, DTEL, MSAG, SRVB and TTYP, and node edits for SKTD/KTD,
 read the current editable metadata after acquiring the SAP lock, then merge and
-save in that session. Omitted supported fields are preserved. Supplied collections
+save in that session. SRVB updates require exactly one service version with a service
+definition. If ARC-1 cannot verify this, it stops before saving to preserve all versions,
+even when the caller supplies `serviceDefinition`. Edit such bindings in ADT.
+Omitted supported fields are preserved. Supplied collections
 (such as DOMA fixed values) still replace that collection; read first when extending
 one. SAP merges MSAG `messages` by number and preserves omitted messages. ARC-1 retains
 the stored `selfExplanatory` and `documented` flags when editing short text. If both are
