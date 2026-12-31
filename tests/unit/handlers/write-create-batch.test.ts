@@ -900,23 +900,25 @@ describe('SAPWrite handler — create / batch_create', () => {
       return calls;
     }
 
-    it('FUGR create: POSTs to /sap/bc/adt/functions/groups with v3 content type', async () => {
-      const calls = captureFetch();
-      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
-        action: 'create',
-        type: 'FUGR',
-        name: 'ZARC1_FG',
-        package: '$TMP',
-        description: 'fg test',
-      });
-      expect(result.isError).toBeUndefined();
-      const create = calls.find((c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url));
-      expect(create).toBeDefined();
-      expect(create!.contentType).toBe('application/vnd.sap.adt.functions.groups.v3+xml');
-      expect(create!.body).toContain('<group:abapFunctionGroup');
-      expect(create!.body).toContain('adtcore:type="FUGR/F"');
-      expect(create!.body).toContain('<adtcore:packageRef adtcore:name="$TMP"/>');
-    });
+    it.each(['create', 'batch_create'])(
+      'FUGR %s: POSTs to /sap/bc/adt/functions/groups with v2 content type',
+      async (action) => {
+        const calls = captureFetch();
+        const group = { type: 'FUGR', name: 'ZARC1_FG', package: '$TMP', description: 'fg test' };
+        const args = action === 'create' ? { action, ...group } : { action, objects: [group] };
+        const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', args);
+        expect(result.isError).toBeUndefined();
+        const create = calls.find(
+          (c) => c.method === 'POST' && /\/sap\/bc\/adt\/functions\/groups(?:\?|$)/.test(c.url),
+        );
+        expect(create).toBeDefined();
+        // SAP_BASIS 754 refuses v3 with HTTP 400; 750, 754, 758 and 816 accept v2.
+        expect(create!.contentType).toBe('application/vnd.sap.adt.functions.groups.v2+xml');
+        expect(create!.body).toContain('<group:abapFunctionGroup');
+        expect(create!.body).toContain('adtcore:type="FUGR/F"');
+        expect(create!.body).toContain('<adtcore:packageRef adtcore:name="$TMP"/>');
+      },
+    );
 
     it('FUNC create with explicit group: POSTs to /functions/groups/{group_lc}/fmodules with fmodules content type', async () => {
       const calls = captureFetch();

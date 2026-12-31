@@ -20,7 +20,7 @@ import { SkipReason, skipTest } from '../helpers/skip-policy.js';
 import { CrudRegistry, cleanupAll, generateUniqueName } from './crud-harness.js';
 import { getTestClient, requireSapCredentials } from './helpers.js';
 
-const CT_FUGR = 'application/vnd.sap.adt.functions.groups.v3+xml';
+const CT_FUGR = 'application/vnd.sap.adt.functions.groups.v2+xml';
 const CT_FUNC = 'application/vnd.sap.adt.functions.fmodules+xml';
 
 /**

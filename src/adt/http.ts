@@ -201,10 +201,15 @@ export class AdtHttpClient {
   private reuseStatefulProxyClient = false;
   private config: AdtHttpConfig;
   /**
-   * SAP binds CSRF tokens to session cookies (SAP_SESSIONID_*). Preserve Set-Cookie from the
-   * token fetch for subsequent writes, or SAP returns 403 even with the correct token.
-   * All requests use one SAP host, so a name-to-value map suffices without domain, path
-   * or expiry tracking.
+   * Cookie jar — stores Set-Cookie headers from responses and sends them back.
+   *
+   * SAP ties CSRF tokens to session cookies (SAP_SESSIONID_*).
+   * Without cookie persistence, CSRF-protected requests (POST/PUT/DELETE) fail with 403.
+   * This was the root cause of integration test failures: token was fetched via HEAD,
+   * but the subsequent POST didn't include the session cookie, so SAP rejected it.
+   *
+   * Design: simple Map<name, value> — we don't need full cookie jar semantics
+   * (domain, path, expiry) because all requests go to the same SAP host.
    */
   private cookieJar: Map<string, string> = new Map();
   /** Security sessions opened by stateful clones also belong to this request-local client. */
@@ -262,11 +267,6 @@ export class AdtHttpClient {
   /** The Accept media type ADT discovery advertises for a collection path, or undefined. Used for capability gating. */
   discoveryAcceptFor(path: string): string | undefined {
     return resolveAcceptType(this.discoveryMap, path);
-  }
-
-  /** Exact collection only. A parent collection's media types cannot establish support for a create. */
-  discoveryAcceptsFor(path: string): readonly string[] | undefined {
-    return this.discoveryMap.get(path);
   }
 
   /** Read-only access to the SAP-bound concurrency Semaphore (Layer 3).

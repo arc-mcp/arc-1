@@ -59,7 +59,6 @@ import {
   DOMA_WRITE_UNAVAILABLE_HINT,
   ENHO_WRITE_UNAVAILABLE_HINT,
   ENQU_WRITE_UNAVAILABLE_HINT,
-  functionGroupCreateContentType,
   getMetadataWriteProperties,
   isMetadataWriteType,
   mergePreWriteWarnings,
@@ -750,10 +749,10 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
 
   // Step 1: Create the object (metadata only)
   const createUrl = objectUrl.replace(/\/[^/]+$/, ''); // parent collection URL
-  const contentType =
-    type === 'FUGR'
-      ? await functionGroupCreateContentType(client)
-      : createContentTypeForType(type, cloud, type === 'INCL' && String(args.group ?? '').trim() !== '');
+  // DOMA/DTEL/BDEF require vendor-specific content types; all other types use
+  // 'application/*' — the wildcard lets the SAP server resolve the correct
+  // handler (matching how ADT Eclipse and abap-adt-api send requests).
+  const contentType = createContentTypeForType(type, cloud, type === 'INCL' && String(args.group ?? '').trim() !== '');
   const needsPackageParam = type === 'BDEF' || type === 'TABL' || type === 'TABL/DT' || type === 'TABL/DS';
   let result: string;
   try {
@@ -1111,7 +1110,6 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   const systemType = resolveWriteSystemType(config, client);
   const cloud = systemType === 'btp';
   const responsible = config.username || (await client.getEffectiveUser());
-  let groupContentType: string | undefined;
   const transportLookupCache = new Map<string, Awaited<ReturnType<typeof getTransport>>>();
   for (const plan of batchPlan) {
     try {
@@ -1144,21 +1142,14 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
         responsible,
         cloud,
       );
-      if (plan.type === 'FUGR') {
-        groupContentType ??= await functionGroupCreateContentType(client);
-        plan.contentType = groupContentType;
-      } else {
-        plan.contentType = createContentTypeForType(plan.type, cloud);
-      }
+      plan.contentType = createContentTypeForType(plan.type, cloud);
     } catch (err) {
-      // Construction errors are local input diagnostics, except the ENHO spot and FUGR discovery reads.
+      // Construction errors are local input diagnostics, except the ENHO spot read, which is a SAP response.
       failBatchEntry(
         plan.result,
         'preflight',
         batchFailureMessage(err, err instanceof AdtApiError && config.minimalErrors),
       );
-      // A rejected login must not be retried for the next entry.
-      if (err instanceof AdtApiError && err.statusCode === 401) return report(true);
     }
   }
   if (results.some((entry) => entry.status === 'failed')) return report(true);
