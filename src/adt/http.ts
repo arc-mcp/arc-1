@@ -192,6 +192,8 @@ interface AuthenticationAttemptState {
 export class AdtHttpClient {
   private discoveryMap: Map<string, string[]> = new Map();
   private negotiatedHeaders: Map<string, { accept?: string; contentType?: string }> = new Map();
+  /** Shared with stateful clones: core-discovery HEAD rejection (400/405) after same-mode core GET succeeded. */
+  private csrfHeadFallback: { headStatus?: 400 | 405 } = {};
   private readonly userAgent: string;
   private csrfToken = '';
   private readonly dispatcher: Dispatcher | undefined;
@@ -336,6 +338,7 @@ export class AdtHttpClient {
     sessionClient.cookieJar.delete('sap-contextid'); // A new write must open its own application context.
     sessionClient.discoveryMap = this.discoveryMap;
     sessionClient.negotiatedHeaders = new Map(this.negotiatedHeaders);
+    sessionClient.csrfHeadFallback = this.csrfHeadFallback;
     sessionClient.reuseStatefulProxyClient = true;
 
     try {
@@ -1134,7 +1137,8 @@ export class AdtHttpClient {
    */
   async fetchCsrfToken(options?: AdtRequestOptions): Promise<string> {
     throwIfRequestCancelled(options);
-    let path = '/sap/bc/adt/core/discovery';
+    const corePath = '/sap/bc/adt/core/discovery';
+    let path = corePath;
     const headers: Record<string, string> = {
       'X-CSRF-Token': 'fetch',
       Accept: '*/*',
@@ -1205,8 +1209,12 @@ export class AdtHttpClient {
     };
 
     try {
-      // HEAD avoids downloading discovery when supported; refused HEADs fall back to GET below.
-      let response = await probe('HEAD');
+      // HEAD avoids downloading discovery when supported; skip straight to GET once this client
+      // (or a stateful clone) already saw core-discovery HEAD rejected with 400/405 and
+      // same-mode core GET return a usable token.
+      const cachedHeadStatus = this.csrfHeadFallback.headStatus;
+      const initialMethod: 'HEAD' | 'GET' = cachedHeadStatus !== undefined ? 'GET' : 'HEAD';
+      let response = await probe(initialMethod);
 
       // Retry once on 503 — ICM may be temporarily overloaded (thread/MPI exhaustion).
       if (response.status === 503 && options?.retryTransientErrors !== false && options?.retryUnavailable !== false) {
@@ -1215,27 +1223,32 @@ export class AdtHttpClient {
           timestamp: new Date().toISOString(),
           level: 'warn',
           event: 'http_request',
-          method: 'HEAD',
+          method: initialMethod,
           path,
           statusCode: 503,
           durationMs: 0,
           errorBody: `CSRF fetch got 503 — retrying in ${Math.round(jitterMs)}ms`,
         });
         await sleepWithinRequestBudget(jitterMs, options);
-        response = await probe('HEAD');
+        response = await probe(initialMethod);
       }
 
-      // The tested 7.50/7.58/8.16 systems returned HEAD 400 with a token; GET returned 200.
+      // The tested 7.50/7.54/7.58/8.16 systems returned HEAD 400 with a token; GET returned 200.
       // Retry these HEAD refusals or a successful response without a token on the same path.
       // A successful HEAD with a usable token remains the one-request fast path.
-      const headStatus = response.status;
-      if ([400, 403, 405].includes(response.status) || (response.ok && !usableCsrfToken(response))) {
-        response = await probe('GET');
+      let headStatus: number | undefined = cachedHeadStatus;
+      if (initialMethod === 'HEAD') {
+        headStatus = response.status;
+        if ([400, 403, 405].includes(response.status) || (response.ok && !usableCsrfToken(response))) {
+          response = await probe('GET');
+        }
       }
 
       // Both stateful discovery probes can fail on affected routes (#1044). Bootstrap once
       // without that header; keep identity/cookies and subsequent lock/write requests stateful.
+      let retriedHeaderless = false;
       if (this.config.sessionType === 'stateful' && headStatus === 400 && response.status === 400) {
+        retriedHeaderless = true;
         delete headers['X-sap-adt-sessiontype'];
         response = await probe('GET');
       }
@@ -1266,6 +1279,15 @@ export class AdtHttpClient {
           );
         }
         throw new AdtCsrfBootstrapError(`No CSRF token in response (HTTP ${response.status})`, response.status, path);
+      }
+
+      if (
+        initialMethod === 'HEAD' &&
+        (headStatus === 400 || headStatus === 405) &&
+        path === corePath &&
+        !retriedHeaderless
+      ) {
+        this.csrfHeadFallback.headStatus = headStatus;
       }
 
       return path;
