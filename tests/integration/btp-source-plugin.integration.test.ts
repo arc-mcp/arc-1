@@ -6,13 +6,12 @@ import { config } from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
 import { EXTENSION_LIMITS } from '../../src/adt/extension-discovery.js';
-import { createBearerTokenProvider, loadServiceKeyFile, parseServiceKey } from '../../src/adt/oauth.js';
 import { defaultSafetyConfig } from '../../src/adt/safety.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import type { ToolResult } from '../../src/handlers/shared.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
-import { hasBtpCredentials } from './helpers.js';
+import { getBtpConnection, hasBtpCredentials } from './helpers.js';
 
 config();
 const describeIf = hasBtpCredentials() ? describe : describe.skip;
@@ -26,17 +25,7 @@ describeIf('BTP source plug-in reads (no SAP writes)', { timeout: 45_000 }, () =
   const observations: unknown[] = [];
   const environment: { abapRelease?: string; cloudComponent?: boolean } = {};
   beforeAll(async () => {
-    const key = process.env.TEST_BTP_SERVICE_KEY
-      ? parseServiceKey(process.env.TEST_BTP_SERVICE_KEY)
-      : loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
-    const token = process.env.TEST_BTP_ACCESS_TOKEN;
-    client = new AdtClient({
-      baseUrl: key.url,
-      client: key.abap?.sapClient || '100',
-      language: 'EN',
-      safety: defaultSafetyConfig(),
-      bearerTokenProvider: token ? async () => token : createBearerTokenProvider(key),
-    });
+    client = new AdtClient({ ...getBtpConnection(), safety: defaultSafetyConfig() });
     expect(JSON.parse(await client.getSystemInfo()).collections.length).toBeGreaterThan(0);
     const components = await client.getInstalledComponents();
     environment.abapRelease = components.find((component) => component.name === 'SAP_BASIS')?.release;

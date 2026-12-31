@@ -1,5 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { hasSapCredentials, requireSapCredentials } from '../../integration/helpers.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getBtpConnection, hasSapCredentials, requireSapCredentials } from '../../integration/helpers.js';
+
+vi.mock('../../../src/adt/oauth.js', async (original) => ({
+  ...(await original<typeof import('../../../src/adt/oauth.js')>()),
+  createBearerTokenProvider: () => async () => 'browser login',
+}));
 
 const SAP_ENV_KEYS = [
   'TEST_SAP_URL',
@@ -21,6 +26,7 @@ function clearSapEnv(): void {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const key of SAP_ENV_KEYS) {
     const value = originalEnv[key];
     if (value === undefined) {
@@ -57,5 +63,18 @@ describe('integration helpers credential enforcement', () => {
 
     expect(hasSapCredentials()).toBe(true);
     expect(() => requireSapCredentials()).not.toThrow();
+  });
+
+  it.each([
+    ['supplied', 'supplied'],
+    ['', 'browser login'],
+  ])('uses BTP access token %j: %s', async (token, expected) => {
+    const uaa = { url: 'https://uaa.example', clientid: 'id', clientsecret: 'secret' };
+    vi.stubEnv('TEST_BTP_SERVICE_KEY', JSON.stringify({ url: 'https://abap.example', uaa }));
+    vi.stubEnv('TEST_BTP_ACCESS_TOKEN', token);
+
+    const connection = getBtpConnection();
+    expect(connection).toMatchObject({ baseUrl: 'https://abap.example', client: '100' });
+    await expect(connection.bearerTokenProvider()).resolves.toBe(expected);
   });
 });
