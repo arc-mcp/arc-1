@@ -95,11 +95,6 @@ export interface AunitProgramSource {
   source: string;
 }
 
-export interface StaticAbapInclude {
-  name: string;
-  ifFound: boolean;
-}
-
 export interface NativeJunitSummary {
   tests: number;
   failures: number;
@@ -400,16 +395,6 @@ function abapStatements(source: string): AbapStatementScan {
       index += 1;
       continue;
     }
-    // Keep an INCLUDE operand intact until validation. Dropping punctuation can change
-    // the repository object (<ICON> vs ICON). A single # belongs to a name, ## starts a pragma.
-    if (tokens[0] && /^include$/i.test(tokens[0]) && char !== ':' && char !== ',') {
-      const start = index++;
-      while (index < source.length && !/[\s.,:"'`|]/.test(source[index]!) && !source.startsWith('##', index)) {
-        index += 1;
-      }
-      tokens.push(source.slice(start, index).replace(/^!/, ''));
-      continue;
-    }
     if (/[A-Za-z_/$%]/.test(char)) {
       const start = index;
       index += 1;
@@ -590,51 +575,6 @@ function inspectSourceDeclaredAunitClasses(source: string): AunitSourceDeclarati
 /** Find executable, non-deferred ABAP Unit class definitions without matching comments/literals. */
 export function findSourceDeclaredAunitClasses(source: string): AunitSourceTestClass[] {
   return inspectSourceDeclaredAunitClasses(source).testClasses;
-}
-
-const MAX_ABAP_INCLUDE_NAME_LENGTH = 40;
-const STATIC_ABAP_INCLUDE_NAME =
-  /^(?:<[A-Z0-9_$%]+(?:-[A-Z0-9_$%]+)*>|[A-Z_$%#][A-Z0-9_$%#]*(?:-[A-Z0-9_$%#]+)*|\/[A-Z0-9_$%]+\/[A-Z0-9_$%#]+(?:-[A-Z0-9_$%#]+)*)$/;
-
-function splitChainedIncludeSegments(tokens: string[]): string[][] {
-  const segments: string[][] = [[]];
-  for (const token of tokens) {
-    if (token === ',') segments.push([]);
-    else segments.at(-1)!.push(token);
-  }
-  return segments;
-}
-
-/** Static INCLUDE statements (including chains, `<...>` system includes, and `IF FOUND`) for AUnit source auditing. */
-export function findStaticAbapIncludeStatements(source: string): StaticAbapInclude[] {
-  const includes = new Map<string, StaticAbapInclude>();
-  for (const statement of abapStatements(source).statements) {
-    if (statement[0]?.toUpperCase() !== 'INCLUDE' || !statement[1]) continue;
-    // Only split on commas for `INCLUDE: a, b.` chains; `INCLUDE TYPE: a, b.` is a type include.
-    const segments = statement[1] === ':' ? splitChainedIncludeSegments(statement.slice(2)) : [statement.slice(1)];
-    for (const segment of segments) {
-      if (!segment[0]) continue;
-      const name = segment[0].toUpperCase();
-      if (name === 'TYPE' || name === 'STRUCTURE') continue;
-      const trailing = segment.slice(1).map((token) => token.toUpperCase());
-      const ifFound = trailing.length === 2 && trailing[0] === 'IF' && trailing[1] === 'FOUND';
-      if (trailing.length > 0 && !ifFound) continue;
-      if (name.length > MAX_ABAP_INCLUDE_NAME_LENGTH || !STATIC_ABAP_INCLUDE_NAME.test(name)) continue;
-      const existing = includes.get(name);
-      if (existing) {
-        // Mandatory INCLUDE overrides an earlier IF FOUND reference to the same include.
-        existing.ifFound = existing.ifFound && ifFound;
-      } else {
-        includes.set(name, { name, ifFound });
-      }
-    }
-  }
-  return [...includes.values()];
-}
-
-/** Static INCLUDE names used to expand program source before auditing test declarations. */
-export function findStaticAbapIncludes(source: string): string[] {
-  return findStaticAbapIncludeStatements(source).map((include) => include.name);
 }
 
 function sourceClassKey(program: string | undefined, testClass: string, qualifyProgram: boolean): string {

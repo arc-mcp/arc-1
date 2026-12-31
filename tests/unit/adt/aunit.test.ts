@@ -7,8 +7,6 @@ import {
   aunitIncompleteToJunit,
   aunitResultToJunit,
   findSourceDeclaredAunitClasses,
-  findStaticAbapIncludeStatements,
-  findStaticAbapIncludes,
   parseAunitRunResult,
   parseNativeJunitSummary,
   probePublicAunit,
@@ -81,9 +79,6 @@ describe('ABAP Unit CI model', () => {
       { testClass: 'LTCL_SAFE', riskLevel: 'harmless', explicitRiskLevel: true },
     ]);
     expect(
-      findStaticAbapIncludes('INCLUDE zinc. INCLUDE TYPE ty_s. INCLUDE STRUCTURE mara. INCLUDE (lv_prog).'),
-    ).toEqual(['ZINC']);
-    expect(
       findSourceDeclaredAunitClasses(`
         REPORT zscan.
         DATA n TYPE i.
@@ -114,74 +109,6 @@ ENDCLASS.`;
 
     expect(findSourceDeclaredAunitClasses(source)).toEqual([
       { testClass: 'LTCL_REAL', riskLevel: 'critical', explicitRiskLevel: true },
-    ]);
-  });
-
-  it('follows static INCLUDE statements with pragmas but rejects structural and dynamic forms', () => {
-    expect(
-      findStaticAbapIncludes(`
-        INCLUDE zinc ##NEEDED.
-        INCLUDE /arc/test_if_found IF FOUND ##P1 ##P2['ignored payload'].
-        INCLUDE zmulti ##P[A][B].
-        INCLUDE TYPE ty_s ##NEEDED.
-        INCLUDE STRUCTURE mara ##NEEDED.
-        INCLUDE (lv_prog) ##NEEDED.`),
-    ).toEqual(['ZINC', '/ARC/TEST_IF_FOUND', 'ZMULTI']);
-  });
-
-  it('preserves angle-bracket system includes, chains, and IF FOUND semantics without breaking class scans', () => {
-    const source = `
-      REPORT zscan_includes.
-      INCLUDE <icon>.
-      INCLUDE <symbol> IF FOUND.
-      INCLUDE: <cl_alv_control>, zopt IF FOUND, /ns/zreal, mv45ao0r_rv45a-kedatu_ausgabe.
-      INCLUDE: z#inc11 IF FOUND, /arc/z#part ##NEEDED.
-      INCLUDE zmixed IF FOUND.
-      INCLUDE zmixed.
-      INCLUDE zrev.
-      INCLUDE zrev IF FOUND.
-      INCLUDE TYPE: ty_a, ty_b.
-      INCLUDE STRUCTURE: mara, marc.
-      INCLUDE: TYPE ty_c, STRUCTURE vbak, (lv_dyn), zchained ##NEEDED.
-      INCLUDE < spaced >.
-      INCLUDE <<nested>>.
-      INCLUDE <joined>IF FOUND.
-      INCLUDE <suffix>extra.
-      INCLUDE <>.
-      INCLUDE <..>.
-      INCLUDE </ns/bad>.
-      INCLUDE -bad.
-      INCLUDE bad-.
-      INCLUDE 1.
-      INCLUDE !zescaped.
-      INCLUDE ! zspaced.
-      INCLUDE ${'z'.repeat(41)}.
-      FIELD-SYMBOLS <ls_row> TYPE any.
-      IF 1 <> 2 AND 1 <= 2 AND 2 >= 1.
-        DATA(lo_obj) = NEW cl_demo( ).
-        lo_obj->run( ).
-      ENDIF.
-      CLASS !ltcl_safe DEFINITION FINAL FOR TESTING RISK LEVEL HARMLESS.
-        PRIVATE SECTION.
-          METHODS !passes FOR TESTING.
-      ENDCLASS.`;
-
-    expect(findStaticAbapIncludeStatements(source)).toEqual([
-      { name: '<ICON>', ifFound: false },
-      { name: '<SYMBOL>', ifFound: true },
-      { name: '<CL_ALV_CONTROL>', ifFound: false },
-      { name: 'ZOPT', ifFound: true },
-      { name: '/NS/ZREAL', ifFound: false },
-      { name: 'MV45AO0R_RV45A-KEDATU_AUSGABE', ifFound: false },
-      { name: 'Z#INC11', ifFound: true },
-      { name: '/ARC/Z#PART', ifFound: false },
-      { name: 'ZMIXED', ifFound: false },
-      { name: 'ZREV', ifFound: false },
-      { name: 'ZCHAINED', ifFound: false },
-      { name: 'ZESCAPED', ifFound: false },
-    ]);
-    expect(findSourceDeclaredAunitClasses(source)).toEqual([
-      { testClass: 'LTCL_SAFE', riskLevel: 'harmless', explicitRiskLevel: true },
     ]);
   });
 

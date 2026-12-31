@@ -238,7 +238,9 @@ export function findIncludeStatements(source: string): IncludeStatement[] {
     const block = ranges.slice(first, first + PARSE_BLOCK_STATEMENTS);
     const offset = block[0]![0];
     const rows = new Array<string>(block.at(-1)![1] - offset + 1).fill('');
-    for (const [from, to] of block) for (let row = from; row <= to; row++) rows[row - offset] = lines[row]!;
+    // SAP also accepts an escaped name (INCLUDE !zinc), abaplint does not.
+    for (const [from, to] of block)
+      for (let row = from; row <= to; row++) rows[row - offset] = lines[row]!.replaceAll('!', ' ');
     statements.push(...parseIncludeStatements(rows.join('\n'), offset));
   }
   return statements;

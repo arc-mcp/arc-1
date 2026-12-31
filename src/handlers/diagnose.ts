@@ -5,14 +5,13 @@
 
 import { type AtcBatchObject, atcDdicObjectUrl, runAtcBatch } from '../adt/atc-batch.js';
 import { ATC_PROPOSAL_ACTION, readAtcExemptionProposal } from '../adt/atc-exemption-proposal.js';
-import type { AunitAlert, AunitProgramSource, AunitRunResult, StaticAbapInclude } from '../adt/aunit.js';
+import type { AunitAlert, AunitProgramSource, AunitRunResult } from '../adt/aunit.js';
 import {
   AunitIncompleteError,
   appendAunitJunitDiagnostic,
   aunitIncompleteToJunit,
   aunitResultToJunit,
   DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS,
-  findStaticAbapIncludeStatements,
   isAunitDeadlineFailure,
   probePublicAunit,
   reconcileAunitProgramSources,
@@ -61,6 +60,7 @@ import { dayLimitedDumpListNote, feedUpdatedAt } from '../adt/dump-list-window.j
 import { AdtApiError, isNotFoundError } from '../adt/errors.js';
 import { detectAbapRelease } from '../adt/features.js';
 import { type FeedFilter, readDumpFeedSchema } from '../adt/feed-schema.js';
+import { findIncludeStatements } from '../adt/include-expansion.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
 import { isServerDrivenReadType } from '../adt/server-driven.js';
 import type {
@@ -164,7 +164,7 @@ async function readOptionalAunitClassInclude(
       }),
     );
   } catch (error) {
-    if (!isNotFoundError(error)) throw error;
+    if (!(error instanceof AdtApiError) || error.statusCode !== 404) throw error;
     return { id: `CLAS:${name.toUpperCase()}:${include}`, status: 'absent', source: '' };
   }
 }
@@ -227,65 +227,59 @@ async function readAunitSourceTree(
   }
 
   const blocks = [...initialBlocks];
-  const seen = new Map<string, 'present' | 'absent' | 'failed'>();
-  let frontier = initialBlocks.filter((block) => block.status === 'present').map((block) => block.source);
+  const seen = new Set<string>();
+  /** Named by an INCLUDE without IF FOUND. */
+  const required = new Set<string>();
+  let frontier: Array<{ source: string; depth: number }> = initialBlocks
+    .filter((block) => block.status === 'present')
+    .map((block) => ({ source: block.source, depth: 0 }));
   let complete = true;
   let incompleteReason: string | undefined;
 
-  for (let depth = 0; frontier.length > 0; depth++) {
-    // All sources at this depth share a queue. A mandatory reference wins over IF FOUND,
-    // including when a shallower optional reference has already returned 404.
-    const queued = new Map<string, StaticAbapInclude>();
-    for (const source of frontier) {
-      for (const include of findStaticAbapIncludeStatements(source)) {
-        const { name, ifFound } = include;
-        if (seen.has(name)) {
-          if (!ifFound && seen.get(name) === 'absent') {
-            complete = false;
-            incompleteReason = 'One or more static ABAP INCLUDE sources could not be read from SAP.';
-          }
-          continue;
-        }
-        if (queued.has(name)) {
-          if (!ifFound) queued.set(name, include);
-          continue;
-        }
-        if (depth >= AUNIT_SOURCE_MAX_DEPTH) {
-          complete = false;
-          incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit depth limit.';
-          continue;
-        }
-        if (blocks.length + queued.size >= AUNIT_SOURCE_MAX_BLOCKS) {
+  while (frontier.length > 0) {
+    const pending: Array<{ name: string; depth: number }> = [];
+    for (const block of frontier) {
+      const includes = findIncludeStatements(block.source).map(({ name, ifFound }) => {
+        const include = name.toUpperCase();
+        if (!ifFound) required.add(include);
+        return include;
+      });
+      if (block.depth >= AUNIT_SOURCE_MAX_DEPTH && includes.some((include) => !seen.has(include))) {
+        complete = false;
+        incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit depth limit.';
+        continue;
+      }
+      for (const include of includes) {
+        if (seen.has(include)) continue;
+        seen.add(include);
+        if (blocks.length + pending.length >= AUNIT_SOURCE_MAX_BLOCKS) {
           complete = false;
           incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit block limit.';
           continue;
         }
-        queued.set(name, include);
+        pending.push({ name: include, depth: block.depth + 1 });
       }
     }
-    const pending = [...queued.values()];
     if (pending.length === 0) break;
 
     const fetched = await Promise.allSettled(
-      pending.map(async ({ name: include, ifFound }) =>
+      pending.map(async ({ name: include }) =>
         client.getInclude(include, {
           ...reserveAunitSourceRequests(budget),
           version: 'active',
-          ...(ifFound ? { suppressNotFoundLog: true } : {}),
+          suppressNotFoundLog: !required.has(include),
         }),
       ),
     );
-    const next: string[] = [];
+    const next: Array<{ source: string; depth: number }> = [];
     for (let index = 0; index < fetched.length; index += 1) {
-      const entry = pending[index]!;
+      const { name: include, depth } = pending[index]!;
       const response = fetched[index]!;
       if (response.status === 'rejected') {
-        if (entry.ifFound && isNotFoundError(response.reason)) {
-          seen.set(entry.name, 'absent');
-          blocks.push({ id: `INCL:${entry.name}`, status: 'absent', source: '' });
+        if (isNotFoundError(response.reason)) {
+          blocks.push({ id: `INCL:${include}`, status: 'absent', source: '' });
           continue;
         }
-        seen.set(entry.name, 'failed');
         complete = false;
         incompleteReason =
           response.reason instanceof AunitSourceBudgetError
@@ -295,11 +289,15 @@ async function readAunitSourceTree(
               : 'One or more static ABAP INCLUDE sources could not be read from SAP.';
         continue;
       }
-      seen.set(entry.name, 'present');
-      blocks.push(presentAunitSourceBlock(`INCL:${entry.name}`, response.value));
-      next.push(response.value.source);
+      blocks.push(presentAunitSourceBlock(`INCL:${include}`, response.value));
+      next.push({ source: response.value.source, depth });
     }
     frontier = next;
+  }
+  // Only now is it known whether another source requires an include that is missing.
+  if (blocks.some(({ id, status }) => status === 'absent' && required.has(id.replace('INCL:', '')))) {
+    complete = false;
+    incompleteReason = 'One or more static ABAP INCLUDE sources could not be read from SAP.';
   }
 
   return {
