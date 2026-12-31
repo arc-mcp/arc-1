@@ -74,6 +74,10 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
     other = process.env.TEST_BTP_IAM_OTHER_PACKAGE ?? '';
     if (!pkg || !other || pkg === other) throw new Error('Provide two distinct project-owned local IAM test packages.');
     const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE ?? '');
+    if (process.env.TEST_BTP_IAM_ISOLATED_HOST !== new URL(key.url).host)
+      throw new Error(
+        'This suite makes SAP publish every unpublished catalog of the system. If nobody else works there, set TEST_BTP_IAM_ISOLATED_HOST to the host in the service key.',
+      );
     const preset = process.env.TEST_BTP_ACCESS_TOKEN;
     const token = preset ? async () => preset : createBearerTokenProvider(key);
     const client = key.abap?.sapClient ?? '100';
@@ -89,7 +93,7 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
       }),
       packages,
     );
-    await fixtures.preflight(key.url, process.env.TEST_BTP_IAM_ISOLATED_TARGET);
+    await fixtures.preflight();
     const developerKey = randomBytes(24).toString('hex');
     const authorKey = randomBytes(24).toString('hex'),
       readKey = randomBytes(24).toString('hex');
