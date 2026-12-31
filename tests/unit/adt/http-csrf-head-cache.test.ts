@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as deadline from '../../../src/adt/http-deadline.js';
 import { logger } from '../../../src/server/logger.js';
 import { mockResponse } from '../../helpers/mock-fetch.js';
 
@@ -13,381 +14,216 @@ const config = { baseUrl: 'https://sap.example.com', username: 'user', password:
 const CORE = '/sap/bc/adt/core/discovery';
 const LEGACY = '/sap/bc/adt/discovery';
 
-function request(index: number) {
-  const [url, options] = mockFetch.mock.calls[index]!;
-  return {
-    path: new URL(url).pathname,
-    method: options.method as string,
-    headers: options.headers as Record<string, string>,
-  };
+function token(value = 'TOKEN', cookies: string[] = []) {
+  return mockResponse(200, '', { 'x-csrf-token': value }, cookies);
+}
+
+function respond(...responses: (number | Response)[]) {
+  for (const response of responses) {
+    mockFetch.mockResolvedValueOnce(typeof response === 'number' ? mockResponse(response, '') : response);
+  }
+}
+
+function methods() {
+  return mockFetch.mock.calls.map(([, options]) => options.method);
+}
+
+function headers(index: number): Record<string, string> {
+  return mockFetch.mock.calls[index]![1].headers;
+}
+
+async function clientPreferringGet(headStatus = 400) {
+  const client = new AdtHttpClient(config);
+  respond(headStatus, token('PARENT'));
+  await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
+  expect(methods()).toEqual(['HEAD', 'GET']);
+  mockFetch.mockClear();
+  return client;
 }
 
 describe('CSRF HEAD fallback caching', () => {
   beforeEach(() => {
     mockFetch.mockReset();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.useRealTimers();
   });
 
-  it.each([400, 405] as const)('caches HEAD %s fallback to GET on the same client', async (headStatus) => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(headStatus, '', { 'x-csrf-token': 'IGNORED' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'TOKEN_1' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'TOKEN_2' }));
-
-    const client = new AdtHttpClient(config);
-    await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
-    await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(request(0)).toMatchObject({ method: 'HEAD', path: CORE });
-    expect(request(1)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
+  it.each([400, 405])('prefers GET after HEAD %s only on the same client', async (status) => {
+    const client = await clientPreferringGet(status);
+    respond(token(), token(), token());
+    await client.fetchCsrfToken();
+    await new AdtHttpClient({ ...config, username: 'another' }).fetchCsrfToken();
+    await new AdtHttpClient({ ...config, baseUrl: 'https://other.example.com' }).fetchCsrfToken();
+    expect(methods()).toEqual(['GET', 'HEAD', 'HEAD']);
   });
 
-  it('shares the cached GET fallback bidirectionally across parent and stateful session clones', async () => {
-    // Cold parent: first stateful session probes HEAD 400 -> GET 200.
-    // Second stateful session and parent both skip HEAD and go straight to GET,
-    // while stateful cookies/tokens stay isolated to each stateful clone.
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'S1_TOKEN' }, ['SAP_SESSIONID=S1; Path=/']))
-      .mockResolvedValueOnce(mockResponse(200, 'locked1', {}, ['sap-contextid=CTX1; Path=/']))
-      .mockResolvedValueOnce(mockResponse(200, '', {}, ['sap-contextid=0; Path=/']))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'S2_TOKEN' }, ['SAP_SESSIONID=S2; Path=/']))
-      .mockResolvedValueOnce(mockResponse(200, 'locked2', {}, ['sap-contextid=CTX2; Path=/']))
-      .mockResolvedValueOnce(mockResponse(200, '', {}, ['sap-contextid=0; Path=/']))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'PARENT_TOKEN' }))
-      .mockResolvedValueOnce(mockResponse(200, 'activated'));
-
+  it('shares the preference from a stateful session with siblings and parent, without sharing their login', async () => {
     const client = new AdtHttpClient(config);
+    respond(400, token('S1', ['SAP_SESSIONID=S1; Path=/']), 200, token('S2'), 200, token('PARENT'), 200);
     await client.withStatefulSession((session) => session.post('/lock1'));
     await client.withStatefulSession((session) => session.post('/lock2'));
     await client.post('/activate');
-
-    expect(mockFetch).toHaveBeenCalledTimes(9);
-    expect(request(0)).toMatchObject({ method: 'HEAD', path: CORE });
-    expect(request(1)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2)).toMatchObject({ method: 'POST', path: '/lock1' });
-    expect(request(3)).toMatchObject({ method: 'GET', path: '/sap/bc/adt/core/http/sessions' });
-    // Second stateful session skips HEAD directly to GET.
-    expect(request(4)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(4).headers['X-sap-adt-sessiontype']).toBe('stateful');
-    expect(request(4).headers.Cookie).toBeUndefined();
-    expect(request(5)).toMatchObject({ method: 'POST', path: '/lock2' });
-    expect(request(5).headers['X-CSRF-Token']).toBe('S2_TOKEN');
-    // Parent also skips HEAD directly to GET and did not inherit stateful session cookies/token.
-    expect(request(7)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(7).headers['X-sap-adt-sessiontype']).toBeUndefined();
-    expect(request(7).headers.Cookie).toBeUndefined();
-    expect(request(8).headers['X-CSRF-Token']).toBe('PARENT_TOKEN');
+    expect(methods()).toEqual(['HEAD', 'GET', 'POST', 'GET', 'POST', 'GET', 'POST']);
+    expect(headers(3)['X-sap-adt-sessiontype']).toBe('stateful');
+    expect(headers(3).Cookie).toBeUndefined();
+    expect(headers(4)['X-CSRF-Token']).toBe('S2');
+    expect(headers(5)['X-sap-adt-sessiontype']).toBeUndefined();
+    expect(headers(5).Cookie).toBeUndefined();
+    expect(headers(6)['X-CSRF-Token']).toBe('PARENT');
   });
 
-  it('propagates cached GET fallback from parent to stateful clone on 403 CSRF refresh', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'PARENT_TOKEN' }))
-      .mockResolvedValueOnce(mockResponse(403, 'expired', { 'x-csrf-token': 'Required' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'REFRESHED_TOKEN' }))
-      .mockResolvedValueOnce(mockResponse(200, 'saved'));
-
-    const client = new AdtHttpClient(config);
+  it('refreshes only on a CSRF challenge without replaying a pinned write on a plain 403', async () => {
+    const client = new AdtHttpClient({
+      ...config,
+      sapConnectivityAuth: 'Bearer USER',
+      pinnedWrite: {
+        enabled: true,
+        target: 'A4H/001',
+        allowedPackages: ['$TMP'],
+        allowedTransports: [],
+        serverAllowedTransports: [],
+      },
+    });
+    respond(400, token('PARENT'));
     await client.fetchCsrfToken();
-
+    mockFetch.mockClear();
+    respond(mockResponse(403, '', { 'x-csrf-token': 'Required' }), token('REFRESH'), 200);
     await client.withStatefulSession((session) => session.put('/source', 'body'));
-
-    expect(mockFetch).toHaveBeenCalledTimes(5);
-    expect(request(0)).toMatchObject({ method: 'HEAD', path: CORE });
-    expect(request(1)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2)).toMatchObject({ method: 'PUT', path: '/source' });
-    expect(request(3)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(4)).toMatchObject({ method: 'PUT', path: '/source' });
-    expect(request(4).headers['X-CSRF-Token']).toBe('REFRESHED_TOKEN');
+    expect(methods()).toEqual(['PUT', 'GET', 'PUT']);
+    expect(headers(2)['X-CSRF-Token']).toBe('REFRESH');
+    expect(headers(1)['SAP-Connectivity-Authentication']).toBe('Bearer USER');
+    expect(headers(1).Authorization).toBeUndefined();
+    respond(403);
+    await expect(client.withStatefulSession((session) => session.put('/source', 'body'))).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(methods()).toEqual(['PUT', 'GET', 'PUT', 'PUT']);
   });
 
-  it('preserves stateful headerless recovery (#1044) after caching HEAD 400', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'PARENT' }))
-      .mockResolvedValueOnce(mockResponse(400, 'stateful discovery rejected'))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'RECOVERED' }));
-
-    const client = new AdtHttpClient(config);
-    await client.fetchCsrfToken();
-
+  it('checks both current stateful probes before headerless recovery, even after an earlier HEAD 405', async () => {
+    const client = await clientPreferringGet(405);
+    respond(400, 400, token(), token());
     await client.withStatefulSession((session) => session.fetchCsrfToken());
-
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2).headers['X-sap-adt-sessiontype']).toBe('stateful');
-    expect(request(3)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(3).headers['X-sap-adt-sessiontype']).toBeUndefined();
+    expect(methods()).toEqual(['GET', 'HEAD', 'GET']);
+    expect(headers(0)['X-sap-adt-sessiontype']).toBe('stateful');
+    expect(headers(1)['X-sap-adt-sessiontype']).toBe('stateful');
+    expect(headers(2)['X-sap-adt-sessiontype']).toBeUndefined();
+    await client.fetchCsrfToken();
+    expect(methods().at(-1)).toBe('HEAD');
   });
 
-  it('does not broaden stateful headerless recovery (#1044) after caching HEAD 405', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(405, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'PARENT' }))
-      .mockResolvedValueOnce(mockResponse(400, 'stateful discovery rejected'));
-
-    const client = new AdtHttpClient(config);
-    await client.fetchCsrfToken();
-
+  it('never drops the session header on the strength of a previous HEAD 400', async () => {
+    const client = await clientPreferringGet();
+    respond(400, 405, token());
     await expect(client.withStatefulSession((session) => session.fetchCsrfToken())).rejects.toMatchObject({
       statusCode: 400,
     });
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2).headers['X-sap-adt-sessiontype']).toBe('stateful');
+    expect(methods()).toEqual(['GET', 'HEAD']);
+    expect(headers(1)['X-sap-adt-sessiontype']).toBe('stateful');
   });
 
-  it.each([
-    ['HEAD 403', mockResponse(403, 'Forbidden')],
-    ['tokenless HEAD 200', mockResponse(200, '')],
-    ['HEAD 200 with Required marker', mockResponse(200, '', { 'x-csrf-token': 'Required' })],
-  ])('does not cache GET fallback for %s', async (_label, firstHead) => {
-    mockFetch
-      .mockResolvedValueOnce(firstHead)
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T2' }));
-
-    const client = new AdtHttpClient(config);
+  it('uses HEAD again when a formerly working GET now returns 400', async () => {
+    const client = await clientPreferringGet();
+    respond(400, token(), token());
     await client.fetchCsrfToken();
     await client.fetchCsrfToken();
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(request(0).method).toBe('HEAD');
-    expect(request(1).method).toBe('GET');
-    expect(request(2).method).toBe('HEAD');
+    expect(methods()).toEqual(['GET', 'HEAD', 'HEAD']);
   });
 
-  it.each([400, 401, 403, 500])('does not cache HEAD 400 when GET fails with HTTP %s', async (getStatus) => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(getStatus, '', { 'x-csrf-token': 'REJECTED' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T2' }));
-
-    const client = new AdtHttpClient(config);
-    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: getStatus });
+  it.each([401, 403, 500])('propagates cached GET failure %s and starts the next call with HEAD', async (status) => {
+    const client = await clientPreferringGet();
+    respond(mockResponse(status, '', { 'x-csrf-token': 'REJECTED' }), token());
+    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: status });
     await client.fetchCsrfToken();
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(request(2).method).toBe('HEAD');
+    expect(methods()).toEqual(['GET', 'HEAD']);
   });
 
-  it('keeps HEAD as the one-request fast path when HEAD succeeds with a token', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T2' }));
+  it.each([mockResponse(403, ''), mockResponse(200, ''), token('Required')])(
+    'does not remember a forbidden or tokenless HEAD (%#)',
+    async (head) => {
+      const client = new AdtHttpClient(config);
+      respond(head, token(), token());
+      await client.fetchCsrfToken();
+      await client.fetchCsrfToken();
+      expect(methods()).toEqual(['HEAD', 'GET', 'HEAD']);
+    },
+  );
 
+  it.each([400, 401, 403, 500])('does not remember a fallback that failed with HTTP %s', async (status) => {
     const client = new AdtHttpClient(config);
+    respond(400, mockResponse(status, '', { 'x-csrf-token': 'REJECTED' }), token());
+    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: status });
     await client.fetchCsrfToken();
-    await client.fetchCsrfToken();
-
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(request(0).method).toBe('HEAD');
-    expect(request(1).method).toBe('HEAD');
+    expect(methods()).toEqual(['HEAD', 'GET', 'HEAD']);
   });
 
-  it('retries GET once on 503 after HEAD fallback is cached and audits method GET', async () => {
-    vi.useFakeTimers();
-    const emit = vi.spyOn(logger, 'emitAudit').mockImplementation(() => undefined);
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(503, 'ICM overloaded'))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T2' }));
-
+  it('does not learn from a headerless recovery or a legacy token', async () => {
     const client = new AdtHttpClient(config);
-    await client.fetchCsrfToken();
-
-    const second = client.fetchCsrfToken();
-    await vi.advanceTimersByTimeAsync(2500);
-    await expect(second).resolves.toBe(CORE);
-
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(3)).toMatchObject({ method: 'GET', path: CORE });
-    expect(emit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: 'http_request',
-        level: 'warn',
-        method: 'GET',
-        path: CORE,
-        statusCode: 503,
-      }),
-    );
-  });
-
-  it('preserves legacy discovery fallback when HEAD is skipped', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(404, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'LEGACY_TOKEN' }));
-
-    const client = new AdtHttpClient(config);
-    await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
-    await expect(client.fetchCsrfToken()).resolves.toBe(LEGACY);
-
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(3)).toMatchObject({ method: 'GET', path: LEGACY });
-  });
-
-  it('retains cached GET fallback across 401 session resets on the same client', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(401, 'Session expired'))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T2' }))
-      .mockResolvedValueOnce(mockResponse(200, 'ok'));
-
-    const client = new AdtHttpClient(config);
-    await client.fetchCsrfToken();
-    await expect(client.post('/action', '<xml/>')).resolves.toMatchObject({ statusCode: 200 });
-
-    expect(mockFetch).toHaveBeenCalledTimes(5);
-    expect(request(3)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(4).headers['X-CSRF-Token']).toBe('T2');
-  });
-
-  it('does not cache HEAD fallback when stateful headerless recovery (#1044) was required', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(400, 'stateful discovery rejected'))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'RECOVERED' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'STATELESS_HEAD' }));
-
-    const client = new AdtHttpClient(config);
+    respond(400, 400, token(), 400, 404, token(), token());
     await client.withStatefulSession((session) => session.fetchCsrfToken());
-    await client.fetchCsrfToken();
-
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(request(0)).toMatchObject({ method: 'HEAD', path: CORE });
-    expect(request(1)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2).headers['X-sap-adt-sessiontype']).toBeUndefined();
-    // Parent stateless client still probes HEAD rather than inheriting a stateful-only #1044 rejection.
-    expect(request(3)).toMatchObject({ method: 'HEAD', path: CORE });
-  });
-
-  it('does not cache HEAD fallback when core GET fails over to legacy discovery', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(404, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'LEGACY_1' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'CORE_HEAD' }));
-
-    const client = new AdtHttpClient(config);
     await expect(client.fetchCsrfToken()).resolves.toBe(LEGACY);
     await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
-
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(request(3)).toMatchObject({ method: 'HEAD', path: CORE });
+    expect(methods()).toEqual(['HEAD', 'GET', 'GET', 'HEAD', 'GET', 'GET', 'HEAD']);
   });
 
-  it('caches HEAD 400 after a 503 retry and honors retryUnavailable: false on cached GET 503', async () => {
-    vi.useFakeTimers();
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(503, 'ICM overloaded'))
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(503, 'ICM overloaded'));
-
-    const client = new AdtHttpClient(config);
-    const first = client.fetchCsrfToken();
-    await vi.advanceTimersByTimeAsync(2500);
-    await expect(first).resolves.toBe(CORE);
-
-    await expect(client.fetchCsrfToken({ retryUnavailable: false })).rejects.toMatchObject({ statusCode: 503 });
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(request(0).method).toBe('HEAD');
-    expect(request(1).method).toBe('HEAD');
-    expect(request(2).method).toBe('GET');
-    expect(request(3).method).toBe('GET');
+  it('still tries legacy discovery if preferred GET no longer finds core discovery', async () => {
+    const client = await clientPreferringGet();
+    respond(404, token());
+    await expect(client.fetchCsrfToken()).resolves.toBe(LEGACY);
+    expect(methods()).toEqual(['GET', 'GET']);
   });
 
-  it('rejects HTML login pages on cached GET without caching failed login bootstraps', async () => {
-    const loginHtml = '<html><body>System Logon</body></html>';
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, loginHtml, { 'content-type': 'text/html' }))
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(mockResponse(200, loginHtml, { 'content-type': 'text/html' }));
-
-    const client = new AdtHttpClient(config);
-    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: 401 });
-    // Previous login failure must not have cached HEAD fallback.
-    await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
-    expect(request(2).method).toBe('HEAD');
-    // Cached GET still classifies an HTML login page as 401.
-    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: 401 });
-    expect(request(4).method).toBe('GET');
+  it('retains the preference across a 401 session reset', async () => {
+    const client = await clientPreferringGet();
+    respond(401, token('FRESH'), 200);
+    await client.post('/action', 'body');
+    expect(methods()).toEqual(['POST', 'GET', 'POST']);
+    expect(headers(2)['X-CSRF-Token']).toBe('FRESH');
   });
 
-  it('cancels the response body on cached GET when discardResponseBody is set', async () => {
-    const cancelled = vi.fn();
-    const streamedGet = new Response(
-      new ReadableStream({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode('<service/>'));
-        },
-        cancel() {
-          cancelled();
-        },
-      }),
-      { status: 200, headers: { 'x-csrf-token': 'T2' } },
-    );
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '<service/>', { 'x-csrf-token': 'T1' }))
-      .mockResolvedValueOnce(streamedGet);
-
+  it('audits a single 503 retry as GET and honors retryUnavailable', async () => {
+    vi.spyOn(deadline, 'sleepWithinRequestBudget').mockResolvedValue(undefined);
+    const emit = vi.spyOn(logger, 'emitAudit').mockImplementation(() => undefined);
     const client = new AdtHttpClient(config);
+    respond(503, 400, token(), 503, token(), 503);
     await client.fetchCsrfToken();
-
-    await expect(client.fetchCsrfToken({ discardResponseBody: true })).resolves.toBe(CORE);
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(request(2)).toMatchObject({ method: 'GET', path: CORE });
-    expect(cancelled).toHaveBeenCalledOnce();
+    await expect(client.fetchCsrfToken()).resolves.toBe(CORE);
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'http_request', method: 'GET', path: CORE, statusCode: 503 }),
+    );
+    await expect(client.fetchCsrfToken({ retryUnavailable: false })).rejects.toMatchObject({ statusCode: 503 });
+    expect(methods()).toEqual(['HEAD', 'HEAD', 'GET', 'GET', 'GET', 'GET']);
   });
 
-  it('handles concurrent cold fetchCsrfToken calls idempotently and skips HEAD afterwards', async () => {
-    mockFetch.mockImplementation(async (_url: string, init?: { method?: string }) =>
-      init?.method === 'HEAD'
-        ? mockResponse(400, '')
-        : mockResponse(200, '', { 'x-csrf-token': 'TOKEN' }, ['SAP_SESSIONID=S1; Path=/']),
-    );
+  it('rejects HTML login pages before and after learning the preference', async () => {
+    const login = mockResponse(200, '<html><body>System Logon</body></html>', { 'content-type': 'text/html' });
+    const client = new AdtHttpClient(config);
+    respond(400, login, 400, token(), login, token());
+    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: 401 });
+    await client.fetchCsrfToken();
+    await expect(client.fetchCsrfToken()).rejects.toMatchObject({ statusCode: 401 });
+    await client.fetchCsrfToken();
+    expect(methods()).toEqual(['HEAD', 'GET', 'HEAD', 'GET', 'GET', 'HEAD']);
+  });
 
+  it('cancels the body on preferred GET when requested', async () => {
+    const client = await clientPreferringGet();
+    const cancel = vi.fn();
+    respond(new Response(new ReadableStream({ cancel }), { headers: { 'x-csrf-token': 'T' } }));
+    await client.fetchCsrfToken({ discardResponseBody: true });
+    expect(methods()).toEqual(['GET']);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('learns from concurrent cold fetches', async () => {
+    mockFetch.mockImplementation(async (_url: string, init: { method: string }) =>
+      init.method === 'HEAD' ? mockResponse(400, '') : token(),
+    );
     const client = new AdtHttpClient(config);
     await Promise.all([client.fetchCsrfToken(), client.fetchCsrfToken()]);
-    const callsAfterConcurrent = mockFetch.mock.calls.length;
-
+    mockFetch.mockClear();
     await client.fetchCsrfToken();
-    expect(mockFetch).toHaveBeenCalledTimes(callsAfterConcurrent + 1);
-    expect(request(callsAfterConcurrent)).toMatchObject({ method: 'GET', path: CORE });
-  });
-
-  it('isolates CSRF HEAD fallback cache across separate AdtHttpClient instances', async () => {
-    mockFetch
-      .mockResolvedValueOnce(mockResponse(400, ''))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'A_TOKEN' }))
-      .mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'B_TOKEN' }));
-
-    const clientA = new AdtHttpClient({ ...config, baseUrl: 'https://sap-a.example.com' });
-    const clientB = new AdtHttpClient({ ...config, baseUrl: 'https://sap-b.example.com' });
-
-    await clientA.fetchCsrfToken();
-    await clientB.fetchCsrfToken();
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(request(0)).toMatchObject({ method: 'HEAD', path: CORE });
-    expect(request(1)).toMatchObject({ method: 'GET', path: CORE });
-    expect(request(2)).toMatchObject({ method: 'HEAD', path: CORE });
+    expect(methods()).toEqual(['GET']);
   });
 });

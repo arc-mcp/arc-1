@@ -37,7 +37,9 @@ if stderr is your only audit destination, or configure a separate audit sink.
 File audit output is independent of the stderr level; it records emitted audit events,
 not ordinary log messages. E2E runs retain it as `mcp-audit.ndjson` beside `mcp-server.log`
 in the uploaded log directory. CSRF events describe
-each probe: a HEAD 400 followed by GET 200 with a usable token is a healthy fallback.
+each probe. A HEAD 400 or 405 followed by a GET 200 with a usable token is a healthy fallback.
+The client and its stateful sessions then prefer GET for later token requests.
+If that GET returns 400, ARC-1 checks HEAD again in the current session.
 If both stateful probes return 400, ARC-1 retries the discovery GET once without the
 session header (`adtMode: unspecified`). Lock and write requests remain stateful;
 this recovery does not repair a lost SAP security session or lock. If the headerless GET
