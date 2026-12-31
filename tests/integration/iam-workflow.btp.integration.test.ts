@@ -215,10 +215,18 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
       writeArgs(f, other, { description: 'Second candidate' }),
     ];
     const { winner, refusal } = await raceCreates(author, concurrent, requests);
-    expect(refusal).toMatch(/already exists|already exist|duplicate/i);
     const stored = (await fixtures.read(f))!.object;
     expect(stored.packageRef['@_name']).toBe(requests[winner]!.package);
     expect(stored['@_description']).toBe(winner === 0 ? 'First candidate' : 'Second candidate');
+    expect(stored.content).toMatchObject({ appID: f.name, appType: 'EXT', services: '', auths: '', restrictions: '' });
+
+    // On 921 SP04 both requests can pass the absence check. Only one matches the stored app.
+    if (refusal.startsWith('The stored SIA6 definition differs from the requested identity, package or content.')) {
+      expect(refusal).toContain('Create completion is unconfirmed.');
+      expect(refusal).toContain('SAP accepted the create request. Read the object in SAPRead or ADT before retrying.');
+    } else {
+      expect(refusal).toMatch(/already exist|duplicate/i);
+    }
   }, 180_000);
 
   it('serializes competing assignment IDs for the same catalog and app', async () => {
