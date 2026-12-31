@@ -114,6 +114,7 @@ describe('automatic live relations integration', () => {
       'references',
       'completion',
       'hierarchy',
+      'rename_preview',
       'relations',
     ]);
     expect(

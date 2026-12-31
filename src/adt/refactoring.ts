@@ -1,7 +1,7 @@
 /**
- * ADT Refactoring API — Change Package Assignment.
+ * ADT Refactoring API — change package assignment and the evaluation of a symbol rename.
  *
- * Moves ABAP objects between packages via the ADT refactoring endpoint.
+ * Change package moves ABAP objects between packages via the ADT refactoring endpoint.
  * Two-step flow: preview (validate + discover transport) then execute.
  *
  * Endpoint: POST /sap/bc/adt/refactorings
@@ -14,7 +14,7 @@
 
 import type { AdtHttpClient } from './http.js';
 import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
-import { escapeXmlAttr } from './xml-parser.js';
+import { escapeXmlAttr, findDeepNodes, parseXml } from './xml-parser.js';
 
 /** Parameters for a change-package refactoring operation */
 export interface ChangePackageParams {
@@ -153,4 +153,60 @@ export async function changePackage(
   await http.post(EXECUTE_URL, executeXml, 'application/*', { Accept: 'application/*' });
 
   return { transport: effectiveTransport || undefined };
+}
+
+/** One place where a rename changes the name. ADT coordinates: line from 1, column from 0, end exclusive. */
+export interface RenameEdit {
+  uri: string;
+  type: string;
+  name: string;
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+}
+
+export interface RenameEvaluation {
+  oldName: string;
+  edits: RenameEdit[];
+}
+
+const RENAME_URL = '/sap/bc/adt/refactorings?step=evaluate&rel=http://www.sap.com/adt/relations/refactoring/rename';
+const RANGE = /#start=(\d+),(\d+);end=(\d+),(\d+)/;
+
+/** Ask SAP which places a rename of the symbol at the cursor has to change. The preview and execute steps are not used. */
+export async function evaluateRename(
+  http: AdtHttpClient,
+  safety: SafetyConfig,
+  sourceUrl: string,
+  line: number,
+  column: number,
+): Promise<RenameEvaluation> {
+  checkOperation(safety, OperationType.Intelligence, 'EvaluateRename');
+  const target = `${sourceUrl.split('#')[0]}#start=${line},${column};end=${line},${column}`;
+  const resp = await http.post(`${RENAME_URL}&uri=${encodeURIComponent(target)}`, undefined, 'application/*', {
+    Accept: 'application/*',
+  });
+  const root = findDeepNodes(parseXml(resp.body), 'renameRefactoring')[0];
+  if (!root) throw new Error('SAP returned no rename evaluation.');
+  const edits = findDeepNodes(root, 'affectedObject').flatMap((object) =>
+    findDeepNodes(object, 'textReplaceDelta').map((delta): RenameEdit => {
+      const range = RANGE.exec(String(delta.rangeFragment ?? ''))
+        ?.slice(1)
+        .map(Number);
+      // A dropped place would make the list look complete.
+      if (!range) throw new Error(`SAP returned a rename position ARC-1 cannot read: ${delta.rangeFragment}`);
+      const [startLine, startColumn, endLine, endColumn] = range as [number, number, number, number];
+      return {
+        uri: String(object['@_uri'] ?? ''),
+        type: String(object['@_type'] ?? ''),
+        name: String(object['@_name'] ?? ''),
+        line: startLine,
+        column: startColumn,
+        endLine,
+        endColumn,
+      };
+    }),
+  );
+  return { oldName: String(root.oldName ?? ''), edits };
 }

@@ -2050,14 +2050,14 @@ The existing actions below are unchanged.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `action` | string | Yes | `definition`, `references`, `completion`, or `hierarchy` |
+| `action` | string | Yes | `definition`, `references`, `completion`, `hierarchy`, or `rename_preview` |
 | `uri` | string | No | Source URI of the object. Optional for `references` if `type`+`name` are provided. |
 | `type` | string | No | Object type (PROG, CLAS, INTF, FUNC, etc.) — alternative to `uri` for `references`. |
 | `name` | string | No | Object name — alternative to `uri` for `references`. |
 | `objectType` | string | No | For `references`: keep only results of this ADT type, slash format (`CLAS/OC`, `PROG/P`, `FUGR/FF`). A bare prefix (`CLAS`) matches every subtype. Always filtered locally. |
 | `packages` | string[] | No | For `references`: 1–20 exact package names, e.g. `["$TMP"]`. No wildcards or implicit subpackages. |
 | `detail` | string | No | For `references`: `objects` (default), `positions`, or `snippets`. Details expand at most 10 native nodes. |
-| `maxResults` | number | No | For `references`: max entries (default 100, max 1000). `total` counts every match of the filter. |
+| `maxResults` | number | No | For `references` and `rename_preview`: max entries (default 100, max 1000). `total` counts every match of the filter. |
 | `line` | number | No | Line number (1-based). For `references`, together with `column`: search the symbol at that position. |
 | `column` | number | No | ADT cursor column (0-based integer) |
 | `source` | string | No | Current source code |
@@ -2070,7 +2070,7 @@ actions keep their behavior. Strict-client relation-only placeholders on other a
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `action` | string | Yes | `definition`, `references`, `completion`, `hierarchy`, or `relations` (when available) |
+| `action` | string | Yes | `definition`, `references`, `completion`, `hierarchy`, `rename_preview`, or `relations` (when available) |
 | `type` | string | For relations | `CLAS`, `INTF`, `DDLS`, `DCLS`, `TABL`, `TTYP`, `DTEL`, `DOMA`, `PROG`, `INCL`, `FUNC`, `FUGR`, `VIEW`, `ENHO`, `ENHS`, `MSAG`, `BDEF`, `SRVD`, `TRAN`, `SHLP`, `SKTD`, `ENQU`, `TYPE`, `EVTB`, `DSFD`. Only BAdI implementation/spot subtypes are qualified for ENHO/ENHS. See [type-specific limits](live-relations.md#qualified-object-types). |
 | `name` | string | For relations | Root object name, including namespaced names such as `/BOBF/CL_FRW_FACTORY`. |
 | `direction` | string | No | For `relations`: `outgoing` (default, dependencies) or `incoming` (usages). |
@@ -2130,6 +2130,13 @@ with an empty `referencedObjectIdentifier`. An absent or nonempty identifier kee
 native-only: an implementation relationship does not establish a reference to a selected member
 or another type mentioned in the source.
 
+**Rename preview action:** Lists every place SAP would change to rename the symbol at `line`/`column`
+in the source behind `uri`: a method, an attribute, a variable or a type, in every object that uses it.
+SAP finds the uses, so comments, strings and symbols of the same name elsewhere are not listed. ARC-1
+calls only the evaluation step of SAP's rename and changes nothing. Edit the listed places with
+`SAPWrite`, from the last position in a source to the first, so that the earlier positions stay valid.
+`total` counts all places, `shown` the ones up to `maxResults`.
+
 **Hierarchy action:** Returns the class inheritance chain via `SEOMETAREL`: superclass (or null), implemented interfaces, and direct subclasses. Requires `name` parameter (class name). It needs either table preview (`SAP_ALLOW_DATA_PREVIEW=true` + `data` scope) or freestyle SQL (`SAP_ALLOW_FREE_SQL=true` + `sql` scope). ARC-1 uses SQL when available and falls back to named table preview.
 
 Without changing permissions, inspect the global class declaration using
@@ -2147,6 +2154,7 @@ SAPNavigate(action="references", type="CLAS", name="ZCL_ORDER", line=12, column=
 SAPNavigate(action="references", type="CLAS", name="ZCL_ORDER", objectType="PROG/P")
 SAPNavigate(action="completion", uri="/sap/bc/adt/programs/programs/ztest/source/main", line=10, column=15, source="...")
 SAPNavigate(action="hierarchy", name="ZCL_ORDER")
+SAPNavigate(action="rename_preview", uri="/sap/bc/adt/oo/classes/zcl_order/source/main", line=10, column=12)
 ```
 
 For `definition`, pass the source URI and current source text, with integer ADT cursor coordinates:

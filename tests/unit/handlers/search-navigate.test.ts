@@ -1517,6 +1517,76 @@ describe('SAPSearch / SAPQuery / SAPGit / SAPNavigate handlers', () => {
     });
   });
 
+  describe('SAPNavigate rename_preview', () => {
+    const uri = '/sap/bc/adt/oo/classes/zcl_a/source/main';
+    const object = (name: string, ...ranges: string[]) =>
+      `<generic:affectedObject adtcore:name="${name}" adtcore:type="CLAS/OC" adtcore:uri="/sap/bc/adt/oo/classes/${name.toLowerCase()}/source/main"><generic:textReplaceDeltas>${ranges
+        .map(
+          (range) =>
+            `<generic:textReplaceDelta><generic:rangeFragment>${range}</generic:rangeFragment></generic:textReplaceDelta>`,
+        )
+        .join('')}</generic:textReplaceDeltas></generic:affectedObject>`;
+    const answer = (...objects: string[]) =>
+      `<?xml version="1.0" encoding="utf-8"?><rename:renameRefactoring xmlns:rename="r" xmlns:generic="g" xmlns:adtcore="a"><rename:oldName>read_order</rename:oldName><generic:genericRefactoring><generic:affectedObjects>${objects.join('')}</generic:affectedObjects></generic:genericRefactoring></rename:renameRefactoring>`;
+    const preview = async (body: string, args: Record<string, unknown> = {}) => {
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValueOnce(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+      mockFetch.mockResolvedValueOnce(mockResponse(200, body));
+      return handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', {
+        action: 'rename_preview',
+        uri,
+        line: 10,
+        column: 12,
+        ...args,
+      });
+    };
+    const two = answer(
+      object('ZCL_A', '#start=10,12;end=10,22', '#start=20,4;end=20,14'),
+      object('ZCL_B', '#start=5,8;end=5,18'),
+    );
+
+    it('lists the places per object and calls only the evaluation step', async () => {
+      const result = await preview(two);
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({
+        oldName: 'read_order',
+        total: 3,
+        shown: 3,
+        truncated: false,
+        objects: [
+          { name: 'ZCL_A', type: 'CLAS/OC', uri, positions: ['10,12-10,22', '20,4-20,14'] },
+          { name: 'ZCL_B', positions: ['5,8-5,18'] },
+        ],
+      });
+      const urls = mockFetch.mock.calls.map((c) => new URL(String(c[0]))).filter((u) => u.search.includes('step='));
+      expect(urls).toHaveLength(1);
+      expect(urls[0]!.pathname).toBe('/sap/bc/adt/refactorings');
+      expect(urls[0]!.searchParams.get('step')).toBe('evaluate');
+      expect(urls[0]!.searchParams.get('rel')).toBe('http://www.sap.com/adt/relations/refactoring/rename');
+      expect(urls[0]!.searchParams.get('uri')).toBe(`${uri}#start=10,12;end=10,12`);
+    });
+
+    it('says when places are left out', async () => {
+      const parsed = JSON.parse((await preview(two, { maxResults: 2 })).content[0]!.text);
+      expect(parsed).toMatchObject({ total: 3, shown: 2, truncated: true });
+    });
+
+    it.each([answer(object('ZCL_A', 'unknown')), '<html/>'])(
+      'fails instead of returning an incomplete list for %s',
+      async (body) => {
+        expect((await preview(body)).isError).toBe(true);
+      },
+    );
+
+    it('needs the position of the symbol', async () => {
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', {
+        action: 'rename_preview',
+        uri,
+      });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('needs line and column');
+    });
+  });
+
   describe('SAPNavigate completion', () => {
     const answer = (...identifiers: string[]) =>
       `<?xml version="1.0" encoding="utf-8"?><asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA>${identifiers

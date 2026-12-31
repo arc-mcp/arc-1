@@ -985,7 +985,8 @@ A developer extending a RAP service needs an extension object that can expose an
 - **Category:** Developer workflow
 
 **Idea.** Expose previewable, SAP-backed rename and extract-method refactorings with explicit impact
-evidence.
+evidence. `SAPNavigate(action="rename_preview")` lists the places of a rename from SAP's evaluation step;
+applying them through SAP and extracting a method are open.
 
 **Why it remains.** Package moves already exist and are no longer part of this item. Rename and
 extract have a larger blast radius than text edits and need a trustworthy preview, collision

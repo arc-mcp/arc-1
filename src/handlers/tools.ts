@@ -1014,19 +1014,20 @@ export function getToolDefinitions(
   tools.push({
     name: 'SAPNavigate',
     description: btp
-      ? 'Navigate code (BTP ABAP Environment): definitions, references, completion, hierarchy. references: where-used objects by default; detail=positions/snippets adds bounded native usages; objectType filters results (e.g. CLAS/OC); type+name replaces uri. Scope = released SAP + custom Z/Y. hierarchy queries SEOMETAREL: requires data/SQL opt-in + matching scope; otherwise inspect class MAIN with SAPRead. CDS (DDLS) impact: SAPContext(action="impact") classifies where-used into RAP buckets.'
-      : 'Navigate code: definitions, references, completion, hierarchy. references: where-used objects by default; detail=positions/snippets adds bounded native usages; objectType filters results (e.g. CLAS/OC, PROG/P); type+name replaces uri. hierarchy queries SEOMETAREL for superclass/interfaces/direct subclasses: requires data/SQL opt-in + matching scope; otherwise inspect class MAIN with SAPRead. CDS (DDLS) impact: SAPContext(action="impact") classifies where-used into RAP buckets.',
+      ? 'Navigate code (BTP ABAP Environment): definitions, references, completion, hierarchy, rename_preview. references: where-used objects by default; detail=positions/snippets adds bounded native usages; objectType filters results (e.g. CLAS/OC); type+name replaces uri. Scope = released SAP + custom Z/Y. hierarchy queries SEOMETAREL: requires data/SQL opt-in + matching scope; otherwise inspect class MAIN with SAPRead. CDS (DDLS) impact: SAPContext(action="impact") classifies where-used into RAP buckets.'
+      : 'Navigate code: definitions, references, completion, hierarchy, rename_preview. references: where-used objects by default; detail=positions/snippets adds bounded native usages; objectType filters results (e.g. CLAS/OC, PROG/P); type+name replaces uri. hierarchy queries SEOMETAREL for superclass/interfaces/direct subclasses: requires data/SQL opt-in + matching scope; otherwise inspect class MAIN with SAPRead. CDS (DDLS) impact: SAPContext(action="impact") classifies where-used into RAP buckets.',
     inputSchema: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['definition', 'references', 'completion', 'hierarchy'],
+          enum: ['definition', 'references', 'completion', 'hierarchy', 'rename_preview'],
           description: 'Navigation action',
         },
         uri: {
           type: 'string',
-          description: 'Definition/completion: source URI with line, column, source. References: uri or type+name.',
+          description:
+            'Definition/completion: source URI with line, column, source. References: uri or type+name. rename_preview: source URI, line, column; lists all places to change.',
         },
         type: {
           type: 'string',
@@ -1055,7 +1056,8 @@ export function getToolDefinitions(
         },
         maxResults: {
           type: 'number',
-          description: 'references: max entries (default 100, max 1000). "total" counts every match of the filter.',
+          description:
+            'references/rename_preview: max entries (default 100, max 1000). "total" counts every match of the filter.',
         },
         line: { type: 'number', description: 'Line (1-based integer)' },
         column: { type: 'number', description: 'Column (0-based integer)' },

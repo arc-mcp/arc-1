@@ -4,10 +4,12 @@
  */
 
 import type { AdtClient } from '../adt/client.js';
+import { clampSearchResults } from '../adt/client.js';
 import { type DefinitionResult, findDefinition, getCompletion } from '../adt/codeintel.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
 import { AdtApiError } from '../adt/errors.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
+import { evaluateRename, type RenameEdit } from '../adt/refactoring.js';
 import { identifyAdtUri } from '../adt/relation-objects.js';
 import { isOperationAllowed, OperationType } from '../adt/safety.js';
 import { readTypeGroupSource } from '../adt/type-group.js';
@@ -71,8 +73,8 @@ export async function handleSAPNavigate(
 
   // Validate before FUNC/TABL symbolic resolution can contact SAP.
   if (
-    action === 'references' &&
-    (args.line !== undefined || args.column !== undefined) &&
+    (action === 'rename_preview' ||
+      (action === 'references' && (args.line !== undefined || args.column !== undefined))) &&
     (args.line === undefined ||
       args.column === undefined ||
       !Number.isInteger(line) ||
@@ -80,6 +82,11 @@ export async function handleSAPNavigate(
       !Number.isInteger(column) ||
       column < 0)
   ) {
+    if (action === 'rename_preview') {
+      return errorResult(
+        'rename_preview needs line and column as integer ADT cursor coordinates (line >= 1, column >= 0) of the symbol in the source behind uri.',
+      );
+    }
     return errorResult(
       'References at a position need both line and column as integer ADT cursor coordinates (line >= 1, column >= 0) in the source behind uri. Omit both to search the whole object.',
     );
@@ -180,6 +187,27 @@ export async function handleSAPNavigate(
         }),
       );
     }
+    case 'rename_preview': {
+      if (!uri) return errorResult('Provide the source uri (e.g. /source/main) that contains the symbol to rename.');
+      const { oldName, edits } = await evaluateRename(client.http, client.safety, uri, line, column);
+      const shown = edits.slice(0, clampSearchResults(args.maxResults as number | undefined, 100));
+      const objects = new Map<string, Pick<RenameEdit, 'uri' | 'type' | 'name'> & { positions: string[] }>();
+      for (const edit of shown) {
+        const object = objects.get(edit.uri) ?? { uri: edit.uri, type: edit.type, name: edit.name, positions: [] };
+        object.positions.push(`${edit.line},${edit.column}-${edit.endLine},${edit.endColumn}`);
+        objects.set(edit.uri, object);
+      }
+      return textResult(
+        toolJson({
+          oldName,
+          total: edits.length,
+          shown: shown.length,
+          truncated: shown.length < edits.length,
+          note: 'Nothing was changed. Positions are line,column-line,column (line from 1, column from 0).',
+          objects: [...objects.values()],
+        }),
+      );
+    }
     case 'hierarchy': {
       const className = String(args.name ?? '').toUpperCase();
       if (!className) {
@@ -271,7 +299,7 @@ export async function handleSAPNavigate(
     }
     default:
       return errorResult(
-        `Unknown SAPNavigate action: ${action}. Supported: definition, references, completion, hierarchy`,
+        `Unknown SAPNavigate action: ${action}. Supported: definition, references, completion, hierarchy, rename_preview`,
       );
   }
 }
