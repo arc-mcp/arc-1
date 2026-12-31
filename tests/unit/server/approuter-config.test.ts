@@ -21,10 +21,11 @@ describe('BTP UI AppRouter config', () => {
       packages: Record<string, { name?: string; version?: string; resolved?: string }>;
     };
 
-    // AppRouter 24 supplies patched axios and ws versions without overrides.
+    // AppRouter 24.0.0 pins ws 8.23.2. Revisit this override on the next AppRouter update.
     expect(packageJson.engines.node).toBe('^22.12.0 || ^24.0.0');
     expect(packageJson.dependencies['@sap/approuter']).toBe('24.0.0');
     expect(packageJson.overrides).toEqual({
+      '@sap/approuter@24.0.0': { ws: '8.23.4' },
       '@sap/logging': '9.2.3',
       'body-parser': '2.4.0',
     });
@@ -32,7 +33,7 @@ describe('BTP UI AppRouter config', () => {
     for (const [name, version] of Object.entries({
       '@sap/approuter': packageJson.dependencies['@sap/approuter'],
       axios: '1.22.0',
-      ws: '8.23.2',
+      ws: '8.23.4',
       '@sap/logging': '9.2.3',
       'body-parser': '2.4.0',
       moment: '2.31.0',
