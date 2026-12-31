@@ -1189,7 +1189,7 @@ describe('SAPWrite handler — DDIC writes', () => {
         type: 'SRVB',
         name: 'ZSB_TRAVEL_O4',
         package: '$TMP',
-        bindingType: 'ODATA',
+        description: 'New description',
       });
 
       expect(result.isError).toBeUndefined();

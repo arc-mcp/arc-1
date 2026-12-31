@@ -673,6 +673,37 @@ export function buildServiceBindingXml(params: ServiceBindingCreateParams): stri
 </srvb:serviceBinding>`;
 }
 
+/**
+ * Changes single values in SAP's own binding document. A PUT replaces the whole binding, so the service name,
+ * further versions and SQL settings have to go back as read.
+ */
+export function rewriteServiceBindingXml(xml: string, changes: Record<string, unknown>): string {
+  const fields = [
+    ['description', 'srvb:serviceBinding', 'adtcore:description'],
+    ['serviceDefinition', 'srvb:serviceDefinition', 'adtcore:name'],
+    ['category', 'srvb:binding', 'srvb:category'],
+    ['odataVersion', 'srvb:binding', 'srvb:version'],
+  ] as const;
+  if (fields.every(([key]) => changes[key] === undefined)) {
+    throw new Error(
+      'Nothing was written: an SRVB update needs description, serviceDefinition, category or odataVersion.',
+    );
+  }
+  for (const [key, tag, attribute] of fields) {
+    const value = changes[key];
+    if (value === undefined) continue;
+    const pattern = new RegExp(`(<${tag}\\s(?:[^>]*\\s)?${attribute}=")[^"]*`, 'g');
+    const found = xml.match(pattern)?.length ?? 0;
+    if (found !== 1) {
+      throw new Error(
+        `Cannot change ${key}: this binding stores it ${found} times, not once. Nothing was written. Omit it or use ADT.`,
+      );
+    }
+    xml = xml.replace(pattern, (_, start: string) => start + escapeXmlAttr(String(value).trim()));
+  }
+  return xml;
+}
+
 // ─── Knowledge Transfer Documents (SKTD) ─────────────────────────────
 //
 // KTD update requires the full <sktd:docu> XML envelope with the Markdown

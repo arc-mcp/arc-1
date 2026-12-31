@@ -915,10 +915,7 @@ Keep edits above the read-only metadata marker in a complete SAPRead result. For
 
 Metadata updates for DOMA, DTEL, MSAG, SRVB and TTYP, and node edits for SKTD/KTD,
 read the current editable metadata after acquiring the SAP lock, then merge and
-save in that session. SRVB updates require exactly one service version with a service
-definition. If ARC-1 cannot verify this, it stops before saving to preserve all versions,
-even when the caller supplies `serviceDefinition`. Edit such bindings in ADT.
-Omitted supported fields are preserved. Supplied collections
+save in that session. Omitted supported fields are preserved. Supplied collections
 (such as DOMA fixed values) still replace that collection; read first when extending
 one. SAP merges MSAG `messages` by number and preserves omitted messages. ARC-1 retains
 the stored `selfExplanatory` and `documented` flags when editing short text. If both are
@@ -942,6 +939,14 @@ by reading the class back. An empty short text is a text edit. SAP_BASIS 7.58 SP
 stored it as empty, while 7.50 SP02 rejected it. SKTD `dryRun` validates without a lock and does not
 reserve the previewed state. Live SKTD validation uses the locked envelope, so an
 invalid node edit can briefly take a lock but never writes.
+
+#### Service binding updates
+
+An `SRVB` update can change `description`, `serviceDefinition`, `category` and `odataVersion`; `bindingType`
+applies to `create` only. Everything else goes back to SAP as stored, including the service name and further
+services or versions. ARC-1 refuses to change `serviceDefinition` when the binding stores more than one version,
+and it cannot add or renumber versions. Use ADT for both. SAP_BASIS 921 SP04 (BTP) also refuses another
+`serviceDefinition` for a single stored version.
 
 #### Table type updates
 

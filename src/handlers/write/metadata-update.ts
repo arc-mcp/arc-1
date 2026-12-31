@@ -7,6 +7,7 @@ import {
   type KtdWriteReport,
   type MessageClassMessage,
   rewriteKtdDocument,
+  rewriteServiceBindingXml,
 } from '../../adt/ddic-xml.js';
 import { checkOperation, OperationType } from '../../adt/safety.js';
 import { logger } from '../../server/logger.js';
@@ -17,6 +18,7 @@ import {
   getMetadataWriteProperties,
   mergeMetadataWriteProperties,
   resolveWriteSystemType,
+  SERVICEBINDING_V2_ACCEPT,
   vendorContentTypeForType,
 } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
@@ -44,6 +46,18 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
         result: textResult(
           `${dryRun ? `Dry run for ${type} ${name} — nothing was written.` : `Successfully updated ${type} ${name}.`}\n${summary}`,
         ),
+      };
+    }
+    if (type === 'SRVB') {
+      checkOperation(current.safety, OperationType.Read, 'GetSRVB');
+      const { body: stored } = await current.http.get(objectUrl, { Accept: SERVICEBINDING_V2_ACCEPT });
+      // Sending another version would replace the stored one instead of adding it.
+      if (args.version && !stored.includes(` srvb:version="${args.version}"`)) {
+        throw new Error(`SRVB ${name} has no version ${args.version}. Nothing was written. Add versions in ADT.`);
+      }
+      return {
+        body: rewriteServiceBindingXml(stored, args),
+        result: textResult(`Successfully updated ${type} ${name}.`),
       };
     }
     const cloud = resolveWriteSystemType(config, current) === 'btp';
