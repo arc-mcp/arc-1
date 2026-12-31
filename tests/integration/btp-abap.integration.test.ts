@@ -980,19 +980,18 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
   // ─── BTP-Specific: SRVB update path (B3) ──────────────
   // Service bindings have no /source/main — `update` is a full metadata-XML replace via the v2 content-type,
   // merging provided fields over the existing binding (serviceDefinition/bindingType/version preserved when
-  // not re-supplied). SAP_BASIS 919 accepted a different SRVD. 921 SP04 refused it for the existing version.
+  // not re-supplied). SAP_BASIS 919 let an existing service version change its SRVD; 921 SP04 refuses it.
+  // (#522/#529 follow-up; cloud body is the same one #529 proved for SRVB create, PUT with the v2 type.)
   describe('BTP SRVB update path (B3)', () => {
     const writablePkg = process.env.TEST_BTP_PACKAGE;
     const base = '/sap/bc/adt/businessservices/bindings';
     (writablePkg ? it : it.skip)(
-      'updates the description and verifies whether the existing service version can change its SRVD',
+      'create → update(description; merge keeps SRVD) → SAP refuses another SRVD → delete',
       async () => {
         const pkg = writablePkg as string;
         const name = generateUniqueName('ZSB_ARC1_UPD');
         const objectUrl = `${base}/${name.toLowerCase()}`;
         const user = await client.getEffectiveUser();
-        const basis = (await client.getInstalledComponents()).find((component) => component.name === 'SAP_BASIS');
-        const immutableVersion = basis?.release === '921' && 'spLevel' in basis && basis.spLevel === '0004';
         let created = false;
         try {
           const createBody = buildCreateXml(
@@ -1013,7 +1012,7 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             createContentTypeForType('SRVB', true),
             undefined,
             undefined,
-            basis?.release,
+            '919',
             'btp',
             name,
           );
@@ -1032,13 +1031,13 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             body1,
             vendorContentTypeForType('SRVB'),
             undefined,
-            basis?.release,
+            '919',
           );
           const after1 = JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
           expect(after1.description).toBe('SRVB B3 UPDATED');
           expect(after1.serviceDefinition).toBe('ZSRVD_DUMMY'); // merge preserved the binding's SRVD
 
-          // update #2 — request a different service definition for the same service version.
+          // update #2 — SAP refuses another SRVD for this service version (SDDIC_ADT_SRVB 045) and keeps the binding.
           const merged2 = await mergeMetadataWriteProperties(
             client,
             'SRVB',
@@ -1046,38 +1045,25 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
             getMetadataWriteProperties({ serviceDefinition: 'ZSRVD_DUMMY2' }),
           );
           const body2 = buildCreateXml('SRVB', name, pkg, 'SRVB B3 UPDATED', merged2, 'EN', user, true);
-          const update = safeUpdateObject(
+          const repoint = safeUpdateObject(
             client.http,
             client.safety,
             objectUrl,
             body2,
             vendorContentTypeForType('SRVB'),
             undefined,
-            basis?.release,
+            '919',
           );
-          if (immutableVersion) {
-            await expect(update).rejects.toSatisfy((error: unknown) => {
-              if (!(error instanceof AdtApiError) || error.statusCode !== 412) return false;
-              const [message] = AdtApiError.extractDdicDiagnostics(error.responseBody ?? '');
-              return message?.messageId === 'SDDIC_ADT_SRVB' && message.messageNumber === '045';
-            });
-            expect(JSON.parse((await client.getSrvb(name)).source)).toEqual(after1);
-          } else {
-            await update;
-            expect(JSON.parse((await client.getSrvb(name)).source)).toMatchObject({
-              description: after1.description,
-              serviceDefinition: 'ZSRVD_DUMMY2',
-            });
-          }
+          // Check SAP's reason, not only the status: a stale If-Match is a 412 too.
+          await expect(repoint).rejects.toThrow('Service definition cannot be modified for existing versions');
+          expect(JSON.parse((await client.getSrvb(name)).source)).toEqual(after1);
         } finally {
           if (created) {
             await client.http.withStatefulSession(async (s) => {
-              const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', basis?.release, 'btp');
+              const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', '919', 'btp');
               await deleteObject(s, client.safety, objectUrl, lock.lockHandle, lock.corrNr || undefined);
             });
-            await expect(client.getSrvb(name, { suppressNotFoundLog: true })).rejects.toMatchObject({
-              statusCode: 404,
-            });
+            await expect(client.getSrvb(name)).rejects.toMatchObject({ statusCode: 404 });
           }
         }
       },
