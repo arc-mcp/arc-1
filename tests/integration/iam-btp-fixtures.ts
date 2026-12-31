@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import type { AdtClient } from '../../src/adt/client.js';
 import { deleteObject, lockObject, unlockObject } from '../../src/adt/crud.js';
+import { DataResponseBudget } from '../../src/adt/data-result-context.js';
 import { AdtApiError, extractExceptionType } from '../../src/adt/errors.js';
 import type { AdtHttpClient } from '../../src/adt/http.js';
-import { getSystemInformationUser } from '../../src/adt/system-information.js';
+import { checkOperation, OperationType } from '../../src/adt/safety.js';
 import { parseXml } from '../../src/adt/xml-parser.js';
 
 export type IamType = 'SIA1' | 'SIA6' | 'SIA7';
@@ -39,9 +40,24 @@ export class IamFixtures {
     private readonly packages: string[],
   ) {}
 
-  async preflight() {
-    this.user = (await getSystemInformationUser(this.sap.http, this.sap.safety)) ?? '';
-    assert(this.user, 'Expected a named SAP author');
+  async preflight(serviceUrl: string, isolatedTarget: string | undefined) {
+    // Publishing or deleting even one test catalog can publish catalogs outside these packages.
+    const url = URL.parse(serviceUrl);
+    const target = /^([A-Z][A-Z0-9]{2})@([^@]+)$/.exec(isolatedTarget ?? '');
+    assert(
+      target && url?.protocol === 'https:' && !url.username && !url.password && target[2] === url.host,
+      'Confirm an isolated test system with TEST_BTP_IAM_ISOLATED_TARGET=SID@host. SAP may publish every catalog on the system.',
+    );
+    checkOperation(this.sap.safety, OperationType.Read, 'GetSystemInformation');
+    const response = await this.sap.http.get(
+      '/sap/bc/adt/core/http/systeminformation',
+      { Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json' },
+      { responseBudget: new DataResponseBudget(16 * 1024, 'system-information', true) },
+    );
+    const info = JSON.parse(response.body);
+    assert(info?.systemID === target[1], 'The connected SAP system ID differs from the confirmed isolated target.');
+    assert(typeof info.userName === 'string' && info.userName.trim(), 'Expected a named SAP author');
+    this.user = info.userName.trim();
     for (const name of this.packages) {
       assert(/^[ZY][A-Z0-9_]{0,29}$/.test(name), 'Expected an exact customer fixture package');
       const body = (

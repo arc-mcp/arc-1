@@ -89,7 +89,7 @@ describeIam('BTP IAM through authenticated Streamable HTTP MCP', () => {
       }),
       packages,
     );
-    await fixtures.preflight();
+    await fixtures.preflight(key.url, process.env.TEST_BTP_IAM_ISOLATED_TARGET);
     const developerKey = randomBytes(24).toString('hex');
     const authorKey = randomBytes(24).toString('hex'),
       readKey = randomBytes(24).toString('hex');
