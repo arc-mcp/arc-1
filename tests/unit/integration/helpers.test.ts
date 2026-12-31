@@ -1,9 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getBtpConnection, hasSapCredentials, requireSapCredentials } from '../../integration/helpers.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBearerTokenProvider, loadServiceKeyFile } from '../../../src/adt/oauth.js';
+import {
+  getBtpConnection,
+  hasBtpCredentials,
+  hasSapCredentials,
+  requireSapCredentials,
+} from '../../integration/helpers.js';
 
 vi.mock('../../../src/adt/oauth.js', async (original) => ({
   ...(await original<typeof import('../../../src/adt/oauth.js')>()),
-  createBearerTokenProvider: () => async () => 'browser login',
+  loadServiceKeyFile: vi.fn(),
+  createBearerTokenProvider: vi.fn(() => async () => 'browser login'),
 }));
 
 const SAP_ENV_KEYS = [
@@ -64,17 +71,53 @@ describe('integration helpers credential enforcement', () => {
     expect(hasSapCredentials()).toBe(true);
     expect(() => requireSapCredentials()).not.toThrow();
   });
+});
+
+describe('BTP integration target', () => {
+  const uaa = { url: 'https://uaa.example', clientid: 'id', clientsecret: 'secret' };
+  const inline = JSON.stringify({ url: 'https://abap.example', uaa });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('TEST_BTP_SERVICE_KEY', undefined);
+    vi.stubEnv('TEST_BTP_SERVICE_KEY_FILE', undefined);
+    vi.stubEnv('SAP_BTP_SERVICE_KEY_FILE', undefined);
+    vi.stubEnv('TEST_BTP_ACCESS_TOKEN', undefined);
+    vi.mocked(loadServiceKeyFile).mockReturnValue({ url: 'https://file.example', uaa, abap: { sapClient: '200' } });
+  });
 
   it.each([
     ['supplied', 'supplied'],
     ['', 'browser login'],
   ])('uses BTP access token %j: %s', async (token, expected) => {
-    const uaa = { url: 'https://uaa.example', clientid: 'id', clientsecret: 'secret' };
-    vi.stubEnv('TEST_BTP_SERVICE_KEY', JSON.stringify({ url: 'https://abap.example', uaa }));
+    vi.stubEnv('TEST_BTP_SERVICE_KEY', inline);
     vi.stubEnv('TEST_BTP_ACCESS_TOKEN', token);
 
     const connection = getBtpConnection();
     expect(connection).toMatchObject({ baseUrl: 'https://abap.example', client: '100' });
     await expect(connection.bearerTokenProvider()).resolves.toBe(expected);
+    expect(createBearerTokenProvider).toHaveBeenCalledTimes(token ? 0 : 1);
   });
+
+  it.each([
+    ['test.json', undefined, 'test.json'],
+    [undefined, 'server.json', 'server.json'],
+    ['test.json', 'server.json', 'test.json'],
+  ])('selects the test file before the server fallback (%#)', (testFile, serverFile, expected) => {
+    vi.stubEnv('TEST_BTP_SERVICE_KEY_FILE', testFile);
+    vi.stubEnv('SAP_BTP_SERVICE_KEY_FILE', serverFile);
+    expect(hasBtpCredentials()).toBe(true);
+    expect(getBtpConnection()).toMatchObject({ baseUrl: 'https://file.example', client: '200' });
+    expect(loadServiceKeyFile).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it.each(['TEST_BTP_SERVICE_KEY_FILE', 'SAP_BTP_SERVICE_KEY_FILE'])(
+    'refuses inline JSON alongside %s before login',
+    (variable) => {
+      vi.stubEnv('TEST_BTP_SERVICE_KEY', inline);
+      vi.stubEnv(variable, 'selected.json');
+      expect(getBtpConnection).toThrow('Choose either TEST_BTP_SERVICE_KEY or a service key file');
+      expect(loadServiceKeyFile).not.toHaveBeenCalled();
+      expect(createBearerTokenProvider).not.toHaveBeenCalled();
+    },
+  );
 });

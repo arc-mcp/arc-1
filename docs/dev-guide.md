@@ -1267,6 +1267,11 @@ per-user clients neither send a shared ETag nor receive a shared body
 
 `tests/integration/btp-abap.integration.test.ts`
 
+Suites using `getBtpConnection` in `tests/integration/helpers.ts` accept either `TEST_BTP_SERVICE_KEY`
+(inline JSON) or a file (`TEST_BTP_SERVICE_KEY_FILE`, falling back to `SAP_BTP_SERVICE_KEY_FILE`).
+Setting both inline and file credentials, including via `.env`, stops the run before login.
+`TEST_BTP_ACCESS_TOKEN` reuses a named-user login for the selected target.
+
 ### Add BTP smoke test
 
 `tests/integration/btp-abap.smoke.integration.test.ts`
