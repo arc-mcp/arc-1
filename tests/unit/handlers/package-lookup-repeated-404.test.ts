@@ -74,6 +74,13 @@ it.each([
     'conflicting container',
     program.replace('</program:', '<adtcore:containerRef adtcore:packageName="ZOTHER"/></program:'),
   ],
+  [
+    'multiple containers',
+    program.replace(
+      '</program:',
+      '<adtcore:containerRef adtcore:packageName="$TMP"/><adtcore:containerRef adtcore:packageName="ZOTHER"/></program:',
+    ),
+  ],
   ['empty package', program.replace('$TMP', ' ')],
   [
     'nested package',

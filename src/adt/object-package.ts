@@ -57,6 +57,7 @@ export async function readObjectPackage(
       typeof pkg !== 'string' ||
       !pkg.trim() ||
       (ref?.['@_packageName'] ?? pkg) !== pkg ||
+      Array.isArray(container) ||
       (container?.['@_packageName'] ?? pkg) !== pkg
     ) {
       throw error;
