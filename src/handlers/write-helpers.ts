@@ -118,8 +118,10 @@ export const SKTD_V2_CONTENT_TYPE = 'application/vnd.sap.adt.sktdv2+xml';
 // Table type (TTYP) create/read — verified live on a4h 758 + 816 (POST → 201).
 const TABLETYPE_CONTENT_TYPE = 'application/vnd.sap.adt.tabletype.v1+xml';
 // Function group + function module content types — verified live on a4h S/4HANA 2023
-// (issue #250). FUGR uses the v3 group envelope; FUNC uses the unversioned fmodule envelope.
+// (issue #250) and S/4HANA 1909 (SAP_BASIS 754, which advertises only groups.v2+xml and rejects
+// v3+xml with HTTP 400 ExceptionInvalidData). FUNC uses the unversioned fmodule envelope.
 const FUNCTION_GROUP_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v3+xml';
+const FUNCTION_GROUP_V2_CONTENT_TYPE = 'application/vnd.sap.adt.functions.groups.v2+xml';
 const FUNCTION_MODULE_CONTENT_TYPE = 'application/vnd.sap.adt.functions.fmodules+xml';
 // FUGR structural include create. The unversioned type is refused by SAP with an explicit
 // "Supported Media Types: …fincludes.v2+xml" — verified on npl 7.50 and a4h 758.
@@ -153,12 +155,32 @@ function needsVendorContentType(type: string): boolean {
   );
 }
 
+/**
+ * Choose the FUGR create media type from ADT discovery when available.
+ * Prefer v3 when advertised (including multi-version lists such as [v1, v3] on 758+), fall back
+ * to v2 when discovery advertises v2 without v3 (SAP_BASIS 754), and keep v3 when discovery is
+ * unavailable or advertises neither verified version.
+ */
+function resolveFunctionGroupContentType(discoveredTypes?: readonly string[]): string {
+  if (!discoveredTypes?.length) return FUNCTION_GROUP_CONTENT_TYPE;
+  const bareTypes = new Set(discoveredTypes.map((type) => type.split(';', 1)[0]?.trim().toLowerCase()).filter(Boolean));
+  if (bareTypes.has(FUNCTION_GROUP_CONTENT_TYPE)) return FUNCTION_GROUP_CONTENT_TYPE;
+  if (bareTypes.has(FUNCTION_GROUP_V2_CONTENT_TYPE)) return FUNCTION_GROUP_V2_CONTENT_TYPE;
+  return FUNCTION_GROUP_CONTENT_TYPE;
+}
+
 /** Content type used for create POST */
-export function createContentTypeForType(type: string, cloud = false, fugrInclude = false): string {
+export function createContentTypeForType(
+  type: string,
+  cloud = false,
+  fugrInclude = false,
+  discoveredTypes?: readonly string[],
+): string {
   // A FUGR structural include posts to the group's /includes collection, which accepts ONLY the
   // versioned fincludes type (the unversioned one is refused with an explicit "Supported Media
   // Types" message). A bare INCL keeps the wildcard so standalone program includes are unchanged.
   if (type === 'INCL') return fugrInclude ? FUNCTION_INCLUDE_CONTENT_TYPE : 'application/*';
+  if (type === 'FUGR') return resolveFunctionGroupContentType(discoveredTypes);
   // Cloud INTF create needs the v5 ST: `application/*` routes to an older ST that silently drops the
   // cloud abapLanguageVersion → HTTP 500 "ABAP language version  is not allowed in this software
   // component". On-prem INTF create keeps `application/*` (unchanged). Live-verified BTP 919.
@@ -854,9 +876,9 @@ function buildCreateXmlBody(
       return buildMessageClassXml(params);
     }
     case 'FUGR':
-      // Function group create envelope. POSTed to /sap/bc/adt/functions/groups
-      // with Content-Type: application/vnd.sap.adt.functions.groups.v3+xml.
-      // Verified live on a4h S/4HANA 2023 (issue #250).
+      // Function group create envelope. POSTed to /sap/bc/adt/functions/groups with
+      // v3+xml by default or v2+xml when ADT discovery advertises only v2 (SAP_BASIS 754).
+      // Verified live on a4h S/4HANA 2023 (issue #250) and S/4HANA 1909 (SAP_BASIS 754).
       return `<?xml version="1.0" encoding="UTF-8"?>
 <group:abapFunctionGroup xmlns:group="http://www.sap.com/adt/functions/groups" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${escapeXmlAttr(description)}" adtcore:language="${masterLanguage}" adtcore:name="${escapeXmlAttr(name)}" adtcore:type="FUGR/F" adtcore:masterLanguage="${masterLanguage}">
   <adtcore:packageRef adtcore:name="${escapeXmlAttr(pkg)}"/>

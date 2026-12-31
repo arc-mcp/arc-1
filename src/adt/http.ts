@@ -14,7 +14,7 @@ import { traceHeaders } from '../server/trace-context.js';
 import { acceptFallback } from './accept-fallback.js';
 import { connectivityProxyResponse, prepareBoundedResponse, readResponseText } from './bounded-response.js';
 import { loadCookiesFromFile, parseCookieString } from './cookies.js';
-import { resolveAcceptType, resolveContentType } from './discovery.js';
+import { resolveAcceptType, resolveContentType, resolveDiscoveryTypes } from './discovery.js';
 import { AdtApiError, AdtCsrfBootstrapError, AdtNetworkError, AdtResponseLimitError } from './errors.js';
 import { createForwardProxyDispatcher, rethrowProxyConnectError } from './forward-proxy.js';
 import {
@@ -267,6 +267,11 @@ export class AdtHttpClient {
   /** The Accept media type ADT discovery advertises for a collection path, or undefined. Used for capability gating. */
   discoveryAcceptFor(path: string): string | undefined {
     return resolveAcceptType(this.discoveryMap, path);
+  }
+
+  /** All Accept media types ADT discovery advertises for a collection path, or undefined. */
+  discoveryAcceptsFor(path: string): readonly string[] | undefined {
+    return resolveDiscoveryTypes(this.discoveryMap, path);
   }
 
   /** Read-only access to the SAP-bound concurrency Semaphore (Layer 3).
