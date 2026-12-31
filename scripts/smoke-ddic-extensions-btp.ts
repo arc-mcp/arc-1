@@ -1,5 +1,6 @@
 /** Read-only BTP qualification. Browser OAuth happens before the bounded MCP requests. */
-import assert from 'node:assert/strict';
+
+import assert, { AssertionError } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -11,12 +12,16 @@ import { defaultSafetyConfig } from '../src/adt/safety.js';
 import { initLogger } from '../src/server/logger.js';
 import { createServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG } from '../src/server/types.js';
+import { validateBtpTestKey } from '../tests/helpers/btp-test-key.js';
+import { btpFailure, hasAuthoredSource } from '../tests/helpers/ddic-smoke-checks.js';
 
 initLogger('text', 'info');
-const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || '');
+const key = validateBtpTestKey(loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || ''));
 const token = process.env.TEST_BTP_ACCESS_TOKEN;
 const bearerTokenProvider = token ? async () => token : createBearerTokenProvider(key);
-await bearerTokenProvider();
+await bearerTokenProvider().catch((error: unknown) => {
+  throw new Error(btpFailure(error));
+});
 const sap = new AdtClient({
   baseUrl: key.url,
   client: key.abap?.sapClient || '100',
@@ -74,7 +79,7 @@ try {
         assert.equal(content.length, 1);
         base = content[0];
       } else {
-        assert.deepEqual(content[0], base);
+        assert.deepEqual(content[0], base, `Base content changed for ${name}/${extensions}`);
         assert(content[1]?.text.startsWith('[extensions] '));
         const summary = JSON.parse(content[1]!.text.replace(/^\[extensions\] /, ''));
         const expected = {
@@ -92,7 +97,7 @@ try {
         const expanded = extensions === 'sources';
         if (expanded && expected)
           assert(
-            content.some(({ text }) => new RegExp(`^\\[extension source TABL ${expected} .*\\n\\s*\\S`).test(text)),
+            content.some(({ text }) => hasAuthoredSource(text, expected)),
             `Missing source of ${expected}, omissions: ${JSON.stringify(summary.omissions)}`,
           );
         assert(summary.consumed.sends <= (expanded ? 20 : 6));
@@ -114,7 +119,7 @@ try {
     }
   }
 } catch (error) {
-  rows.push({ failed: true, error: error instanceof Error ? error.message : 'unknown' });
+  rows.push({ failed: true, error: error instanceof AssertionError ? error.message : btpFailure(error) });
   process.exitCode = 1;
 } finally {
   await mcp.close();
