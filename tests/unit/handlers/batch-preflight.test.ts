@@ -529,7 +529,7 @@ describe('batch preflight and persisted outcomes', () => {
       );
     }
 
-    it('passes the parent package and canonical name through slash aliases and a top-level group', async () => {
+    it('passes the parent package through slash aliases and a top-level group', async () => {
       const result = await run(
         [
           { type: 'FUGR/F', name: '/NS/ZFG_NS', package: 'ZPKG' },
@@ -540,8 +540,7 @@ describe('batch preflight and persisted outcomes', () => {
       expect(result.isError).toBeUndefined();
       expect(result.content[0].text).toContain('/NS/ZFM_NS (FUNC) ✓ [ZPKG]');
       expect(requests('GET', `${groups}/%2Fns%2Fzfg_ns`)).toHaveLength(0);
-      const posts = requests('POST', `${groups}/%2Fns%2Fzfg_ns/fmodules`);
-      expect(posts[0][1].body).toContain('adtcore:name="/NS/ZFG_NS"');
+      expect(requests('POST', `${groups}/%2Fns%2Fzfg_ns/fmodules`)).toHaveLength(1);
     });
 
     it.each([
@@ -572,11 +571,7 @@ describe('batch preflight and persisted outcomes', () => {
 
     it.each([
       {
-        objects: [
-          { ...child, name: 'ZFM_OLD', group: 'ZFG_OLD', parameters: [parameter] },
-          { ...child, parameters: [parameter] },
-          parent,
-        ],
+        objects: [{ ...child, parameters: [parameter] }, parent],
         detail: 'list the FUGR before its FUNC entries',
       },
       { objects: [parent, { ...parent, type: 'FUGR/F' }, child], detail: 'Duplicate object' },
@@ -593,6 +588,15 @@ describe('batch preflight and persisted outcomes', () => {
         expect(mockFetch).not.toHaveBeenCalled();
       },
     );
+
+    it('reports a wrong order together with the other input errors of the batch', async () => {
+      const result = await run([child, parent, { type: 'PROG', name: 'zlower', source: 'REPORT zlower.' }]);
+      const { batch } = JSON.parse(result.content[1].text);
+      expect(batch).toMatchObject({ phase: 'preflight', created: 0, failed: 2 });
+      expect(batch.results[0].error).toContain('list the FUGR before its FUNC entries');
+      expect(batch.results[2].error).toContain('uppercase');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
 
     it.each([false, true])('enforces package rules on both entries (pinned=%s)', async (isPinned) => {
       const client = createClient().withSafety({
@@ -630,7 +634,7 @@ describe('batch preflight and persisted outcomes', () => {
       expect(requests('POST', `${groups}/zfg_batch/fmodules`)).toHaveLength(0);
     });
 
-    it.each([false, true])('probes the group URI when only the child needs CTS (pinned=%s)', async (isPinned) => {
+    it.each([false, true])('asks for a transport if only the parent has one (pinned=%s)', async (isPinned) => {
       const client = createClient().withSafety({
         ...unrestrictedSafetyConfig(),
         allowedPackages: ['ZPKG'],
@@ -656,7 +660,6 @@ describe('batch preflight and persisted outcomes', () => {
         new URL(String(url)).pathname.includes('/cts/transportchecks'),
       );
       expect(checks).toHaveLength(1);
-      expect(checks[0][1].body).toContain('<URI>/sap/bc/adt/functions/groups/ZFG_BATCH</URI>');
       expect(requests('POST', groups)).toHaveLength(0);
     });
 

@@ -11,6 +11,7 @@ import {
   unlockObject,
   updateObject,
 } from '../../adt/crud.js';
+import { upperCaseAscii } from '../../adt/data-source-name.js';
 import {
   formatKtdWriteReport,
   type KtdShortText,
@@ -234,10 +235,6 @@ async function persistFunctionModuleProcessingMetadata(
       }.`,
     );
   }
-}
-
-function asciiUpper(value: string): string {
-  return value.replace(/[a-z]/g, (char) => char.toUpperCase());
 }
 
 function assertFunctionGroupPackageMatch(
@@ -957,32 +954,11 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   const activateAtEnd = args.activateAtEnd === true || String(args.activateAtEnd) === 'true';
   const defaultPackage = normalizePackageOverride(args.package, '$TMP');
   const warnings: string[] = [];
-  const entries = objects.map((obj, index) => ({
-    obj,
-    index,
-    type: normalizeWriteObjectType(String(obj.type ?? '')),
-    name: String(obj.name ?? ''),
-    packageName: normalizePackageOverride(obj.package, defaultPackage),
-  }));
-  // A planned parent is safe to use only because execution stops if its create fails.
-  const plannedGroups = new Map<string, (typeof entries)[number]>();
-  for (const entry of entries) {
-    if (entry.type !== 'FUGR') continue;
-    const key = asciiUpper(entry.name.trim());
-    if (!plannedGroups.has(key)) plannedGroups.set(key, entry);
-  }
-  const batchPlan = entries.map(({ obj, index, type, name, packageName }) => {
-    const requestedGroup = type === 'FUNC' ? String(obj.group ?? args.group ?? '').trim() : undefined;
-    const plannedGroup = requestedGroup ? plannedGroups.get(asciiUpper(requestedGroup)) : undefined;
-    const group = plannedGroup?.name ?? requestedGroup;
-    const result = batchEntryResult(index, type, name, packageName);
-    if (plannedGroup && plannedGroup.index > index) {
-      failBatchEntry(
-        result,
-        'preflight',
-        `FUNC ${name} references function group "${group}" created later in the batch (entry ${plannedGroup.index + 1}). Please list the FUGR before its FUNC entries.`,
-      );
-    }
+  const batchPlan = objects.map((obj, index) => {
+    const type = normalizeWriteObjectType(String(obj.type ?? ''));
+    const name = String(obj.name ?? '');
+    const packageName = normalizePackageOverride(obj.package, defaultPackage);
+    const group = type === 'FUNC' ? String(obj.group ?? args.group ?? '').trim() : undefined;
     const objectUrl =
       type === 'FUNC' ? (group ? functionModuleObjectUrl(group, name) : '') : objectUrlForType(type, name);
     const metadata = getMetadataWriteProperties(obj);
@@ -994,7 +970,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       name,
       packageName,
       group,
-      plannedGroup,
+      parentPlanned: false,
       objectUrl,
       metadata,
       source,
@@ -1007,15 +983,13 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       body: '',
       contentType: '',
       sourceUrl: '',
-      result,
+      result: batchEntryResult(index, type, name, packageName),
     };
   });
   const results = batchPlan.map((plan) => plan.result);
   const activationMessages: string[] = [];
   const report = (preflight = false) =>
     batchCreateResult(results, { preflight, activateAtEnd, warnings, activationMessages });
-  // Reject dependency errors before looking up languages for any existing groups.
-  if (results.some((entry) => entry.status === 'failed')) return report(true);
   const seen = new Map<string, number>();
 
   // Validate the complete input before package/transport reads or the first create.
@@ -1057,8 +1031,16 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
       const aff = validateAffHeader(plan.type, { description: plan.description, originalLanguage: 'en' });
       if (!aff.valid) errors.push(`AFF metadata validation failed:\n- ${(aff.errors ?? []).join('\n- ')}`);
       if (plan.type === 'FUNC' && plan.group) {
-        const parent = plan.plannedGroup;
+        const group = upperCaseAscii(plan.group);
+        const parent = batchPlan.find((entry) => entry.type === 'FUGR' && upperCaseAscii(entry.name.trim()) === group);
         if (parent) {
+          if (parent.result.index > plan.result.index) {
+            errors.push(
+              `FUNC ${plan.name} references function group "${parent.name}" created later in the batch (entry ${parent.result.index + 1}). Please list the FUGR before its FUNC entries.`,
+            );
+          }
+          // SAP does not know this group yet. Its planned package is safe because execution stops if its create fails.
+          plan.parentPlanned = true;
           plan.packageName = assertFunctionGroupPackageMatch(parent.name, parent.packageName, plan.obj.package);
           plan.result.packageName = plan.packageName;
         }
@@ -1111,7 +1093,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   // Resolve FUNC's actual inherited package and enforce every package before mutations.
   for (const plan of batchPlan) {
     try {
-      if (plan.type === 'FUNC' && !plan.plannedGroup) {
+      if (plan.type === 'FUNC' && !plan.parentPlanned) {
         plan.packageName = await resolveFunctionGroupCreatePackage(client, plan.group!, plan.obj.package);
         plan.result.packageName = plan.packageName;
       }
@@ -1132,9 +1114,7 @@ export async function writeActionBatchCreate(ctx: SapWriteContext): Promise<Tool
   }
   for (const [pkg, plans] of byPackage) {
     try {
-      const { plannedGroup, objectUrl } = plans[0];
-      const probeUrl = plannedGroup ? batchPlan[plannedGroup.index].objectUrl : objectUrl;
-      const resolved = await resolveCreateTransport(client, probeUrl, pkg, config.minimalErrors);
+      const resolved = await resolveCreateTransport(client, plans[0].objectUrl, pkg, config.minimalErrors);
       for (const plan of plans) {
         if (resolved.error) failBatchEntry(plan.result, 'preflight', resolved.error);
         else plan.transport = resolved.transport;
