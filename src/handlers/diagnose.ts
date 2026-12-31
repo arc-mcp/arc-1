@@ -12,7 +12,7 @@ import {
   aunitIncompleteToJunit,
   aunitResultToJunit,
   DEFAULT_PUBLIC_AUNIT_TIMEOUT_MS,
-  findStaticAbapIncludes,
+  findStaticAbapIncludeStatements,
   isAunitDeadlineFailure,
   probePublicAunit,
   reconcileAunitProgramSources,
@@ -58,7 +58,7 @@ import {
 } from '../adt/diagnostics.js';
 import { getDumpWithFeedFallback } from '../adt/dump-feed-detail.js';
 import { dayLimitedDumpListNote, feedUpdatedAt } from '../adt/dump-list-window.js';
-import { AdtApiError } from '../adt/errors.js';
+import { AdtApiError, isNotFoundError } from '../adt/errors.js';
 import { detectAbapRelease } from '../adt/features.js';
 import { type FeedFilter, readDumpFeedSchema } from '../adt/feed-schema.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
@@ -164,7 +164,7 @@ async function readOptionalAunitClassInclude(
       }),
     );
   } catch (error) {
-    if (!(error instanceof AdtApiError) || error.statusCode !== 404) throw error;
+    if (!isNotFoundError(error)) throw error;
     return { id: `CLAS:${name.toUpperCase()}:${include}`, status: 'absent', source: '' };
   }
 }
@@ -227,7 +227,7 @@ async function readAunitSourceTree(
   }
 
   const blocks = [...initialBlocks];
-  const seen = new Set<string>();
+  const seen = new Map<string, 'present' | 'absent' | 'failed'>();
   let frontier: Array<{ source: string; depth: number }> = initialBlocks
     .filter((block) => block.status === 'present')
     .map((block) => ({ source: block.source, depth: 0 }));
@@ -235,36 +235,65 @@ async function readAunitSourceTree(
   let incompleteReason: string | undefined;
 
   while (frontier.length > 0) {
-    const pending: Array<{ name: string; depth: number }> = [];
+    const pending: Array<{ name: string; ifFound: boolean; depth: number }> = [];
+    const pendingByName = new Map<string, { name: string; ifFound: boolean; depth: number }>();
     for (const block of frontier) {
-      const includes = findStaticAbapIncludes(block.source);
-      if (block.depth >= AUNIT_SOURCE_MAX_DEPTH && includes.some((include) => !seen.has(include))) {
+      const includes = findStaticAbapIncludeStatements(block.source);
+      if (
+        block.depth >= AUNIT_SOURCE_MAX_DEPTH &&
+        includes.some((include) => !seen.has(include.name) && !pendingByName.has(include.name))
+      ) {
         complete = false;
         incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit depth limit.';
         continue;
       }
       for (const include of includes) {
-        if (seen.has(include)) continue;
-        seen.add(include);
+        const resolved = seen.get(include.name);
+        if (resolved === 'present' || resolved === 'failed') continue;
+        if (resolved === 'absent') {
+          if (!include.ifFound) {
+            complete = false;
+            incompleteReason = 'One or more static ABAP INCLUDE sources could not be read from SAP.';
+          }
+          continue;
+        }
+        const queued = pendingByName.get(include.name);
+        if (queued) {
+          queued.ifFound = queued.ifFound && include.ifFound;
+          continue;
+        }
         if (blocks.length + pending.length >= AUNIT_SOURCE_MAX_BLOCKS) {
           complete = false;
           incompleteReason = 'The ABAP INCLUDE graph exceeded the source-audit block limit.';
           continue;
         }
-        pending.push({ name: include, depth: block.depth + 1 });
+        const entry = { name: include.name, ifFound: include.ifFound, depth: block.depth + 1 };
+        pending.push(entry);
+        pendingByName.set(include.name, entry);
       }
     }
     if (pending.length === 0) break;
 
     const fetched = await Promise.allSettled(
-      pending.map(async ({ name: include }) =>
-        client.getInclude(include, { ...reserveAunitSourceRequests(budget), version: 'active' }),
+      pending.map(async ({ name: include, ifFound }) =>
+        client.getInclude(include, {
+          ...reserveAunitSourceRequests(budget),
+          version: 'active',
+          ...(ifFound ? { suppressNotFoundLog: true } : {}),
+        }),
       ),
     );
     const next: Array<{ source: string; depth: number }> = [];
     for (let index = 0; index < fetched.length; index += 1) {
+      const entry = pending[index]!;
       const response = fetched[index]!;
       if (response.status === 'rejected') {
+        if (entry.ifFound && isNotFoundError(response.reason)) {
+          seen.set(entry.name, 'absent');
+          blocks.push({ id: `INCL:${entry.name}`, status: 'absent', source: '' });
+          continue;
+        }
+        seen.set(entry.name, 'failed');
         complete = false;
         incompleteReason =
           response.reason instanceof AunitSourceBudgetError
@@ -274,8 +303,9 @@ async function readAunitSourceTree(
               : 'One or more static ABAP INCLUDE sources could not be read from SAP.';
         continue;
       }
-      blocks.push(presentAunitSourceBlock(`INCL:${pending[index]!.name}`, response.value));
-      next.push({ source: response.value.source, depth: pending[index]!.depth });
+      seen.set(entry.name, 'present');
+      blocks.push(presentAunitSourceBlock(`INCL:${entry.name}`, response.value));
+      next.push({ source: response.value.source, depth: entry.depth });
     }
     frontier = next;
   }
