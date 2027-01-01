@@ -5,6 +5,7 @@ import {
   messageLanguage,
   validateMessageClassInput,
 } from './message-class-input.js';
+import { serviceBindingFields, validateSrvbCreate } from './service-binding-input.js';
 
 /**
  * Zod v4 input schemas for all 12 MCP tools.
@@ -511,6 +512,7 @@ function validateSapWriteInput(
 ): void {
   validateMessageClassInput(input, ctx);
   const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (input.action === 'create') validateSrvbCreate(input, ctx);
   if (input.type === 'SRVB' && input.action === 'update' && input.bindingType !== undefined) {
     fail('bindingType', 'SRVB supports bindingType only on create. For OData updates, use odataVersion or category.');
   }
@@ -707,11 +709,7 @@ const batchObjectSchemaOnprem = z
     changeDocument: looseOptionalBoolean,
     ...batchMessageClassFields,
     dryRun: batchItemDryRun,
-    serviceDefinition: z.string().optional(),
-    bindingType: z.string().optional(),
-    odataVersion: z.enum(['V2', 'V4']).optional(),
-    category: z.enum(['0', '1']).optional(),
-    version: z.string().optional(),
+    ...serviceBindingFields,
     /** FUNC creation kind as represented by ADT. */
     processingType: functionProcessingTypeSchema.optional(),
     /** Required for processingType=update. */
@@ -722,6 +720,7 @@ const batchObjectSchemaOnprem = z
   .superRefine((input, ctx) => {
     validateFunctionProcessingInput(input, ctx);
     validateTableTypeDimensions(input, ctx);
+    validateSrvbCreate(input, ctx);
   });
 
 const batchObjectSchemaBtp = z
@@ -764,15 +763,12 @@ const batchObjectSchemaBtp = z
     changeDocument: looseOptionalBoolean,
     ...batchMessageClassFields,
     dryRun: batchItemDryRun,
-    serviceDefinition: z.string().optional(),
-    bindingType: z.string().optional(),
-    odataVersion: z.enum(['V2', 'V4']).optional(),
-    category: z.enum(['0', '1']).optional(),
-    version: z.string().optional(),
+    ...serviceBindingFields,
     /** FUNC structured signature parameters (issue #252). */
     parameters: z.array(fmParameterSchema).optional(),
   })
-  .superRefine(validateTableTypeDimensions);
+  .superRefine(validateTableTypeDimensions)
+  .superRefine(validateSrvbCreate);
 
 export const SAPWriteSchema = z
   .object({
@@ -862,11 +858,7 @@ export const SAPWriteSchema = z
     changeDocument: looseOptionalBoolean,
     ...messageClassFields,
     language: messageLanguage,
-    serviceDefinition: z.string().optional(),
-    bindingType: z.string().optional(),
-    odataVersion: z.enum(['V2', 'V4']).optional(),
-    category: z.enum(['0', '1']).optional(),
-    version: z.string().optional(),
+    ...serviceBindingFields,
     lintBeforeWrite: looseOptionalBoolean,
     preflightBeforeWrite: looseOptionalBoolean,
     checkBeforeWrite: looseOptionalBoolean,
@@ -973,11 +965,7 @@ export const SAPWriteSchemaBtp = z
     deactivateInputHistory: looseOptionalBoolean,
     changeDocument: looseOptionalBoolean,
     ...messageClassFields,
-    serviceDefinition: z.string().optional(),
-    bindingType: z.string().optional(),
-    odataVersion: z.enum(['V2', 'V4']).optional(),
-    category: z.enum(['0', '1']).optional(),
-    version: z.string().optional(),
+    ...serviceBindingFields,
     lintBeforeWrite: looseOptionalBoolean,
     preflightBeforeWrite: looseOptionalBoolean,
     checkBeforeWrite: looseOptionalBoolean,

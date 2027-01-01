@@ -102,40 +102,17 @@ export interface ServiceBindingCreateParams {
   responsible?: string;
 }
 
-/**
- * Normalize LLM-friendly binding type strings into SAP ADT values.
- *
- * SAP ADT expects:
- *   - `srvb:type`     = "ODATA" (always)
- *   - `srvb:version`  = "V2" | "V4" (OData protocol version on <srvb:binding>)
- *   - `srvb:category` = "0" (UI) | "1" (Web API)
- *
- * LLMs commonly send human-readable values like "ODataV4-UI", "ODATA_V2_WEB_API",
- * "OData V4 - Web API", etc. This function parses them into the correct triple.
- */
-export function normalizeSrvbBindingType(input?: string): {
-  type: string;
-  odataVersion: string;
-  category?: '0' | '1';
-} {
-  if (!input?.trim()) return { type: 'ODATA', odataVersion: 'V2' };
+export const SRVB_BINDING_TYPE_ERROR =
+  'SRVB creation supports only OData. Use ODATA (default), ODataV4-UI or OData V2 - Web API.';
 
-  const normalized = input
-    .trim()
-    .toUpperCase()
-    .replace(/[\s_-]+/g, '');
+/** Parse OData aliases for SRVB creation. Only a missing or blank value gets the default. */
+export function normalizeSrvbBindingType(input?: string) {
+  const normalized = (input?.trim() || 'ODATA').toUpperCase().replace(/[\s_-]+/g, '');
+  const match = /^ODATA(V[24])?(UI|WEBAPI|API)?$/.exec(normalized);
+  if (!match) return undefined;
 
-  // Extract OData version: look for V4 or V2 in the string
-  let odataVersion = 'V2'; // default
-  if (normalized.includes('V4')) odataVersion = 'V4';
-  else if (normalized.includes('V2')) odataVersion = 'V2';
-
-  // Extract category hint from the string
-  let category: '0' | '1' | undefined;
-  if (normalized.includes('WEBAPI') || normalized.includes('API')) category = '1';
-  else if (normalized.includes('UI')) category = '0';
-
-  return { type: 'ODATA', odataVersion, category };
+  const category: '0' | '1' | undefined = match[2] === 'UI' ? '0' : match[2] ? '1' : undefined;
+  return { type: 'ODATA', odataVersion: match[1] ?? 'V2', category };
 }
 
 export const DTEL_MAX_LABEL_LENGTHS = {
@@ -645,6 +622,7 @@ export function buildPackageXml(params: PackageCreateParams): string {
 
 export function buildServiceBindingXml(params: ServiceBindingCreateParams): string {
   const normalized = normalizeSrvbBindingType(params.bindingType);
+  if (!normalized) throw new Error(SRVB_BINDING_TYPE_ERROR);
   // Explicit category from params takes precedence, then hint from bindingType string, then default '0'
   const category = params.category ?? normalized.category ?? '0';
   // Explicit odataVersion from params takes precedence, then parsed from bindingType

@@ -724,6 +724,18 @@ describe('ddic-xml builders', () => {
   });
 
   describe('buildServiceBindingXml', () => {
+    it.each(['SQL', 'unknown', 'ODataV3-UI', 'ODataV4-SQL'])('rejects %s instead of emitting OData', (bindingType) => {
+      expect(() =>
+        buildServiceBindingXml({
+          name: 'ZSB',
+          description: 'd',
+          package: '$TMP',
+          serviceDefinition: 'ZSD',
+          bindingType,
+        }),
+      ).toThrow(/OData/);
+    });
+
     it('builds basic service binding XML with SRVB/SVB type', () => {
       const xml = buildServiceBindingXml({
         name: 'ZSB_TRAVEL_O4',

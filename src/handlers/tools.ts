@@ -820,7 +820,7 @@ export function getToolDefinitions(
           },
           bindingType: {
             type: 'string',
-            description: 'SRVB create only. "ODataV4-UI" or "OData V2 - Web API" sets odataVersion and category.',
+            description: 'SRVB create only. Use ODATA (default), ODataV4-UI or OData V2 - Web API.',
           },
           odataVersion: {
             type: 'string',
