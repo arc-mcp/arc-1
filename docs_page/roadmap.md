@@ -79,7 +79,7 @@ sequence.
 | [COMPAT-28](#compat-28) | Prove extended CDS view lineage under the data-source blocklist | P2 | M | Needs research | Compatibility |
 | [COMPAT-16](#compat-16) | API-release directory cleanup | P2 | S | Needs research | Compatibility |
 | [COMPAT-17](#compat-17) | Direct package browser release coverage | P2 | S | Needs research | Compatibility |
-| [COMPAT-18](#compat-18) | Remaining cached source and metadata misses on 7.50 | P2 | S | Needs research | Compatibility |
+| [COMPAT-18](#compat-18) | Remaining cached source and metadata misses on 7.50 | P2 | S | Ready | Compatibility |
 | [COMPAT-19](#compat-19) | Remaining BTP IDE navigation qualification | P1 | S | Needs environment | Compatibility |
 | [COMPAT-20](#compat-20) | Canonical ADT editor identity for AI edits | P2 | M | Needs research | Compatibility |
 | [COMPAT-21](#compat-21) | Eclipse Copilot links and exact project selection | P2 | M | Needs research | Compatibility |
@@ -507,27 +507,29 @@ completeness. See [#1065](https://github.com/arc-mcp/arc-1/issues/1065),
 <a id="compat-18"></a>
 ### COMPAT-18 — Remaining cached source and metadata misses on 7.50
 
-- **Priority / effort / status:** P2 / S / Needs research
+- **Priority / effort / status:** P2 / S / Ready
 - **Category:** Compatibility
 
 **Evidence.** The 7.50 ICM caches a 404 that lacks `sap-cache-control` for the exact URL
 (60 seconds by default). A 7.58 or 8.16 system that sends `+0` does not cache these misses.
 [#1266](https://github.com/arc-mcp/arc-1/pull/1266) closed the reported
 [message-class case](https://github.com/arc-mcp/arc-1/issues/1261) with a retry hint.
-The [7.50 program retest](https://github.com/arc-mcp/arc-1/blob/main/docs/research/2026-12-01-prog-inactive-package-lookup.md) verified
-that a `PROG` can have saved source while the default package metadata URL still returns 404.
-ARC-1 now uses native inactive metadata to verify the program package in this case.
+An unused query parameter with a new value makes the URL new, so SAP answers from the current state.
+The package check for writes and activations now reads this way after such a 404
+([#1553](https://github.com/arc-mcp/arc-1/pull/1553)). On 7.50 SP02 it found the package of new `CLAS`,
+`INTF`, `PROG`, `INCL`, `MSAG`, `DTEL`, `DDLS`, `DCLS`, `FUGR` and `FUNC` objects and of structures while the
+original URL still returned 404.
 For a versionless `CLAS` test include miss, ARC-1 checks the parent include list before reading
 `?version=inactive`. On 7.50 SP02 this recovered the saved draft and the activated source
 while the first URL still returned 404. If both URLs have cached misses, the edit is refused.
 
-**Remaining gap.** A prior miss on the source URL itself can still delay a program source read.
-Other object families, including message classes, can still receive repeated metadata 404s.
-If both program metadata URLs have a cached miss, the package check still refuses the operation.
+**Remaining gap.** Source reads and other metadata reads can still receive a repeated 404. Updates of
+`MSAG` and `DTEL` objects and the activation of a standalone `INCL` read the metadata again after the
+package check, so they still stop with the retry hint until the cache expires.
 
-**Resume with.** Qualify a native alternate read for a specific affected endpoint after a genuine
-miss. Verify the requested version and read back a saved object. Preserve fail-closed package
-checks wherever metadata authorizes a mutation.
+**Resume with.** Read at a new URL in `src/adt/source-read.ts` too, which could replace the separate
+test include recovery. Verify the requested version and read back a saved object. Preserve fail-closed
+package checks wherever metadata authorizes a mutation.
 
 <a id="compat-19"></a>
 ### COMPAT-19 — Remaining BTP IDE navigation qualification

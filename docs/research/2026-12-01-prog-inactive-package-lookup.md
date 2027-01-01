@@ -1,5 +1,8 @@
 # Program package lookup after a cached 404 on SAP_BASIS 7.50
 
+> Superseded by [#1553](https://github.com/arc-mcp/arc-1/pull/1553): the package check now repeats the metadata read
+> at a new URL for every object type. It no longer uses the repository search and inactive metadata described here.
+
 ## Native contract
 
 The SAP ADT extension for VS Code 1.2.1 registers `/sap/bc/adt/programs/programs` in
