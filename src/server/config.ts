@@ -24,6 +24,7 @@ import { assertClientIpAllowlistPlatform, parseAllowedClientIps } from './client
 import { parseDenyActions, validateDenyActions } from './deny-actions.js';
 import { logger } from './logger.js';
 import { SAP_SYSID_PATTERN } from './multi-target-identity.js';
+import { parsePluginToolScopes } from './plugin-tool-scopes.js';
 import type {
   ConfigSource,
   FeatureToggle,
@@ -199,6 +200,7 @@ export const CLI_CONFIG_OPTION_SPECS: readonly CliConfigOptionSpec[] = [
     description: 'Optional-schema null mode: auto/on/off',
   },
   { name: 'plugins', valueName: 'paths', description: 'Comma-separated extension paths' },
+  { name: 'plugin-tool-scopes', valueName: 'map', description: 'Extra XSUAA scope per plugin tool: Tool=scope;...' },
   {
     name: 'allow-plugin-execute',
     valueName: 'boolean',
@@ -1041,6 +1043,17 @@ export function resolveConfig(args: string[]): { config: ServerConfig; sources: 
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  config.pluginToolScopes = parsePluginToolScopes(
+    getFlag('plugin-tool-scopes') ?? process.env.ARC1_PLUGIN_TOOL_SCOPES ?? '',
+  );
+  if (
+    Object.keys(config.pluginToolScopes).length > 0 &&
+    !(config.xsuaaAuth && config.transport === 'http-streamable')
+  ) {
+    throw new Error(
+      'ARC1_PLUGIN_TOOL_SCOPES requires SAP_XSUAA_AUTH=true and SAP_TRANSPORT=http-streamable: only an XSUAA token carries these scopes.',
+    );
+  }
   // Opt-in: let plugins execute ABAP classes/reports through ctx.run. Also needs allowWrites.
   config.allowPluginExecute = resolveBool(
     'allow-plugin-execute',

@@ -117,6 +117,53 @@ describe('plugin dispatch through handleToolCall (FEAT-61 PR3)', () => {
     }
   });
 
+  it('needs the extra scope of ARC1_PLUGIN_TOOL_SCOPES to list and call a tool', async () => {
+    const tool = 'Custom_PdSupport';
+    registerPluginTool(
+      getToolRegistry(),
+      'demo',
+      defineTool({
+        name: tool,
+        description: 'support tool',
+        schema: z.object({}),
+        policy: { scope: 'read', opType: 'R' },
+        handler: async () => ({ content: [{ type: 'text', text: 'ran' }] }),
+      }),
+    );
+    const mapped: ServerConfig = { ...DEFAULT_CONFIG, xsuaaAuth: true, pluginToolScopes: { [tool]: 'tool_support' } };
+    const asUser = async (scopes: string[] | undefined) => {
+      const server = createServer(mapped);
+      const client = new Client({ name: 'plugin-scope-test', version: '1.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const send = clientTransport.send.bind(clientTransport);
+      clientTransport.send = (message, options) =>
+        send(message, { ...options, ...(scopes ? { authInfo: auth(scopes) } : {}) });
+      try {
+        await server.connect(serverTransport);
+        await client.connect(clientTransport);
+        const listed = (await client.listTools()).tools.some((t) => t.name === tool);
+        const result = await handleToolCall(fakeClient, mapped, tool, {}, scopes && auth(scopes));
+        return { listed, text: result.content[0].text };
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    };
+
+    expect(await asUser(['read', 'tool_support'])).toEqual({ listed: true, text: 'ran' });
+    // stdio has no user, so no scopes to check.
+    expect(await asUser(undefined)).toEqual({ listed: true, text: 'ran' });
+    for (const [scopes, missing] of [
+      [['read'], 'tool_support'],
+      [['admin', 'read'], 'tool_support'],
+      [['tool_support'], 'read'],
+    ] as const) {
+      const refused = await asUser([...scopes]);
+      expect(refused.listed).toBe(false);
+      expect(refused.text).toContain(`Insufficient scope: '${missing}' required for ${tool}`);
+    }
+  });
+
   it('refuses direct calls to registered plugins in hyperfocused and multi-target mode', async () => {
     registerPluginTool(
       getToolRegistry(),

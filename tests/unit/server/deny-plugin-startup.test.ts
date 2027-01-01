@@ -65,3 +65,12 @@ it('refuses a plugin deny rule at startup when no plugins are configured', async
   );
   expect(startHttpServer).not.toHaveBeenCalled();
 });
+
+it('refuses an extra scope for a plugin tool that is not loaded', async () => {
+  const { createAndStartServer } = await import('../../../src/server/server.js');
+  const { startHttpServer } = await import('../../../src/server/http.js');
+  await expect(
+    createAndStartServer({ ...CONFIG, pluginToolScopes: { Custom_LaunchReport: 'tool_support' } }),
+  ).rejects.toThrow("ARC1_PLUGIN_TOOL_SCOPES: unknown plugin tool 'Custom_LaunchReport'. Loaded plugin tools: (none).");
+  expect(startHttpServer).not.toHaveBeenCalled();
+});
