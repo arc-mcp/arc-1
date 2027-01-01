@@ -5,6 +5,7 @@ import { isOperationAllowed, OperationType, type OperationTypeCode } from '../ad
 import { getActionPolicy, invocationPolicyKey } from '../authz/policy.js';
 import { pruneQueryDefinition } from '../handlers/query-tool.js';
 import { ATC_CHECK_GUIDANCE, ATC_PROPOSAL_GUIDANCE, type ToolDefinition } from '../handlers/tools.js';
+import type { RegistryEntry } from '../registry/tool-registry.js';
 import type { TargetDescriptor } from './destination-registry.js';
 import { TARGET_CATALOG_MAX_OFFSET, TARGET_CATALOG_MAX_QUERY_LENGTH } from './multi-target-catalog.js';
 import { TARGET_ID_PATTERN } from './multi-target-identity.js';
@@ -103,6 +104,11 @@ const ALLOWED_OPS = new Set<OperationTypeCode>([
   OperationType.Test,
 ]);
 
+/** Raw writes and execution are always off here, so a read-scoped plugin tool can only read. */
+export function isMultiTargetPluginTool(entry: RegistryEntry | undefined): boolean {
+  return entry?.source === 'plugin' && entry.policy.scope === 'read' && entry.availableOn !== 'btp';
+}
+
 export function isMultiTargetInvocationAllowed(
   toolName: string,
   args: Record<string, unknown>,
@@ -115,7 +121,9 @@ export function multiTargetInvocationDecision(
   toolName: string,
   args: Record<string, unknown>,
   config: ServerConfig,
+  registered?: RegistryEntry,
 ): 'allowed' | 'target-policy-denied' | 'forbidden' {
+  if (isMultiTargetPluginTool(registered)) return 'allowed';
   if (toolName === 'SAPWrite' || toolName === 'SAPActivate')
     return pinnedMutationAllowed(toolName, args, config) ? 'allowed' : 'forbidden';
   if (!MULTI_TARGET_TOOLS.has(toolName)) return 'forbidden';

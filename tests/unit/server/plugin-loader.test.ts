@@ -142,6 +142,46 @@ describe('loadPlugins — manifest tools', () => {
   });
 });
 
+describe('loadPlugins — multi-target endpoints', () => {
+  it.each([
+    ['a data scope', { scope: 'data', opType: 'Q' }, /needs policy.scope 'read' \(has 'data'\)/],
+    [
+      'an argument named target',
+      { inputSchema: { type: 'object', properties: { target: { type: 'string' } }, additionalProperties: false } },
+      /reserve/,
+    ],
+    ['nothing special', {}, undefined],
+  ])('checks a tool with %s at startup', async (_name, manifest, refusal) => {
+    const dir = mkdtempSync(join(tmpdir(), 'arc1-plugin-multi-'));
+    const path = join(dir, 'Custom_Mt.tool.json');
+    writeFileSync(
+      path,
+      JSON.stringify({
+        name: 'Custom_Mt',
+        description: 'manifest read tool',
+        scope: 'read',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        request: { method: 'GET', path: '/sap/bc/zdemo/jobs' },
+        ...manifest,
+      }),
+    );
+    try {
+      await expect(loadPlugins([path], new ToolRegistry())).resolves.toHaveLength(1);
+      const loading = loadPlugins([path], new ToolRegistry(), true);
+      if (refusal) await expect(loading).rejects.toThrow(refusal);
+      else await expect(loading).resolves.toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+it('loadPlugins refuses a BTP-only tool on multi-target endpoints', async () => {
+  const registry = new ToolRegistry();
+  registerPluginTool(registry, 'demo', { ...echoTool(), availableOn: 'btp' });
+  await expect(loadPlugins([], registry, true)).rejects.toThrow(/availableOn 'btp'/);
+});
+
 describe('loadPlugins — path safety (assertLoadablePath)', () => {
   it('refuses a non-absolute ARC1_PLUGINS entry', async () => {
     await expect(loadPlugins(['relative/plugin.js'], new ToolRegistry())).rejects.toThrow(/absolute path/);

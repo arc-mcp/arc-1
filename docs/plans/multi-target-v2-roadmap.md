@@ -1064,7 +1064,7 @@ ADR/research PR when its trigger is real:
 | Basic high availability | Need more than one CF instance or rolling deployment | External atomic generation/lockout state with CAS, TTL, crash tests, and readiness | No process-local approximation |
 | Design-time/technical destination pairing | Measurements show PP metadata maintenance is inadequate | Pairing ADR with explicit purpose and identity separation | Never execution or PP fallback |
 | SQLite/external shared cache | Memory-cache evidence shows sufficient benefit and a retention owner exists | Storage, encryption, migration, quota, invalidation, and multi-instance ADR | CF local disk is not shared/durable storage |
-| Read-only plugins | Concrete extension needs multi-target access | Capability manifest and selected-target runtime design | No raw Destination object or inherited write |
+| Read-only plugins (in review, #1430) | Concrete extension needs multi-target access | Capability manifest and selected-target runtime design | No raw Destination object or inherited write |
 | Hyperfocused mode | Measured token benefit without loss of target confidence | Schema/UX experiment across large catalogs | Not the recommended multi-target mode |
 | SaaS kickoff | Provider/subscriber business requirement and tenant operations owner | Multitenancy ADR covering subscription lifecycle, tenant-qualified DCR/auth grants/destinations/cache/quotas/audit/offboarding | No cross-tenant lookup and no shared Basic initially |
 | Additional SQL governance | Separate requirement for statement/row controls | SQL-specific security plan | Not coupled to routing v2 |

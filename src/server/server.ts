@@ -38,7 +38,7 @@ import { VERSION } from '../version.js';
 import { logAuthSummary } from './auth-summary.js';
 import { API_KEY_PROFILES, normalizeSystemLabel } from './config.js';
 import { generateRequestId } from './context.js';
-import { isActionDenied, validatePluginDenyActions } from './deny-actions.js';
+import { validatePluginDenyActions } from './deny-actions.js';
 import { canonicalDestinationUrl, opaqueDestinationValue } from './destination-discovery.js';
 import {
   type DestinationRegistry,
@@ -77,7 +77,7 @@ import {
 import { MultiTargetSharedAuthState } from './multi-target-shared-auth-state.js';
 import { injectTargetSchema, multiTargetToolDefinitions, sapTargetsDefinition } from './multi-target-tools.js';
 import { type PerUserClient, PerUserTransportPool } from './per-user-transport.js';
-import { loadPlugins } from './plugin-loader.js';
+import { listPluginTools, loadPlugins } from './plugin-loader.js';
 import { strictPpNonJwtError } from './pp-strict.js';
 import { createDataResultSemaphore, runtimeMemoryEnvelope } from './runtime-memory.js';
 import { loadSamlBearerIssuer, runSamlBearerToolCall } from './saml-bearer-client.js';
@@ -783,13 +783,13 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     }
     let tools = getConfiguredToolDefinitions(config, features?.textSearch?.available, features, clientVersion);
 
-    if (multiTarget) {
-      tools =
-        !multiTarget.registry.available ||
+    const noTargets =
+      !!multiTarget &&
+      (!multiTarget.registry.available ||
         (enforced && !projection?.read) ||
-        (multiTarget.mode === 'aggregate' && visibleTargets.length === 0)
-          ? []
-          : multiTargetToolDefinitions(tools, config);
+        (multiTarget.mode === 'aggregate' && visibleTargets.length === 0));
+    if (multiTarget) {
+      tools = noTargets ? [] : multiTargetToolDefinitions(tools, config);
       if (multiTarget.mode === 'aggregate') {
         if (tools.length > 0) tools = tools.map((tool) => injectTargetSchema(tool, visibleTargets));
         const isAdmin = enforced
@@ -809,22 +809,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     // FEAT-61: append plugin (Custom_*) tools, gated identically to built-ins (deny-list + scope +
     // `availableOn` system-type visibility). Hyperfocused mode is out of scope for plugins (spec §10),
     // so its single `SAP` tool is the only surface there.
-    if (!multiTarget && config.toolMode !== 'hyperfocused') {
-      const systemType = features?.systemType;
-      for (const entry of getToolRegistry().list()) {
-        if (entry.source !== 'plugin' || !entry.listing) continue;
-        if (isActionDenied(entry.name, undefined, config.denyActions)) continue;
-        if (extra.authInfo && !hasRequiredScope(extra.authInfo.scopes, entry.policy.scope)) continue;
-        // Only filter when the system type is KNOWN and the tool declares a non-matching target.
-        if (entry.availableOn && entry.availableOn !== 'all' && systemType && entry.availableOn !== systemType) {
-          continue;
-        }
-        tools.push({
-          name: entry.name,
-          description: entry.listing.description,
-          inputSchema: entry.listing.inputSchema,
-        });
-      }
+    if (!noTargets && config.toolMode !== 'hyperfocused') {
+      const systemType = multiTarget ? config.systemType : features?.systemType;
+      const custom = listPluginTools(getToolRegistry(), config.denyActions, scopes, systemType);
+      const needsTarget = multiTarget?.mode === 'aggregate';
+      tools.push(...(needsTarget ? custom.map((tool) => injectTargetSchema(tool, visibleTargets)) : custom));
     }
 
     if (systemLabel) {
@@ -1154,7 +1143,7 @@ export async function createAndStartServer(
   // FEAT-61: load extension plugins (Custom_* tools) into the shared registry before serving.
   // Fail-fast: a malformed plugin or name collision throws here and refuses server start.
   if (config.plugins?.length) {
-    await loadPlugins(config.plugins, getToolRegistry());
+    await loadPlugins(config.plugins, getToolRegistry(), config.multiTargetEndpoints);
   }
   validatePluginDenyActions(config.denyActions, getToolRegistry().list());
 

@@ -10,10 +10,14 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
+import { hasRequiredScope } from '../authz/policy.js';
+import type { ToolDefinition } from '../handlers/tools.js';
 import { registerManifestTool } from '../plugins/manifest-interpreter.js';
 import type { Plugin, PluginToolDefinition, ToolContext } from '../public/types.js';
 import type { RegistryEntry, ToolDispatchContext, ToolRegistry, ToolResult } from '../registry/tool-registry.js';
+import { isActionDenied } from './deny-actions.js';
 import { logger } from './logger.js';
+import { isMultiTargetPluginTool } from './multi-target-tools.js';
 import { createPluginRunOps, createReadOnlyAdtClient, createSafeHttpClient } from './safe-http-client.js';
 
 /** The apiVersion this ARC-1 understands. Bump on every breaking change to the plugin API. */
@@ -163,12 +167,48 @@ function loadManifestFile(registry: ToolRegistry, pluginName: string, manifestPa
   return String(parsed.name);
 }
 
+/** The plugin tools a caller may list: deny-list, scope and, once the system type is known, `availableOn`. */
+export function listPluginTools(
+  registry: ToolRegistry,
+  denyActions: string[],
+  scopes: string[] | undefined,
+  systemType: string | undefined,
+): ToolDefinition[] {
+  return registry.list().flatMap((entry) => {
+    if (entry.source !== 'plugin' || !entry.listing || isActionDenied(entry.name, undefined, denyActions)) return [];
+    if (scopes && !hasRequiredScope(scopes, entry.policy.scope)) return [];
+    const { availableOn = 'all' } = entry;
+    if (availableOn !== 'all' && systemType && availableOn !== systemType) return [];
+    return [{ name: entry.name, ...entry.listing }];
+  });
+}
+
+/** Multi-target endpoints take read-only plugin tools, and `target` is the argument that selects the system. */
+function assertMultiTargetTool(entry: RegistryEntry): void {
+  if (!isMultiTargetPluginTool(entry)) {
+    throw new Error(
+      `Extension tool '${entry.name}' cannot run on multi-target endpoints: it needs policy.scope 'read' ` +
+        `(has '${entry.policy.scope}') and must not be availableOn 'btp'.`,
+    );
+  }
+  const properties = entry.listing?.inputSchema.properties as Record<string, unknown> | undefined;
+  if (properties && 'target' in properties) {
+    throw new Error(
+      `Extension tool '${entry.name}' declares an argument 'target', which multi-target endpoints reserve for the SAP system.`,
+    );
+  }
+}
+
 /**
  * Load every `ARC1_PLUGINS` path and register its tools. Throws (fail-fast) on any problem.
  * A `.json` path is a standalone manifest tool; a `.js` path is a code plugin (which may also
  * reference `*.tool.json` manifests via its `manifests[]`, resolved relative to the plugin).
  */
-export async function loadPlugins(paths: string[], registry: ToolRegistry): Promise<LoadedPlugin[]> {
+export async function loadPlugins(
+  paths: string[],
+  registry: ToolRegistry,
+  multiTarget = false,
+): Promise<LoadedPlugin[]> {
   const loaded: LoadedPlugin[] = [];
   for (const p of paths) {
     if (p.endsWith('.json')) {
@@ -192,6 +232,12 @@ export async function loadPlugins(paths: string[], registry: ToolRegistry): Prom
     const toolNames = [...plugin.tools.map((t) => t.name), ...manifestNames];
     loaded.push({ name: plugin.name, version: plugin.version, path: p, toolNames });
     logger.info(`Loaded extension '${plugin.name}' v${plugin.version} (${toolNames.length} tool(s))`, { path: p });
+  }
+  if (multiTarget) {
+    registry
+      .list()
+      .filter((entry) => entry.source === 'plugin')
+      .forEach(assertMultiTargetTool);
   }
   return loaded;
 }

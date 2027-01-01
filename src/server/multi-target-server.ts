@@ -2,6 +2,7 @@
 
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { getActionPolicy, hasRequiredScope, invocationPolicyKey } from '../authz/policy.js';
+import { getToolRegistry } from '../handlers/dispatch.js';
 import { normalizeTypeArgsForValidation, stripLlmEmptyValues } from '../handlers/object-types.js';
 import { toolJson } from '../handlers/shared.js';
 import { deniedOperation, isActionDenied } from './deny-actions.js';
@@ -613,7 +614,12 @@ export async function prepareMultiTargetCall(args: {
     authorization: projection,
   });
   const action = invocationPolicyKey(toolName, callArgs);
-  const invocationDecision = multiTargetInvocationDecision(toolName, callArgs, activeConfig);
+  const invocationDecision = multiTargetInvocationDecision(
+    toolName,
+    callArgs,
+    activeConfig,
+    getToolRegistry().get(toolName),
+  );
   if (invocationDecision === 'forbidden') {
     logger.emitAudit({
       timestamp: new Date().toISOString(),

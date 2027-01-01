@@ -192,7 +192,8 @@ When `ARC1_MULTI_TARGET_ENDPOINTS=true`, startup validation requires:
 - `SAP_TRANSPORT=http-streamable` and `SAP_XSUAA_AUTH=true`;
 - BTP CF XSUAA, Destination, and Connectivity bindings rather than a service key;
 - `ARC1_CACHE=none`, `ARC1_TOOL_MODE=standard`, and `ARC1_UI=off`;
-- no plugins, shared cookie source, or `SAP_PP_ALLOW_SHARED_COOKIES` escape hatch; and
+- only [read-only extension tools](extensions.md#multi-target-endpoints) in `ARC1_PLUGINS`;
+- no shared cookie source or `SAP_PP_ALLOW_SHARED_COOKIES` escape hatch; and
 - no direct `SAP_URL`, `SAP_USER`, or `SAP_PASSWORD` connection.
 
 PrincipalPropagation runtimes always force strict per-user PP. BasicAuthentication runtimes are
@@ -220,7 +221,7 @@ single target's destination names or policy.
 
 The single-target endpoint retains its normal configuration, including possible write/package behavior;
 standard-mode discovered routes and all aggregate/Basic routes remain mutation-free. Process-wide multi-target startup
-constraints—cache none, standard tools, UI/plugins/cookies/direct credentials off—still affect the
+constraints—cache none, standard tools, read-only plugins, UI/cookies/direct credentials off—still affect the
 single-target runtime.
 
 !!! danger "Use least privilege in side-by-side deployments"
@@ -719,7 +720,7 @@ On shared Basic targets, a transport diff page can hold the serialized target la
 - SaaS subscriber/provider and cross-subaccount discovery;
 - S/4HANA Public Cloud/SAML assertion targets;
 - a second technical/design-time destination per target;
-- cache modes, plugins, optional UI, and hyperfocused mode;
+- cache modes, writing or executing plugins, optional UI, and hyperfocused mode;
 - SAP-backed lint formatting/settings, transport topology (`layers`/`targets`), and every transport
   mutation;
 - a browser HTML catalog or cookie/session login;

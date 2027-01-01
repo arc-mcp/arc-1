@@ -1158,7 +1158,8 @@ export async function handleToolCall(
   }
 
   // Multi-target: the HTTP gate decides first; repeat the same decision so direct dispatch cannot bypass it.
-  if (config.targetId && multiTargetInvocationDecision(toolName, normalizedArgs, config) !== 'allowed') {
+  const registered = getToolRegistry().get(toolName);
+  if (config.targetId && multiTargetInvocationDecision(toolName, normalizedArgs, config, registered) !== 'allowed') {
     logger.emitAudit({
       timestamp: new Date().toISOString(),
       level: 'warn',

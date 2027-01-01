@@ -35,7 +35,7 @@ ARC1_UI: "off"
 ```
 
 Keep the existing XSUAA/Destination/Connectivity bindings and PP configuration. Do not add a
-second write-enable parameter. Plugins and shared cookies remain unavailable in multi-target mode.
+second write-enable parameter. Shared cookies remain unavailable in multi-target mode, and plugins stay read-only.
 `SAP_ALLOW_TRANSPORT_WRITES` and `SAP_ALLOW_GIT_WRITES` need not be enabled: transport/Git
 **management** is outside this write surface.
 
@@ -199,7 +199,7 @@ CLAS and INTF follow the same rules as every other type; the earlier CLAS/INTF-o
 
 ### Not available
 
-Package and CTS management, service-binding publication, Git, and plugin tools remain unavailable,
+Package and CTS management, service-binding publication, Git, and plugin writes remain unavailable,
 even if a client sends the call directly.
 
 - ABAP Unit can execute newly authored code under the SAP user; deny `SAPDiagnose.unittest` unless

@@ -117,7 +117,7 @@ describe('plugin dispatch through handleToolCall (FEAT-61 PR3)', () => {
     }
   });
 
-  it('refuses direct calls to registered plugins in hyperfocused and multi-target mode', async () => {
+  it('refuses plugins in hyperfocused mode and runs only read-scoped ones on a multi-target connection', async () => {
     registerPluginTool(
       getToolRegistry(),
       'demo',
@@ -137,7 +137,21 @@ describe('plugin dispatch through handleToolCall (FEAT-61 PR3)', () => {
 
     const multiTarget = { ...config, targetId: 'test-target' };
     const targetResult = await handleToolCall(fakeClient, multiTarget, 'Custom_PdHf', { msg: 'x' }, auth(['read']));
-    expect(targetResult.isError).toBe(true);
-    expect(targetResult.content[0].text).toMatch(/not enabled for this multi-target connection/);
+    expect(targetResult.content[0].text).toBe('x');
+
+    registerPluginTool(
+      getToolRegistry(),
+      'demo',
+      defineTool({
+        name: 'Custom_PdData',
+        description: 'echo',
+        schema: z.object({ msg: z.string() }),
+        policy: { scope: 'data', opType: 'Q' },
+        handler: async (a) => ({ content: [{ type: 'text', text: (a as { msg: string }).msg }] }),
+      }),
+    );
+    const refused = await handleToolCall(fakeClient, multiTarget, 'Custom_PdData', { msg: 'x' }, auth(['data']));
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toMatch(/not enabled for this multi-target connection/);
   });
 });

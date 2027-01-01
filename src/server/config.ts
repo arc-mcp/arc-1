@@ -1263,9 +1263,6 @@ export function validateConfig(config: ServerConfig): void {
     if (config.uiMode !== 'off') {
       throw new Error('ARC1_MULTI_TARGET_ENDPOINTS=true requires ARC1_UI=off.');
     }
-    if (config.plugins.length > 0) {
-      throw new Error('ARC1_MULTI_TARGET_ENDPOINTS=true does not support ARC1_PLUGINS in v1.');
-    }
     if (config.cookieFile || config.cookieString || config.ppAllowSharedCookies) {
       throw new Error(
         'ARC1_MULTI_TARGET_ENDPOINTS=true does not support shared cookies or SAP_PP_ALLOW_SHARED_COOKIES.',

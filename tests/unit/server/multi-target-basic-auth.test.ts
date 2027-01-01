@@ -3,6 +3,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 const resolveRuntimeSubaccountDestination = vi.fn();
 const resolveRuntimeSubaccountPpDestination = vi.fn();
@@ -38,6 +39,9 @@ const {
 const { canonicalDestinationUrl, opaqueDestinationValue } = await import(
   '../../../src/server/destination-discovery.js'
 );
+const { getToolRegistry } = await import('../../../src/handlers/dispatch.js');
+const { defineTool } = await import('../../../src/public/index.js');
+const { registerPluginTool } = await import('../../../src/server/plugin-loader.js');
 const { DestinationRegistry } = await import('../../../src/server/destination-registry.js');
 const { logger } = await import('../../../src/server/logger.js');
 const { RuntimeDestinationLevelError } = await import('../../../src/server/multi-target-destination-runtime.js');
@@ -1370,5 +1374,73 @@ describe('bounded transport review with shared Basic identity', () => {
     } finally {
       await server.close();
     }
+  });
+
+  it('runs a read-only plugin tool on the target the caller names', async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    registerPluginTool(
+      getToolRegistry(),
+      'demo',
+      defineTool({
+        name: 'Custom_Jobs',
+        description: 'reads job counts',
+        schema: z.object({ user: z.string() }).strict(),
+        policy: { scope: 'read', opType: 'R' },
+        handler: async (args, ctx) => {
+          await expect(ctx.http.post('/sap/opu/odata/sap/ZDEMO/Set', '{}')).rejects.toThrow(/raw writes are disabled/);
+          seen.push(args as Record<string, unknown>);
+          return { content: [{ type: 'text', text: (await ctx.http.get('/sap/bc/zdemo/jobs')).body }] };
+        },
+      }),
+    );
+    const current = registry();
+    const target = current.targets[0];
+    setCachedFeatures(featuresOff(), target.target);
+    resolveRuntimeSubaccountDestination.mockResolvedValue(BASE_DESTINATION);
+    vi.spyOn(AdtHttpClient.prototype, 'get').mockImplementation(async (path) =>
+      path === '/sap/bc/zdemo/jobs' ? { statusCode: 200, headers: {}, body: '3 jobs' } : DISCOVERY_RESPONSE,
+    );
+    // Even an instance that lets plugins write on its single target keeps them read-only here.
+    const instanceConfig = { ...INSTANCE_CONFIG, allowWrites: true, allowPluginRawWrites: true };
+    const serverFor = (mode: 'pinned' | 'aggregate') =>
+      createServer(
+        mode === 'pinned'
+          ? buildMultiTargetConfig(instanceConfig, target, { mode })
+          : buildAggregateToolSurfaceConfig(instanceConfig, current.targets),
+        {
+          btpConfig: BTP_CONFIG,
+          multiTarget: {
+            mode,
+            registry: current,
+            instanceConfig,
+            sharedAuthState: new MultiTargetSharedAuthState(),
+            ...(mode === 'pinned' ? { target } : {}),
+          },
+        },
+      );
+    const listed = async (server: Server, authInfo = READ_AUTH) =>
+      (await listToolsHandler(server)({ method: 'tools/list', params: {} }, { authInfo })).tools.find(
+        (tool: { name: string }) => tool.name === 'Custom_Jobs',
+      );
+    const call = (server: Server, args: Record<string, unknown>) =>
+      requestHandler(server)(
+        { method: 'tools/call', params: { name: 'Custom_Jobs', arguments: args } },
+        { authInfo: READ_AUTH },
+      );
+
+    const aggregate = serverFor('aggregate');
+    expect((await listed(aggregate)).inputSchema).toMatchObject({
+      properties: { user: {}, target: { enum: ['A4H/100'] } },
+      required: ['user', 'target'],
+    });
+    expect((await call(aggregate, { user: 'DEVELOPER' })).content[0].text).toContain('TARGET_REQUIRED');
+    expect((await call(aggregate, { user: 'DEVELOPER', target: 'A4H/100' })).content[0].text).toBe('3 jobs');
+
+    const pinned = serverFor('pinned');
+    expect((await listed(pinned)).inputSchema.properties).not.toHaveProperty('target');
+    expect((await call(pinned, { user: 'DEVELOPER' })).content[0].text).toBe('3 jobs');
+
+    expect(seen).toEqual([{ user: 'DEVELOPER' }, { user: 'DEVELOPER' }]);
+    expect(await listed(aggregate, { ...READ_AUTH, scopes: [] })).toBeUndefined();
   });
 });

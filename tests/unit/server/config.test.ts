@@ -1500,7 +1500,6 @@ describe('validateConfig', () => {
     [{ cacheMode: 'memory' as const }, /ARC1_CACHE=none/],
     [{ toolMode: 'hyperfocused' as const }, /ARC1_TOOL_MODE=standard/],
     [{ uiMode: 'web' as const }, /ARC1_UI=off/],
-    [{ plugins: ['/tmp/plugin.js'] }, /does not support ARC1_PLUGINS/],
     [{ cookieString: 'cookie' }, /does not support shared cookies/],
     [{ ppAllowSharedCookies: true }, /does not support shared cookies/],
     [{ btpServiceKey: '{}' }, /not a BTP service key/],

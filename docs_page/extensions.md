@@ -366,6 +366,21 @@ Key points:
 
 ---
 
+## Multi-target endpoints
+
+Extension tools also run on [multi-target endpoints](multi-target-setup.md), read-only:
+
+- Startup is refused for a tool whose `scope` is not `read`, a tool with `availableOn: 'btp'` and a tool
+  with an argument named `target`.
+- On `/multi/mcp` ARC-1 adds the required `target` argument to the tool's schema and removes it before the
+  handler runs. On `/<SID>/<CLIENT>/mcp` the route fixes the target.
+- `ctx.client` and `ctx.http` are built per call for that target, with the caller's identity (or the shared
+  one of a Basic target). The handler sees no destination and no other target.
+- `ctx.run` and the write verbs of `ctx.http` are always off here, also when `SAP_ALLOW_PLUGIN_EXECUTE` or
+  `SAP_ALLOW_PLUGIN_RAW_WRITES` is set for a single target on the same instance.
+
+---
+
 ## Interactive capabilities
 
 When the MCP client supports them, `ctx` also offers (capability-detected — `undefined` otherwise):
