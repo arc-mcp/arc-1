@@ -27,14 +27,7 @@
 import { config } from 'dotenv';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
-import {
-  createObject,
-  deleteObject,
-  lockObject,
-  safeUpdateObject,
-  unlockObject,
-  updateSource,
-} from '../../src/adt/crud.js';
+import { createObject, deleteObject, lockObject, unlockObject, updateSource } from '../../src/adt/crud.js';
 import { buildPackageXml } from '../../src/adt/ddic-xml.js';
 import { activate } from '../../src/adt/devtools.js';
 import { fetchDiscoveryDocument } from '../../src/adt/discovery.js';
@@ -50,13 +43,7 @@ import {
 } from '../../src/adt/server-driven.js';
 import { parseXml } from '../../src/adt/xml-parser.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
-import {
-  buildCreateXml,
-  createContentTypeForType,
-  getMetadataWriteProperties,
-  mergeMetadataWriteProperties,
-  vendorContentTypeForType,
-} from '../../src/handlers/write-helpers.js';
+import { buildCreateXml, createContentTypeForType } from '../../src/handlers/write-helpers.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { expectSapFailureClass } from '../helpers/expected-error.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
@@ -978,98 +965,38 @@ describeIf('BTP ABAP Environment Integration Tests', () => {
   });
 
   // ─── BTP-Specific: SRVB update path (B3) ──────────────
-  // Service bindings have no /source/main — `update` is a full metadata-XML replace via the v2 content-type,
-  // merging provided fields over the existing binding (serviceDefinition/bindingType/version preserved when
-  // not re-supplied). Live-verified on H01 919: create → update(description) → re-point SRVD → delete.
-  // (#522/#529 follow-up; cloud body is the same one #529 proved for SRVB create, PUT with the v2 type.)
+  // Live-verified on 921 SP04. SAP_BASIS 919 still let an existing service version change its SRVD.
   describe('BTP SRVB update path (B3)', () => {
     const writablePkg = process.env.TEST_BTP_PACKAGE;
-    const base = '/sap/bc/adt/businessservices/bindings';
-    (writablePkg ? it : it.skip)(
-      'create → update(description; merge keeps SRVD) → re-point SRVD → delete',
-      async () => {
-        const pkg = writablePkg as string;
-        const name = generateUniqueName('ZSB_ARC1_UPD');
-        const objectUrl = `${base}/${name.toLowerCase()}`;
-        const user = await client.getEffectiveUser();
-        let created = false;
-        try {
-          const createBody = buildCreateXml(
-            'SRVB',
-            name,
-            pkg,
-            'SRVB B3 v1',
-            { serviceDefinition: 'ZSRVD_DUMMY', bindingType: 'ODATA V2 UI', category: '0' },
-            'EN',
-            user,
-            true,
-          );
-          await createObject(
-            client.http,
-            client.safety,
-            base,
-            createBody,
-            createContentTypeForType('SRVB', true),
-            undefined,
-            undefined,
-            '919',
-            'btp',
-            name,
-          );
-          created = true;
+    (writablePkg ? it : it.skip)('create → update(description) → SAP refuses another SRVD → delete', async () => {
+      const name = generateUniqueName('ZSB_ARC1_UPD');
+      const config = { ...DEFAULT_CONFIG, systemType: 'btp' as const, allowWrites: true };
+      const write = (args: Record<string, unknown>) =>
+        handleToolCall(client, config, 'SAPWrite', { type: 'SRVB', name, ...args });
+      const read = async () => JSON.parse((await client.getSrvb(name)).source);
 
-          // update #1 — description only: no serviceDefinition supplied, so the merge must preserve it.
-          const merged1 = await mergeMetadataWriteProperties(client, 'SRVB', name, getMetadataWriteProperties({}));
-          expect(merged1.serviceDefinition).toBe('ZSRVD_DUMMY');
-          const body1 = buildCreateXml('SRVB', name, pkg, 'SRVB B3 UPDATED', merged1, 'EN', user, true);
-          expect(body1).not.toContain('adtcore:responsible');
-          expect(body1).toContain('adtcore:abapLanguageVersion="cloudDevelopment"');
-          await safeUpdateObject(
-            client.http,
-            client.safety,
-            objectUrl,
-            body1,
-            vendorContentTypeForType('SRVB'),
-            undefined,
-            '919',
-          );
-          const after1 = JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
-          expect(after1.description).toBe('SRVB B3 UPDATED');
-          expect(after1.serviceDefinition).toBe('ZSRVD_DUMMY'); // merge preserved the binding's SRVD
+      const created = await write({
+        action: 'create',
+        package: writablePkg,
+        description: 'SRVB B3 v1',
+        serviceDefinition: 'ZSRVD_DUMMY',
+      });
+      expect(created.isError, created.content[0]?.text).toBeFalsy();
+      try {
+        const updated = await write({ action: 'update', description: 'SRVB B3 UPDATED' });
+        expect(updated.isError, updated.content[0]?.text).toBeFalsy();
+        const before = await read();
+        expect(before).toMatchObject({ description: 'SRVB B3 UPDATED', serviceDefinition: 'ZSRVD_DUMMY' });
 
-          // update #2 — re-point the service definition.
-          const merged2 = await mergeMetadataWriteProperties(
-            client,
-            'SRVB',
-            name,
-            getMetadataWriteProperties({ serviceDefinition: 'ZSRVD_DUMMY2' }),
-          );
-          const body2 = buildCreateXml('SRVB', name, pkg, 'SRVB B3 UPDATED', merged2, 'EN', user, true);
-          await safeUpdateObject(
-            client.http,
-            client.safety,
-            objectUrl,
-            body2,
-            vendorContentTypeForType('SRVB'),
-            undefined,
-            '919',
-          );
-          const after2 = JSON.parse((await client.getSrvb(name)).source) as Record<string, unknown>;
-          expect(after2.serviceDefinition).toBe('ZSRVD_DUMMY2');
-        } finally {
-          if (created) {
-            // best-effort-cleanup
-            try {
-              await client.http.withStatefulSession(async (s) => {
-                const lock = await lockObject(s, client.safety, objectUrl, 'MODIFY', '919', 'btp');
-                await deleteObject(s, client.safety, objectUrl, lock.lockHandle, lock.corrNr || undefined);
-              });
-            } catch {
-              // leave the object; a follow-up run reuses a fresh unique name
-            }
-          }
-        }
-      },
-    );
+        // Check SAP's message number: a stale If-Match is a 412 too, and the text depends on the logon language.
+        const refused = await write({ action: 'update', serviceDefinition: 'ZSRVD_DUMMY2' });
+        expect(refused.content[0]?.text).toMatch(/status 412[\s\S]*SDDIC_ADT_SRVB\/045/);
+        expect(await read()).toEqual(before);
+      } finally {
+        const deleted = await write({ action: 'delete' });
+        expect(deleted.isError, deleted.content[0]?.text).toBeFalsy();
+        await expect(client.getSrvb(name)).rejects.toMatchObject({ statusCode: 404 });
+      }
+    });
   });
 });
