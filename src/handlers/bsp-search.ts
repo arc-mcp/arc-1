@@ -25,6 +25,11 @@ const PARALLEL_READS = 5;
 const MAX_NAMES = 20;
 const BINARY = /\.(png|jpe?g|gif|ico|bmp|webp|woff2?|ttf|otf|eot|pdf|zip|gz|mp[34]|wasm|xlsx?|docx?|pptx?)$/i;
 
+/** grep looks at the start of a long line only. */
+export function hasLongLine(source: string): boolean {
+  return source.split('\n').some((line) => line.length > MAX_GREP_LINE_LENGTH);
+}
+
 function nameList(paths: string[]): string {
   const shown = paths.slice(0, MAX_NAMES).join(', ');
   return paths.length > MAX_NAMES ? `${shown} and ${paths.length - MAX_NAMES} more` : shown;
@@ -66,8 +71,8 @@ export async function searchBspFolder(
       if (content.kind === 'folder') return add(content.nodes);
       files++;
       chars += content.content.length;
-      // grep looks at the start of a long line only, so a minified file would be searched in part.
-      if (content.content.split('\n').some((line) => line.length > MAX_GREP_LINE_LENGTH)) longLines.push(node.path);
+      // A minified file would be searched in part.
+      if (hasLongLine(content.content)) longLines.push(node.path);
       else blocks.push({ name: node.path, source: content.content });
     } catch (err) {
       if (err instanceof AdtSafetyError || signal?.aborted) throw err;

@@ -56,7 +56,7 @@ import { getAppInfo } from '../adt/ui5-repository.js';
 import { getVersionDiff } from '../adt/version-diff.js';
 import type { CachingLayer } from '../cache/caching-layer.js';
 import { extractCdsElements } from '../context/cds-deps.js';
-import { grepSource } from '../context/grep.js';
+import { grepSource, MAX_GREP_LINE_LENGTH } from '../context/grep.js';
 import { readLineRange } from '../context/line-range.js';
 import { extractOwnMethodSignature } from '../context/method-signature.js';
 import { extractMethod, formatMethodListing, listMethods } from '../context/method-surgery.js';
@@ -64,7 +64,7 @@ import { logger } from '../server/logger.js';
 import type { ServerConfig } from '../server/types.js';
 import { readApiPackage, readApiPackageAssignment } from './api-package-assignment-read.js';
 import { boundedSourceResult } from './bounded-source-result.js';
-import { searchBspFolder } from './bsp-search.js';
+import { hasLongLine, searchBspFolder } from './bsp-search.js';
 import {
   type CacheSecurityContext,
   inactiveListUserKey,
@@ -1346,7 +1346,15 @@ async function handleSAPReadBase(
       }
       const { appName, path } = resolveBspNameAndPath(name, args.include as string | undefined);
       const content = await client.getBspPathContent(appName, path);
-      if (content.kind === 'file') return args.grep ? grepText(content.content) : textResult(content.content);
+      if (content.kind === 'file') {
+        if (!args.grep) return textResult(content.content);
+        return grepText(
+          content.content,
+          hasLongLine(content.content)
+            ? `INCOMPLETE: only the first ${MAX_GREP_LINE_LENGTH} characters of each line were searched.`
+            : undefined,
+        );
+      }
       return args.grep
         ? searchBspFolder(client, appName, content.nodes, String(args.grep))
         : textResult(toolJson(content.nodes));

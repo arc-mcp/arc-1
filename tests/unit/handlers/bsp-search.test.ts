@@ -69,6 +69,11 @@ it('searches only the requested folder or file', async () => {
   expect(requested).toEqual(['ZAPP/manifest.json']);
 });
 
+it('says that a long line of a single file was searched in part', async () => {
+  const file = await search({ name: 'ZAPP', include: 'webapp/Component-preload.js' });
+  expect(file.content[0]!.text).toContain('INCOMPLETE: only the first');
+});
+
 it('searches a namespaced application', async () => {
   expect((await search({ name: '/NS/APP' })).content[0]!.text).toContain('=== /Main.js ===');
 });
