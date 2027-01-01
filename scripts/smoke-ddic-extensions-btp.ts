@@ -6,17 +6,18 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AdtClient } from '../src/adt/client.js';
 import { detectSystemType } from '../src/adt/features.js';
-import { createBearerTokenProvider, loadServiceKeyFile } from '../src/adt/oauth.js';
+import { loadServiceKeyFile, performBrowserLogin } from '../src/adt/oauth.js';
 import { defaultSafetyConfig } from '../src/adt/safety.js';
 import { initLogger } from '../src/server/logger.js';
 import { createServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG } from '../src/server/types.js';
+import { failLogin, hasAuthoredSource } from '../tests/helpers/ddic-qualification.js';
 
 initLogger('text', 'info');
 const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || '');
 const token = process.env.TEST_BTP_ACCESS_TOKEN;
-const bearerTokenProvider = token ? async () => token : createBearerTokenProvider(key);
-await bearerTokenProvider();
+const accessToken = token || (await performBrowserLogin(key).catch(failLogin)).access_token;
+const bearerTokenProvider = async () => accessToken;
 const sap = new AdtClient({
   baseUrl: key.url,
   client: key.abap?.sapClient || '100',
@@ -92,7 +93,7 @@ try {
         const expanded = extensions === 'sources';
         if (expanded && expected)
           assert(
-            content.some(({ text }) => new RegExp(`^\\[extension source TABL ${expected} .*\\n\\s*\\S`).test(text)),
+            content.some(({ text }) => hasAuthoredSource(text, expected)),
             `Missing source of ${expected}, omissions: ${JSON.stringify(summary.omissions)}`,
           );
         assert(summary.consumed.sends <= (expanded ? 20 : 6));
