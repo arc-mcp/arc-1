@@ -20,6 +20,23 @@ export interface ElementInfo {
 /** An element is either named by its ABAP full name or found at a cursor in the posted source. */
 export type ElementTarget = { fullName: string } | { uri: string; line: number; column: number; source: string };
 
+/** Tags of ABAP full names. Classes, interfaces and dictionary types share one namespace. */
+const FULL_NAME_TAGS: Record<string, string> = {
+  CLAS: 'TY',
+  INTF: 'TY',
+  DTEL: 'TY',
+  TABL: 'TY',
+  TTYP: 'TY',
+  FUNC: 'FU',
+  DOMA: 'DO',
+};
+
+/** CLAS for CLAS/OC; a function module has the ADT type FUGR/FF. */
+export function elementKind(type: string): string {
+  const adtType = type.trim().toUpperCase();
+  return adtType === 'FUGR/FF' ? 'FUNC' : (adtType.split('/', 1)[0] ?? '');
+}
+
 /** ABAP full name of an object or of CLASS=>METHOD, where METHOD may be INTERFACE~METHOD. */
 export function elementFullName(type: string, name: string): string {
   const [object = '', member, ...rest] = name.trim().toUpperCase().split('=>');
@@ -27,8 +44,13 @@ export function elementFullName(type: string, name: string): string {
   if (rest.length || parts.length > 2 || ![object, ...parts].every((part) => NAME.test(part))) {
     throw new AdtError(`"${name}" is not an object name or CLASS=>METHOD.`);
   }
-  const kind = type.toUpperCase().split('/', 1)[0];
-  const tag = type.toUpperCase() === 'FUGR/FF' || kind === 'FUNC' ? 'FU' : kind === 'DOMA' ? 'DO' : 'TY';
+  const kind = elementKind(type);
+  const tag = type ? FULL_NAME_TAGS[kind] : 'TY';
+  if (!tag) {
+    throw new AdtError(
+      `Element info has no type ${type}. Use ${Object.keys(FULL_NAME_TAGS).join(', ')}, or leave type out.`,
+    );
+  }
   if (member !== undefined && tag !== 'TY') throw new AdtError('Only classes and interfaces have methods.');
   const method = parts.at(-1);
   return (

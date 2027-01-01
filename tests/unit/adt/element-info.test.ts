@@ -45,6 +45,7 @@ describe('elementFullName', () => {
     ['', 'ZCL A'],
     ['', '\\TY:ZCL_A'],
     ['FUNC', 'Z_A=>B'],
+    ['DDLS', 'ZDEMO_VIEW'],
   ])('refuses %s %s', (type, name) => {
     expect(() => elementFullName(type, name)).toThrow();
   });

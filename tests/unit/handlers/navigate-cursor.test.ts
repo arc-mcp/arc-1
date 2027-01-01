@@ -78,4 +78,19 @@ describe('SAPNavigate element_info', () => {
     expect(result.isError).toBeFalsy();
     expect(result.content[0]?.text).toBe('SAP has no element ZCL_NONE=>RUN.');
   });
+
+  it('refuses an object of another type than the one asked for', async () => {
+    mockFetch.mockResolvedValue(
+      mockResponse(
+        200,
+        '<abapsource:elementInfo xmlns:abapsource="http://www.sap.com/adt/abapsource" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:type="DTEL/DE" adtcore:name="ZDEMO"/>',
+        { 'x-csrf-token': 'T' },
+      ),
+    );
+    const args = { action: 'element_info', name: 'zdemo' };
+    const wrong = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', { ...args, type: 'CLAS' });
+    expect(wrong.content[0]?.text).toBe('ZDEMO is DTEL/DE, not CLAS.');
+    const right = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', { ...args, type: 'DTEL' });
+    expect(right.isError).toBeFalsy();
+  });
 });

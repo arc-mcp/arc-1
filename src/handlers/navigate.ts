@@ -6,7 +6,7 @@
 import type { AdtClient } from '../adt/client.js';
 import { type DefinitionResult, findDefinition, getCompletion } from '../adt/codeintel.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
-import { elementFullName, getElementInfo } from '../adt/element-info.js';
+import { elementFullName, elementKind, getElementInfo } from '../adt/element-info.js';
 import { AdtApiError } from '../adt/errors.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
 import { identifyAdtUri } from '../adt/relation-objects.js';
@@ -193,6 +193,11 @@ export async function handleSAPNavigate(
         client.safety,
         name ? { fullName: elementFullName(String(args.type ?? ''), name) } : { uri, line, column, source },
       );
+      // SAP answers with the object of that name, which can have another type than the one asked for.
+      const kind = elementKind(String(args.type ?? ''));
+      if (info && name && kind && !name.includes('=>') && elementKind(info.type) !== kind) {
+        return errorResult(`${name.toUpperCase()} is ${info.type}, not ${kind}.`);
+      }
       return textResult(info ? toolJson(info) : `SAP has no element ${name || 'at this position'}.`);
     }
     case 'hierarchy': {
