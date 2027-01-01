@@ -18,6 +18,8 @@ export interface AtcFinding {
   object?: AtcObjectIdentity;
   quickfixInfo?: string;
   hasQuickfix?: boolean;
+  /** Path of SAP's explanation of the finding, for getAtcDocumentation. */
+  documentation?: string;
 }
 
 /**
@@ -634,6 +636,9 @@ function parseAtcFinding(finding: Record<string, unknown>): AtcFinding {
 
   const quickfixInfoRaw = finding['@_quickfixInfo'];
   const quickfixNode = nodeRecord(finding.quickfixes);
+  const documentation = nodeRecords(finding.link).find(
+    (link) => link['@_rel'] === 'http://www.sap.com/adt/relations/documentation',
+  )?.['@_href'];
   const quickfixKinds = ['manual', 'automatic', 'pseudo'];
   return {
     priority: Number(String(finding['@_priority'] ?? '')),
@@ -643,6 +648,7 @@ function parseAtcFinding(finding: Record<string, unknown>): AtcFinding {
     line,
     ...(quickfixInfoRaw == null ? {} : { quickfixInfo: String(quickfixInfoRaw) }),
     hasQuickfix: quickfixKinds.some((kind) => String(quickfixNode?.[`@_${kind}`] ?? 'false').toLowerCase() === 'true'),
+    ...(documentation ? { documentation: String(documentation) } : {}),
   };
 }
 

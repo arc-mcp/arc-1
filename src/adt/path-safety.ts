@@ -1,6 +1,7 @@
 /** Security boundary for caller- or response-provided SAP ADT request paths. */
 
 export const ADT_ROOT_PATH = '/sap/bc/adt/';
+export const ATC_DOCUMENTATION_PATH = '/sap/bc/adt/documentation/atc/';
 
 const VALIDATION_ORIGIN = 'https://arc1.invalid';
 const ENCODED_SLASH = /%2f/i;

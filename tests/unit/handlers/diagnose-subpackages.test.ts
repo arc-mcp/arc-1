@@ -15,6 +15,7 @@ const targets: Record<string, Record<string, unknown>> = {
   atc_ci: { packages: ['ZTEST'] },
   atc_exemption_proposal: { worklistId: 'SYNTHETIC-WORKLIST', markerId: 'SYNTHETIC-MARKER' },
   atc_variants: {},
+  atc_docs: { detailUrl: '/sap/bc/adt/documentation/atc/documents/itemid/A1/index/1' },
   cds_testcases: { name: 'ZI_TEST' },
   dumps: {},
   feed_schema: {},

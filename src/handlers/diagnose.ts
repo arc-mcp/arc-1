@@ -4,6 +4,7 @@
  */
 
 import { type AtcBatchObject, atcDdicObjectUrl, runAtcBatch } from '../adt/atc-batch.js';
+import { getAtcDocumentation } from '../adt/atc-documentation.js';
 import { ATC_PROPOSAL_ACTION, readAtcExemptionProposal } from '../adt/atc-exemption-proposal.js';
 import type { AunitAlert, AunitProgramSource, AunitRunResult } from '../adt/aunit.js';
 import {
@@ -62,6 +63,7 @@ import { detectAbapRelease } from '../adt/features.js';
 import { type FeedFilter, readDumpFeedSchema } from '../adt/feed-schema.js';
 import { findIncludeStatements } from '../adt/include-expansion.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
+import { ATC_DOCUMENTATION_PATH, isCanonicalHostRelativeAdtPath } from '../adt/path-safety.js';
 import { isServerDrivenReadType } from '../adt/server-driven.js';
 import type {
   DumpDetail,
@@ -960,6 +962,15 @@ export async function handleSAPDiagnose(
       );
       return result.available ? textResult(toolJson(result)) : errorResult(toolJson(result));
     }
+    case 'atc_docs': {
+      const detailUrl = String(args.detailUrl ?? '');
+      if (!isCanonicalHostRelativeAdtPath(detailUrl, ATC_DOCUMENTATION_PATH)) {
+        return errorResult(
+          `"atc_docs" requires detailUrl: the "documentation" of a finding from action="atc" (${ATC_DOCUMENTATION_PATH}...).`,
+        );
+      }
+      return textResult(await getAtcDocumentation(client.http, client.safety, detailUrl));
+    }
     case 'atc_variants': {
       // Discover which check variant to pass to action="atc": the system default (which action="atc"
       // resolves and sends itself when no variant is given — SAP does NOT apply it on an empty
@@ -1340,7 +1351,7 @@ export async function handleSAPDiagnose(
     }
     default:
       return errorResult(
-        `Unknown SAPDiagnose action: ${action}. Supported: syntax, unittest, unittest_ci, atc, atc_ci, atc_variants, cds_testcases, object_state, quickfix, apply_quickfix, dumps, traces, trace_start, trace_requests, trace_cancel, system_messages, gateway_errors, odata_perf, cds_sql, sql_trace_state, set_sql_trace_state, sql_trace_directory, authorization_trace`,
+        `Unknown SAPDiagnose action: ${action}. Supported: syntax, unittest, unittest_ci, atc, atc_ci, atc_variants, atc_docs, cds_testcases, object_state, quickfix, apply_quickfix, dumps, traces, trace_start, trace_requests, trace_cancel, system_messages, gateway_errors, odata_perf, cds_sql, sql_trace_state, set_sql_trace_state, sql_trace_directory, authorization_trace`,
       );
   }
 }

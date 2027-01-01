@@ -1151,6 +1151,7 @@ const sapDiagnoseInput = z
       'atc_exemption_proposal',
       'atc_ci',
       'atc_variants',
+      'atc_docs',
       'cds_testcases',
       'dumps',
       'feed_schema',
@@ -1364,7 +1365,6 @@ function validateSapDiagnoseInput(input: z.output<typeof sapDiagnoseInput>, ctx:
       });
     }
   }
-
   if (
     input.action === 'gateway_errors' &&
     input.detailUrl !== undefined &&

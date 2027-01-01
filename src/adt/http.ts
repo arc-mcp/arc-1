@@ -29,7 +29,7 @@ import {
 import { parseRetryAfter } from './http-retry-after.js';
 import { prepareDataPreviewWireBody } from './http-wire-body.js';
 import { legacyContentHandlerFallback, rejectEmptyAdtHtmlResponse } from './legacy-content-handler.js';
-import { assertNoUrlDotSegments } from './path-safety.js';
+import { ATC_DOCUMENTATION_PATH, assertNoUrlDotSegments } from './path-safety.js';
 import { fetchWithAttemptBudget } from './request-attempt-budget.js';
 import { checkObjectTransport, type MultiTargetWritePolicy } from './safety.js';
 import { hasSecuritySessionCookie, SecuritySessionGate } from './security-session-gate.js';
@@ -1091,7 +1091,7 @@ export class AdtHttpClient {
       status === 200 &&
       path.startsWith('/sap/bc/adt/') &&
       (contentType?.startsWith('text/html') || isDiscovery) &&
-      looksLikeLoginPage(body)
+      looksLikeLoginPage(body, path.startsWith(ATC_DOCUMENTATION_PATH))
     ) {
       if (this.isCookieAuthMode()) {
         this.clearCookiesAndMark();
@@ -1660,12 +1660,12 @@ function usableCsrfToken(response: Response): string | undefined {
  * `<h4>`, `<table>`, `<div>`, etc. — those must not be treated as login
  * redirects.
  */
-function looksLikeLoginPage(body: string): boolean {
-  if (!body) return false;
+function looksLikeLoginPage(body: string, documentation = false): boolean {
   const trimmed = body.trimStart().slice(0, 2048);
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
-  if (lower.startsWith('<!doctype html') || lower.startsWith('<html')) return true;
+  // A documentation page is a whole HTML document too; a logon or SSO page differs by its form.
+  if (lower.startsWith('<!doctype html') || lower.startsWith('<html')) return !documentation || /<form\b/i.test(body);
   // Classic SAP logon form markers (SICF logon / Fiori logon).
   if (/sap-system-login|logonform|sap-ui-bootstrap|sapsystemlogin|sap-logon/i.test(trimmed)) return true;
   return false;

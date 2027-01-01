@@ -1121,7 +1121,8 @@ export function getToolDefinitions(
         '- "unittest": harmless ABAP Unit for CLAS/PROG/FUGR or DEVC (exact; includeSubpackages recurses).\n' +
         '- "unittest_ci": harmless package tests with source reconciliation; empty/incomplete runs fail.\n' +
         (btp ? ATC_CHECK_GUIDANCE : ATC_PROPOSAL_GUIDANCE) +
-        '- "cds_testcases": read suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n' +
+        '- "atc_docs": explain a finding (detailUrl=its documentation).\n' +
+        '- "cds_testcases": suggested CDS Unit tests (name; SAP_BASIS 8.16+).\n' +
         '- "object_state": active/inactive ETags/hashes/divergence (name+type; CLAS includes). No server-driven types.\n' +
         '- "quickfix": proposals: name+type+source+line; optional column/sourceUri.\n' +
         '- "apply_quickfix": text deltas, no save; quickfix inputs + proposalUri/proposalUserContent.\n' +
@@ -1149,6 +1150,7 @@ export function getToolDefinitions(
               ...(btp ? [] : [ATC_PROPOSAL_ACTION]),
               'atc_ci',
               'atc_variants',
+              'atc_docs',
               'cds_testcases',
               'dumps',
               'feed_schema',
@@ -1229,7 +1231,7 @@ export function getToolDefinitions(
           version: {
             type: 'string',
             enum: ['active', 'inactive'],
-            description: 'syntax source version (default active); inactive checks pending changes.',
+            description: 'syntax source version (default active); inactive=pending changes.',
           },
           proposalUri: {
             type: 'string',
@@ -1261,7 +1263,7 @@ export function getToolDefinitions(
           },
           detailUrl: {
             type: 'string',
-            description: 'Detail path: canonical /sap/bc/adt/gw/errorlog/...; no absolute URLs.',
+            description: 'gateway_errors: canonical /sap/bc/adt/gw/errorlog/... path.',
           },
           errorType: {
             type: 'string',

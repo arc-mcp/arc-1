@@ -164,6 +164,7 @@ export const ACTION_POLICY: Record<string, ActionPolicy> = {
   'SAPDiagnose.atc_exemption_proposal': { scope: 'read', opType: OperationType.Read },
   'SAPDiagnose.atc_ci': { scope: 'read', opType: OperationType.Read },
   'SAPDiagnose.atc_variants': { scope: 'read', opType: OperationType.Read },
+  'SAPDiagnose.atc_docs': { scope: 'read', opType: OperationType.Read },
   'SAPDiagnose.cds_testcases': { scope: 'read', opType: OperationType.Read },
   'SAPDiagnose.dumps': { scope: 'read', opType: OperationType.Read },
   'SAPDiagnose.feed_schema': { scope: 'read', opType: OperationType.Read },

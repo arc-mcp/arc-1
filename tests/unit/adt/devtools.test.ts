@@ -2505,6 +2505,7 @@ describe('DevTools', () => {
       expect(result.findings[0]?.messageTitle).toContain('DB Operation INSERT');
       expect(result.findings[0]?.line).toBe(86);
       expect(result.findings[0]?.quickfixInfo).toContain('atc:');
+      expect(result.findings[0]?.documentation).toMatch(/^\/sap\/bc\/adt\/documentation\/atc\/.+\/index\/382$/);
       expect(result.findings[0]?.hasQuickfix).toBe(false);
       expect(result).toMatchObject({
         worklistId: '1E814DFAAE5E1FE197E6112F5FDC38A2',
