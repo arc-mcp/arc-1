@@ -2039,7 +2039,7 @@ SAPActivate(action="publish_srvb", type="SRVB", name="ZUI_TRAVEL_O4", service_ty
 
 ## SAPNavigate
 
-Navigate code: find definitions, references (where-used), code completion, and class hierarchy.
+Navigate code: find definitions, references (where-used), code completion, element info, and class hierarchy.
 
 An [experimental `relations` action](live-relations.md) adds bounded live metadata
 networks for qualified ABAP object types. It is listed automatically unless denied or SAP discovery
@@ -2050,10 +2050,10 @@ The existing actions below are unchanged.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `action` | string | Yes | `definition`, `references`, `completion`, or `hierarchy` |
+| `action` | string | Yes | `definition`, `references`, `completion`, `element_info`, or `hierarchy` |
 | `uri` | string | No | Source URI of the object. Optional for `references` if `type`+`name` are provided. |
-| `type` | string | No | Object type (PROG, CLAS, INTF, FUNC, etc.) — alternative to `uri` for `references`. |
-| `name` | string | No | Object name — alternative to `uri` for `references`. |
+| `type` | string | No | Object type (PROG, CLAS, INTF, FUNC, etc.) — alternative to `uri` for `references`. For `element_info`: needed only for `FUNC` and `DOMA`. |
+| `name` | string | No | Object name — alternative to `uri` for `references`. For `element_info` also `CLASS=>METHOD` or `CLASS=>INTERFACE~METHOD`. |
 | `objectType` | string | No | For `references`: keep only results of this ADT type, slash format (`CLAS/OC`, `PROG/P`, `FUGR/FF`). A bare prefix (`CLAS`) matches every subtype. Always filtered locally. |
 | `packages` | string[] | No | For `references`: 1–20 exact package names, e.g. `["$TMP"]`. No wildcards or implicit subpackages. |
 | `detail` | string | No | For `references`: `objects` (default), `positions`, or `snippets`. Details expand at most 10 native nodes. |
@@ -2070,7 +2070,7 @@ actions keep their behavior. Strict-client relation-only placeholders on other a
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `action` | string | Yes | `definition`, `references`, `completion`, `hierarchy`, or `relations` (when available) |
+| `action` | string | Yes | `definition`, `references`, `completion`, `element_info`, `hierarchy`, or `relations` (when available) |
 | `type` | string | For relations | `CLAS`, `INTF`, `DDLS`, `DCLS`, `TABL`, `TTYP`, `DTEL`, `DOMA`, `PROG`, `INCL`, `FUNC`, `FUGR`, `VIEW`, `ENHO`, `ENHS`, `MSAG`, `BDEF`, `SRVD`, `TRAN`, `SHLP`, `SKTD`, `ENQU`, `TYPE`, `EVTB`, `DSFD`. Only BAdI implementation/spot subtypes are qualified for ENHO/ENHS. See [type-specific limits](live-relations.md#qualified-object-types). |
 | `name` | string | For relations | Root object name, including namespaced names such as `/BOBF/CL_FRW_FACTORY`. |
 | `direction` | string | No | For `relations`: `outgoing` (default, dependencies) or `incoming` (usages). |
@@ -2130,6 +2130,17 @@ with an empty `referencedObjectIdentifier`. An absent or nonempty identifier kee
 native-only: an implementation relationship does not establish a reference to a selected member
 or another type mentioned in the source.
 
+**Element info action:** Returns what ADT shows for one element on F2, as JSON with `type`, `name`,
+`documentation` (ABAP Doc as text), `properties` and nested `elements`. For a method or function module
+the elements are its parameters and exceptions, for a class or interface its public components, for a
+table or structure its fields. No source is read.
+
+Name the element (`name`, for a method `CLASS=>METHOD`), or point at it with `uri`, `line`, `column` and
+the current `source`; a cursor also finds local variables and types. SAP does not name the owner of a type
+defined in a class or interface: `TYPE zif_order=>ty_item` comes back as `TYPE TY_ITEM`. A name needs a
+release whose discovery template for `abapsource/codecompletion/elementinfo` lists `fullname`, probably
+SAP_BASIS 7.52 or later; the cursor form has no such limit.
+
 **Hierarchy action:** Returns the class inheritance chain via `SEOMETAREL`: superclass (or null), implemented interfaces, and direct subclasses. Requires `name` parameter (class name). It needs either table preview (`SAP_ALLOW_DATA_PREVIEW=true` + `data` scope) or freestyle SQL (`SAP_ALLOW_FREE_SQL=true` + `sql` scope). ARC-1 uses SQL when available and falls back to named table preview.
 
 Without changing permissions, inspect the global class declaration using
@@ -2146,6 +2157,8 @@ SAPNavigate(action="references", type="CLAS", name="ZCL_ORDER", packages=["ZORDE
 SAPNavigate(action="references", type="CLAS", name="ZCL_ORDER", line=12, column=12)
 SAPNavigate(action="references", type="CLAS", name="ZCL_ORDER", objectType="PROG/P")
 SAPNavigate(action="completion", uri="/sap/bc/adt/programs/programs/ztest/source/main", line=10, column=15, source="...")
+SAPNavigate(action="element_info", name="ZCL_ORDER=>CREATE")
+SAPNavigate(action="element_info", type="FUNC", name="RFC_READ_TABLE")
 SAPNavigate(action="hierarchy", name="ZCL_ORDER")
 ```
 

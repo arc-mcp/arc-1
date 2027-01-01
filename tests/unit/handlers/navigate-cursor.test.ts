@@ -57,3 +57,25 @@ describe.each(['completion', 'definition'])('SAPNavigate %s source cursor bounds
     expect(new URL(String(request?.[0])).searchParams.get('uri')).toBe(`${uri}#start=${line},${column}`);
   });
 });
+
+describe('SAPNavigate element_info', () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    mockFetch.mockResolvedValue(mockResponse(200, '', { 'x-csrf-token': 'T' }));
+  });
+
+  it('needs a name or a cursor with its source', async () => {
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', { action: 'element_info', uri });
+    expect(result.isError).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('says when SAP has no such element', async () => {
+    const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPNavigate', {
+      action: 'element_info',
+      name: 'ZCL_NONE=>RUN',
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]?.text).toBe('SAP has no element ZCL_NONE=>RUN.');
+  });
+});

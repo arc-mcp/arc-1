@@ -143,7 +143,7 @@ sequence.
 | [FEAT-95](#feat-95) | Retire the TABLE_CONTENTS sqlFilter | P3 | S | Needs research | Data access |
 | [FEAT-98](#feat-98) | Native CDS preview route | P3 | S | Revisit on trigger | Data access |
 | [FEAT-90](#feat-90) | Historical transport scope beyond source | P2 | M | Needs research | Developer workflow |
-| [FEAT-36](#feat-36) | Type information | P3 | S | Blocked | Code intelligence |
+| [FEAT-36](#feat-36) | Type information on older releases | P3 | S | Needs research | Code intelligence |
 | [FEAT-79](#feat-79) | DDIC-aware dependency context | P2 | M | Needs research | Code intelligence |
 | [FEAT-96](#feat-96) | Bounded class overview and large-read policy | P2 | M | Needs research | Code intelligence |
 | [FEAT-97](#feat-97) | Complete SHLP definitions and effective appends | P3 | M | Needs research | Object coverage |
@@ -1646,18 +1646,19 @@ refuses for the same SELECT, or SAP limits the `/cds` SQL body to the view in `d
 the closed PR's branch.
 
 <a id="feat-36"></a>
-### FEAT-36 — Type information
+### FEAT-36 — Type information on older releases
 
-- **Priority / effort / status:** P3 / S / Blocked
+- **Priority / effort / status:** P3 / S / Needs research
 - **Category:** Code intelligence
 
-**Idea.** Return inferred or declared ABAP type information at a source position.
+`SAPNavigate(action="element_info")` returns the declared type of an element by name or at a source
+position, through `POST /sap/bc/adt/abapsource/codecompletion/elementinfo`.
 
-**Why it remains.** No reliable endpoint has been found on the available systems. Reconstructing
-types locally would duplicate a compiler incompletely.
+**Why it remains.** The request with a name needs the `fullname` parameter, which older releases do not
+have. The answers were recorded by [sapcli](https://github.com/jfilak/sapcli/blob/master/sap/adt/elementinfo.py)
+on SAP_BASIS 8.16; other releases have not been compared.
 
-**Unblock when.** ADT discovery exposes a supported endpoint and it can be demonstrated on a real
-object and release.
+**Resume with.** Read the discovery template and one method by name and by cursor on 7.50, 7.58 and BTP.
 
 <a id="feat-79"></a>
 ### FEAT-79 — DDIC-aware dependency context

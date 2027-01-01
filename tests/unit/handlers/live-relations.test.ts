@@ -113,6 +113,7 @@ describe('automatic live relations integration', () => {
       'definition',
       'references',
       'completion',
+      'element_info',
       'hierarchy',
       'relations',
     ]);

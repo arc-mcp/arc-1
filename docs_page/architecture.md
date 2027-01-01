@@ -217,7 +217,7 @@ Standard mode groups many ADT endpoints into 12 intent-based tools.
 | `SAPSearch` | Object search and source-code search. | Source-code search depends on backend support. |
 | `SAPWrite` | Create, update, delete, method surgery, RAP batch/scaffold actions. | Registered only when writes are enabled. |
 | `SAPActivate` | Activate objects and publish/unpublish service bindings. | Registered only when writes are enabled. |
-| `SAPNavigate` | Definition, references, completion, hierarchy. | Some ADT read endpoints use POST. |
+| `SAPNavigate` | Definition, references, completion, element info, hierarchy. | Some ADT read endpoints use POST. |
 | `SAPQuery` | Saved SAPscript long texts or freestyle ABAP SQL. | Long texts require `data` scope + `SAP_ALLOW_DATA_PREVIEW`; SQL requires `sql` scope + `SAP_ALLOW_FREE_SQL`. Both flags default off. |
 | `SAPContext` | Dependency context, usages, and CDS impact analysis. | Usages query SAP’s live where-used index. |
 | `SAPLint` | Local abaplint, formatting, formatter settings, pre-write validation helpers. | Formatter settings mutation needs write permission. |

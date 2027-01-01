@@ -1268,10 +1268,11 @@
             "definition",
             "references",
             "completion",
+            "element_info",
             "hierarchy",
             "relations"
           ],
-          "description": "Navigation action"
+          "description": "element_info: signature/ABAP Doc by name (CLASS=>METHOD) or cursor"
         },
         "uri": {
           "type": "string",

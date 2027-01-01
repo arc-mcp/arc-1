@@ -1035,7 +1035,7 @@ export const SAPActivateSchema = z
 
 export const SAPNavigateSchema = z
   .object({
-    action: z.enum(['definition', 'references', 'completion', 'hierarchy', 'relations']),
+    action: z.enum(['definition', 'references', 'completion', 'element_info', 'hierarchy', 'relations']),
     uri: z.string().optional(),
     type: z.string().optional(),
     name: z.string().optional(),

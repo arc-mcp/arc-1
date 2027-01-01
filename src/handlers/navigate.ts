@@ -6,6 +6,7 @@
 import type { AdtClient } from '../adt/client.js';
 import { type DefinitionResult, findDefinition, getCompletion } from '../adt/codeintel.js';
 import { DataSourcePolicyError } from '../adt/data-source-policy.js';
+import { elementFullName, getElementInfo } from '../adt/element-info.js';
 import { AdtApiError } from '../adt/errors.js';
 import { internalOperationDenial } from '../adt/internal-data-operations.js';
 import { identifyAdtUri } from '../adt/relation-objects.js';
@@ -180,6 +181,20 @@ export async function handleSAPNavigate(
         }),
       );
     }
+    case 'element_info': {
+      const name = String(args.name ?? '').trim();
+      if (!name && (!uri || !hasCursorAndSource(args, line, column, source))) {
+        return errorResult(
+          'Element info needs name (an object, or CLASS=>METHOD), or uri, line, column and source: pass current source text and integer ADT cursor coordinates within that source (line >= 1, 0 <= column <= line length).',
+        );
+      }
+      const info = await getElementInfo(
+        client.http,
+        client.safety,
+        name ? { fullName: elementFullName(String(args.type ?? ''), name) } : { uri, line, column, source },
+      );
+      return textResult(info ? toolJson(info) : `SAP has no element ${name || 'at this position'}.`);
+    }
     case 'hierarchy': {
       const className = String(args.name ?? '').toUpperCase();
       if (!className) {
@@ -271,7 +286,7 @@ export async function handleSAPNavigate(
     }
     default:
       return errorResult(
-        `Unknown SAPNavigate action: ${action}. Supported: definition, references, completion, hierarchy`,
+        `Unknown SAPNavigate action: ${action}. Supported: definition, references, completion, element_info, hierarchy`,
       );
   }
 }

@@ -1021,8 +1021,8 @@ export function getToolDefinitions(
       properties: {
         action: {
           type: 'string',
-          enum: ['definition', 'references', 'completion', 'hierarchy'],
-          description: 'Navigation action',
+          enum: ['definition', 'references', 'completion', 'element_info', 'hierarchy'],
+          description: 'element_info: signature/ABAP Doc by name (CLASS=>METHOD) or cursor',
         },
         uri: {
           type: 'string',
