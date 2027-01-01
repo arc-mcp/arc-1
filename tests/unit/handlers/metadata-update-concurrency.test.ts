@@ -8,7 +8,7 @@ import { AdtClient, createClient, mockFetch } from './setup-undici-mock.js';
 
 const { handleToolCall } = await import('../../../src/handlers/dispatch.js');
 const { resetCachedFeatures } = await import('../../../src/handlers/feature-cache.js');
-const { buildCreateXml } = await import('../../../src/handlers/write-helpers.js');
+const { buildCreateXml, SERVICEBINDING_V2_ACCEPT } = await import('../../../src/handlers/write-helpers.js');
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/xml/${name}`, import.meta.url), 'utf8');
 const ktd = `<sktd:docu xmlns:sktd="http://www.sap.com/wbobj/texts/sktd" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="ZDOC" adtcore:description="Original">
 <adtcore:packageRef adtcore:name="$TMP"/><sktd:element><sktd:id>ZDOC</sktd:id><sktd:text>${Buffer.from('Original prose').toString('base64')}</sktd:text><adtcore:objectReference/></sktd:element></sktd:docu>`;
@@ -127,6 +127,77 @@ describe('metadata updates preserve edits committed before the lock', () => {
     expect(client.http).toBe(originalHttp);
   });
 
+  const srvb = cases.find((row) => row.type === 'SRVB')!;
+  const second = '<srvb:content srvb:version="0002"><srvb:serviceDefinition adtcore:name="ZSECOND"/></srvb:content>';
+  const twoVersions = { ...srvb, xml: srvb.xml.replace('</srvb:services>', `${second}</srvb:services>`) };
+  const sql = { ...srvb, xml: srvb.xml.replace('srvb:type="ODATA"', 'srvb:type="SQL"') };
+  const updateSrvb = (patch: Record<string, unknown>) =>
+    handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
+      action: 'update',
+      type: 'SRVB',
+      name: srvb.name,
+      ...patch,
+    });
+
+  it.each([{}, { description: 'Updated' }])(
+    'refuses bindingType on SRVB updates before SAP I/O (%#)',
+    async (patch) => {
+      const calls = sap(srvb);
+      const result = await updateSrvb({ bindingType: 'ODataV2-UI', ...patch });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('bindingType');
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('updates only the SQL binding description when the service version matches', async () => {
+    const calls = sap(sql);
+    expect((await updateSrvb({ description: 'Updated', version: '0001' })).isError).toBeUndefined();
+    expect(calls.find((c) => c.method === 'PUT')?.body).toBe(
+      sql.xml.replace('Service Binding Travel Draft Scenario', 'Updated'),
+    );
+  });
+
+  it.each([srvb, twoVersions])('SRVB update returns every stored value it does not change', async (row) => {
+    const calls = sap(row);
+    const patch = { description: ' New & $1 ', category: '1', odataVersion: 'V2' };
+    expect((await updateSrvb(patch)).isError).toBeUndefined();
+    expect(calls.find((c) => c.method === 'PUT')?.body).toBe(
+      row.xml
+        .replace('Service Binding Travel Draft Scenario', () => 'New &amp; $1')
+        .replace('srvb:version="V4" srvb:category="0"', 'srvb:version="V2" srvb:category="1"'),
+    );
+    // Without this header SAP answers with JSON.
+    const read = mockFetch.mock.calls.find(([url, o]) => o?.method === 'GET' && String(url).includes(srvb.path));
+    expect(read?.[1]?.headers).toMatchObject({ Accept: SERVICEBINDING_V2_ACCEPT });
+  });
+
+  it.each([
+    ['a definition for one of two versions', twoVersions, { serviceDefinition: 'ZNEW' }],
+    ['a version that is not stored', srvb, { version: '0002', serviceDefinition: 'ZNEW' }],
+    ['an OData version as the service version', srvb, { version: 'V4', serviceDefinition: 'ZNEW' }],
+    ['an OData protocol on a SQL binding', sql, { odataVersion: 'V2' }],
+    ['an OData category on a SQL binding', sql, { category: '1' }],
+    [
+      'a version without its own definition',
+      { ...twoVersions, xml: twoVersions.xml.replace('<srvb:serviceDefinition adtcore:name="ZSECOND"/>', '') },
+      { version: '0002', serviceDefinition: 'ZNEW' },
+    ],
+    [
+      'a missing definition in the only version',
+      { ...srvb, xml: srvb.xml.replace(/<srvb:serviceDefinition\b[^>]*\/>/, '') },
+      { serviceDefinition: 'ZNEW' },
+    ],
+    ['no value to change', srvb, { version: '0001' }],
+  ] as const)('SRVB update refuses %s and releases its lock', async (_, row, patch) => {
+    const calls = sap(row);
+    const result = await updateSrvb(patch);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('Nothing was written');
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    expect(calls.some((c) => c.url.includes('_action=UNLOCK'))).toBe(true);
+  });
+
   it.each(cases)('$type reads and merges in the locked session', async (row) => {
     const calls = sap(row);
     const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPWrite', {
@@ -139,6 +210,7 @@ describe('metadata updates preserve edits committed before the lock', () => {
     const put = calls.find((c) => c.method === 'PUT');
     expect(put?.body).toContain('adtcore:description="Colleague description"');
     expect(put?.url).toContain('corrNr=REQ1');
+    if (row === srvb) expect(put?.body).toContain('adtcore:type="SRVD/SRV" adtcore:name="ZNEW"/>');
     const reads = calls.filter((c) => c.method === 'GET' && c.url.includes(row.path));
     expect(reads.some((c) => c.locked && c.stateful && c.cookie.includes('sap-contextid=LOCK_SESSION'))).toBe(true);
     expect(put?.cookie).toContain('sap-contextid=LOCK_SESSION');

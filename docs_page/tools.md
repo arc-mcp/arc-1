@@ -853,10 +853,10 @@ the operation stops.
 | `language` | string | No | Single-target on-premise MSAG only. Uppercase language code such as `DE` or `EN`. Sets the original language on `create` or the text language on a messages-only `update`. Omit to use `SAP_LANGUAGE`. |
 | `deleteMessages` | string[] | No | MSAG update only. Deletes existing message numbers (1–3 digits). Can be combined with `messages` when the numbers are disjoint. |
 | `serviceDefinition` | string | No | SRVB: referenced service definition name (SRVD). Required for SRVB create. |
-| `bindingType` | string | No | SRVB: binding type (default `ODATA`) |
+| `bindingType` | string | No | SRVB create only: binding type (default `ODATA`) |
 | `odataVersion` | string | No | SRVB OData protocol version, `V2` (default) or `V4`; overrides the value inferred from `bindingType`. |
 | `category` | string | No | SRVB: binding category (`0` = UI, `1` = Web API; default `0`) |
-| `version` | string | No | SRVB: service version for binding metadata (default `0001`) |
+| `version` | string | No | SRVB: service version for binding metadata (default `0001`); on update it must exist |
 | `refObjectType` | string | No | Required for SKTD/KTD create: parent ADT type/subtype such as `DDLS/DF`, `BDEF/BDO`, `SRVD/SRV`, `DEVC/K`, `SMBC/TYP` (Business Configuration Maintenance Object), `RONT/ROT` (SAP Object Type, where SAP supports KTDs on this parent), or `SOD1`/`SOD2` (API package / API package assignment). |
 | `refObjectName` | string | No | SKTD/KTD create: documented parent name; defaults to `name`. |
 | `refObjectDescription` | string | No | SKTD/KTD create: optional parent description. Omitted or blank values leave the XML attribute unset. |
@@ -939,6 +939,16 @@ by reading the class back. An empty short text is a text edit. SAP_BASIS 7.58 SP
 stored it as empty, while 7.50 SP02 rejected it. SKTD `dryRun` validates without a lock and does not
 reserve the previewed state. Live SKTD validation uses the locked envelope, so an
 invalid node edit can briefly take a lock but never writes.
+
+#### Service binding updates
+
+An `SRVB` update can change `description` and, on OData bindings, `category` and `odataVersion` (V2 or V4).
+Omit `bindingType` on update. It is only valid on create. ARC-1 preserves other stored values, including the
+service name and further services or versions.
+
+If supplied, `version` must match a stored service version such as `0001`. ARC-1 can change `serviceDefinition`
+only for a binding with one service version. SAP_BASIS 921 SP04 (BTP) refuses even that change. Use ADT to
+add or renumber versions.
 
 #### Table type updates
 

@@ -7,8 +7,10 @@ import {
   type KtdWriteReport,
   type MessageClassMessage,
   rewriteKtdDocument,
+  rewriteServiceBindingXml,
 } from '../../adt/ddic-xml.js';
 import { checkOperation, OperationType } from '../../adt/safety.js';
+import { parseServiceBindingInfo } from '../../adt/service-info.js';
 import { logger } from '../../server/logger.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import { type ToolResult, textResult } from '../shared.js';
@@ -17,6 +19,7 @@ import {
   getMetadataWriteProperties,
   mergeMetadataWriteProperties,
   resolveWriteSystemType,
+  SERVICEBINDING_V2_ACCEPT,
   vendorContentTypeForType,
 } from '../write-helpers.js';
 import type { SapWriteContext } from './context.js';
@@ -44,6 +47,26 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
         result: textResult(
           `${dryRun ? `Dry run for ${type} ${name} — nothing was written.` : `Successfully updated ${type} ${name}.`}\n${summary}`,
         ),
+      };
+    }
+    if (type === 'SRVB') {
+      checkOperation(current.safety, OperationType.Read, 'GetSRVB');
+      const { body: stored } = await current.http.get(objectUrl, { Accept: SERVICEBINDING_V2_ACCEPT });
+      const binding = parseServiceBindingInfo(stored, name);
+      if (args.version && !binding.services.some((service) => service.serviceVersion === args.version)) {
+        throw new Error(
+          `SRVB ${name} has no service version ${args.version}. Nothing was written. Add versions in ADT.`,
+        );
+      }
+      if (args.serviceDefinition !== undefined && binding.services.length !== 1) {
+        throw new Error('Changing serviceDefinition requires exactly one stored service version. Nothing was written.');
+      }
+      if (binding.bindingType !== 'ODATA' && (args.odataVersion !== undefined || args.category !== undefined)) {
+        throw new Error('Only OData bindings support odataVersion and category. Nothing was written.');
+      }
+      return {
+        body: rewriteServiceBindingXml(stored, args),
+        result: textResult(`Successfully updated ${type} ${name}.`),
       };
     }
     const cloud = resolveWriteSystemType(config, current) === 'btp';

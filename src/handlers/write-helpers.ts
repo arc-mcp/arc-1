@@ -277,12 +277,6 @@ export function getMetadataWriteProperties(input: Record<string, unknown>): Reco
  * Internal _description and _package fields carry the existing values
  * for the caller to use as fallbacks.
  */
-function normalizeSrvbCategory(value: unknown): '0' | '1' | undefined {
-  if (value === '0' || value === 0 || value === 'UI') return '0';
-  if (value === '1' || value === 1 || value === 'Web API') return '1';
-  return undefined;
-}
-
 export async function mergeMetadataWriteProperties(
   client: AdtClient,
   type: string,
@@ -398,19 +392,6 @@ export async function mergeMetadataWriteProperties(
         client.safety,
         mergeBadiImplementationDefinition(existing, definition),
       ),
-    };
-  }
-  if (type === 'SRVB') {
-    const { source: existingRaw } = await client.getSrvb(name);
-    const existing = JSON.parse(existingRaw) as Record<string, unknown>;
-    return {
-      _description: existing.description,
-      _package: existing.package,
-      serviceDefinition: provided.serviceDefinition ?? existing.serviceDefinition,
-      bindingType: provided.bindingType ?? existing.bindingType,
-      category: provided.category ?? normalizeSrvbCategory(existing.bindingCategory),
-      version: provided.version ?? existing.serviceVersion,
-      odataVersion: provided.odataVersion ?? existing.odataVersion,
     };
   }
   if (type === 'TTYP') {
@@ -691,7 +672,7 @@ function buildCreateXmlBody(
     case 'SRVB': {
       const serviceDefinition = String(properties?.serviceDefinition ?? '').trim();
       if (!serviceDefinition) {
-        throw new Error('SRVB create/update requires "serviceDefinition" (referenced SRVD name).');
+        throw new Error('SRVB create requires "serviceDefinition" (referenced SRVD name).');
       }
       const categoryRaw = properties?.category;
       const category =
