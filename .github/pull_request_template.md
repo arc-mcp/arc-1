@@ -10,8 +10,8 @@ tokens, cookies, private keys, and customer data from all examples and test evid
   type, config option, auth path) needs an issue where the scope was agreed first: see CONTRIBUTING.md. -->
 - Reproducer or example (before → after):
 
-<!-- For SAP API changes, link the contract evidence: SAP documentation, discovery results,
-or a redacted live request/response. A mock accepting a parameter does not prove SAP supports it. -->
+<!-- For SAP API changes, add supporting documentation or a sanitized discovery/response
+excerpt alongside the ARC-1 run below. Never post raw traces, private URLs or customer code. -->
 
 ## Compatibility and scope
 
@@ -33,22 +33,26 @@ live coverage. Explain known unrelated failures rather than reporting an unquali
 
 ### Real-system testing
 
-For SAP-facing or runtime changes, test against a real SAP system when possible. If you cannot,
-explain why and describe the remaining verification scenario. Documentation-only changes can use N/A.
+Before opening an external PR, even a draft, [test the changed path](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence).
+For SAP changes, use your ARC-1 build on a real, authorized SAP test system. Without access,
+start with an issue and arrange a co-tester. Retest after changes affecting the scenario.
+Trusted same-repository drafts may use SAP CI. Link the run and specific passing case before review.
 
-- Status: <!-- Tested / Not tested (reason) / N/A (reason) -->
-- Tested build and environment: <!-- ARC-1 commit/artifact/version (not just "latest"), SAP product
-  and SAP_BASIS release/SP, deployment/auth route; MCP client/version and OS when relevant. -->
-- Scenario and observed result: <!-- Include the actual MCP or `arc1-cli call` input where relevant.
-  Distinguish end-to-end coverage from raw ADT/helper-only checks. Verify the backend outcome
-  (e.g. read-back, active state, returned rows), not only HTTP 200 or a success message. -->
-- Limits and follow-up verification: <!-- Untested releases/routes, write/transport scenarios,
-  or final-build verification still needed. Refresh evidence after substantive code changes;
-  distinguish earlier-build evidence from tests of this PR's current code. -->
+<!-- Replace the comments below. For changes independent of a live system (docs, CI, offline
+tooling), write "N/A — <reason>" on the Status line and remove the remaining live fields.
+Keep the automated checks above. Lack of access, mocks and skipped checks do not qualify. -->
 
-<!-- Use only an authorized test system and disposable objects for write tests. Where affected,
-check round-trips preserve untouched data and failures release locks/sessions; record cleanup or
-leftovers. Testing every SAP release is not required: state exactly what was and was not tested. -->
+- Status: <!-- Tested, N/A with reason, or pending SAP CI for an internal draft only -->
+- Tested commit: <!-- git rev-parse HEAD from the build that ran -->
+- Environment: <!-- SAP product, SAP_BASIS release/SP or cloud release, deployment/auth route,
+  relevant flags and client/version. For other runtime changes, give the affected environment. -->
+- Setup and steps: <!-- Minimal fixtures, permissions and exact sanitized tool + JSON or commands.
+  Link a co-tester's evidence if applicable. Give the failing build/result for fixes above. -->
+- Expected and observed result: <!-- Concrete values or redacted output. Check the right object,
+  rows or target. Include a relevant negative case. HTTP 200 alone is insufficient. -->
+- Cleanup and limits: <!-- For disposable writes, verify fresh read-back, active/inactive state,
+  untouched data and lock release where relevant. Report leftovers, untested routes/releases
+  and any changes since the tested commit. Never repeat a risky operation for evidence. -->
 
 ## Roadmap
 
