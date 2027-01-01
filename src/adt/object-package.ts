@@ -1,8 +1,9 @@
 import type { AdtClient } from './client.js';
-import { AdtApiError, isNotFoundError } from './errors.js';
+import { AdtApiError, AdtSafetyError, isNotFoundError } from './errors.js';
 import type { AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
 import { assertCanonicalAdtObjectUri } from './path-safety.js';
+import { parseServerDrivenMetadata } from './xml-parser.js';
 
 /** Read the package from an existing ADT object's own metadata. */
 export async function readObjectPackage(
@@ -29,6 +30,20 @@ export async function readObjectPackage(
       error.notFoundMayBeReplayed = false; // SAP has just confirmed it.
       throw error;
     });
+    // Keep the program recovery contract: only a saved copy of the requested program can override a 404.
+    const program = /^\/sap\/bc\/adt\/programs\/programs\/([^/?]+)(?:\?|$)/i.exec(uri)?.[1];
+    if (program) {
+      const meta = parseServerDrivenMetadata(response.body, 'abapProgram');
+      if (
+        meta.type !== 'PROG/P' ||
+        meta.name.toUpperCase() !== decodeURIComponent(program).toUpperCase() ||
+        (meta.version !== 'active' && meta.version !== 'inactive') ||
+        !meta.package?.trim()
+      ) {
+        throw new AdtSafetyError('Cannot verify the package from the returned program metadata.');
+      }
+      return meta.package;
+    }
   }
   const packageRefMatch = response.body.match(/adtcore:packageRef[^>]*adtcore:name="([^"]*)"/);
   if (packageRefMatch?.[1]) return packageRefMatch[1];

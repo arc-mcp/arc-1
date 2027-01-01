@@ -52,6 +52,28 @@ it.each([
   expect(await client().resolveObjectPackage(uri)).toBe(pkg);
 });
 
+const program = `<program:abapProgram adtcore:type="PROG/P" adtcore:name="/NS/ZREPORT" adtcore:version="inactive">
+  <adtcore:packageRef adtcore:name="$TMP"/></program:abapProgram>`;
+it.each([
+  ['wrong program', program.replace('ZREPORT', 'ZOTHER')],
+  ['wrong type', program.replace('PROG/P', 'PROG/I')],
+  ['unsaved version', program.replace('inactive', 'new')],
+  ['ambiguous package', program.replace('</program:', '<adtcore:packageRef adtcore:name="ZOTHER"/></program:')],
+])('refuses activation after a cached miss on %s', async (_label, xml) => {
+  mockFetch
+    .mockResolvedValueOnce(mockResponse(200, xml, { 'x-csrf-token': 'token' }))
+    .mockResolvedValueOnce(mockResponse(200, '<activation activationExecuted="true"/>'));
+  const result = await handleToolCall(client(), DEFAULT_CONFIG, 'SAPActivate', { type: 'PROG', name: '/NS/ZREPORT' });
+  expect(result.isError).toBe(true);
+  expect(result.content[0]?.text).toContain('program metadata');
+  expect(methods()).toEqual(['GET', 'GET']);
+});
+
+it('accepts a saved inactive program with an encoded namespace', async () => {
+  mockFetch.mockResolvedValueOnce(mockResponse(200, program));
+  expect(await client().resolveObjectPackage('/sap/bc/adt/programs/programs/%2FNS%2FZREPORT')).toBe('$TMP');
+});
+
 it('refuses the write before any lock when the second answer names a package outside the allowlist', async () => {
   mockFetch.mockResolvedValueOnce(inPackage('ZOTHER'));
   const result = await remove();
