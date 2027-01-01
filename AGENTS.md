@@ -100,10 +100,15 @@ commits. Tests, full lint and build are not included; CI remains authoritative.
 
 Every code change requires tests (commands: Build & Test). Skip taxonomy: `docs/testing-skip-policy.md`.
 
-For SAP-facing/runtime changes, test on a real authorized SAP test system when possible and record
-the tested build, release, deployment/auth route, observed result, and gaps in the
-[PR template](.github/pull_request_template.md). If unavailable, state why and the remaining scenario;
-never present mocks or skipped tests as live coverage. Documentation-only changes may use N/A.
+**Before external PRs, even drafts**, test changed SAP behavior through your build on a real,
+authorized SAP test system. Without access, seek a co-tester in an issue. Trusted same-repo
+drafts may use SAP CI if it exercises the change before review. Mocks and skips never count.
+Test other runtime changes in context. [Evidence rules](CONTRIBUTING.md#real-system-evidence)
+allow reasoned N/A only for system-independent work. Record commit, release, setup, inputs,
+expected and actual results and cleanup in the [PR template](.github/pull_request_template.md).
+Authors fix and retest. After private preflight, pause review on missing, failed or stale evidence.
+For external PRs, independently retest SAP behavior outside the fork environment on a build
+cleared by a human maintainer.
 
 - Unit mocking: `vi.mock('undici', …)` + `mockResponse` from `tests/helpers/mock-fetch.ts`.
 - Skip policy: `requireOrSkip(ctx, value, reason)` + `SkipReason` constants — never `if (!x) return;` or empty catches.
@@ -123,14 +128,11 @@ never present mocks or skipped tests as live coverage. Documentation-only change
 
 ## Contributing a Change
 
-What review most often had to add or change on contributed PRs and issues. PRs that merged with little
-rework added about 170 lines (median); heavily reworked ones about 1,000.
-
 **Before writing code**
 
 - **Agree scope first for new public surface.** A new tool action, object type, config option or auth
   path needs an issue and a maintainer go-ahead; check open PRs, `main` and the roadmap, since parallel
-  implementations get folded into one. A reproduced bug fix can go straight to a PR.
+  implementations get folded into one. A reproduced bug fix can go straight to a tested PR.
 - **One behavior per PR**, kept as a draft until it is ready for review. Leave speculative options,
   environment variables, retries, hints and release workarounds out of scope.
 - **Reuse the existing path** (XML parser, AFF source write, `withLockedMutation`, shared handlers) and
@@ -139,8 +141,8 @@ rework added about 170 lines (median); heavily reworked ones about 1,000.
 **In the PR**
 
 - **Tests for every edge you touch:** namespaced `/NS/…` names, cache hits, error paths, batch items.
-- **Evidence for a changed SAP contract:** link SAP documentation, discovery output or a redacted wire
-  capture. State the releases you tested and claim nothing about the others.
+- **Evidence for a changed SAP contract** supplements the [real-system test](#testing). Link SAP
+  documentation or give a sanitized discovery or response excerpt. Limit claims to tested releases.
 - **Docs match observed behavior:** update `docs_page/tools.md` and related pages when it changes.
 - **Validate caller-controlled syntax and bounds before SAP I/O;** resolve capabilities and authorization
   against SAP where required and refuse an unverified mutation. Bound downloads and output. A multi-step
@@ -151,14 +153,12 @@ rework added about 170 lines (median); heavily reworked ones about 1,000.
 report/class execution, direct RFC or ARC-1-installed ABAP helpers (principle 8), and features with no
 existing SAP API. Propose an extension.
 
-**Filing an issue** (also when an agent files through the API): follow the form's fields; one problem per
-issue. Give the tool, action and argument structure of the failing call and the error with HTTP status,
-verbatim except that credentials, private URLs, customer source and business data become labeled
-placeholders. Give the running server's exact ARC-1 version (never "latest"; say whether the latest
-release was tested) and SAP_BASIS with SP level. Mention any existing comparison (another MCP client,
-Eclipse ADT, a read-only `arc1-cli call`); never repeat a write to cross-check. A feature that needs an
-SAP operation names the SAP API and the release where it was seen working. Suspected vulnerabilities go
-through [SECURITY.md](SECURITY.md).
+**Issues** (including via API) follow the form. Separate observed SAP behavior, local tests and
+hypotheses. Report one problem, setup, exact tool/action/arguments, error and HTTP status.
+Replace secrets, private URLs, customer source and data with labeled placeholders. Give the
+exact running ARC-1 version, whether latest was tested and SAP_BASIS/SP if known. Include existing
+comparisons only. Never repeat a write. For features, give a test case and known SAP API/release.
+Report suspected vulnerabilities via [SECURITY.md](SECURITY.md).
 
 Maintainers may push commits to your branch; a superseding PR credits you as co-author when it reuses
 your work.

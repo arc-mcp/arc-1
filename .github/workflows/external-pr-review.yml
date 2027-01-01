@@ -184,8 +184,9 @@ jobs:
               `## PR #${pr.number} at ${pr.head.sha}`,
               `Base ${pr.base.sha} · Files ${files.length} (+${current.additions}/-${current.deletions}) · Commits ${current.commits}`,
               '### For the contributor',
-              authorTip ?? 'A small before-and-after example helps reviewers understand the intended behavior.',
-              `[Optional guidance](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md) · If covered already, no reply is needed. You can leave any unavailable live check to maintainers.`,
+              `[Real-system evidence](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md#real-system-evidence) · For SAP changes, contributors must test their build on a real SAP test system before opening a PR, including a draft.`,
+              '**Optional example.** ' + (authorTip ?? 'A small before-and-after example helps reviewers understand the intended behavior.'),
+              'If covered already, no reply is needed.',
               ...lines,
             ].join('\n\n');
             await core.summary.addRaw(summary).write();

@@ -228,9 +228,14 @@ describe('external PR review', () => {
     await run(inventory);
     const [opening, maintainer] = core.summary.addRaw.mock.calls[0][0].split('### Maintainer preflight');
     expect(opening).toContain('### For the contributor');
+    expect(opening).toContain('blob/trusted/CONTRIBUTING.md#real-system-evidence');
+    expect(opening).toContain('real SAP test system before opening a PR, including a draft');
+    expect(opening).toContain('Optional example');
     expect(opening).toContain(suggestion);
     expect(opening).toContain('no reply is needed');
-    expect(opening).not.toMatch(/privateText|::error::|Please fix|dynamic code|Head instructions/);
+    expect(opening).not.toMatch(
+      /privateText|::error::|Please fix|dynamic code|Head instructions|leave any unavailable live check/i,
+    );
     if (path.startsWith('src/')) expect(opening).not.toContain('should still fail');
     expect(maintainer).toContain('Trusted criteria');
     expect(maintainer).toContain('dynamic code');

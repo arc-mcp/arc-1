@@ -5,7 +5,10 @@ labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: "Thanks for the idea! Please [search existing issues](https://github.com/arc-mcp/arc-1/issues?q=is%3Aissue) first — many requests are already tracked."
+      value: |
+        Please [search existing issues](https://github.com/arc-mcp/arc-1/issues?q=is%3Aissue) first.
+        Ideas are welcome without SAP access. Separate what you observed from what you propose.
+        Omit credentials, private URLs, customer source and business data.
 
   - type: checkboxes
     id: preflight
@@ -37,6 +40,15 @@ body:
       required: true
 
   - type: textarea
+    id: acceptance-case
+    attributes:
+      label: How would you verify this?
+      description: Give one small example with a starting state, intended call or steps, and the result that would solve the problem. Say what you have already tried and whether you can test it or need a co-tester. A proposal is fine.
+      placeholder: "On a test system with …, call … and check … . I can test on … / I need a co-tester / offline only."
+    validations:
+      required: true
+
+  - type: textarea
     id: sap-api
     attributes:
       label: Which SAP API would serve this?
@@ -58,7 +70,9 @@ body:
     id: pr-plan
     attributes:
       label: Do you plan to open a PR for this?
-      description: Welcome. A new tool action, object type, config option or auth path needs its scope agreed here before code — please wait for a maintainer reply. See CONTRIBUTING.md.
+      description: |
+        For a new tool action, object type, config option or auth path, wait for explicit maintainer agreement before coding.
+        For SAP changes, [include a real-system run](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence) before opening an external PR, including a draft.
       options:
         - "No"
         - "Yes, after the scope is agreed here"
