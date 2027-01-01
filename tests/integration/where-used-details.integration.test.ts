@@ -39,14 +39,12 @@ describe('where-used filters and snippets — persistent read contract (#1057)',
     );
     expect(objects.references).toContainEqual(expect.objectContaining({ name: consumer }));
     const detailed = await call({ ...args, packages: ['$TMP'], detail: 'snippets' });
-    expect(detailed.usageDetails.usages).toContainEqual(
-      expect.objectContaining({
-        object: consumer,
-        component: 'ZIF_ARC1_TEST~DO_SOMETHING',
-        line: 1,
-        snippet: expect.stringMatching(/zif_arc1_test/i),
-      }),
+    const usage = detailed.usageDetails.usages.find(
+      (row: Record<string, unknown>) => row.object === consumer && row.component === 'ZIF_ARC1_TEST~DO_SOMETHING',
     );
+    expect(usage).toMatchObject({ column: 9, snippet: expect.stringMatching(/METHOD zif_arc1_test~do_something/i) });
+    // SAP_BASIS 750 sends no position for a usage on line 1 of a method.
+    expect(usage.line).toBe(usage.uri.includes('start=') ? 1 : undefined);
     expect(detailed.warning).toBeUndefined();
     expect(detailed.usageDetails.identifiersExpanded).toBeGreaterThan(0);
     expect(detailed.usageDetails.identifiersWithoutUsages).toBe(0);
