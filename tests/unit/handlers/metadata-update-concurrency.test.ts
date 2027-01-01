@@ -178,6 +178,16 @@ describe('metadata updates preserve edits committed before the lock', () => {
     ['an OData version as the service version', srvb, { version: 'V4', serviceDefinition: 'ZNEW' }],
     ['an OData protocol on a SQL binding', sql, { odataVersion: 'V2' }],
     ['an OData category on a SQL binding', sql, { category: '1' }],
+    [
+      'a version without its own definition',
+      { ...twoVersions, xml: twoVersions.xml.replace('<srvb:serviceDefinition adtcore:name="ZSECOND"/>', '') },
+      { version: '0002', serviceDefinition: 'ZNEW' },
+    ],
+    [
+      'a missing definition in the only version',
+      { ...srvb, xml: srvb.xml.replace(/<srvb:serviceDefinition\b[^>]*\/>/, '') },
+      { serviceDefinition: 'ZNEW' },
+    ],
     ['no value to change', srvb, { version: '0001' }],
   ] as const)('SRVB update refuses %s and releases its lock', async (_, row, patch) => {
     const calls = sap(row);

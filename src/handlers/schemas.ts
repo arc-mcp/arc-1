@@ -512,7 +512,7 @@ function validateSapWriteInput(
   validateMessageClassInput(input, ctx);
   const fail = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (input.type === 'SRVB' && input.action === 'update' && input.bindingType !== undefined) {
-    fail('bindingType', 'SRVB supports bindingType only on create. On update, send odataVersion and category instead.');
+    fail('bindingType', 'SRVB supports bindingType only on create. For OData updates, use odataVersion or category.');
   }
   if (input.type === 'TABL/DTT' && input.action !== 'update') {
     fail('action', 'TABL/DTT supports update only; create or delete the parent TABL instead.');

@@ -58,6 +58,9 @@ export async function writeMetadataUpdate(ctx: SapWriteContext, existingPackage?
           `SRVB ${name} has no service version ${args.version}. Nothing was written. Add versions in ADT.`,
         );
       }
+      if (args.serviceDefinition !== undefined && binding.services.length !== 1) {
+        throw new Error('Changing serviceDefinition requires exactly one stored service version. Nothing was written.');
+      }
       if (binding.bindingType !== 'ODATA' && (args.odataVersion !== undefined || args.category !== undefined)) {
         throw new Error('Only OData bindings support odataVersion and category. Nothing was written.');
       }
