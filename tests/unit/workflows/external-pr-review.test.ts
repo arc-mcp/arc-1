@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 
-const workflow = parse(
-  readFileSync(new URL('../../../.github/workflows/external-pr-review.yml', import.meta.url), 'utf8'),
-);
+const workflows = new URL('../../../.github/workflows/', import.meta.url);
+const readWorkflow = (name: string) => parse(readFileSync(new URL(name, workflows), 'utf8'));
+const workflow = readWorkflow('external-pr-review.yml');
 const { inventory } = workflow.jobs;
 
 const pr = {
@@ -52,6 +52,21 @@ function fixture() {
 }
 
 describe('external PR review', () => {
+  it('reserves pull_request_target for the inventory and keeps ordinary CI off its completion event', () => {
+    const targets = [];
+    for (const name of readdirSync(workflows).filter((file) => /\.ya?ml$/.test(file))) {
+      const on = readWorkflow(name).on;
+      const events = typeof on === 'string' ? [on] : Array.isArray(on) ? on : Object.keys(on);
+      if (events.includes('pull_request_target')) targets.push(name);
+      if (events.includes('workflow_run')) {
+        expect(on.workflow_run?.workflows, name).toBeDefined();
+        expect(on.workflow_run.workflows, name).not.toContain(workflow.name);
+      }
+    }
+    expect(targets).toEqual(['external-pr-review.yml']);
+    expect(Object.keys(workflow.on).sort()).toEqual(['pull_request_target', 'workflow_dispatch']);
+  });
+
   it('only uses pinned read-only API calls from the base, without a public AI request or credentials', () => {
     expect(workflow.on.pull_request_target).toEqual({
       branches: ['main'],
@@ -213,9 +228,14 @@ describe('external PR review', () => {
     await run(inventory);
     const [opening, maintainer] = core.summary.addRaw.mock.calls[0][0].split('### Maintainer preflight');
     expect(opening).toContain('### For the contributor');
+    expect(opening).toContain('blob/trusted/CONTRIBUTING.md#real-system-evidence');
+    expect(opening).toContain('real SAP test system before opening a PR, including a draft');
+    expect(opening).toContain('Optional example');
     expect(opening).toContain(suggestion);
     expect(opening).toContain('no reply is needed');
-    expect(opening).not.toMatch(/privateText|::error::|Please fix|dynamic code|Head instructions/);
+    expect(opening).not.toMatch(
+      /privateText|::error::|Please fix|dynamic code|Head instructions|leave any unavailable live check/i,
+    );
     if (path.startsWith('src/')) expect(opening).not.toContain('should still fail');
     expect(maintainer).toContain('Trusted criteria');
     expect(maintainer).toContain('dynamic code');
