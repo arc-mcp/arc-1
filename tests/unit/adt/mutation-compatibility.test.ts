@@ -59,7 +59,7 @@ describe('single-target mutation compatibility', () => {
       undefined,
       sourceHash(source),
     );
-    expect(session.get).toHaveBeenCalledExactlyOnceWith(sourceUrl, { 'Cache-Control': 'no-cache' });
+    expect(session.get.mock.calls).toEqual(Array(2).fill([sourceUrl, { 'Cache-Control': 'no-cache' }]));
     expect(transform).toHaveBeenCalledExactlyOnceWith(source, session);
   });
 

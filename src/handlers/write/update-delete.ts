@@ -21,6 +21,7 @@ import {
   CDS_DEPENDENCY_SENSITIVE_TYPES,
   guardCdsSyntax,
 } from '../cds-hints.js';
+import { withNewSourceHash } from '../editable-source.js';
 import { getCachedFeatures } from '../feature-cache.js';
 import { resolveFmDescriptionLanguage } from '../function-parameter-language.js';
 import { CLASS_WRITE_INCLUDES, canonicalTablType, classIncludeUrl } from '../object-types.js';
@@ -104,7 +105,7 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
     // the testclasses (CCAU) include is absent — a content PUT alone fails
     // with HTTP 500 "…CCAU does not have any inactive version". safeUpdateClassInclude
     // probes the include and POST-creates it (under the same lock) before the PUT.
-    const { initialized } = await safeUpdateClassInclude(
+    const { initialized, newSourceHash } = await safeUpdateClassInclude(
       client.http,
       client.safety,
       objectUrl,
@@ -117,8 +118,11 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
     );
     invalidateWrittenObject(type, name);
     const initNote = initialized ? ` (initialised the ${include} include first)` : '';
-    return textResult(
-      `Successfully updated ${type} ${name} include ${include}${initNote}. Active version remains unchanged until activation; read with SAPRead(version="inactive") to verify the draft.`,
+    return withNewSourceHash(
+      textResult(
+        `Successfully updated ${type} ${name} include ${include}${initNote}. Active version remains unchanged until activation; read with SAPRead(version="inactive") to verify the draft.`,
+      ),
+      newSourceHash,
     );
   }
 
@@ -222,7 +226,7 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
 
   // If safeUpdateSource throws (lock conflict, network error, etc.), checkNotes
   // is intentionally discarded — pre-check warnings only matter when the write succeeded.
-  await safeUpdateSource(
+  const newSourceHash = await safeUpdateSource(
     client.http,
     client.safety,
     objectUrl,
@@ -243,7 +247,7 @@ export async function writeActionUpdate(ctx: SapWriteContext): Promise<ToolResul
     cdsUpdateHint,
     fmParamStripWarning,
   );
-  return warnings ? textResult(`${msg}\n\n${warnings}`) : textResult(msg);
+  return withNewSourceHash(textResult(warnings ? `${msg}\n\n${warnings}` : msg), newSourceHash);
 }
 
 export async function writeActionDelete(ctx: SapWriteContext): Promise<ToolResult> {

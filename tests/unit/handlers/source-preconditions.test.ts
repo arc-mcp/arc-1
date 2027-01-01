@@ -18,6 +18,7 @@ function backend(
   options: {
     drift?: boolean;
     readStatus?: number;
+    readBackStatus?: number;
     missingInclude?: boolean;
     sourcePath?: string;
     initialSource?: string;
@@ -27,6 +28,7 @@ function backend(
   const state = {
     source: options.initialSource ?? initial,
     locked: false,
+    saved: false,
     calls: [] as Array<{ method: string; url: URL; locked: boolean; headers: Record<string, string> }>,
   };
   mockFetch.mockImplementation(async (input, init) => {
@@ -58,7 +60,13 @@ function backend(
           ))
     ) {
       return respond(
-        options.missingInclude ? 404 : state.locked ? (options.readStatus ?? 200) : 200,
+        options.missingInclude
+          ? 404
+          : state.saved
+            ? (options.readBackStatus ?? 200)
+            : state.locked
+              ? (options.readStatus ?? 200)
+              : 200,
         url.pathname === '/sap/bc/adt/oo/classes/ZGUARD/source/main'
           ? (options.mainSource ?? state.source)
           : state.source,
@@ -70,7 +78,9 @@ function backend(
         '<object xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:packageRef adtcore:name="$TMP"/></object>',
       );
     if (method === 'PUT') {
-      state.source = String(init?.body);
+      // SAP stores CRLF, so the saved source differs from the bytes sent.
+      state.source = String(init?.body).replace(/\r?\n/g, '\r\n');
+      state.saved = true;
       return respond(200);
     }
     return respond(404, `Unexpected ${method} ${url.pathname}`);
@@ -119,7 +129,8 @@ it.each(['update', 'edit_unit', 'add_unit'])(
     expect(state.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
     expect(state.locked).toBe(false);
     const protectedReads = state.calls.filter((c) => c.method === 'GET' && c.locked);
-    expect(protectedReads).toHaveLength(2);
+    // The refused precondition, the accepted one, and the saved source's hash.
+    expect(protectedReads).toHaveLength(3);
     expect(
       protectedReads.every((c) => !c.url.searchParams.has('version') && c.headers['Cache-Control'] === 'no-cache'),
     ).toBe(true);
@@ -318,6 +329,7 @@ it.each([
   expect(state.source).toContain("'new'");
   expect(state.calls.filter((c) => c.method === 'GET' && c.locked).map((c) => c.url.pathname.toLowerCase())).toEqual([
     sourcePath,
+    sourcePath,
   ]);
 });
 
@@ -336,8 +348,8 @@ it.each([false, true])('preserves the locked FUNC body on a parameters-only upda
   expect(state.source).toContain('IV_X TYPE STRING');
   expect(state.source).toContain("WRITE 'precious body'");
   const reads = state.calls.filter((c) => c.method === 'GET' && c.url.pathname.endsWith('/source/main'));
-  expect(reads).toHaveLength(1);
-  expect(reads[0]!.locked).toBe(true);
+  expect(reads).toHaveLength(guarded ? 2 : 1);
+  expect(reads.every((c) => c.locked)).toBe(true);
   expect(reads[0]!.url.searchParams.has('version')).toBe(false);
   expect(state.locked).toBe(false);
 });
@@ -434,3 +446,42 @@ it.each(['', '<html>Unexpected response</html>', 'FUNCTION zguard\nENDFUNCTION.'
     expect(state.locked).toBe(false);
   },
 );
+
+it.each([
+  { type: 'PROG', action: 'update', source: initial.replace("'old'", "'new'") },
+  { type: 'PROG', action: 'edit_unit', unit: 'target', source: replacement },
+  { type: 'PROG', action: 'edit_content', oldContent: "'old'", newContent: "'new'" },
+  { type: 'CLAS', action: 'edit_method', method: 'lhc_x~m', source: "METHOD m. WRITE 'new'. ENDMETHOD." },
+  { type: 'CLAS', action: 'update', include: 'definitions', source: '* new\n' },
+  { type: 'CLAS', action: 'edit_class_definition', include: 'definitions', source: '* new\n' },
+])('returns the hash of the saved source for the next guarded edit: %j', async (args) => {
+  const initialSource =
+    args.type === 'CLAS'
+      ? "CLASS lhc_x DEFINITION. PUBLIC SECTION. METHODS m. ENDCLASS.\nCLASS lhc_x IMPLEMENTATION. METHOD m. WRITE 'old'. ENDMETHOD. ENDCLASS."
+      : initial;
+  const state = backend({ initialSource });
+  const write = { name: 'ZGUARD', ...args, expectedSourceHash: hash(initialSource) };
+  const result = await handleToolCall(createClient(), config, 'SAPWrite', write);
+  expect(result.isError, result.content[0]!.text).toBeUndefined();
+  expect(state.source).toContain('\r\n');
+  expect(result.content[0]!.text).toMatch(new RegExp(`next expectedSourceHash: ${hash(state.source)}$`));
+});
+
+it.each([
+  { guarded: false, readBackStatus: 200 },
+  { guarded: true, readBackStatus: 500 },
+])('reports a successful write without a hash: %j', async ({ guarded, readBackStatus }) => {
+  const state = backend({ readBackStatus });
+  const result = await handleToolCall(createClient(), config, 'SAPWrite', {
+    ...base,
+    action: 'edit_unit',
+    unit: 'target',
+    source: replacement,
+    expectedSourceHash: guarded ? hash(initial) : undefined,
+  });
+  expect(result.isError, result.content[0]!.text).toBeUndefined();
+  expect(result.content[0]!.text).toContain('Successfully updated');
+  expect(result.content[0]!.text).not.toContain('sourceHash');
+  expect(state.source).toContain("'new'");
+  expect(state.locked).toBe(false);
+});

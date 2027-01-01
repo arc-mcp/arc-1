@@ -42,6 +42,14 @@ export function sourcePreconditionError(rawType: string, action: string, hash: u
   return undefined;
 }
 
+/** Append the hash the next edit of the same source passes as `expectedSourceHash`. */
+export function withNewSourceHash(result: ToolResult, hash: string | undefined): ToolResult {
+  if (hash === undefined) return result;
+  const [first, ...rest] = result.content;
+  const text = `${first?.text}\n\nsourceHash of the saved source, for the next expectedSourceHash: ${hash}`;
+  return { ...result, content: [{ type: 'text', text }, ...rest] };
+}
+
 export function isSourcePreviewAction(rawType: string, action: string): boolean {
   const type = canonicalTablType(rawType);
   return (

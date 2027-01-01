@@ -1528,6 +1528,11 @@ re-reads the editable source without caches, and compares its SHA-256 before wri
 refuses the write and releases the lock. Re-read and reconcile the changed source before retrying;
 do not simply obtain a new hash and resend a stale replacement.
 
+A successful write that sent `expectedSourceHash` ends with the `sourceHash` of the saved source, read
+back under the same lock. Pass it as `expectedSourceHash` of the next edit of that source: the whole
+source is needed again only after a refusal. When the read back fails, the write still succeeds and
+the line is missing; read the source again. A refused write never shows the current hash.
+
 ```text
 SAPRead(type="PROG", name="ZREPORT", format="editable")
 // Review source; save the returned sourceHash as H.

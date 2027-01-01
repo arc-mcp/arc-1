@@ -14,7 +14,7 @@ import { postCreate } from './create-request.js';
 import { AdtApiError, extractExceptionType, isNotFoundError } from './errors.js';
 import type { AdtHttpClient } from './http.js';
 import { checkObjectTransport, checkOperation, OperationType, type SafetyConfig } from './safety.js';
-import { assertResultHash, assertSourceHash } from './source-precondition.js';
+import { assertResultHash, assertSourceHash, sourceHash } from './source-precondition.js';
 import { readSource } from './source-read.js';
 /** Lock result from SAP */
 export interface LockResult {
@@ -244,8 +244,23 @@ export async function deleteObject(
 }
 
 /**
+ * Hash of the source SAP stored, for the next edit's `expectedSourceHash`. Read under the write's
+ * own lock, so it can only describe that write. The write already succeeded: a failed read means
+ * no hash, not an error.
+ */
+export async function storedSourceHash(session: AdtHttpClient, sourceUrl: string): Promise<string | undefined> {
+  try {
+    return sourceHash((await session.get(sourceUrl, { 'Cache-Control': 'no-cache' })).body);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * High-level: update source with guaranteed unlock.
  * lock → optional fresh read/transform and hash check → updateSource → unlock (in try-finally)
+ *
+ * Returns the stored source's hash when the caller sent `expectedSourceHash`.
  */
 export async function safeUpdateSource(
   http: AdtHttpClient,
@@ -257,9 +272,9 @@ export async function safeUpdateSource(
   abapRelease?: string,
   expectedSourceHash?: string,
   expectedResultHash?: string,
-): Promise<void> {
+): Promise<string | undefined> {
   checkOperation(safety, OperationType.Update, 'UpdateSource');
-  await withLockedMutation(
+  return await withLockedMutation(
     http,
     safety,
     objectUrl,
@@ -277,6 +292,7 @@ export async function safeUpdateSource(
       // A dry run's resultHash: the rebuilt bytes must equal the approved ones, checked last before the PUT.
       assertResultHash(replacement, expectedResultHash, sourceUrl);
       await updateSource(session, safety, sourceUrl, replacement, lock.lockHandle, effectiveTransport);
+      return expectedSourceHash === undefined ? undefined : storedSourceHash(session, sourceUrl);
     },
     abapRelease,
   );
@@ -336,7 +352,8 @@ export async function initClassInclude(
  * 200 and init is skipped, so behaviour for those includes is unchanged.
  *
  * Returns `{ initialized }` so the handler can tell the caller whether the
- * include was created as part of this write.
+ * include was created as part of this write, and the stored include's hash when
+ * the caller sent `expectedSourceHash`.
  */
 export async function safeUpdateClassInclude(
   http: AdtHttpClient,
@@ -348,7 +365,7 @@ export async function safeUpdateClassInclude(
   abapRelease?: string,
   expectedSourceHash?: string,
   expectedResultHash?: string,
-): Promise<{ initialized: boolean }> {
+): Promise<{ initialized: boolean; newSourceHash?: string }> {
   checkOperation(safety, OperationType.Update, 'UpdateSource');
   return await withLockedMutation(
     http,
@@ -375,7 +392,8 @@ export async function safeUpdateClassInclude(
         initialized = true;
       }
       await updateSource(session, safety, includeUrl, source, lock.lockHandle, effectiveTransport);
-      return { initialized };
+      if (expectedSourceHash === undefined) return { initialized };
+      return { initialized, newSourceHash: await storedSourceHash(session, includeUrl) };
     },
     abapRelease,
   );
