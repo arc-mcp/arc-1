@@ -35,6 +35,7 @@ Default assumptions:
 
 - URL: `http://127.0.0.1:19081/mcp` (override with `ARC1_AUTHZ_MCP_URL`)
 - Keys: `viewer-key-local`, `sql-key-local`, `dev-key-local`, `admin-key-local`
+- System type: use the server's `SAP_SYSTEM_TYPE` (default `auto`), for example `SAP_SYSTEM_TYPE=btp npm run test:authz:http`. Only `btp` hides `add_attribute` and `modify_attribute`. With `auto` they stay listed for a BTP ABAP Environment too, and the server refuses the call.
 - Server ceiling: writes, data preview, SQL, and transport writes enabled; Git writes disabled
 
 The script checks the live MCP `tools/list` manifest for each key. It verifies that unauthorized tools/actions are hidden before any SAP mutation can be attempted:
