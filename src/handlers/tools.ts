@@ -452,7 +452,7 @@ export function getToolDefinitions(
               'Case-insensitive regex; 1-based lines and ±3 context. Invalid regex becomes literal. CLAS shows owning class/method; include scopes a section. Incompatible with method. ' +
               'Source types (CLAS, INTF, DDLS, DCLS, BDEF, SRVD, SRVB, SKTD/KTD, DDLX, TABL, TYPE' +
               (btp ? '' : ', PROG, FUNC, FUGR, INCL, VIEW') +
-              ').',
+              '). BSP: a file, or every text file below the app or folder.',
           },
           ...extensionReadProperties,
           lineStart: {

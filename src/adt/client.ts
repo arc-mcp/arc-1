@@ -1579,10 +1579,10 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
    * Read a BSP path and let SAP's response media type identify files vs folders.
    * Binary assets remain outside this text-oriented API because AdtResponse exposes a string body.
    */
-  async getBspPathContent(appName: string, path?: string): Promise<BspPathContent> {
+  async getBspPathContent(appName: string, path?: string, options?: AdtRequestOptions): Promise<BspPathContent> {
     checkOperation(this.safety, OperationType.Read, 'GetBSPPathContent');
     // Explicit */* suppresses discovery MIME negotiation so SAP can select the resource's real media type.
-    const resp = await this.http.get(bspContentPath(appName, path), { Accept: '*/*' });
+    const resp = await this.http.get(bspContentPath(appName, path), { Accept: '*/*' }, options);
     if (resp.headers['content-type']?.toLowerCase().startsWith('application/atom+xml')) {
       return { kind: 'folder', nodes: parseBspFolderListing(resp.body, appName.toUpperCase()) };
     }

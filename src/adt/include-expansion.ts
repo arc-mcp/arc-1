@@ -318,7 +318,7 @@ function shortenSource(
 }
 
 /** The read was cut off by its deadline (an `AbortSignal.timeout`), detected as in the transport review. */
-function isDeadlineError(err: unknown): boolean {
+export function isDeadlineError(err: unknown): boolean {
   return err instanceof AdtNetworkError && err.cause?.name === 'TimeoutError';
 }
 

@@ -349,7 +349,7 @@ approval. `SAPDiagnose` remains mixed and hyperfocused `SAP` remains unannotated
 | `PCFN` | Predefined Field Enabling. Read-only metadata and native AFF JSON with persistence, predefined fields and related views. Accepts the native spelling `PCFN/PCF`. Omit `version` or use `auto` for SAP's developer view. Explicit `active` and `inactive` require confirmation in SAP metadata. Metadata and source have a combined 2 MiB response limit. Instance reads verified on SAP_BASIS 758 SP02 and 816 SP01. BTP ABAP 2611 (921 SP03) advertises the collection and full schema, with instance reads pending a visible fixture. The tested 750 SP02 system omits the collection. |
 | `TRAN` | Classic transaction metadata on-premises. Use `include="transaction_definition"` for the active native definition when ADT advertises `trant`. BTP requires this include. |
 | `SOBJ` | BOR business object (list methods when `method` is omitted or `*`, or read the implementing program source with `method`). Needs `read` scope plus either table preview (`SAP_ALLOW_DATA_PREVIEW=true` + `data` scope) or freestyle SQL (`SAP_ALLOW_FREE_SQL=true` + `sql` scope). Reads `SWOTLV` via SQL when enabled or a structured table query otherwise (both use the ADT freestyle data preview endpoint). |
-| `BSP` | BSP/UI5 filestore. List apps without `name`; browse or read with `name="<app>"` and optional case-sensitive `include="<path>"`. `name="<app>/<path>"` is also accepted. |
+| `BSP` | BSP/UI5 filestore. List apps without `name`; browse or read with `name="<app>"` and optional case-sensitive `include="<path>"`. `name="<app>/<path>"` is also accepted. `grep` searches one file, or every text file below the app or folder: see [Search a BSP application](#search-a-bsp-application). |
 | `API_STATE` | API release state (clean core compliance — contract states C0-C4, successor info) |
 | `TABLE_CONTENTS` | Legacy table preview. Useful for an unfiltered sample; filtering and exact row caps are backend-dependent (see parameters above). Prefer `TABLE_QUERY` for deterministic structured projection/filtering. With experimental `SAP_BLOCKED_DATA_SOURCES` active, only unfiltered requests are supported — a `sqlFilter` returns `DATA_SQL_UNSUPPORTED`, so use `TABLE_QUERY`. |
 | `TABLE_QUERY` | Structured table/CDS query through data preview (`columns`, `where`, `maxRows`); requires the data-preview gate. A configured experimental source blocklist checks direct and transitive active CDS/replacement lineage before execution. |
@@ -498,6 +498,7 @@ SAPRead(type="SOBJ", name="BUS2032")             — list BOR object methods
 SAPRead(type="BSP")                              — list all BSP/UI5 apps
 SAPRead(type="BSP", name="ZAPP", include="WebContent") — browse a case-sensitive repository path
 SAPRead(type="BSP", name="/UI2/USHELL/chips")   — browse a namespaced app with an appended path
+SAPRead(type="BSP", name="ZAPP", grep="API_SALES_ORDER") — find a text in the files of an app
 SAPRead(type="API_STATE", name="CL_SALV_TABLE")              — check if class is released for ABAP Cloud
 SAPRead(type="API_STATE", name="IF_HTTP_CLIENT")              — check interface release state
 SAPRead(type="API_STATE", name="MARA", objectType="TABL")     — check table with explicit type
@@ -560,6 +561,17 @@ Plain FUGR metadata reads remain available.
 
 The BTP tool schema accepts FUGR `grep`. Explicit `expand_includes` and standalone `INCL`
 reads are on-premises options. Nested FUGR source retrieval has been verified on premises.
+
+### Search a BSP application
+
+`SAPRead(type="BSP", name="ZAPP", grep="...")` finds a component ID, an OData service name or any other
+text without a file name. Add `include="<path>"` to search one folder or one file. ADT has no search for
+the filestore, so ARC-1 reads the files: at most 300 files, 4,000,000 characters and 20 seconds. Matches
+are grouped by file with line numbers.
+
+The answer names what it did not search: files left at a limit (`INCOMPLETE`), files that could not be
+read, and files with a line over 1,000 characters, usually minified such as `Component-preload.js`. Binary
+files are counted. No matches is a complete answer only without such a note.
 
 ### Program include expansion
 

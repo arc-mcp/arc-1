@@ -109,7 +109,7 @@ sequence.
 | [FEAT-102](#feat-102) | Generator listing and further SAP generators | P3 | M | Needs research | ABAP authoring |
 | [FEAT-05](#feat-05) | Safe rename and extract refactorings | P3 | L | Needs research | Developer workflow |
 | [FEAT-21](#feat-21) | ABAP F1 documentation | P3 | S | Needs research | Developer workflow |
-| [FEAT-106](#feat-106) | Search text in one BSP application | P2 | S | Needs research | Developer workflow |
+| [FEAT-106](#feat-106) | Qualify the BSP application text search | P2 | S | Needs research | Developer workflow |
 | [FEAT-30](#feat-30) | ABAP cleaner integration | P3 | L | Revisit on trigger | Developer workflow |
 | [FEAT-66](#feat-66) | Interactive confirmation for destructive actions | P3 | L | Blocked | Safety / UX |
 | [FEAT-75](#feat-75) | Delete mutually-referencing objects as one set | P2 | S | Ready | Developer workflow |
@@ -1019,14 +1019,14 @@ including an explicit no-result signal and measured response bounds. Qualify con
 documentation separately if SAP exposes a distinct contract.
 
 <a id="feat-106"></a>
-### FEAT-106 — Search text in one BSP application
+### FEAT-106 — Qualify the BSP application text search
 
 - **Priority / effort / status:** P2 / S / Needs research
 - **Category:** Developer workflow
 
-A maintainer tracing a component ID or OData service name may know the deployed UI5 app but have no filename. ARC-1 can list folders and read a named file. Dassian searches text files in the app and returns matching paths. Its implementation can stop at a result count and silently skips failed reads, so a no-match result can be incomplete. [ARC-1 BSP read qualification](https://github.com/arc-mcp/arc-1/pull/727), [Dassian implementation](https://github.com/DassianInc/dassian-adt/blob/9da9e31b/src/handlers/BspHandlers.ts).
+`SAPRead(type="BSP", name="ZAPP", grep="...")` reads the text files of one app in a bounded walk and names what it did not search. Its limits (300 files, 4,000,000 characters, 20 seconds) come from the include expansion, not from measurements on BSP applications.
 
-**Resume with.** Compare listing and reading manually with a bounded search on one small and one large app. Measure ADT calls, bytes and matches, including a no-match search. Test mixed-case and namespaced paths, nested folders, binary files and an unreadable file. Report partial coverage when a file, byte or time limit is reached.
+**Resume with.** Run it on one small and one large app. Measure ADT calls, bytes and matches, including a no-match search, and adjust the limits. Try mixed-case and namespaced paths, nested folders and an unreadable file on a real system.
 
 <a id="feat-30"></a>
 ### FEAT-30 — ABAP cleaner integration
