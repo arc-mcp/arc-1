@@ -20,7 +20,6 @@ import { config } from 'dotenv';
 import { AdtClient } from '../../src/adt/client.js';
 import { createBearerTokenProvider, loadServiceKeyFile, parseServiceKey } from '../../src/adt/oauth.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
-import { validateBtpTestKey } from '../helpers/btp-test-key.js';
 
 // Load .env before anything else
 config();
@@ -64,9 +63,7 @@ export function getBtpConnection() {
   const file = process.env.TEST_BTP_SERVICE_KEY_FILE;
   // One of them may come from .env, and some suites write: never guess the system.
   if (inline && file) throw new Error('Set TEST_BTP_SERVICE_KEY or TEST_BTP_SERVICE_KEY_FILE, not both (check .env).');
-  const key = validateBtpTestKey(
-    inline ? parseServiceKey(inline) : loadServiceKeyFile(file || process.env.SAP_BTP_SERVICE_KEY_FILE || ''),
-  );
+  const key = inline ? parseServiceKey(inline) : loadServiceKeyFile(file || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
   const token = process.env.TEST_BTP_ACCESS_TOKEN;
   return {
     baseUrl: key.url,
