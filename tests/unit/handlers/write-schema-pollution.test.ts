@@ -40,13 +40,14 @@ describe('fabricated FUNC processing metadata does not block unrelated writes (i
       description: 'Hello World report',
       source: "REPORT zplu_hello_world.\n\nWRITE: / 'Hello World'.",
       expectedSourceHash: '',
+      bindingType: 'SQL',
       processingType: 'normal',
       updateTaskKind: 'startImmediate',
     });
     expect(result.isError).toBeFalsy();
     expect(result.content[0]?.text).toContain('Created PROG ZPLU_HELLO_WORLD');
     const bodies = (mockFetch.mock.calls as [string, { body?: string }][]).map(([, o]) => o?.body ?? '');
-    expect(bodies.some((b) => b.includes('processingType') || b.includes('updateTaskKind'))).toBe(false);
+    expect(bodies.join('')).not.toMatch(/processingType|updateTaskKind|SQL/);
   });
 
   it('accepts a batch_create whose items carry fabricated metadata', async () => {
@@ -96,6 +97,37 @@ describe('an include that the action cannot honor never widens the write', () =>
       type === 'TABL' ? '"include": expected one of' : '"include": SAPWrite include',
     );
     if (type.startsWith('CLAS')) expect(result.content[0]?.text).toContain('delete removes the WHOLE object');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(['onprem', 'btp'] as const)('SRVB create on %s', (systemType) => {
+  const config = { ...DEFAULT_CONFIG, systemType, lintBeforeWrite: false };
+  const binding = { type: 'SRVB', name: 'ZSB_TRAVEL', serviceDefinition: 'ZSD_TRAVEL', bindingType: 'SQL' };
+
+  beforeEach(() => vi.resetAllMocks());
+
+  it('rejects SQL before contacting SAP', async () => {
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', {
+      action: 'create',
+      package: '$TMP',
+      ...binding,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/bindingType.*OData/);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects SQL before creating the preceding service definition', async () => {
+    const result = await handleToolCall(createClient(), config, 'SAPWrite', {
+      action: 'batch_create',
+      package: '$TMP',
+      objects: [{ type: 'SRVD', name: 'ZSD_TRAVEL', source: 'define service ZSD_TRAVEL {}' }, binding],
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/objects\.1\.bindingType.*OData/);
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
