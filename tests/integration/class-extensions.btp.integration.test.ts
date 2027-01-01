@@ -4,12 +4,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { config } from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
-import { createBearerTokenProvider, loadServiceKeyFile, parseServiceKey } from '../../src/adt/oauth.js';
 import { defaultSafetyConfig } from '../../src/adt/safety.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { resetCachedFeatures, setCachedFeatures } from '../../src/handlers/feature-cache.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
-import { hasBtpCredentials } from './helpers.js';
+import { getBtpConnection, hasBtpCredentials } from './helpers.js';
 
 config();
 const describeIf = hasBtpCredentials() ? describe : describe.skip;
@@ -30,16 +29,7 @@ describeIf('BTP class extension public reads', () => {
   let release: string | undefined;
   const observations: Record<string, unknown>[] = [];
   beforeAll(async () => {
-    const key = process.env.TEST_BTP_SERVICE_KEY
-      ? parseServiceKey(process.env.TEST_BTP_SERVICE_KEY)
-      : loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
-    client = new AdtClient({
-      baseUrl: key.url,
-      client: key.abap?.sapClient || '100',
-      language: 'EN',
-      safety: defaultSafetyConfig(),
-      bearerTokenProvider: createBearerTokenProvider(key),
-    });
+    client = new AdtClient({ ...getBtpConnection(), safety: defaultSafetyConfig() });
     const components = await client.getInstalledComponents();
     release = components.find((component) => component.name === 'SAP_BASIS')?.release;
     expect(release).toBeTruthy();

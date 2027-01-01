@@ -14,13 +14,12 @@
 import { config } from 'dotenv';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
-import { createBearerTokenProvider, loadServiceKeyFile } from '../../src/adt/oauth.js';
 import { type SafetyConfig, unrestrictedSafetyConfig } from '../../src/adt/safety.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
 import { generateUniqueName } from './crud-harness.js';
-import { hasBtpCredentials } from './helpers.js';
+import { getBtpConnection, hasBtpCredentials } from './helpers.js';
 
 // Load .env before anything else
 config();
@@ -29,18 +28,7 @@ config();
 // enforced via the client's SafetyConfig (what buildAdtConfig derives from SAP_ALLOWED_PACKAGES), not
 // the per-call ServerConfig.
 function getBtpTestClient(safetyOverride?: Partial<SafetyConfig>): AdtClient {
-  const keyFile = process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '';
-  const serviceKey = loadServiceKeyFile(keyFile);
-  // A pre-acquired dev JWT (TEST_BTP_ACCESS_TOKEN) skips the interactive browser login.
-  const presetToken = process.env.TEST_BTP_ACCESS_TOKEN;
-  const bearerTokenProvider = presetToken ? async () => presetToken : createBearerTokenProvider(serviceKey);
-  return new AdtClient({
-    baseUrl: serviceKey.url,
-    client: serviceKey.abap?.sapClient || '100',
-    language: 'EN',
-    safety: { ...unrestrictedSafetyConfig(), ...safetyOverride },
-    bearerTokenProvider,
-  });
+  return new AdtClient({ ...getBtpConnection(), safety: { ...unrestrictedSafetyConfig(), ...safetyOverride } });
 }
 
 const auth = (scopes: string[]) => ({

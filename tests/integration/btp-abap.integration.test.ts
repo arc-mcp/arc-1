@@ -32,7 +32,6 @@ import { buildPackageXml } from '../../src/adt/ddic-xml.js';
 import { activate } from '../../src/adt/devtools.js';
 import { fetchDiscoveryDocument } from '../../src/adt/discovery.js';
 import { AdtApiError } from '../../src/adt/errors.js';
-import { createBearerTokenProvider, loadServiceKeyFile } from '../../src/adt/oauth.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
 import {
   buildServerDrivenMetadataXml,
@@ -48,29 +47,15 @@ import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { expectSapFailureClass } from '../helpers/expected-error.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
 import { generateUniqueName } from './crud-harness.js';
-import { hasBtpCredentials } from './helpers.js';
+import { getBtpConnection, hasBtpCredentials } from './helpers.js';
 
 // Load .env before anything else
 config();
 
 /** Share the OAuth login while giving each client its own ADT session. */
 function createBtpTestClientFactory(): () => AdtClient {
-  const keyFile = process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '';
-  const serviceKey = loadServiceKeyFile(keyFile);
-  // A pre-acquired dev JWT (TEST_BTP_ACCESS_TOKEN) skips the interactive browser login — required for
-  // the write tests, which need a named-user token (client_credentials is rejected by ADT), and lets
-  // these run headless once a token is cached.
-  const presetToken = process.env.TEST_BTP_ACCESS_TOKEN;
-  const bearerTokenProvider = presetToken ? async () => presetToken : createBearerTokenProvider(serviceKey);
-
-  return () =>
-    new AdtClient({
-      baseUrl: serviceKey.url,
-      client: serviceKey.abap?.sapClient || '100',
-      language: 'EN',
-      safety: unrestrictedSafetyConfig(),
-      bearerTokenProvider,
-    });
+  const connection = getBtpConnection();
+  return () => new AdtClient({ ...connection, safety: unrestrictedSafetyConfig() });
 }
 
 // Skip entire suite if no BTP credentials.

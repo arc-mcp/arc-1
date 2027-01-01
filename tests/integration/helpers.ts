@@ -18,6 +18,7 @@
 
 import { config } from 'dotenv';
 import { AdtClient } from '../../src/adt/client.js';
+import { createBearerTokenProvider, loadServiceKeyFile, parseServiceKey } from '../../src/adt/oauth.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
 
 // Load .env before anything else
@@ -51,6 +52,25 @@ export function hasBtpCredentials(): boolean {
     process.env.TEST_BTP_SERVICE_KEY ||
     process.env.SAP_BTP_SERVICE_KEY_FILE
   );
+}
+
+/**
+ * Client options for the BTP test system. TEST_BTP_ACCESS_TOKEN reuses a named-user login (ADT rejects
+ * client_credentials tokens); without it the first request opens the browser.
+ */
+export function getBtpConnection() {
+  const inline = process.env.TEST_BTP_SERVICE_KEY;
+  const file = process.env.TEST_BTP_SERVICE_KEY_FILE;
+  // One of them may come from .env, and some suites write: never guess the system.
+  if (inline && file) throw new Error('Set TEST_BTP_SERVICE_KEY or TEST_BTP_SERVICE_KEY_FILE, not both (check .env).');
+  const key = inline ? parseServiceKey(inline) : loadServiceKeyFile(file || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
+  const token = process.env.TEST_BTP_ACCESS_TOKEN;
+  return {
+    baseUrl: key.url,
+    client: key.abap?.sapClient || '100',
+    language: 'EN',
+    bearerTokenProvider: token ? async () => token : createBearerTokenProvider(key),
+  };
 }
 
 /** Skip reason message */

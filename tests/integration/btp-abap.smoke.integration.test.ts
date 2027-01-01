@@ -20,45 +20,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
 import { defaultFeatureConfig } from '../../src/adt/config.js';
 import { probeFeatures } from '../../src/adt/features.js';
-import {
-  type BTPServiceKey,
-  createBearerTokenProvider,
-  loadServiceKeyFile,
-  parseServiceKey,
-} from '../../src/adt/oauth.js';
 import { unrestrictedSafetyConfig } from '../../src/adt/safety.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { resetCachedFeatures, setCachedFeatures } from '../../src/handlers/feature-cache.js';
 import { getToolDefinitions } from '../../src/handlers/tools.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
-import { hasBtpCredentials } from './helpers.js';
+import { getBtpConnection, hasBtpCredentials } from './helpers.js';
 
 // Load .env before anything else
 config();
-
-/** Create an ADT client from BTP service key (file or inline JSON) */
-function getBtpSmokeClient(): AdtClient {
-  let serviceKey: BTPServiceKey;
-
-  const inlineKey = process.env.TEST_BTP_SERVICE_KEY;
-  if (inlineKey) {
-    serviceKey = parseServiceKey(inlineKey);
-  } else {
-    const keyFile = process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '';
-    serviceKey = loadServiceKeyFile(keyFile);
-  }
-
-  const presetToken = process.env.TEST_BTP_ACCESS_TOKEN;
-  const bearerTokenProvider = presetToken ? async () => presetToken : createBearerTokenProvider(serviceKey);
-
-  return new AdtClient({
-    baseUrl: serviceKey.url,
-    client: serviceKey.abap?.sapClient || '100',
-    language: 'EN',
-    safety: unrestrictedSafetyConfig(),
-    bearerTokenProvider,
-  });
-}
 
 // Skip entire suite if no BTP credentials.
 // In workflows that do not inject TEST_BTP_SERVICE_KEY* secrets, this skip is expected.
@@ -68,7 +38,7 @@ describeIf('BTP ABAP smoke', { timeout: 30_000 }, () => {
   let client: AdtClient;
 
   beforeAll(async () => {
-    client = getBtpSmokeClient();
+    client = new AdtClient({ ...getBtpConnection(), safety: unrestrictedSafetyConfig() });
     // Complete interactive OAuth before the 30-second operation deadlines start.
     // The callback itself has a 120-second timeout; reserve time for SAP's first response.
     await client.getSystemInfo();

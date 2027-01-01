@@ -3,12 +3,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createBearerTokenProvider, loadServiceKeyFile, parseServiceKey } from '../../src/adt/oauth.js';
 import { CachingLayer } from '../../src/cache/caching-layer.js';
 import { MemoryCache } from '../../src/cache/memory.js';
 import { createServer } from '../../src/server/server.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
-import { hasBtpCredentials } from './helpers.js';
+import { getBtpConnection, hasBtpCredentials } from './helpers.js';
 
 const describeIf = hasBtpCredentials() ? describe : describe.skip;
 const CLASS = 'CL_ABAP_RANDOM';
@@ -31,15 +30,11 @@ describeIf.each(['standard', 'hyperfocused'] as const)('BTP method reads (%s MCP
   };
 
   beforeAll(async () => {
-    const key = process.env.TEST_BTP_SERVICE_KEY
-      ? parseServiceKey(process.env.TEST_BTP_SERVICE_KEY)
-      : loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
-    const presetToken = process.env.TEST_BTP_ACCESS_TOKEN;
-    const bearerTokenProvider = presetToken ? async () => presetToken : createBearerTokenProvider(key);
+    const { baseUrl, client: sapClient, bearerTokenProvider } = getBtpConnection();
     // Authorize before the MCP request timeout begins (interactive login can take longer).
     await bearerTokenProvider();
     server = createServer(
-      { ...DEFAULT_CONFIG, url: key.url, client: key.abap?.sapClient || '100', systemType: 'btp', toolMode: mode },
+      { ...DEFAULT_CONFIG, url: baseUrl, client: sapClient, systemType: 'btp', toolMode: mode },
       { bearerTokenProvider, cachingLayer: new CachingLayer(new MemoryCache()) },
     );
     client = new Client({ name: 'arc1-btp-read-tests', version: '1.0.0' });

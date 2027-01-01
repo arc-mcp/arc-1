@@ -2,14 +2,13 @@
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
 import { DataResponseBudget } from '../../src/adt/data-result-context.js';
-import { createBearerTokenProvider, loadServiceKeyFile, parseServiceKey } from '../../src/adt/oauth.js';
 import { parseDiscoveryDocument } from '../../src/adt/xml-parser.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { resetCachedFeatures, setCachedDiscovery, setCachedFeatures } from '../../src/handlers/feature-cache.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
 import { assertBdefExtensions } from '../helpers/bdef-extension-assertions.js';
 import { requireOrSkip, SkipReason } from '../helpers/skip-policy.js';
-import { getTestClient, hasBtpCredentials, hasSapCredentials } from './helpers.js';
+import { getBtpConnection, getTestClient, hasBtpCredentials, hasSapCredentials } from './helpers.js';
 
 for (const target of ['onprem', 'btp'] as const) {
   const describeIf = (target === 'btp' ? hasBtpCredentials() : hasSapCredentials()) ? describe : describe.skip;
@@ -18,18 +17,7 @@ for (const target of ['onprem', 'btp'] as const) {
     let supported: true | undefined;
     beforeAll(async () => {
       resetCachedFeatures();
-      if (target === 'onprem') client = getTestClient();
-      else {
-        const key = process.env.TEST_BTP_SERVICE_KEY
-          ? parseServiceKey(process.env.TEST_BTP_SERVICE_KEY)
-          : loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || process.env.SAP_BTP_SERVICE_KEY_FILE || '');
-        client = new AdtClient({
-          baseUrl: key.url,
-          client: key.abap?.sapClient || '100',
-          language: 'EN',
-          bearerTokenProvider: createBearerTokenProvider(key),
-        });
-      }
+      client = target === 'onprem' ? getTestClient() : new AdtClient(getBtpConnection());
       const release = (await client.getInstalledComponents()).find(
         (component) => component.name === 'SAP_BASIS',
       )?.release;
