@@ -879,6 +879,8 @@ describe('parseArgs', () => {
     process.env.ARC1_PLUGIN_TOOL_SCOPES = ' Custom_Log=tool_support ; Custom_Sales=tool_sales;';
     expect(() => parseArgs([])).toThrow('requires SAP_XSUAA_AUTH=true');
     process.env.SAP_XSUAA_AUTH = 'true';
+    expect(() => parseArgs([])).toThrow('SAP_TRANSPORT=http-streamable');
+    process.env.SAP_TRANSPORT = 'http-streamable';
     expect(parseArgs([]).pluginToolScopes).toEqual({ Custom_Log: 'tool_support', Custom_Sales: 'tool_sales' });
     for (const [value, message] of [
       ['Custom_Log', 'invalid entry'],

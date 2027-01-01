@@ -1046,8 +1046,13 @@ export function resolveConfig(args: string[]): { config: ServerConfig; sources: 
   config.pluginToolScopes = parsePluginToolScopes(
     getFlag('plugin-tool-scopes') ?? process.env.ARC1_PLUGIN_TOOL_SCOPES ?? '',
   );
-  if (Object.keys(config.pluginToolScopes).length > 0 && !config.xsuaaAuth) {
-    throw new Error('ARC1_PLUGIN_TOOL_SCOPES requires SAP_XSUAA_AUTH=true: only an XSUAA token carries these scopes.');
+  if (
+    Object.keys(config.pluginToolScopes).length > 0 &&
+    !(config.xsuaaAuth && config.transport === 'http-streamable')
+  ) {
+    throw new Error(
+      'ARC1_PLUGIN_TOOL_SCOPES requires SAP_XSUAA_AUTH=true and SAP_TRANSPORT=http-streamable: only an XSUAA token carries these scopes.',
+    );
   }
   // Opt-in: let plugins execute ABAP classes/reports through ctx.run. Also needs allowWrites.
   config.allowPluginExecute = resolveBool(
