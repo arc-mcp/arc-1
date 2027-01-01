@@ -5,17 +5,19 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AdtClient } from '../src/adt/client.js';
-import { createBearerTokenProvider, loadServiceKeyFile } from '../src/adt/oauth.js';
+import { detectSystemType } from '../src/adt/features.js';
+import { loadServiceKeyFile, performBrowserLogin } from '../src/adt/oauth.js';
 import { defaultSafetyConfig } from '../src/adt/safety.js';
 import { initLogger } from '../src/server/logger.js';
 import { createServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG } from '../src/server/types.js';
+import { failLogin, hasAuthoredSource } from '../tests/helpers/ddic-qualification.js';
 
 initLogger('text', 'info');
 const key = loadServiceKeyFile(process.env.TEST_BTP_SERVICE_KEY_FILE || '');
-assert.equal(new URL(key.url).hostname, 'ddb3fc53-263c-4541-a5b1-58634e2e5d5a.abap.us10.hana.ondemand.com');
-const bearerTokenProvider = createBearerTokenProvider(key);
-await bearerTokenProvider();
+const token = process.env.TEST_BTP_ACCESS_TOKEN;
+const accessToken = token || (await performBrowserLogin(key).catch(failLogin)).access_token;
+const bearerTokenProvider = async () => accessToken;
 const sap = new AdtClient({
   baseUrl: key.url,
   client: key.abap?.sapClient || '100',
@@ -41,6 +43,8 @@ for (const path of readdirSync(new URL('../src/', import.meta.url), { recursive:
 try {
   await server.connect(serverTransport);
   await mcp.connect(clientTransport);
+  const components = await sap.getInstalledComponents();
+  assert.equal(detectSystemType(components), 'btp', 'Expected SAP_CLOUD on the selected system.');
   const system = JSON.parse(await sap.getSystemInfo());
   assert(Array.isArray(system.collections) && system.collections.length > 0);
   assert((await sap.getClass('CL_ABAP_RANDOM')).source.length > 0);
@@ -48,7 +52,7 @@ try {
   rows.push({
     coreReads: 'passed',
     collections: system.collections.length,
-    components: await sap.getInstalledComponents(),
+    components,
   });
   const tools = await mcp.listTools();
   assert(tools.tools.find((t) => t.name === 'SAPRead')?.inputSchema.properties?.extensions);
@@ -71,7 +75,7 @@ try {
         assert.equal(content.length, 1);
         base = content[0];
       } else {
-        assert.deepEqual(content[0], base);
+        assert.deepEqual(content[0], base, `Base content changed for ${name}/${extensions}`);
         assert(content[1]?.text.startsWith('[extensions] '));
         const summary = JSON.parse(content[1]!.text.replace(/^\[extensions\] /, ''));
         const expected = {
@@ -87,6 +91,11 @@ try {
         else assert.equal(summary.providers[0].status, 'not_advertised');
         assert.equal(summary.applicability, 'unknown');
         const expanded = extensions === 'sources';
+        if (expanded && expected)
+          assert(
+            content.some(({ text }) => hasAuthoredSource(text, expected)),
+            `Missing source of ${expected}, omissions: ${JSON.stringify(summary.omissions)}`,
+          );
         assert(summary.consumed.sends <= (expanded ? 20 : 6));
         assert(summary.consumed.responseBytes <= (expanded ? 256 : 128) * 1024);
         assert(
@@ -112,6 +121,7 @@ try {
   await mcp.close();
   await server.close();
 }
+const authRoute = token ? 'supplied access token' : 'browser OAuth developer identity';
 process.stdout.write(
-  `${JSON.stringify({ target: 'BTP ABAP Environment', timestamp: new Date().toISOString(), sourceTreeSha256: hash.digest('hex'), authRoute: 'browser OAuth developer identity; MCP SDK in-memory transport', rows }, null, 2)}\n`,
+  `${JSON.stringify({ target: 'BTP ABAP Environment', timestamp: new Date().toISOString(), sourceTreeSha256: hash.digest('hex'), authRoute: `${authRoute}; MCP SDK in-memory transport`, rows }, null, 2)}\n`,
 );
