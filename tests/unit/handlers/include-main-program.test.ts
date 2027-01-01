@@ -182,15 +182,16 @@ describe('INCL syntax check in the main program named by the include metadata', 
     },
   );
 
-  it('advises waiting, not creating, when 7.50 may repeat a cached 404', async () => {
+  it('confirms an absent include with a fresh metadata request on 7.50', async () => {
     sap([404, NOT_FOUND]);
     const result = json(await run({ name: 'ZNEW', source: 'WRITE 1.' }));
     expect(result).toMatchObject({
       checked: false,
       statusText: 'INCL ZNEW was not found at /sap/bc/adt/programs/includes/ZNEW',
     });
-    expect(result.messages[0].text).toContain('wait 60 seconds and retry');
-    expect(result.messages[0].text).not.toContain('SAPWrite');
+    expect(gets()).toHaveLength(2);
+    expect(gets()[1]).toContain('/programs/includes/ZNEW?_=');
+    expect(result.messages[0].text).toContain('SAPWrite action="create"');
     expect(result.messages[0].text).not.toContain('stored code');
   });
 

@@ -283,7 +283,7 @@ describe('SAPRead FUGR grep', () => {
       )
       .mockResolvedValueOnce(mockResponse(200, SOURCES.lzdemotop))
       .mockResolvedValueOnce(mockResponse(200, 'INCLUDE lzdemou01.'))
-      .mockResolvedValueOnce(mockResponse(404, 'not found'))
+      .mockResolvedValueOnce(mockResponse(404, 'not found', { 'sap-cache-control': '+0' }))
       .mockResolvedValueOnce(mockResponse(200, 'INCLUDE saplzdemo.'));
     const { isError, text } = await readFugr({ expand_includes: true });
 

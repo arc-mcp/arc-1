@@ -786,6 +786,10 @@ again at a URL that SAP has not answered before. For a program, the new response
 requested program, a saved version and a single package. If ARC-1 cannot verify the package, it stops
 before the write.
 
+For a potentially cached 404, ARC-1 also retries one read of program, standalone include, class,
+interface or function pool source. This covers class, standalone include, message class and data
+element metadata too. A request for a specific version keeps that version.
+
 **Parameters:**
 
 | Parameter | Type | Required | Description |
@@ -1713,8 +1717,8 @@ Without `include=`, send only the new global `CLASS … DEFINITION … ENDCLASS.
 With `include=definitions|implementations|macros|testclasses`, send the full replacement body for that local include. For ABAP Unit tests, target `include="testclasses"` and write local `ltc_*` classes; ARC-1 creates the missing CCAU include automatically on first write.
 
 SAP 7.50 can repeat the initial missing-include response after a successful save. For `testclasses`,
-ARC-1 checks the parent class and reads the editable version if the class lists the include.
-If both reads still return a cached 404, wait about a minute and repeat the editable read before writing again.
+ARC-1 checks the parent class. If it lists the include, ARC-1 reads the source at a fresh URL.
+If that read fails, ARC-1 stops the edit to avoid initializing an existing include again.
 
 **Refuse-policy.** Before PUT, ARC-1 diffs the new DEFINITION against the current class structure. If the diff would produce a non-activatable draft, the call is refused with a structured error pointing at the right tool:
 

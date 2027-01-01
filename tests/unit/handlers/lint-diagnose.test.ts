@@ -1592,7 +1592,7 @@ ENDCLASS.`;
               const response = responses[name];
               const value = typeof response === 'function' ? response(ran) : response;
               if (typeof value === 'string') return mockResponse(200, value);
-              if (typeof value === 'number') return mockResponse(value, 'unavailable');
+              if (typeof value === 'number') return mockResponse(value, 'unavailable', { 'sap-cache-control': '+0' });
             }
           }
           throw new Error(`Unexpected ${method} ${input}`);
@@ -1791,7 +1791,7 @@ ENDCLASS.`;
           return Promise.resolve(mockResponse(200, globalSource, { etag: '"global-1"' }));
         }
         if (method === 'GET' && parsed.pathname.endsWith('/classes/ZCL_GLOBAL_TEST/includes/testclasses')) {
-          return Promise.resolve(mockResponse(404, 'absent'));
+          return Promise.resolve(mockResponse(404, 'absent', { 'sap-cache-control': '+0' }));
         }
         if (method === 'HEAD' && parsed.pathname === '/sap/bc/adt/core/discovery') {
           return Promise.resolve(mockResponse(200, '', { 'x-csrf-token': 'T' }));

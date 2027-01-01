@@ -1,6 +1,7 @@
 import { XMLValidator } from 'fast-xml-parser';
-import { AdtApiError, AdtSafetyError, isNotFoundError } from './errors.js';
+import { AdtSafetyError, isNotFoundError } from './errors.js';
 import type { AdtHttpClient, AdtRequestOptions } from './http.js';
+import { canRetryMiss, readObject, retryCachedMiss } from './object-read.js';
 import { checkOperation, OperationType, type SafetyConfig } from './safety.js';
 import { parseXml } from './xml-parser.js';
 
@@ -17,14 +18,16 @@ export async function readSource(
   try {
     return await http.get(url, sourceHeaders, options);
   } catch (error) {
-    if (!(error instanceof AdtApiError && error.notFoundMayBeReplayed)) throw error;
+    if (!canRetryMiss(error, options)) throw error;
+    // Limit this to ABAP sources. fetchSource also handles metadata, DDIC subtype probes and router errors.
+    const pool = /^\/sap\/bc\/adt\/functions\/groups\/[^/?]+\/source\/main(?:\?|$)/.test(url);
+    if (!pool && !/^\/sap\/bc\/adt\/(?:oo|programs)\//.test(url)) throw error;
     const match = /^(\/sap\/bc\/adt\/oo\/classes\/([^/?]+))\/includes\/testclasses$/.exec(url);
-    if (!match) throw error;
+    if (!match) return retryCachedMiss(error, http, url, sourceHeaders, options);
 
-    // 7.50 can replay the probe's 404 for a minute after CCAU creation. Don't seed
-    // the same negative cache at ?version=inactive before the include exists.
+    // The parent must confirm absence before a versionless miss permits POST-init under the lock.
     const unavailable = new AdtSafetyError(
-      'Cannot verify the testclasses include. Check the class name. If it exists, retry the read in about a minute.',
+      'Cannot verify the testclasses include. Check the class name and its include list in SAP.',
     );
     // Neither secondary 404 is evidence for POST-init under the class lock.
     const rejectMiss = (cause: unknown): never => {
@@ -32,7 +35,7 @@ export async function readSource(
       throw cause;
     };
     checkOperation(safety, OperationType.Read, 'GetClassMetadata');
-    const { body } = await http.get(match[1]!, { 'Cache-Control': 'no-cache' }, options).catch(rejectMiss);
+    const { body } = await readObject(http, match[1]!, { 'Cache-Control': 'no-cache' }, options).catch(rejectMiss);
     if (XMLValidator.validate(body) !== true) throw unavailable;
     const cls = parseXml(body).abapClass as Record<string, unknown> | undefined;
     const includes = cls?.include;
@@ -46,6 +49,6 @@ export async function readSource(
     if (!includes.some((i) => i['@_includeType'] === 'testclasses')) throw error;
 
     checkOperation(safety, OperationType.Read, 'GetClassInclude');
-    return http.get(`${url}?version=inactive`, sourceHeaders, options).catch(rejectMiss);
+    return retryCachedMiss(error, http, url, sourceHeaders, options).catch(rejectMiss);
   }
 }

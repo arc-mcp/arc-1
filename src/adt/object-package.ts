@@ -1,7 +1,8 @@
 import type { AdtClient } from './client.js';
-import { AdtApiError, AdtSafetyError, isNotFoundError } from './errors.js';
+import { AdtSafetyError } from './errors.js';
 import type { AdtResponse } from './http.js';
 import type { AdtRequestOptions } from './http-deadline.js';
+import { retryCachedMiss } from './object-read.js';
 import { assertCanonicalAdtObjectUri } from './path-safety.js';
 import { parseServerDrivenMetadata } from './xml-parser.js';
 
@@ -21,15 +22,7 @@ export async function readObjectPackage(
   try {
     response = await client.http.get(uri, headers, options);
   } catch (error) {
-    if (!(error instanceof AdtApiError && error.notFoundMayBeReplayed)) throw error;
-    // 7.50 repeats an old 404 for the exact URL for about a minute (#1261). ADT ignores the extra
-    // parameter, so this reads the same object, but SAP has to answer from its current state.
-    const newUrl = `${uri}${uri.includes('?') ? '&' : '?'}_=${crypto.randomUUID()}`;
-    response = await client.http.get(newUrl, headers, options).catch((retryError: unknown) => {
-      if (!isNotFoundError(retryError)) throw retryError;
-      error.notFoundMayBeReplayed = false; // SAP has just confirmed it.
-      throw error;
-    });
+    response = await retryCachedMiss(error, client.http, uri, headers, options);
     // Keep the program recovery contract: only a saved copy of the requested program can override a 404.
     const program = /^\/sap\/bc\/adt\/programs\/programs\/([^/?]+)(?:\?|$)/i.exec(uri)?.[1];
     if (program) {
