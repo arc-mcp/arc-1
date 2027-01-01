@@ -14,6 +14,7 @@
 import { config } from 'dotenv';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AdtClient } from '../../src/adt/client.js';
+import { getBadiEnhancementImplementation } from '../../src/adt/enhancement-impl.js';
 import { type SafetyConfig, unrestrictedSafetyConfig } from '../../src/adt/safety.js';
 import { handleToolCall } from '../../src/handlers/dispatch.js';
 import { DEFAULT_CONFIG } from '../../src/server/types.js';
@@ -96,10 +97,10 @@ describeIf('BTP tool-level dispatch (handleToolCall)', { timeout: 60_000 }, () =
   //   TEST_BTP_ENHO_PACKAGE, TEST_BTP_ENHO_SPOT, TEST_BTP_ENHO_BADI, TEST_BTP_ENHO_CLASS
   //   TEST_BTP_ENHO_FILTER (optional, for a filter-dependent BAdI, e.g. "RECEIVER_COUNTRY = 'DE'")
   it('creates, updates, activates and deletes a BAdI implementation on BTP', async (ctx) => {
-    const pkg = process.env.TEST_BTP_ENHO_PACKAGE;
-    const spot = process.env.TEST_BTP_ENHO_SPOT;
-    const badi = process.env.TEST_BTP_ENHO_BADI;
-    const implementingClass = process.env.TEST_BTP_ENHO_CLASS;
+    const pkg = process.env.TEST_BTP_ENHO_PACKAGE?.trim().toUpperCase();
+    const spot = process.env.TEST_BTP_ENHO_SPOT?.trim().toUpperCase();
+    const badi = process.env.TEST_BTP_ENHO_BADI?.trim().toUpperCase();
+    const implementingClass = process.env.TEST_BTP_ENHO_CLASS?.trim().toUpperCase();
     const filter = process.env.TEST_BTP_ENHO_FILTER;
     requireOrSkip(
       ctx,
@@ -139,14 +140,17 @@ describeIf('BTP tool-level dispatch (handleToolCall)', { timeout: 60_000 }, () =
       const updated = JSON.parse(await call('SAPRead', { type: 'ENHO', name }));
       expect(updated.badiImplementations[0]).toMatchObject({ name: entry.name, active: false });
       if (filter) expect(updated.badiImplementations[0].filter).toBe(filter);
-      const raw = await client.http.get(`/sap/bc/adt/enhancements/enhoxhb/${name.toLowerCase()}`, {
-        Accept: 'application/vnd.sap.adt.enh.enhoxhb.v4+xml',
-      });
-      expect(raw.body).toContain('adtcore:abapLanguageVersion="cloudDevelopment"');
       await call('SAPActivate', { type: 'ENHO', name });
+      const stored = await getBadiEnhancementImplementation(client.http, client.safety, name);
+      expect(stored.abapLanguageVersion).toBe('cloudDevelopment');
+      expect(stored.badiImplementations).toMatchObject([{ ...entry, active: false }]);
+      if (filter) expect(stored.badiImplementations[0]?.filter).toBe(filter);
 
       await call('SAPWrite', { action: 'delete', type: 'ENHO', name });
       created = false;
+      await expect(getBadiEnhancementImplementation(client.http, client.safety, name)).rejects.toMatchObject({
+        statusCode: 404,
+      });
     } finally {
       // best-effort-cleanup: npm run test:cleanup sweeps ZARC1* leftovers.
       if (created) {

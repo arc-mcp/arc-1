@@ -609,6 +609,23 @@ Live-verified on 816 (in `$TMP` a POST with the implementations also works, but 
 SAP checks class/interface consistency and filter values only at activation): `docs/research/2026-10-07-enho-xhb-write-contract.md`, fixture `tests/fixtures/xml/enhancement-implementation.xml`, live test `tests/integration/enho.integration.test.ts` (`TEST_ENHO_SPOT`/`TEST_ENHO_BADI`/`TEST_ENHO_CLASS`;
 filters: `TEST_ENHO_FILTER_SPOT`/`_BADI`/`_NAME`/`_NAME2`).
 
+**Repeat the BTP lifecycle test** (verified on SAP_BASIS 921 SP04). Use an isolated test tenant.
+The test activates a real implementation. Check `SAPRead(type="ENHS", name="ADDRESS_PRINT_FORMAT")`,
+the C1 release for cloud development and any overlapping implementations first. In a disposable
+local package under `ZLOCAL`, activate a test class implementing `IF_ADDRESS_PRINT_FORMAT` with
+an empty `IF_ADDRESS_PRINT_FORMAT~ADDRESS_FORMATTING` method. Set `TEST_BTP_SERVICE_KEY_FILE`,
+`TEST_BTP_ENHO_PACKAGE` and `TEST_BTP_ENHO_CLASS` to the key path, package and class, then run
+
+```sh
+TEST_BTP_ENHO_SPOT=ADDRESS_PRINT_FORMAT TEST_BTP_ENHO_BADI=ADDRESS_PRINT_FORMAT \
+TEST_BTP_ENHO_FILTER="RECEIVER_COUNTRY = 'DE'" \
+npx vitest run --config vitest.integration.config.ts tests/integration/btp-tool-dispatch.integration.test.ts -t 'BAdI implementation'
+```
+
+Confirm the test passed without a skip. It deletes its ENHO and checks for HTTP 404. After
+checking for leftovers, remove your test class and its empty package. The test exercises ADT
+authoring only and does not invoke address formatting.
+
 ### Master language on create (#343)
 
 `src/adt/ddic-xml.ts`, `src/handlers/write-helpers.ts`, `src/handlers/write/create.ts`
