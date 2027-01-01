@@ -854,7 +854,7 @@ before the write.
 | `language` | string | No | Single-target on-premise MSAG only. Uppercase language code such as `DE` or `EN`. Sets the original language on `create` or the text language on a messages-only `update`. Omit to use `SAP_LANGUAGE`. |
 | `deleteMessages` | string[] | No | MSAG update only. Deletes existing message numbers (1–3 digits). Can be combined with `messages` when the numbers are disjoint. |
 | `serviceDefinition` | string | No | SRVB: referenced service definition name (SRVD). Required for SRVB create. |
-| `bindingType` | string | No | SRVB creation supports only OData. Use `ODATA` (default), `ODataV4-UI` or `OData V2 - Web API`. An unsupported type such as `SQL` stops the entire batch before any SAP request. |
+| `bindingType` | string | No | SRVB creation supports only OData. Use `ODATA` (default), `ODataV4-UI` or `OData V2 - Web API`. In `batch_create`, set this on each SRVB item. An unsupported value such as `SQL` on any such item stops the entire batch before the first SAP request. |
 | `odataVersion` | string | No | SRVB OData protocol version, `V2` (default) or `V4`; overrides the value inferred from `bindingType`. |
 | `category` | string | No | SRVB: binding category (`0` = UI, `1` = Web API; default `0`) |
 | `version` | string | No | SRVB: service version for binding metadata (default `0001`); on update it must exist |
