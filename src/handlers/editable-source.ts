@@ -2,6 +2,7 @@
 
 import type { AdtClient } from '../adt/client.js';
 import { AdtSafetyError } from '../adt/errors.js';
+import { hasNameCheck } from '../adt/name-check.js';
 import { sourceHash } from '../adt/source-precondition.js';
 import { readSource } from '../adt/source-read.js';
 import { isTablesEndpointAvailable } from './feature-cache.js';
@@ -61,11 +62,12 @@ export function dryRunError(rawType: string, action: string, args: Record<string
     // scaffold_rap_handlers previews through autoApply=false; dryRun cannot override autoApply=true.
     (action === 'scaffold_rap_handlers' && args.autoApply !== true) ||
     (action === 'update' && type === 'SKTD') ||
+    (action === 'create' && hasNameCheck(rawType)) ||
     isSourcePreviewAction(type, action)
   ) {
     return undefined;
   }
-  return 'dryRun previews text-source update, class/procedural surgery, generate, generate_behavior_implementation, SKTD update and scaffold_rap_handlers without autoApply only. No write was made; omit dryRun.';
+  return 'dryRun previews text-source update, class/procedural surgery, generate, generate_behavior_implementation, SKTD update, create of CLAS, INTF, FUGR, DDLS, DOMA and transparent TABL (name check) and scaffold_rap_handlers without autoApply only. No write was made; omit dryRun.';
 }
 
 /** expectedResultHash pins the exact bytes a dry run showed; it always travels with expectedSourceHash. */

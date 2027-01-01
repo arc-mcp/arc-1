@@ -713,6 +713,7 @@ describe('SAPWrite dryRun on source edits', () => {
     { action: 'create', type: 'PROG', name: 'ZNEW', source: 'REPORT znew.', package: '$TMP' },
     { action: 'delete', type: 'PROG', name: 'ZDRYP' },
     { action: 'update', type: 'DOMA', name: 'ZDOMA', dataType: 'CHAR', length: 10 },
+    { action: 'create', type: 'TABL/DS', name: 'ZNEW', source: 'define structure znew {}', package: '$TMP' },
     { action: 'scaffold_rap_handlers', type: 'CLAS', name: 'ZDRY', bdefName: 'ZI_X', autoApply: true },
   ])('refuses dryRun on $action $type instead of writing', async (args) => {
     backend();

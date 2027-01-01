@@ -23,6 +23,7 @@ import { ACTIVATION_NOT_EXECUTED, activate, activateBatch } from '../../adt/devt
 import { badiContainerXml, hasBadiImplementations } from '../../adt/enhancement-impl.js';
 import { AdtApiError, type AdtError, AdtSafetyError } from '../../adt/errors.js';
 import { type FmParameter, findFmHeader, spliceFmSignature } from '../../adt/fm-signature.js';
+import { checkNewObjectName } from '../../adt/name-check.js';
 import { checkOperation, checkPackage, OperationType } from '../../adt/safety.js';
 import { isServerDrivenObjectType } from '../../adt/server-driven.js';
 import { getTransport } from '../../adt/transport.js';
@@ -51,7 +52,7 @@ import {
   objectUrlForType,
   sourceUrlForType,
 } from '../object-types.js';
-import { errorResult, type ToolResult, textResult } from '../shared.js';
+import { errorResult, type ToolResult, textResult, toolJson } from '../shared.js';
 import { activationTextsForObject, tablActivationDiagnostic } from '../tabl-activation-diagnostics.js';
 import {
   assertClassMethodLayout,
@@ -83,6 +84,7 @@ import {
 } from './batch-results.js';
 import type { SapWriteContext } from './context.js';
 import { resolveCreateTransport } from './create-transport.js';
+import { isDryRun } from './dry-run.js';
 import { verifySavedMessages } from './message-class.js';
 import { postCreateError } from './post-create-error.js';
 
@@ -558,6 +560,13 @@ export async function writeActionCreate(ctx: SapWriteContext): Promise<ToolResul
     ? await resolveFunctionGroupCreatePackage(client, groupArg, args.package, type === 'INCL' ? 'INCL' : 'FUNC')
     : String(args.package ?? '$TMP');
   await checkPackage(client.safety, pkg, client.getPackageHierarchyResolver());
+  if (isDryRun(args)) {
+    checkOperation(client.safety, OperationType.Create, 'CreateObject');
+    const check = await checkNewObjectName(client.http, client.safety, type, name, pkg.toUpperCase());
+    return textResult(
+      `Dry run for ${type} ${name} — nothing was created. Only the name and package were checked.\n${toolJson(config.minimalErrors ? { valid: check.valid } : check)}`,
+    );
+  }
   const description = String(args.description ?? name);
 
   let effectiveTransport = transport;

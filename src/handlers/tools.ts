@@ -714,7 +714,7 @@ export function getToolDefinitions(
           dryRun: {
             type: 'boolean',
             description:
-              'Preview, no write. Source update/class/procedural edits: no lock; returns diff, checks, sourceHash, resultHash; to write it, repeat without dryRun plus expectedSourceHash, expectedResultHash. RAP generation, SKTD: report only.',
+              'Preview, no write. Source update/class/procedural edits: returns diff, checks, sourceHash, resultHash; to write, repeat without dryRun plus expectedSourceHash, expectedResultHash. RAP generation, SKTD: report only. create: name check only.',
           },
           generator: { type: 'string', enum: ['ui-service', 'webapi-service', 'smbc'] }, // generate
           description: {
