@@ -385,7 +385,8 @@ async function findExistingObjectTypes(client: Client, name: string): Promise<st
 async function readObjectSource(client: Client, type: string, name: string): Promise<string> {
   const result = await callTool(client, 'SAPRead', { type, name });
   assertToolSuccess(result, `read ${type} ${name}`);
-  return toolText(result);
+  // SAPRead returns the source first. Later blocks (e.g. extension summaries) are separate context.
+  return result.content[0].text;
 }
 
 async function assertSyncedFixturesActive(

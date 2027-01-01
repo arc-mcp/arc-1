@@ -109,7 +109,7 @@ The definitive check — runtime behavior, not just unit mocks:
 
 - Final read of the full diff; confirm docs in `docs_page/` reflect **as-shipped** behavior; mark `docs/plans/<name>.md` done (ralphex moves it to `completed/`).
 - Branch from `main` (ralphex already created a feature branch from the plan filename). **Push to `origin` (marianfoo) — never `upstream` (oisee).** Stage files explicitly; don't `git add -A` (the DEV tree accumulates other WIP).
-- Conventional-commit title (`feat:`/`fix:` per `CLAUDE.md` Releasing). Open the PR with `gh`, summarizing the change, the live verification done (systems + releases), and linking the `docs/research/<topic>.md` dossier.
+- Conventional-commit title (`feat:`/`fix:` per `CLAUDE.md` Releasing). Fill in the [PR template](../../.github/pull_request_template.md) with [reproducible evidence](../../CONTRIBUTING.md#real-system-evidence) before opening an external PR, even a draft. A trusted same-repository draft may run SAP CI first. Record the tested commit and passing case before requesting review. Link the `docs/research/<topic>.md` dossier.
 
 ---
 
