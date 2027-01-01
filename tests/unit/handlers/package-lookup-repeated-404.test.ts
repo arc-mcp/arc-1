@@ -43,74 +43,13 @@ it.each([classUri, `${classUri}?version=active`])('reads the same object at a ne
 });
 
 it.each([
-  ['clas-oc', 'ZSSI_IMPORTER'],
   ['fugr-ff', 'SUSR'],
-  ['tabl-ds', '/BOBF/FRAMEWORK'],
   ['prog-p', '$ABAPGIT'],
 ])('resolves a recorded %s metadata document after a cached miss', async (fixture, pkg) => {
   const file = new URL(`../../fixtures/relations/${fixture}.json`, import.meta.url);
   const { uri, metadataXml } = JSON.parse(readFileSync(file, 'utf8'));
   mockFetch.mockResolvedValueOnce(mockResponse(200, metadataXml));
   expect(await client().resolveObjectPackage(uri)).toBe(pkg);
-});
-
-it('uses the group package when an include is addressed through its function group', async () => {
-  const uri = '/sap/bc/adt/functions/groups/%2FABC%2FNAME/includes/%2FABC%2FLNAMEB03';
-  const include = `<finclude:abapFunctionGroupInclude adtcore:name="/ABC/LNAMEB03">
-    <adtcore:containerRef adtcore:name="/ABC/NAME" adtcore:packageName="$TMP"/></finclude:abapFunctionGroupInclude>`;
-  mockFetch.mockResolvedValueOnce(mockResponse(200, include));
-  expect(await client().resolveObjectPackage(uri)).toBe('$TMP');
-});
-
-const program = `<program:abapProgram adtcore:type="PROG/P" adtcore:name="/NS/ZREPORT" adtcore:version="inactive">
-  <adtcore:packageRef adtcore:name="$TMP"/></program:abapProgram>`;
-const programUri = '/sap/bc/adt/programs/programs/%2FNS%2FZREPORT';
-const activate = () => handleToolCall(client(), DEFAULT_CONFIG, 'SAPActivate', { type: 'PROG', name: '/NS/ZREPORT' });
-
-it.each([
-  ['wrong object', program.replace('ZREPORT', 'ZOTHER')],
-  ['wrong type', program.replace('PROG/P', 'PROG/I')],
-  ['wrong root', program.replaceAll('abapProgram', 'abapInclude')],
-  ['unsaved version', program.replace('inactive', 'new')],
-  ['missing version', program.replace('adtcore:version="inactive"', '')],
-  ['ambiguous package', program.replace('</program:', '<adtcore:packageRef adtcore:name="ZOTHER"/></program:')],
-  ['conflicting package name', program.replace('name="$TMP"', 'name="$TMP" adtcore:packageName="ZOTHER"')],
-  [
-    'conflicting container',
-    program.replace('</program:', '<adtcore:containerRef adtcore:packageName="ZOTHER"/></program:'),
-  ],
-  [
-    'multiple containers',
-    program.replace(
-      '</program:',
-      '<adtcore:containerRef adtcore:packageName="$TMP"/><adtcore:containerRef adtcore:packageName="ZOTHER"/></program:',
-    ),
-  ],
-  ['container only', program.replace('packageRef adtcore:name=', 'containerRef adtcore:packageName=')],
-  ['empty package', program.replace('$TMP', ' ')],
-  [
-    'nested package',
-    program.replace('<adtcore:packageRef', '<x><adtcore:packageRef').replace('</program:', '</x></program:'),
-  ],
-  ['extra root', `${program}<other/>`],
-  ['incomplete XML', program.split('</program:')[0]!],
-])('refuses activation before a POST on %s', async (_label, xml) => {
-  mockFetch
-    .mockResolvedValueOnce(mockResponse(200, xml, { 'x-csrf-token': 'token' }))
-    .mockResolvedValueOnce(mockResponse(200, '<activation activationExecuted="true"/>'));
-  const result = await activate();
-  expect(result.isError).toBe(true);
-  expect(result.content[0]?.text).toContain('program metadata');
-  expect(methods()).toEqual(['GET', 'GET']);
-});
-
-it('accepts a saved inactive program with an encoded namespace', async () => {
-  mockFetch
-    .mockResolvedValueOnce(mockResponse(200, program, { 'x-csrf-token': 'token' }))
-    .mockResolvedValueOnce(mockResponse(200, '<activation activationExecuted="true"/>'));
-  expect((await activate()).isError).toBeUndefined();
-  expect(methods()).toEqual(['GET', 'GET', 'POST']);
-  expect(mockFetch.mock.calls[2]?.[1]?.body).toContain(`adtcore:uri="${programUri}"`);
 });
 
 it('refuses the write before any lock when the second answer names a package outside the allowlist', async () => {

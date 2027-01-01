@@ -782,9 +782,8 @@ keep their separate behavior.
 
 SAP_BASIS 7.50 can repeat a 404 for about a minute, even if the object has been created since. If this
 hides the package that ARC-1 has to check before a write or activation, ARC-1 reads the same metadata
-again at a URL that SAP has not answered before. For a program, the new response must identify the
-requested program, a saved version and a single package. If ARC-1 cannot verify the package, it stops
-before the write.
+again at a URL that SAP has not answered before. If SAP does not return the package there either, the
+operation stops.
 
 **Parameters:**
 
