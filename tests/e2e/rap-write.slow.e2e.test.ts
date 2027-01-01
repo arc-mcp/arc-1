@@ -361,7 +361,7 @@ describe('E2E RAP write slow lifecycle tests', () => {
     }
   });
 
-  it('SAPWrite create SRVB, activate, publish, unpublish, delete', async (ctx) => {
+  it('SAPWrite create SRVB, publish, update description, unpublish, delete', async (ctx) => {
     requireOrSkip(ctx, rapAvailable, 'RAP/CDS not available on test system');
 
     const tableName = uniqueName('ZART').slice(0, 16);
@@ -428,101 +428,64 @@ describe('E2E RAP write slow lifecycle tests', () => {
       '}',
     ].join('\n');
 
-    try {
-      expectToolSuccessOrSkip(
-        ctx,
-        await callTool(client, 'SAPWrite', {
-          action: 'create',
-          type: 'TABL',
-          name: tableName,
-          source: tableSource,
-          package: '$TMP',
-        }),
-      );
-      expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'TABL', name: tableName }));
-
-      expectToolSuccess(
-        await callTool(client, 'SAPWrite', {
-          action: 'create',
-          type: 'DDLS',
-          name: viewName,
-          source: viewSource,
-          package: '$TMP',
-        }),
-      );
-      expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'DDLS', name: viewName }));
-
-      expectToolSuccess(
-        await callTool(client, 'SAPWrite', {
-          action: 'create',
-          type: 'CLAS',
-          name: bpClassName,
-          source: bpClassSource,
-          package: '$TMP',
-        }),
-      );
-
-      expectToolSuccess(
-        await callTool(client, 'SAPWrite', {
-          action: 'create',
-          type: 'BDEF',
-          name: bdefName,
-          source: bdefSource,
-          package: '$TMP',
-        }),
-      );
-      expectToolSuccess(
-        await callTool(client, 'SAPActivate', {
-          objects: [
-            { type: 'CLAS', name: bpClassName },
-            { type: 'BDEF', name: bdefName },
-          ],
-        }),
-      );
-
-      expectToolSuccess(
-        await callTool(client, 'SAPWrite', {
-          action: 'create',
-          type: 'SRVD',
-          name: srvdName,
-          source: srvdSource,
-          package: '$TMP',
-        }),
-      );
-      expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'SRVD', name: srvdName }));
-
-      expectToolSuccess(
-        await callTool(client, 'SAPWrite', {
-          action: 'create',
-          type: 'SRVB',
-          name: srvbName,
-          package: '$TMP',
-          serviceDefinition: srvdName,
-          odataVersion: 'V4',
-          category: '0',
-        }),
-      );
-      expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'SRVB', name: srvbName }));
-
-      const readSrvbResult = await callTool(client, 'SAPRead', {
-        type: 'SRVB',
-        name: srvbName,
+    // Vitest runs these hooks in reverse order, even if an assertion or another cleanup fails.
+    const create = async (type: string, name: string, fields: Record<string, string>) => {
+      const result = await callTool(client, 'SAPWrite', { action: 'create', type, name, package: '$TMP', ...fields });
+      if (type === 'TABL') expectToolSuccessOrSkip(ctx, result);
+      else expectToolSuccess(result);
+      ctx.onTestFinished(async () => {
+        expectToolSuccess(await callTool(client, 'SAPWrite', { action: 'delete', type, name }));
       });
-      const srvbText = expectToolSuccess(readSrvbResult);
-      const parsed = JSON.parse(srvbText);
-      expect(parsed.name).toBe(srvbName);
-      expect(parsed.serviceDefinition).toBe(srvdName);
+    };
 
-      expectToolSuccess(await callTool(client, 'SAPActivate', { action: 'publish_srvb', name: srvbName }));
+    await create('TABL', tableName, { source: tableSource });
+    expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'TABL', name: tableName }));
+    await create('DDLS', viewName, { source: viewSource });
+    expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'DDLS', name: viewName }));
+
+    await create('CLAS', bpClassName, { source: bpClassSource });
+    await create('BDEF', bdefName, { source: bdefSource });
+    expectToolSuccess(
+      await callTool(client, 'SAPActivate', {
+        objects: [
+          { type: 'CLAS', name: bpClassName },
+          { type: 'BDEF', name: bdefName },
+        ],
+      }),
+    );
+
+    await create('SRVD', srvdName, { source: srvdSource });
+    expectToolSuccess(await callTool(client, 'SAPActivate', { type: 'SRVD', name: srvdName }));
+    const binding = { type: 'SRVB', name: srvbName };
+    await create('SRVB', srvbName, { serviceDefinition: srvdName, odataVersion: 'V4', category: '0' });
+    expectToolSuccess(await callTool(client, 'SAPActivate', binding));
+
+    const readBinding = async () =>
+      JSON.parse(
+        expectToolSuccess(await callTool(client, 'SAPRead', { ...binding, version: 'active', force_refresh: true })),
+      );
+    const readServiceInfo = async () =>
+      JSON.parse(expectToolSuccess(await callTool(client, 'SAPRead', { ...binding, include: 'service_info' })));
+    expect(await readBinding()).toMatchObject({ name: srvbName, serviceDefinition: srvdName, published: false });
+
+    ctx.onTestFinished(async () => {
       expectToolSuccess(await callTool(client, 'SAPActivate', { action: 'unpublish_srvb', name: srvbName }));
-    } finally {
-      await bestEffortDelete(client, 'SRVB', srvbName);
-      await bestEffortDelete(client, 'SRVD', srvdName);
-      await bestEffortDelete(client, 'BDEF', bdefName);
-      await bestEffortDelete(client, 'CLAS', bpClassName);
-      await bestEffortDelete(client, 'DDLS', viewName);
-      await bestEffortDelete(client, 'TABL', tableName);
-    }
+      expect(await readBinding()).toMatchObject({ published: false });
+    });
+    expectToolSuccess(await callTool(client, 'SAPActivate', { action: 'publish_srvb', name: srvbName }));
+    const published = await readServiceInfo();
+    expect(published).toMatchObject({
+      bindingType: 'ODATA',
+      odataVersion: 'V4',
+      bindingCategory: 'UI',
+      services: [{ serviceDefinition: srvdName, serviceVersion: '0001', published: true }],
+    });
+
+    const description = 'Updated ARC1 published binding';
+    expectToolSuccess(await callTool(client, 'SAPWrite', { action: 'update', ...binding, description }));
+    expectToolSuccess(await callTool(client, 'SAPActivate', binding));
+    expect(await readBinding()).toMatchObject({ description, published: true });
+    expect(await readServiceInfo()).toEqual(published);
   });
 
   it('SAPWrite batch_create for table entity + CDS view + DCL', async (ctx) => {
