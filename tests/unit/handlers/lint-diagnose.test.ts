@@ -1958,6 +1958,45 @@ ENDCLASS.`;
       expect(parseNativeJunitSummary(payload.junit)).toMatchObject({ tests: 2, failures: 0, errors: 1, skipped: 0 });
     });
 
+    it('keeps a native JUnit run incomplete when legacy corroboration sees a localized kind="abortion" method alert', async () => {
+      const junit =
+        '<testsuites tests="2" failures="0" errors="0" skipped="1"><testsuite name="SAP native" tests="2" failures="0" errors="0" skipped="1"><testcase classname="LTCL_TEST" name="M_A_PASS"/><testcase classname="LTCL_TEST" name="M_Z_ABORT"><skipped message="Fehlende Voraussetzungen"/></testcase></testsuite></testsuites>';
+      const legacyXml = `
+        <aunit:runResult xmlns:aunit="http://www.sap.com/adt/aunit">
+          <program name="ZCL_LOCALIZED_ABORT"><testClasses>
+            <testClass name="LTCL_TEST" riskLevel="harmless"><testMethods>
+              <testMethod name="M_A_PASS"/>
+              <testMethod name="M_Z_ABORT"><alerts>
+                <alert kind="abortion" severity="tolerable"><title>Fehlende Voraussetzungen - env missing</title></alert>
+              </alerts></testMethod>
+            </testMethods></testClass>
+          </testClasses></program>
+        </aunit:runResult>`;
+      const source = `CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS.
+        METHODS m_a_pass FOR TESTING.
+        METHODS m_z_abort FOR TESTING.
+      ENDCLASS.`;
+      mockPublicAunitReconciliation(junit, legacyXml, source);
+
+      const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPDiagnose', {
+        action: 'unittest',
+        type: 'CLAS',
+        name: 'ZCL_LOCALIZED_ABORT',
+        resultFormat: 'junit',
+      });
+
+      expect(result.isError).toBeUndefined();
+      const payload = JSON.parse(result.content[0]?.text ?? '{}');
+      expect(payload).toMatchObject({
+        outcome: 'incomplete',
+        incompleteReason: 'harmless_selection_incomplete',
+        summary: { tests: 2, passed: 1, failures: 0, errors: 0, skipped: 1 },
+        selectionEvidence: { outcome: 'incomplete', summary: { tests: 2, passed: 1, skipped: 1 } },
+      });
+      expect(payload.junit).toContain('<error type="ARC1IncompleteEvidence"');
+      expect(parseNativeJunitSummary(payload.junit)).toMatchObject({ tests: 3, failures: 0, errors: 1, skipped: 1 });
+    });
+
     it('adds a red native-JUnit diagnostic for the 7.58 silent mixed-risk omission', async () => {
       const junit =
         '<testsuites tests="1" failures="0" errors="0" skipped="0"><testsuite name="SAP native" tests="1" failures="0" errors="0" skipped="0"><testcase classname="LTCL_HARMLESS" name="PASSES"/></testsuite></testsuites>';

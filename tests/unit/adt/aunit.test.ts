@@ -352,6 +352,135 @@ ENDCLASS.`;
     );
   });
 
+  it.each([
+    {
+      label: 'ZH logon fallback text',
+      title: "Test Cannot be Executed: 'env missing'",
+      detail: 'Required conditions for test execution are not met',
+    },
+    {
+      label: 'DE localized text',
+      title: 'Fehlende Voraussetzungen - env missing',
+      detail: 'Testdurchführung aufgrund fehlender Voraussetzungen übersprungen',
+    },
+  ])(
+    'marks a partial run incomplete when a method has kind="abortion" with non-English text ($label)',
+    ({ title, detail }) => {
+      const xml = `
+        <aunit:runResult xmlns:aunit="http://www.sap.com/adt/aunit">
+          <program name="ZTMP_AUNIT_ABRT"><testClasses>
+            <testClass name="LTCL_TEST" riskLevel="harmless" durationCategory="short"><testMethods>
+              <testMethod name="M_A_PASS" executionTime="0" unit="s"/>
+              <testMethod name="M_Z_ABORT" executionTime="0" unit="s">
+                <alerts>
+                  <alert kind="abortion" severity="tolerable">
+                    <title>${title}</title>
+                    <details><detail text="${detail}"/></details>
+                  </alert>
+                </alerts>
+              </testMethod>
+            </testMethods></testClass>
+          </testClasses></program>
+        </aunit:runResult>`;
+      const result = parseAunitRunResult(xml);
+
+      expect(result.outcome).toBe('incomplete');
+      expect(result.summary).toEqual({ tests: 2, passed: 1, failures: 0, errors: 0, skipped: 1, warnings: 1 });
+      expect(result.tests.map((test) => ({ method: test.testMethod, status: test.status }))).toEqual([
+        { method: 'M_A_PASS', status: 'passed' },
+        { method: 'M_Z_ABORT', status: 'skipped' },
+      ]);
+
+      const junit = aunitResultToJunit(result, 'PROG ZTMP_AUNIT_ABRT');
+      expect(junit).toContain('<skipped message=');
+      expect(junit).toContain('<error type="ARC1IncompleteEvidence"');
+      expect(parseNativeJunitSummary(junit)).toMatchObject({ tests: 3, failures: 0, errors: 1, skipped: 1 });
+    },
+  );
+
+  it.each([
+    { scope: 'class', kind: 'abortion' },
+    { scope: 'class', kind: 'ABORTION' },
+    { scope: 'class', kind: 'notExecuted' },
+    { scope: 'class', kind: 'not_executed' },
+    { scope: 'program', kind: 'abortion' },
+    { scope: 'run', kind: 'skip' },
+  ] as const)(
+    'marks a run incomplete when a $scope-level kind="$kind" alert has localized text alongside passing methods',
+    ({ scope, kind }) => {
+      const alertXml = `<alerts><alert kind="${kind}" severity="tolerable"><title>Voraussetzungen fehlen</title></alert></alerts>`;
+      const xml = `
+        <aunit:runResult xmlns:aunit="http://www.sap.com/adt/aunit">
+          ${scope === 'run' ? alertXml : ''}
+          <program name="ZTMP_SCOPE">
+            ${scope === 'program' ? alertXml : ''}
+            <testClasses>
+              <testClass name="LTCL_TEST" riskLevel="harmless">
+                ${scope === 'class' ? alertXml : ''}
+                <testMethods><testMethod name="M_PASS" executionTime="0" unit="s"/></testMethods>
+              </testClass>
+            </testClasses>
+          </program>
+        </aunit:runResult>`;
+      const result = parseAunitRunResult(xml);
+
+      expect(result.outcome).toBe('incomplete');
+      expect(result.summary).toMatchObject({ tests: 1, passed: 1, failures: 0, errors: 0, warnings: 1 });
+    },
+  );
+
+  it('keeps failed precedence over localized abortion and preserves passing runs with benign warnings', () => {
+    const failedAndAborted = parseAunitRunResult(`
+      <aunit:runResult xmlns:aunit="http://www.sap.com/adt/aunit">
+        <program name="ZTMP_MIX"><testClasses>
+          <testClass name="LTCL_TEST" riskLevel="harmless"><testMethods>
+            <testMethod name="M_FAIL"><alerts>
+              <alert kind="failedAssertion" severity="critical"><title>Assertion failed</title></alert>
+            </alerts></testMethod>
+            <testMethod name="M_ABORT"><alerts>
+              <alert kind="abortion" severity="tolerable"><title>Fehlende Voraussetzungen</title></alert>
+            </alerts></testMethod>
+          </testMethods></testClass>
+        </testClasses></program>
+      </aunit:runResult>`);
+    expect(failedAndAborted.outcome).toBe('failed');
+    expect(failedAndAborted.summary).toEqual({ tests: 2, passed: 0, failures: 1, errors: 0, skipped: 1, warnings: 1 });
+
+    const benignWarning = parseAunitRunResult(`
+      <aunit:runResult xmlns:aunit="http://www.sap.com/adt/aunit">
+        <program name="ZTMP_WARN"><testClasses>
+          <testClass name="LTCL_TEST" riskLevel="harmless"><testMethods>
+            <testMethod name="M_PASS"><alerts>
+              <alert kind="warning" severity="tolerable"><title>Minor diagnostic note</title></alert>
+            </alerts></testMethod>
+          </testMethods></testClass>
+        </testClasses></program>
+      </aunit:runResult>`);
+    expect(benignWarning.outcome).toBe('passed');
+    expect(benignWarning.summary).toEqual({ tests: 1, passed: 1, failures: 0, errors: 0, skipped: 0, warnings: 1 });
+
+    const withUnrelatedNoTestClasses = parseAunitRunResult(`
+      <aunit:runResult xmlns:aunit="http://www.sap.com/adt/aunit">
+        <program name="ZTMP_WITH_TESTS"><testClasses>
+          <testClass name="LTCL_TEST" riskLevel="harmless"><testMethods>
+            <testMethod name="M_PASS"/>
+          </testMethods></testClass>
+        </testClasses></program>
+        <program name="ZTMP_NO_TESTS"><alerts>
+          <alert kind="noTestClasses" severity="tolerable"><title>Aufgabendefinition bezieht sich auf keinen Test</title></alert>
+        </alerts></program>
+      </aunit:runResult>`);
+    expect(withUnrelatedNoTestClasses.outcome).toBe('passed');
+    expect(withUnrelatedNoTestClasses.summary).toEqual({
+      tests: 1,
+      passed: 1,
+      failures: 0,
+      errors: 0,
+      skipped: 0,
+      warnings: 1,
+    });
+  });
+
   it('generates validly escaped JUnit without inventing alert test cases', () => {
     const junit = aunitResultToJunit(parseAunitRunResult(mixed), 'AUnit <suite>');
 

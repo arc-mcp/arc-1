@@ -199,6 +199,10 @@ function isRiskRefusal(alert: AunitAlert): boolean {
   return /risk level.+exceeds|upper limit.+risk|no execution.+risk/i.test(alert.message);
 }
 
+function isSkippedOrAbortedAlert(alert: AunitAlert): boolean {
+  return isRiskRefusal(alert) || /skip|abortion|not[\s_-]?executed/i.test(alert.kind);
+}
+
 function isWarning(alert: AunitAlert): boolean {
   return alert.kind.toLowerCase() === 'warning' || alert.severity.toLowerCase() === 'tolerable';
 }
@@ -212,7 +216,7 @@ function isInfrastructureError(alert: AunitAlert): boolean {
 
 function methodStatus(alerts: AunitAlert[]): AunitTestStatus {
   if (alerts.some((alert) => alert.kind.toLowerCase() === 'failedassertion')) return 'failed';
-  if (alerts.some((alert) => isRiskRefusal(alert) || /skip|abortion|not executed/i.test(alert.kind))) return 'skipped';
+  if (alerts.some(isSkippedOrAbortedAlert)) return 'skipped';
   if (alerts.some((alert) => isInfrastructureError(alert))) return 'error';
   return 'passed';
 }
@@ -872,7 +876,7 @@ export function parseAunitRunResult(xml: string): AunitRunResult {
 
   const hasIncompleteEvidence = alerts.some(
     (alert) =>
-      isRiskRefusal(alert) ||
+      isSkippedOrAbortedAlert(alert) ||
       alert.kind === 'emptyClass' ||
       alert.kind === 'malformedResult' ||
       alert.kind === 'riskSelectionViolation' ||
