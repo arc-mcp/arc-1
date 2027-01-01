@@ -180,12 +180,35 @@ jobs:
               'Which CI limits or skip rules changed? Verify the original guard still catches regressions.',
               'For a CI change, a passing example and an example that should still fail help explain the guard.');
             lines.push('Confirm need and simpler alternatives. Record file, line, impact and next test. Separate mocks from verified SAP behavior.');
+            // Read only the declaration from the latest description. Never echo PR text, decide
+            // applicability from paths or change the inventory result based on a self-report.
+            const body = (current.body ?? '').split(/\r?\n/).map(line => line.split('<!--', 1)[0].trim());
+            function field(label) {
+              const rows = body.filter(line => line.startsWith(label));
+              return rows.length === 1 ? rows[0].slice(label.length).trim() : '';
+            }
+            const status = field('- Status:');
+            const tested = field('- Tested commit:').replace(/^`([a-f0-9]+)`$/i, '$1').toLowerCase();
+            let declaration;
+            if (/^N\/A\s+[-–—]\s+\S/i.test(status)) {
+              declaration = 'N/A declared. Reviewers check the reason against the changed behavior.';
+            } else if (!/^tested$/i.test(status)) {
+              declaration = 'No clear real-system status recognized. Use “- Status: Tested” or “- Status: N/A — reason” for system-independent work.';
+            } else if (!/^[a-f0-9]{7,40}$/.test(tested)) {
+              declaration = 'Marked as tested. Include the build SHA on the “- Tested commit:” line.';
+            } else if (!current.head.sha.startsWith(tested)) {
+              declaration = 'The declared test commit differs from this head. Retest affected behavior or explain unrelated changes.';
+            } else {
+              declaration = 'This commit is marked as tested. Reviewers still need to check the scenario and observed result.';
+            }
             const summary = [
               `## PR #${pr.number} at ${pr.head.sha}`,
               `Base ${pr.base.sha} · Files ${files.length} (+${current.additions}/-${current.deletions}) · Commits ${current.commits}`,
               '### For the contributor',
-              authorTip ?? 'A small before-and-after example helps reviewers understand the intended behavior.',
-              `[Optional guidance](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md) · If covered already, no reply is needed. You can leave any unavailable live check to maintainers.`,
+              `[Real-system evidence](${repoUrl}/blob/${context.sha}/CONTRIBUTING.md#real-system-evidence) · For SAP changes, contributors must test their build on a real SAP test system before opening a PR, including a draft.`,
+              '**Template snapshot.** ' + declaration + ' Description edits alone do not refresh this summary.',
+              '**Optional example.** ' + (authorTip ?? 'A small before-and-after example helps reviewers understand the intended behavior.'),
+              'If covered already, no reply is needed.',
               ...lines,
             ].join('\n\n');
             await core.summary.addRaw(summary).write();

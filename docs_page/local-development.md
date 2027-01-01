@@ -115,11 +115,11 @@ updating the PR. Record useful deferred work, narrow partially completed ideas, 
 items from both the overview and details in the same PR. State the affected IDs or "No roadmap
 impact" in the PR description. This also applies to fixes, documentation, refactors, and research.
 
-For SAP-facing or runtime changes, test through ARC-1 on a real, authorized SAP test system when
-possible. Use the [PR template](https://github.com/arc-mcp/arc-1/blob/main/.github/pull_request_template.md)
-to record the tested build, SAP release, deployment/authentication route, observed results, and
-untested scenarios. If you lack access, explain why and what still needs verification; this does
-not prevent you from contributing. Documentation-only changes can mark live testing as N/A.
+Before opening a PR, including a draft, [reproduce the change from source](#reproduce-a-change-from-source).
+For SAP behavior, you or an authorized co-tester must run the affected path through ARC-1 on a
+real SAP test system. Without access, start with an issue and describe the scenario. See
+[contribution requirements](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence)
+for other runtime changes and when `N/A` applies.
 
 For contributor tooling (`lint-staged`), use Node.js 22 (22.22.1 or later) or 24; the published package's
 runtime minimum remains Node.js 22.19.
@@ -161,6 +161,35 @@ for the reported Windows environment and results.
 | `npm start` | `node dist/index.js` (assumes you ran `npm run build` first). | Production-equivalent local run; useful when you want to test the same artifact CI publishes. |
 
 All four read `.env` from the repo root (their CWD). CLI flags and shell env vars override `.env` — see [Where do my config values come from?](#where-do-my-config-values-come-from) below.
+
+### Reproduce a change from source
+
+Use your own reviewed changes and an authorized non-production system. Start with a clean
+working tree and the local setup above. Check the target and use a read-only account for this
+example. Run the CLI from your build so a global install cannot mask your change.
+
+```bash
+git status --short
+git rev-parse HEAD
+npm run build
+node bin/arc1-cli.js call SAPRead --json '{"type":"COMPONENTS"}'
+node bin/arc1-cli.js call SAPRead --json '{"type":"CLAS","name":"CL_ABAP_CHAR_UTILITIES","grep":"horizontal_tab"}'
+node bin/arc1-cli.js call SAPRead --json '{"type":"CLAS","name":"CL_ABAP_CHAR_UTILITIES"}'
+node bin/arc1-cli.js call SAPRead --json '{"type":"CLAS","name":"CL_ABAP_CHAR_UTILITIES","grep":"ZARC1_ABSENT_MARKER"}'
+```
+
+For this source search example, record the SAP_BASIS release and SP from the components
+result. On a system where the class is readable, compare the matching declaration with the
+full source. Confirm that the last pattern is absent and that the tool reports no matches.
+Keep the source and component list private.
+
+In the [PR template](https://github.com/arc-mcp/arc-1/blob/main/.github/pull_request_template.md),
+replace this example with the scenario **your change affects**. Give the exact input and
+observations that distinguish a working build from a broken one. For a server change,
+restart the built server and use the affected MCP client and route. The
+[direct CLI](cli-guide.md#direct-mode-authentication-boundary) cannot exercise principal
+propagation or multi-target routing. For writes, use disposable fixtures, verify fresh
+backend state and report cleanup.
 
 ### Read-only local UI
 

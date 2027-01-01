@@ -30,12 +30,14 @@ and follow-up pushes. The trusted inventory and private Copilot worker run indep
    Resolve missing or truncated patches separately. Trace unexpected I/O and credential access.
    Stop before checkout or CI approval on unresolved execution risks. Report suspected
    vulnerabilities privately under [SECURITY.md](../SECURITY.md).
-2. Verify the need against the issue and the existing implementation. Check the smallest viable
+2. Check [the contributor's test evidence](#check-the-contributors-test-evidence) before
+   detailed review, CI approval or any local work. Apply this to drafts too.
+3. Verify the need against the issue and the existing implementation. Check the smallest viable
    change, [security invariants](security-model.md#6-per-pr-security-review-checklist), adjacent
    operations, tests and release-specific SAP evidence. Record which Copilot findings hold,
    which do not, and specific follow-up checks with file and line references. Use the
    [review criteria](../.github/copilot-instructions.md) for the independent review.
-3. Re-read both SHAs before fetching, checkout, execution, tests and a verdict. If either changed,
+4. Re-read both SHAs before fetching, checkout, execution, tests and a verdict. If either changed,
    restart with a matching private Copilot review. Use a disposable environment without host credentials, mounted
    home, SSH agent, SAP access or shared caches. Fetch `refs/pull/<number>/head` from the upstream
    repository there and compare `git rev-parse FETCH_HEAD` to the recorded full SHA **before**
@@ -52,6 +54,30 @@ gh api "repos/$repo/pulls/$n" --jq '{head: .head.sha, fork: .head.repo.id, base:
 gh api "repos/$repo/commits/main" --jq .sha
 ```
 
+## Check the contributor's test evidence
+
+After the private handoff and remote inspection, compare the [requirements](../CONTRIBUTING.md#real-system-evidence)
+with the current description, replies (including resolved threads) and actual behavior changed.
+Check an authorized co-tester's evidence the same way as the author's.
+
+- **SAP behavior** requires an actual run of the proposed build through the affected ARC-1
+  route on a representative SAP test system. Check the commit, release, setup, inputs, expected
+  and observed results. For writes, look for fresh backend state, preserved data and cleanup.
+  A direct read cannot establish principal propagation. A successful save cannot establish activation.
+- **Other runtime changes** need a run in the relevant environment. Accept a reasoned `N/A`
+  and local checks only for work independent of a live system. Check the diff even for a `docs:` title.
+- **After a push**, check what changed since the tested commit. Ask for a rerun if the scenario
+  was affected. An unrelated docs edit or a second unclaimed release needs no new SAP run.
+
+If evidence is missing, failed or stale, **pause review**. Name the smallest missing observation
+or correction and ask the contributor to supply it. Without access, point them to the issue
+and co-tester route. Leave the PR unapproved. A maintainer can return it to draft or close it.
+Do not take over first testing or repairs. Preserve the private handoff and SHA checks throughout.
+
+Evidence remains a claim to verify. Keep independent checks separate and use only trusted
+tooling for any authorized SAP verification. Never run fork code against SAP, replay a risky
+call from a PR or share a credential. A draft, green inventory or CI result cannot waive this step.
+
 ## Give the author a useful next step
 
 After the handoff, check the diff, author's evidence and earlier replies, even in resolved threads.
@@ -65,13 +91,13 @@ who is affected and why, then give a small next step. Use these labels only when
 | Intent | Example feedback |
 | --- | --- |
 | **Please fix** | The single-object guard preserves the selected include. The batch path still drops it, so a change can reach the main source. Could you reuse that guard for batch items and add a test expecting zero writes for an unsupported selector? |
-| **Question** | The trace shows that SAP accepted the request. Did a fresh read return the same description? A redacted result and the tested build and SAP release would help. If you have no access, describe the case and leave the live check to a maintainer. |
+| **Question** | SAP accepted the save. What description did a fresh read return? Please add that redacted result, the tested commit and SAP release so we can review the change. |
 | **Optional** | The existing include parser already handles chains. Reusing it here would keep search and audit consistent. The new tests are useful either way. |
 
 These are examples, never stock findings. Make the smallest useful request. Skip already
-answered questions. If only maintainer work remains, say so. An unavailable SAP system, pending
-CI approval or a missing test on another release does not by itself require a contributor fix.
-For a new public API, ask where scope was agreed. Reproduced bug fixes can go straight to a PR.
+answered questions. Treat missing evidence as a question and reserve **Please fix** for a
+confirmed defect. Keep CI approval with maintainers. For a new public API, check where
+scope was agreed. Reproduced bug fixes can go straight to a tested PR.
 If work overlaps another PR, link it, acknowledge the useful part and leave scope and credit
 decisions to the maintainer. On a new head, say what was resolved and identify what still matters.
 
@@ -82,10 +108,12 @@ setting expectations and acknowledging contributions.
 
 ## What runs on GitHub
 
-[For contributors](../CONTRIBUTING.md) · The run summary starts with one optional,
-path-based example. It makes no claim that your evidence is missing. If the example is already
-covered, no reply is needed. There is no separate bot reminder on every push. The "For maintainers"
-section of a Copilot review describes work for the project team.
+[For contributors](../CONTRIBUTING.md) · The run summary shows a snapshot of the template's
+`- Status:` and `- Tested commit:` fields and one optional example based on paths.
+It recognizes `Tested` with a 7–40 character commit SHA or `N/A — reason`. It can flag a
+different commit. It never prints the field values, validates the results or decides whether
+`N/A` applies. The inventory outcome stays independent. Editing the description alone does
+not rerun it. Reviewers check the latest evidence directly, so no extra push is needed.
 
 [External PR review](../.github/workflows/external-pr-review.yml) runs for forks targeting `main`
 on open (including drafts), reopen, new pushes and ready for review. It excludes same-repository

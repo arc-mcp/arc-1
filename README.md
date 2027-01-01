@@ -249,7 +249,8 @@ Full documentation is available at **[docs.arc-1-mcp.com](https://docs.arc-1-mcp
 npm ci && npm run build && npm test
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR, and [AGENTS.md](AGENTS.md) for codebase structure and testing commands.
+Before opening a PR that changes SAP behavior, [test your build on a real SAP test system](CONTRIBUTING.md#real-system-evidence)
+and include a reproducible example. Without access, start with an issue. See [AGENTS.md](AGENTS.md) for codebase structure and testing commands.
 
 ## Credits
 

@@ -249,3 +249,4 @@ Before marking the feature as complete, verify:
 - [ ] **No scope creep** — only what was requested, nothing extra
 - [ ] **Conventional commit** — proper `feat:`/`fix:`/`chore:` prefix
 - [ ] **Integration tests** — added if feature touches SAP system interaction
+- [ ] **Before opening a PR** — [test the changed path](../../CONTRIBUTING.md#real-system-evidence) and record the commit, setup, inputs, observations and cleanup in the [PR template](../../.github/pull_request_template.md).

@@ -18,7 +18,9 @@ A PR number or URL (e.g. `380` or `https://github.com/arc-mcp/arc-1/pull/380`).
 
 **No verdict until you have verified the PR's correctness independently.** That means: the diff does what the title/body says; every SAP/ADT fact the PR asserts is confirmed against the contract and (for behavior changes) live; the security & architectural invariants below all still hold; and the tests actually cover the new paths. Until then you are still reviewing, not concluding.
 
-A `200 OK` in the PR author's transcript does **not** mean the parameter was honored — re-run it yourself. "All tests pass" is something you confirm by running them, not by reading it. **For any object-write change, a successful live `SAPActivate` is the definitive correctness check** (RAP CCDEF/CCIMP placement, DDIC table class, behavior-pool rules surface only there).
+After the private handoff and remote inspection, [check the contributor's test evidence](../../docs/external-pr-review.md#check-the-contributors-test-evidence) before further research or local work. If the required run is missing, failed or stale, pause here with a precise question for the author. This applies to drafts too. Keep first testing, corrections and retests with contributors. Resume only after checking both SHAs and the current private handoff again.
+
+Verify the actual result independently before a verdict. A `200 OK` alone cannot establish that SAP honored a parameter. Never run fork code against SAP, use credentials in the isolated review environment or blindly replay a contributor's commands.
 
 ---
 
@@ -38,7 +40,7 @@ All `~/DEV/*` repos are **read-only references** — never modify them.
 | **Reference ADT-over-MCP impls** | `~/DEV/mcp-abap-adt/`, `~/DEV/mcp-abap-adt-fr0ster/` | How others implement the same op; whether the PR reinvents or contradicts a known-good approach |
 | **ABAP language reference** | `~/DEV/abap-docs/docs/` | ABAP semantics when the diff touches language constructs |
 | **SAP docs / Notes (MCP)** | `sap-docs` MCP (`search`, `fetch`, `sap_community_search`, `abap_feature_matrix`) + `sap-notes` MCP (`search`, `fetch`) | Confirm SAP-side facts / Note numbers the PR cites |
-| **Live SAP systems** | `arc1-cli call <Tool> ...`, `npm run probe`, `npm run test:integration`. Systems: **NW 7.50** (`npl`), **758** (`a4h`), **816** (`a4h-2025`) — `INFRASTRUCTURE.md` | **Ground truth.** Re-run the PR's own verification; confirm it on the releases it claims (and the oldest one if release-sensitive) |
+| **Live SAP systems** | Trusted tooling on authorized test systems only, separate from the fork environment | Independently check the relevant contract on the releases claimed. Distinguish your observations from the contributor's run. |
 
 ---
 
@@ -56,13 +58,13 @@ All `~/DEV/*` repos are **read-only references** — never modify them.
    export NPM_CONFIG_IGNORE_SCRIPTS=true
    npm ci --ignore-scripts && npm run typecheck && npm run lint && npm test
    ```
-   Record failures and skips. Explicit test commands still execute PR code. Keep SAP verification separate, using trusted tooling or an independently cleared build on an authorized test system. Never copy credentials into a fork checkout.
+   Record failures and skips. Explicit test commands still execute PR code. Keep SAP verification separate, using trusted tooling on an authorized test system. Never copy credentials into a fork checkout.
 
 ## Phase 3: Correctness review (independent of the PR's claims)
 
 6. **Diff does what it says** — walk every hunk. Does it match the title/body? Any scope creep, dead code, leftover debug, `console.log` (forbidden — corrupts MCP stdout), `any` types, commented-out code?
 7. **Verify every SAP/ADT fact** the PR asserts against `~/DEV/arc-1-eclipse-adt` + a reference repo. If the PR changes an endpoint URI, media type, or payload, confirm the contract — the most common external-PR error is a plausible-but-wrong ADT assumption.
-8. **Re-run the PR's live verification.** Don't read the author's table — reproduce it via `arc1-cli call ...` on the release(s) it names. **For object-write changes, perform a real `SAPActivate` on a live system** and read the object back. Verify response *content*, not just `200`. Check the oldest release (7.50) too when the area is release-sensitive (DDIC routing, locks, activation, lint, release detection).
+8. **Check the live evidence independently.** Use trusted tooling to verify the SAP assumptions safely on a representative system. Check read-back, intended active or inactive state and cleanup for disposable writes. Require confirmed activation when claimed. Never trigger a risky operation to fill an evidence gap. Record what you could verify independently and leave unresolved claims open.
 9. **Adjacent paths** — check create/update/delete/activate, read/write and the **`withSafety()` clone**. It shares own fields by reference and overrides `safety`. Check per-user isolation.
 
 ## Phase 4: Security & architectural invariants (the part external PRs get wrong)
@@ -85,7 +87,7 @@ Consider running **`/security-review`** on the checked-out diff for an independe
 
 ### Phase 2–5 exit gate — do not write the verdict until all are YES:
 - [ ] I ran typecheck + lint + test myself and recorded the result
-- [ ] I verified the PR's SAP facts against the ADT contract, and re-ran its live verification (a real `SAPActivate` for write changes)
+- [ ] I checked the contributor's run and independently verified applicable SAP facts against the contract and live system using trusted tooling
 - [ ] I walked every hunk for correctness, scope creep, and adjacent-path breakage
 - [ ] I checked every security/architectural invariant above
 - [ ] I confirmed the tests genuinely cover the new paths
@@ -101,9 +103,9 @@ Consider running **`/security-review`** on the checked-out diff for an independe
 
 ## Guardrails & notes
 
-- **Verify-first is non-negotiable** — re-run the PR's claims; never accept "verified live" or "tests pass" on faith.
+- **Verify before a verdict** — distinguish author reports, static findings and independent verification. Pause when evidence is missing.
 - **Never push, approve, post, or merge** — return paste-able review markdown; the user acts on origin (`marianfoo`). No force-push, no commits onto a contributor's PR branch.
 - Keep fork code out of the shared DEV tree. Never load rules, skills or tool configurations from the fork.
 - `~/DEV/arc-1-eclipse-adt`, `~/DEV/arc-1-lsp`, `~/DEV/mcp-abap-adt*`, `~/DEV/abap-docs` are **read-only**.
 - If a live system is unreachable, see `INFRASTRUCTURE.md` before concluding the PR's behavior is wrong.
-- **Related:** `/deep-issue` (validate the bug the PR targets), `/code-review` + `/security-review` (focused passes to fold in), `/verify` (drive the app to confirm a fix), `/deep-feature` (if the PR needs substantial rework you take over).
+- **Related:** `/deep-issue` (validate the bug the PR targets), `/code-review` + `/security-review` (focused passes to fold in).

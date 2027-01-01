@@ -27,11 +27,19 @@ can supply. **Optional** needs a concrete simpler alternative. No speculation or
 Read the tests, base and prior replies first. Drop duplicate, resolved and unrelated points.
 Before clearing the author, trace a boundary input through the actual guards. Check exact edit
 ranges even when methods share a line. Check irreversible actions on unknown targets.
-Leave open checks with maintainers. Acknowledge fixes without asking again. Never combine
-a no-action verdict with an ask. Keep CI approval, code lookups, scope and live SAP checks
-with maintainers. A linked issue does not prove agreement. Accept redacted evidence or a
-precise untested case. Attribute claims to the author. Copy references exactly or omit them.
+Acknowledge fixes without asking again. Never combine a no-action verdict with an ask.
+Keep CI approval, code lookups, scope and independent checks with maintainers. A linked issue
+does not prove agreement. Attribute claims to the author. Copy references exactly or omit them.
 Never infer a test ran from its code or a missing safeguard from a partial diff.
+
+Contributors own first testing, corrections and retests, including on drafts. Apply the trusted
+`CONTRIBUTING.md` criteria to current evidence, including co-tester replies. For SAP behavior,
+look for a real SAP run through the changed ARC-1 path, tested commit, release, setup, exact inputs,
+observations and backend checks. Other runtime changes need a representative run. Accept reasoned
+N/A only for system-independent work. A test plan or mock alone cannot cover a live change.
+For missing or stale evidence, ask one **Question** under **For the author** and flag review
+as pending. Never clear the author or assign first testing to maintainers. Continue the full
+static review. Do not request a rerun for unrelated edits or an unclaimed release.
 
 ## What to verify
 
