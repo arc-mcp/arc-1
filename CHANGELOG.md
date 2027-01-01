@@ -5,6 +5,50 @@ For what each release *means* (impact, upgrade actions, config and tool-surface 
 annotated [release notes](https://docs.arc-1-mcp.com/release-notes/)
 ([source](docs_page/release-notes.md)).
 
+## [1.13.3](https://github.com/arc-mcp/arc-1/compare/v1.13.2...v1.13.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* accept SAPRead.diff in SAP_DENY_ACTIONS ([#1530](https://github.com/arc-mcp/arc-1/issues/1530)) ([8c0a725](https://github.com/arc-mcp/arc-1/commit/8c0a7250b485d4b0c9a75c8932edf4edaac21efa))
+* allow local IAM creation on BTP ABAP 921 SP04 ([#1548](https://github.com/arc-mcp/arc-1/issues/1548)) ([7463dd5](https://github.com/arc-mcp/arc-1/commit/7463dd5bd59fa4bb32a5279984de61d5ce39bf6f))
+* apply deny rules to default actions and hyperfocused tool lists ([#1527](https://github.com/arc-mcp/arc-1/issues/1527)) ([210c8fe](https://github.com/arc-mcp/arc-1/commit/210c8fe9aedf9be9be3771b923d9e302ccdd35d5))
+* apply the transport allowlist to object and repository writes ([#1528](https://github.com/arc-mcp/arc-1/issues/1528)) ([d34fc6e](https://github.com/arc-mcp/arc-1/commit/d34fc6e5a5500eb19b2927fd8e4f4bb36711ff30))
+* change only the requested values of a service binding ([#1555](https://github.com/arc-mcp/arc-1/issues/1555)) ([fb020d1](https://github.com/arc-mcp/arc-1/commit/fb020d1dae57ce824f43ed867395d1bd043af23e))
+* check the repository package before abapGit staging ([#1529](https://github.com/arc-mcp/arc-1/issues/1529)) ([f9fd457](https://github.com/arc-mcp/arc-1/commit/f9fd457fc8854863e1eb4a9653640cff6fb19344))
+* decode all field names in large authorization traces ([#1531](https://github.com/arc-mcp/arc-1/issues/1531)) ([e2b3810](https://github.com/arc-mcp/arc-1/commit/e2b38100979eff8b32a54d42969a370ca6bcbb7f))
+* **deps:** patch ws in the optional BTP AppRouter ([#1541](https://github.com/arc-mcp/arc-1/issues/1541)) ([ba76b5b](https://github.com/arc-mcp/arc-1/commit/ba76b5b46c026d0850179d355c799a7197449407))
+* **diagnose:** preserve angle-bracket includes and IF FOUND in AUnit source audit ([#1540](https://github.com/arc-mcp/arc-1/issues/1540)) ([e862e0e](https://github.com/arc-mcp/arc-1/commit/e862e0e44766453f9ab3a9a56080caa281412663))
+* find the package of a new object while SAP 7.50 repeats an old 404 ([#1553](https://github.com/arc-mcp/arc-1/issues/1553)) ([09237f8](https://github.com/arc-mcp/arc-1/commit/09237f837c62f0169b692d4ed9e1e197a34895c0))
+* hide denied tools and actions in stdio and CLI listings ([#1536](https://github.com/arc-mcp/arc-1/issues/1536)) ([d7a39c5](https://github.com/arc-mcp/arc-1/commit/d7a39c529b4bce433f4802408526b531c2961879))
+* honor the ABAP Unit run budget and preserve incomplete evidence ([#1506](https://github.com/arc-mcp/arc-1/issues/1506)) ([698217f](https://github.com/arc-mcp/arc-1/commit/698217f1a44aca5bfa468bb70e3e373c877b72c5))
+* isolate per-user SAP reads from the shared source cache ([#1520](https://github.com/arc-mcp/arc-1/issues/1520)) ([86e035e](https://github.com/arc-mcp/arc-1/commit/86e035ebbc6e45eee3b09f9e1b3557683ffd2bcf))
+* let SAP decide when a Git backend could not be probed ([#1533](https://github.com/arc-mcp/arc-1/issues/1533)) ([e82c743](https://github.com/arc-mcp/arc-1/commit/e82c74373ce2c7f019d1e40e24573930dbe33715))
+* limit and cancel all metadata reads of the data-source blocklist ([#1532](https://github.com/arc-mcp/arc-1/issues/1532)) ([b5f401d](https://github.com/arc-mcp/arc-1/commit/b5f401dafcec6fe4e20df176947e430b14fa96eb))
+* normalize SAPWrite transport numbers before execution ([#1535](https://github.com/arc-mcp/arc-1/issues/1535)) ([3342789](https://github.com/arc-mcp/arc-1/commit/3342789e6d5452df67178f59fce374b769374c7b))
+* prevent SAPWrite from widening include-scoped changes ([#1510](https://github.com/arc-mcp/arc-1/issues/1510)) ([c56e42c](https://github.com/arc-mcp/arc-1/commit/c56e42c1487816cf4c78b84a069728932584dfa2))
+* **rap:** skip global-class pre-write lint on class includes in scaffold_rap_handlers ([#1539](https://github.com/arc-mcp/arc-1/issues/1539)) ([2d20e9a](https://github.com/arc-mcp/arc-1/commit/2d20e9addfa99b21a15b2d4629adcccfb8c2a245))
+* **read:** say when it is unknown whether an inactive draft exists ([#1537](https://github.com/arc-mcp/arc-1/issues/1537)) ([41f55f9](https://github.com/arc-mcp/arc-1/commit/41f55f9e47e8b5dfc7d32a905f2148bc758ab796))
+* refuse stored text and trace reads up front when a required table is blocked ([#1526](https://github.com/arc-mcp/arc-1/issues/1526)) ([8f064b4](https://github.com/arc-mcp/arc-1/commit/8f064b4173babac39610753f4d150f3131676a1e))
+* register and audit application log denials under the data-source blocklist ([#1525](https://github.com/arc-mcp/arc-1/issues/1525)) ([5cfec82](https://github.com/arc-mcp/arc-1/commit/5cfec82b95d9f7182f0f97abbabce016067a14af))
+* reject false preaudit aliases at pinned activation admission ([#1534](https://github.com/arc-mcp/arc-1/issues/1534)) ([a124402](https://github.com/arc-mcp/arc-1/commit/a1244022413bcab3eac15f0fd72c5fbafc0e728f))
+* require transport evidence for pinned SAP creates ([#1519](https://github.com/arc-mcp/arc-1/issues/1519)) ([b594e86](https://github.com/arc-mcp/arc-1/commit/b594e86730927ba7445d9ac45707ea87239b8787))
+* resolve ATC class lines for methods and visibility sections ([#1507](https://github.com/arc-mcp/arc-1/issues/1507)) ([21ed07f](https://github.com/arc-mcp/arc-1/commit/21ed07f9ef4b89c8e62dea3dec4af434c9b1fd2b))
+* **schemas:** explain incompatible SAPRead extensions and unsupported edit_content types ([#1544](https://github.com/arc-mcp/arc-1/issues/1544)) ([7f8b885](https://github.com/arc-mcp/arc-1/commit/7f8b885270ffd5776fe8eaef22b2a7cf99ce5877))
+* sign a OneTimeUse condition in local SAML bearer assertions ([#1521](https://github.com/arc-mcp/arc-1/issues/1521)) ([fcf9538](https://github.com/arc-mcp/arc-1/commit/fcf9538bac48c7b13de1e3f99c2d48821275ebe9))
+* **write:** create a function group and its modules in one SAPWrite batch ([#1542](https://github.com/arc-mcp/arc-1/issues/1542)) ([67659f8](https://github.com/arc-mcp/arc-1/commit/67659f8cbfa44acd3ff39e290a20c281702d27af))
+* **write:** use the v2 media type for function group creation ([#1546](https://github.com/arc-mcp/arc-1/issues/1546)) ([8d2e2e3](https://github.com/arc-mcp/arc-1/commit/8d2e2e3796a097d732e2649139e5a800ad365334))
+
+
+### Tests
+
+* accept where-used matches without a position on SAP_BASIS 750 ([#1554](https://github.com/arc-mcp/arc-1/issues/1554)) ([ca5ac76](https://github.com/arc-mcp/arc-1/commit/ca5ac76b02588e0150d63a6431e66a6aadfc43e9))
+* compare only the SAPRead source when syncing E2E fixtures ([#1556](https://github.com/arc-mcp/arc-1/issues/1556)) ([d2c88ae](https://github.com/arc-mcp/arc-1/commit/d2c88aea2b11b1f6960c444641a10f585786aef4))
+* expect transport attributes in the HTTP profile check and run it in CI ([#1547](https://github.com/arc-mcp/arc-1/issues/1547)) ([eb81c00](https://github.com/arc-mcp/arc-1/commit/eb81c00c1c0ed51462bbfb585f34a8914516b47d))
+* run the BTP DDIC smoke script on any BTP ABAP system ([#1550](https://github.com/arc-mcp/arc-1/issues/1550)) ([97c01e4](https://github.com/arc-mcp/arc-1/commit/97c01e4d5cbd982c69bb073074b7add7f971560d))
+* share one BTP login helper and reuse the supplied token ([#1552](https://github.com/arc-mcp/arc-1/issues/1552)) ([6a41495](https://github.com/arc-mcp/arc-1/commit/6a414953abe6cd4ed1587c24b5ab3c413521edbc))
+* verify service binding updates by SAP message and readback ([#1551](https://github.com/arc-mcp/arc-1/issues/1551)) ([1559a4a](https://github.com/arc-mcp/arc-1/commit/1559a4a790b411fe195824c6e5d4596577092598))
+
 ## [1.13.2](https://github.com/arc-mcp/arc-1/compare/v1.13.1...v1.13.2) (2026-12-23)
 
 
