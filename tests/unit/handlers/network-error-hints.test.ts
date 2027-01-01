@@ -160,14 +160,14 @@ describe('network error cause (#1272)', () => {
   });
 });
 
-// SAP 7.50 sends a 404 without sap-cache-control and its ICM repeats it for 60 seconds;
-// 7.58 and 8.16 send "+0" (#1261).
+// A fresh URL confirms the PROG miss. The DOMA metadata read still uses only the original URL.
 it.each([
-  [{}, true],
-  [{ 'sap-cache-control': '+0' }, false],
-])('says a not-found answer may be repeated only without sap-cache-control (%j)', async (headers, repeated) => {
+  ['PROG', {}, false],
+  ['DOMA', {}, true],
+  ['DOMA', { 'sap-cache-control': '+0' }, false],
+] as const)('advises waiting for %s only after an unconfirmed 404 (%j)', async (type, headers, repeated) => {
   mockFetch.mockResolvedValue(mockResponse(404, 'Not found', headers));
-  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type: 'PROG', name: 'ZNEW' });
-  expect(result.content[0]?.text).toContain('Object "ZNEW" (type PROG) was not found');
+  const result = await handleToolCall(createClient(), DEFAULT_CONFIG, 'SAPRead', { type, name: 'ZNEW' });
+  expect(result.content[0]?.text).toContain(`Object "ZNEW" (type ${type}) was not found`);
   expect(result.content[0]?.text.includes('wait 60 seconds and retry')).toBe(repeated);
 });

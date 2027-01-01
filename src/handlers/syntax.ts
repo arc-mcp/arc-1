@@ -63,7 +63,7 @@ export async function handleSyntaxCheck(client: AdtClient, args: Record<string, 
   if (type === 'INCL') {
     const main = await includeMainProgram(client, objectUrl, name);
     if (typeof main !== 'string') {
-      const advice = main.advice && main.advice !== REPLAYED_404_ADVICE ? parentAdvice(main.advice) : main.advice;
+      const advice = main.advice && parentAdvice(main.advice);
       return notChecked({ hasErrors: false, messages: [], checked: false }, main.reason, advice);
     }
     artifactUri = `${objectUrl}/source/main`;
@@ -157,9 +157,7 @@ async function includeMainProgram(
     count = await includeContext(client, includeUrl);
   } catch (err) {
     if (err instanceof AdtApiError && err.isNotFound) {
-      const reason = `INCL ${name} was not found at ${includeUrl}`;
-      // 7.50 repeats a 404 for the same URL for about a minute (#1261), so a just-created include can look absent.
-      return err.notFoundMayBeReplayed ? { reason, advice: REPLAYED_404_ADVICE } : { reason };
+      return { reason: `INCL ${name} was not found at ${includeUrl}` };
     }
     throw err;
   }
@@ -182,9 +180,6 @@ async function includeMainProgram(
       : INCLUDE_ADVICE,
   };
 }
-
-const REPLAYED_404_ADVICE =
-  'This SAP system repeats a not-found answer for about a minute: if the include was just created, wait 60 seconds and retry; otherwise verify the name.';
 
 const INCLUDE_ADVICE =
   'Check the program, function group or class that includes it instead (SAPRead type="SYNTAX", objectType "PROG", "FUGR" or "CLAS").';

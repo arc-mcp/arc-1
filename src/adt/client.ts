@@ -33,6 +33,7 @@ import { filterIncludeHits, requiresUnfilteredIncludeSearch } from './include-se
 import { type InternalDataOperationId, internalOperationsBlockedBy } from './internal-data-operations.js';
 import { getMessageClass } from './message-class.js';
 import { readObjectPackage } from './object-package.js';
+import { readObject } from './object-read.js';
 import { getDirectPackageContents, readFunctionGroupTree } from './package-browser.js';
 import { requirePackageFilteredSearch } from './package-contents.js';
 import { AdtPackageHierarchyResolver, fetchSuperPackage, type PackageHierarchyResolver } from './package-hierarchy.js';
@@ -450,15 +451,13 @@ export class AdtClient {
   /** Get class metadata (description, language, category, etc.) from the object endpoint */
   async getClassMetadata(name: string): Promise<ClassMetadata> {
     checkOperation(this.safety, OperationType.Read, 'GetClassMetadata');
-    const resp = await this.http.get(`/sap/bc/adt/oo/classes/${encodeURIComponent(name)}`);
+    const resp = await readObject(this.http, `/sap/bc/adt/oo/classes/${encodeURIComponent(name)}`);
     return parseClassMetadata(resp.body);
   }
 
   /** Get structured class response with metadata + decomposed includes */
   async getClassStructured(name: string): Promise<StructuredClassResponse> {
     checkOperation(this.safety, OperationType.Read, 'GetClassStructured');
-    const encodedName = encodeURIComponent(name);
-
     const fetchInclude = async (include: string): Promise<string | null> => {
       try {
         return (await this.getClassInclude(name, include, { suppressNotFoundLog: true })).source;
@@ -470,7 +469,7 @@ export class AdtClient {
 
     const [metadata, mainResp, testclasses, definitions, implementations, macros] = await Promise.all([
       this.getClassMetadata(name),
-      this.http.get(`/sap/bc/adt/oo/classes/${encodedName}/source/main`),
+      this.getClass(name),
       fetchInclude('testclasses'),
       fetchInclude('definitions'),
       fetchInclude('implementations'),
@@ -479,7 +478,7 @@ export class AdtClient {
 
     return {
       metadata,
-      main: mainResp.body,
+      main: mainResp.source,
       testclasses,
       definitions,
       implementations,
@@ -832,8 +831,8 @@ export class AdtClient {
   async getDataElement(name: string, version?: 'active' | 'inactive'): Promise<DataElementInfo> {
     checkOperation(this.safety, OperationType.Read, 'GetDataElement');
     const versionQuery = version ? `?version=${version}` : '';
-    const resp = await this.http.get(`/sap/bc/adt/ddic/dataelements/${encodeURIComponent(name)}${versionQuery}`);
-    return parseDataElementMetadata(resp.body);
+    const url = `/sap/bc/adt/ddic/dataelements/${encodeURIComponent(name)}${versionQuery}`;
+    return parseDataElementMetadata((await readObject(this.http, url)).body);
   }
 
   // ─── Authorization & Switch Framework ───────────────────────────
@@ -1596,6 +1595,7 @@ WHERE d~TABNAME = '${table}' AND d~AS4LOCAL = 'A'`;
    */
   async getObjectMetadata(objectUrl: string): Promise<AdtResponse> {
     checkOperation(this.safety, OperationType.Read, 'GetObjectMetadata');
+    if (/^\/sap\/bc\/adt\/programs\/includes\/[^/?]+$/.test(objectUrl)) return readObject(this.http, objectUrl);
     return this.http.get(objectUrl);
   }
 

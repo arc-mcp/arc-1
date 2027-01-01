@@ -84,9 +84,8 @@ Only a verified collection refusal is a backend skip. Authentication errors and 
 - Optional `ZCL_ABAPGIT_HASH` coverage and `ZC_FBCLUBTP` documentation are missing-fixture skips when absent. A "No Knowledge Transfer Document" response does not pass the decoded-content test.
 - A 404 from `/packages/valuehelps/transportlayers` skips that value-help test only; other transport tests still run.
 
-Program lifecycle tests use unique names and require successful activation. The separately reproduced
-7.50 metadata gap after an absent-program pre-delete remains [COMPAT-18](../docs_page/roadmap.md#compat-18),
-not an unsupported-backend skip.
+Program lifecycle tests use unique names and require successful activation. A repeated 404 on 7.50
+after creating a program counts as a failure. ARC-1 rechecks its package and source at a fresh URL.
 
 ### Root cause: DTEL v2 content-type 415 on older releases
 

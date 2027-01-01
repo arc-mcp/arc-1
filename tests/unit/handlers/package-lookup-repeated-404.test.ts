@@ -116,3 +116,50 @@ it.each([
   await expect(client().resolveObjectPackage(classUri)).rejects.toMatchObject({ statusCode: status });
   expect(mockFetch).toHaveBeenCalledTimes(1);
 });
+
+it('rechecks the main source of a new function group at the requested version', async () => {
+  mockFetch.mockResolvedValueOnce(mockResponse(200, 'FUNCTION-POOL zgrp.'));
+  const result = await client().getFunctionGroupSource('ZGRP', { version: 'active' });
+  expect(result.source).toBe('FUNCTION-POOL zgrp.');
+  expect(mockFetch.mock.calls[1]?.[0]).toContain('/functions/groups/ZGRP/source/main?version=active&_=');
+});
+
+it('does not recheck a missing function module as a function group', async () => {
+  await expect(client().getFunction('ZGRP', 'ZFUNC')).rejects.toMatchObject({ statusCode: 404 });
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+});
+
+it('recovers an MSAG read for update in the requested language', async () => {
+  mockFetch.mockResolvedValueOnce(mockResponse(200, '<mc:messageClass adtcore:name="ZMC"/>'));
+  expect((await client().getMessageClassInfo('ZMC', 'DE')).name).toBe('ZMC');
+  expect(mockFetch.mock.calls[1]?.[0]).toContain('/messageclass/ZMC?language=D&_=');
+});
+
+it('recovers the saved DTEL metadata after the package check', async () => {
+  const xml =
+    '<blue:wbobj adtcore:name="ZDT"><adtcore:packageRef adtcore:name="$TMP"/><dtel:dataElement><dtel:shortFieldLabel>Draft</dtel:shortFieldLabel></dtel:dataElement></blue:wbobj>';
+  mockFetch
+    .mockResolvedValueOnce(mockResponse(200, xml))
+    .mockResolvedValueOnce(mockResponse(404, ''))
+    .mockResolvedValueOnce(mockResponse(200, xml));
+  const adt = client();
+  await adt.resolveObjectPackage('/sap/bc/adt/ddic/dataelements/ZDT');
+  expect((await adt.getDataElement('ZDT')).shortLabel).toBe('Draft');
+  expect(mockFetch.mock.calls[3]?.[0]).toContain('/ddic/dataelements/ZDT?_=');
+});
+
+it('recovers the include context before single activation after the package check', async () => {
+  const xml =
+    '<include:abapInclude include:contextRefCount="1"><adtcore:packageRef adtcore:name="$TMP"/><include:contextRef adtcore:uri="/sap/bc/adt/programs/programs/zmain"/></include:abapInclude>';
+  mockFetch.mockImplementation(async (url, init) => {
+    if (init.method === 'GET' && !new URL(url).searchParams.has('_')) return mockResponse(404, '');
+    return mockResponse(200, init.method === 'GET' ? xml : '<activation activationExecuted="true"/>', {
+      'x-csrf-token': 'token',
+    });
+  });
+  const result = await handleToolCall(client(), DEFAULT_CONFIG, 'SAPActivate', { type: 'INCL', name: 'ZINCL' });
+  expect(result.isError).toBeUndefined();
+  const posts = mockFetch.mock.calls.filter(([, init]) => init.method === 'POST');
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.[1].body).toContain('ZINCL?context=%2Fsap%2Fbc%2Fadt%2Fprograms%2Fprograms%2Fzmain');
+});

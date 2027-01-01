@@ -88,7 +88,7 @@ function backend(
           200,
           '<class:abapClass adtcore:name="ZDRY" adtcore:type="CLAS/OC"><adtcore:packageRef adtcore:name="$TMP"/><class:include class:includeType="testclasses"/><class:include class:includeType="main"/></class:abapClass>',
         );
-      if (url.pathname.endsWith('/includes/testclasses') && !url.searchParams.has('version')) return respond(404);
+      if (url.pathname.endsWith('/includes/testclasses') && !url.searchParams.has('_')) return respond(404);
     }
     if (method === 'GET' && (url.pathname === classPath || url.pathname === progPath))
       return respond(
@@ -255,13 +255,11 @@ describe('SAPWrite dryRun on source edits', () => {
     expect(saved.isError, text(saved)).toBeFalsy();
     expect(state.sources.get(path)).toContain('DATA(value) = 2.');
     expect(
-      state.sends
-        .filter((s) => s.url.pathname === path && s.url.searchParams.get('version') === 'inactive')
-        .map((s) => s.locked),
+      state.sends.filter((s) => s.url.pathname === path && s.url.searchParams.has('_')).map((s) => s.locked),
     ).toEqual([false, false, true]);
   });
 
-  it('refuses a preview if the confirmed include also has a cached inactive miss', async () => {
+  it('refuses a preview if the confirmed include is still missing at the fresh URL', async () => {
     const state = backend({ replayTestInclude: true });
     const result = await call({ ...cls, action: 'update', include: 'testclasses', source: '* proposed', dryRun: true });
     expect(result.isError).toBe(true);
