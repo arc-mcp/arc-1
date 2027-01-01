@@ -1561,7 +1561,10 @@ function splitDumpSections(formattedText: string, chapters: DumpChapter[]): Reco
   return sections;
 }
 
+const WRAPPED_LINE_CHAPTER_IDS = new Set(['kap8', 'kap11', 'kap13']);
+
 function shouldNormalizeWrappedLines(chapter: DumpChapter): boolean {
+  if (WRAPPED_LINE_CHAPTER_IDS.has(chapter.name.trim().toLowerCase())) return true;
   const title = normalizeLabel(chapter.title);
   return (
     title.includes('source code') ||

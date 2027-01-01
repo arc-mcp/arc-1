@@ -1403,11 +1403,30 @@ function resolveDumpSectionId(detail: DumpDetail, candidate: string): string | u
   return fuzzyTitle;
 }
 
+const DEFAULT_DUMP_CHAPTER_IDS = ['kap0', 'kap1', 'kap3', 'kap8', 'kap11'] as const;
+const DEFAULT_DUMP_TITLE_PATTERNS = [
+  'short text',
+  'what happened',
+  'error analysis',
+  'source code extract',
+  'active calls',
+  'call stack',
+] as const;
+
 function pickDefaultDumpSectionIds(detail: DumpDetail): string[] {
-  const wanted = ['short text', 'what happened', 'error analysis', 'source code extract', 'active calls', 'call stack'];
   const selected: string[] = [];
 
-  for (const pattern of wanted) {
+  for (const id of DEFAULT_DUMP_CHAPTER_IDS) {
+    const found = detail.chapters.find(
+      (chapter) => chapter.name.trim().toLowerCase() === id && Boolean(detail.sections[chapter.name]),
+    );
+    if (found?.name && !selected.includes(found.name)) {
+      selected.push(found.name);
+    }
+  }
+  if (selected.length > 0) return selected;
+
+  for (const pattern of DEFAULT_DUMP_TITLE_PATTERNS) {
     const found = detail.chapters.find(
       (chapter) => normalizeDumpSectionKey(chapter.title).includes(normalizeDumpSectionKey(pattern)) && chapter.name,
     );
@@ -1430,7 +1449,8 @@ function pickDefaultDumpSectionIds(detail: DumpDetail): string[] {
 
 function normalizeDumpSectionKey(value: string): string {
   return value
+    .normalize('NFKC')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
 }
