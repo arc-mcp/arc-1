@@ -33,15 +33,16 @@ live coverage. Explain known unrelated failures rather than reporting an unquali
 
 ### Real-system testing
 
-Before opening even a draft, [test the changed path](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence).
+Before opening an external PR, even a draft, [test the changed path](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence).
 For SAP changes, use your ARC-1 build on a real, authorized SAP test system. Without access,
 start with an issue and arrange a co-tester. Retest after changes affecting the scenario.
+Trusted same-repository drafts may use SAP CI. Link the run and specific passing case before review.
 
 <!-- Replace the comments below. For changes independent of a live system (docs, CI, offline
 tooling), write "N/A — <reason>" on the Status line and remove the remaining live fields.
 Keep the automated checks above. Lack of access, mocks and skipped checks do not qualify. -->
 
-- Status: <!-- Tested or N/A — reason -->
+- Status: <!-- Tested, N/A with reason, or pending SAP CI for an internal draft only -->
 - Tested commit: <!-- git rev-parse HEAD from the build that ran -->
 - Environment: <!-- SAP product, SAP_BASIS release/SP or cloud release, deployment/auth route,
   relevant flags and client/version. For other runtime changes, give the affected environment. -->

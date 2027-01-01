@@ -115,11 +115,11 @@ updating the PR. Record useful deferred work, narrow partially completed ideas, 
 items from both the overview and details in the same PR. State the affected IDs or "No roadmap
 impact" in the PR description. This also applies to fixes, documentation, refactors, and research.
 
-Before opening a PR, including a draft, [reproduce the change from source](#reproduce-a-change-from-source).
+Before opening an external PR, including a draft, [reproduce the change from source](#reproduce-a-change-from-source).
 For SAP behavior, you or an authorized co-tester must run the affected path through ARC-1 on a
 real SAP test system. Without access, start with an issue and describe the scenario. See
 [contribution requirements](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence)
-for other runtime changes and when `N/A` applies.
+for SAP CI on trusted internal drafts, other runtime changes and when `N/A` applies.
 
 For contributor tooling (`lint-staged`), use Node.js 22 (22.22.1 or later) or 24; the published package's
 runtime minimum remains Node.js 22.19.

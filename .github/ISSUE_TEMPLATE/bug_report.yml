@@ -300,7 +300,7 @@ body:
     id: pr-plan
     attributes:
       label: Do you plan to open a PR for this?
-      description: A reproduced fix can go straight to a tested PR. For SAP changes, [include a real-system run](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence) before opening even a draft. You can seek a co-tester here.
+      description: A reproduced fix can go straight to a tested PR. For SAP changes, [include a real-system run](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence) before opening an external PR, including a draft. You can seek a co-tester here.
       options:
         - "No"
         - "Yes"

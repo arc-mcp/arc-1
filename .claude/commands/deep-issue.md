@@ -45,7 +45,7 @@ All `~/DEV/*` repos are **read-only references** — never modify them. If a pat
 
 ## Phase 1: Triage & frame
 
-1. **Read the issue** — `gh issue view <n> --comments` plus `--json title,author,labels,body,closed,stateReason`. Record the claimed release, prior replies and whether this is an observation, local test or proposal. For linked external PRs follow the [private handoff](../../docs/external-pr-review.md) first, with metadata only until it is complete.
+1. **Read the issue** — `gh issue view <n> --comments` plus `--json title,author,labels,body,closed,stateReason`. Record the claimed release, prior replies and whether this is an observation, local test or proposal. Never open, fetch or run a fork branch, commit or archive linked from an issue. It has no PR handoff. For external PRs follow the [private handoff](../../docs/external-pr-review.md) first, with metadata only until it is complete.
 2. **Restate the claim** in one paragraph: what the reporter did, what happened, what they expected. Identify the SAP objects/operations and the exact ARC-1 files/endpoints cited.
 3. **Classify** — `bug` / `feature-request` / `question-or-support` / `duplicate` / `already-fixed`. A quick `grep` of `docs/research/issues/` and open+closed issues (`gh issue list --search`) catches duplicates before you spend an hour.
 
@@ -62,7 +62,7 @@ Work the sources above until the prime directive is satisfied:
 8. **Map impact** — using the Key-Files table in `CLAUDE.md`, list every file a fix would touch (source + tests + docs + the three-file schema trio when a tool surface changes), and the per-release behavior.
 
 ### Phase 1–2 exit gate — do not write the verdict until all are YES:
-- [ ] I verified the reported behavior on the relevant release and recorded the sanitized result
+- [ ] I reproduced the issue live or confirmed it does not reproduce on each named release, with sanitized results. An untested release remains unverified.
 - [ ] I read the cited HEAD code and stated what it actually does today
 - [ ] I checked the ADT contract (eclipse-adt) and ≥1 reference repo / SAP Note
 - [ ] I checked for a duplicate in `docs/research/issues/` and open/closed issues

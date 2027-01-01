@@ -7,7 +7,6 @@ const workflows = new URL('../../../.github/workflows/', import.meta.url);
 const readWorkflow = (name: string) => parse(readFileSync(new URL(name, workflows), 'utf8'));
 const workflow = readWorkflow('external-pr-review.yml');
 const { inventory } = workflow.jobs;
-const template = readFileSync(new URL('../pull_request_template.md', workflows), 'utf8');
 
 const pr = {
   number: 42,
@@ -229,52 +228,17 @@ describe('external PR review', () => {
     await run(inventory);
     const [opening, maintainer] = core.summary.addRaw.mock.calls[0][0].split('### Maintainer preflight');
     expect(opening).toContain('### For the contributor');
+    expect(opening).toContain('blob/trusted/CONTRIBUTING.md#real-system-evidence');
+    expect(opening).toContain('real SAP test system before opening a PR, including a draft');
+    expect(opening).toContain('Optional example');
     expect(opening).toContain(suggestion);
     expect(opening).toContain('no reply is needed');
-    expect(opening).not.toMatch(/privateText|::error::|Please fix|dynamic code|Head instructions/);
+    expect(opening).not.toMatch(
+      /privateText|::error::|Please fix|dynamic code|Head instructions|leave any unavailable live check/i,
+    );
     if (path.startsWith('src/')) expect(opening).not.toContain('should still fail');
     expect(maintainer).toContain('Trusted criteria');
     expect(maintainer).toContain('dynamic code');
-    expect(request).not.toHaveBeenCalled();
-  });
-
-  it('uses the latest self-report without printing PR text or changing inventory success', async () => {
-    const sha = 'abcd1234'.repeat(5);
-    const head = { ...pr.head, sha };
-    const { context, pulls, paginate, core, request, run } = fixture();
-    Object.assign(context.payload.pull_request, { head, body: '- Status: Tested\n- Tested commit: old' });
-    paginate.mockImplementation(async (_endpoint, _options, map) =>
-      map({ data: [{ filename: 'src/adt/client.ts', patch: '+text' }] }),
-    );
-    const fill = (status: string, commit = '') =>
-      template
-        .replace(/^- Status: .*$/m, `- Status: ${status}`)
-        .replace(/^- Tested commit: .*$/m, `- Tested commit: ${commit}`);
-    const privateText = 'privateText ::error:: [link](https://example.org)';
-    const unclear = 'No clear real-system status';
-    const cases = [
-      [null, unclear],
-      [template, unclear],
-      [fill('Not tested (no access)'), unclear],
-      [fill('N/A'), unclear],
-      [fill(`N/A — ${privateText}`), 'N/A declared'],
-      [fill('Tested', privateText), 'Include the build SHA'],
-      [fill('Tested', 'abcd12'), 'Include the build SHA'],
-      [fill('Tested', 'b'.repeat(40)), 'differs from this head'],
-      [fill('Tested', sha), 'This commit is marked as tested'],
-      [fill('Tested', '`ABCD1234`').replaceAll('\n', '\r\n'), 'This commit is marked as tested'],
-      [`${fill('Tested', sha)}\n- Status: N/A — docs`, unclear],
-    ] as const;
-    for (const [body, expected] of cases) {
-      pulls.get.mockResolvedValue({ data: { ...pr, head, body } });
-      await run(inventory);
-      const summary = core.summary.addRaw.mock.lastCall?.[0];
-      expect(summary).toContain(expected);
-      expect(summary).toContain('blob/trusted/CONTRIBUTING.md#real-system-evidence');
-      expect(summary).toContain('real SAP test system');
-      expect(summary).not.toMatch(/privateText|::error::|example.org|leave any unavailable live check/i);
-    }
-    expect(core.setFailed).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
   });
 

@@ -100,14 +100,15 @@ commits. Tests, full lint and build are not included; CI remains authoritative.
 
 Every code change requires tests (commands: Build & Test). Skip taxonomy: `docs/testing-skip-policy.md`.
 
-**Before any PR, even a draft**, contributors must test changed SAP behavior through their ARC-1 build
-on a real, authorized SAP test system. Test other runtime changes in context. Record the commit,
-release, route, minimal setup, exact inputs, expected and observed backend results, cleanup and
-limits in the [PR template](.github/pull_request_template.md).
-[Rules](CONTRIBUTING.md#real-system-evidence) allow reasoned N/A only for system-independent work.
-Mocks and skips cannot prove live behavior. Without access, open an issue and find an authorized
-co-tester. Authors fix and retest after changes affecting the scenario. After private preflight,
-pause external review for missing, failed or stale evidence. Reviewers must never run fork code against SAP.
+**Before external PRs, even drafts**, test changed SAP behavior through your build on a real,
+authorized SAP test system. Without access, seek a co-tester in an issue. Trusted same-repo
+drafts may use SAP CI if it exercises the change before review. Mocks and skips never count.
+Test other runtime changes in context. [Evidence rules](CONTRIBUTING.md#real-system-evidence)
+allow reasoned N/A only for system-independent work. Record commit, release, setup, inputs,
+expected and actual results and cleanup in the [PR template](.github/pull_request_template.md).
+Authors fix and retest. After private preflight, pause review on missing, failed or stale evidence.
+For external PRs, independently retest SAP behavior outside the fork environment on a build
+cleared by a human maintainer.
 
 - Unit mocking: `vi.mock('undici', …)` + `mockResponse` from `tests/helpers/mock-fetch.ts`.
 - Skip policy: `requireOrSkip(ctx, value, reason)` + `SkipReason` constants — never `if (!x) return;` or empty catches.

@@ -72,7 +72,7 @@ body:
       label: Do you plan to open a PR for this?
       description: |
         For a new tool action, object type, config option or auth path, wait for explicit maintainer agreement before coding.
-        For SAP changes, [include a real-system run](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence) before opening even a draft.
+        For SAP changes, [include a real-system run](https://github.com/arc-mcp/arc-1/blob/main/CONTRIBUTING.md#real-system-evidence) before opening an external PR, including a draft.
       options:
         - "No"
         - "Yes, after the scope is agreed here"

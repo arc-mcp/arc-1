@@ -32,12 +32,14 @@ Keep CI approval, code lookups, scope and independent checks with maintainers. A
 does not prove agreement. Attribute claims to the author. Copy references exactly or omit them.
 Never infer a test ran from its code or a missing safeguard from a partial diff.
 
-Contributors own first testing, corrections and retests, including on drafts. Apply the trusted
+Contributors own first testing, corrections and retests. Evidence is due when an external PR
+opens, even as a draft. Trusted same-repository drafts may await SAP CI. Before review, check
+that the linked case ran and passed on the relevant revision. Apply the trusted
 `CONTRIBUTING.md` criteria to current evidence, including co-tester replies. For SAP behavior,
 look for a real SAP run through the changed ARC-1 path, tested commit, release, setup, exact inputs,
 observations and backend checks. Other runtime changes need a representative run. Accept reasoned
 N/A only for system-independent work. A test plan or mock alone cannot cover a live change.
-For missing or stale evidence, ask one **Question** under **For the author** and flag review
+For missing, failed or stale evidence, ask one **Question** under **For the author** and flag review
 as pending. Never clear the author or assign first testing to maintainers. Continue the full
 static review. Do not request a rerun for unrelated edits or an unclaimed release.
 
