@@ -365,6 +365,15 @@ export const MULTI_TARGET_SCOPES_SUPPORTED = Object.freeze(['read', 'data', 'sql
 /**
  * Start the HTTP Streamable server.
  */
+/**
+ * How long the listener keeps an idle client connection open. A reverse proxy reuses idle
+ * connections to the app (the Cloud Foundry Gorouter for 90 seconds); the app has to keep them
+ * longer than the proxy does. With Node's default of 5 seconds the app closes first, and a request
+ * the proxy sends on that connection at the same moment is reset: the caller gets a 502 from the
+ * proxy and the server never sees the request.
+ */
+const HTTP_KEEP_ALIVE_TIMEOUT_MS = 95_000;
+
 export async function startHttpServer(
   serverFactory: (() => McpServer) | undefined,
   config: ServerConfig,
@@ -921,6 +930,8 @@ export async function startHttpServer(
       auth: authMode,
     });
   });
+
+  httpServer.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
 
   // Catch port-in-use and other bind errors so the process exits with a clear message
   // instead of silently dying without any output.
